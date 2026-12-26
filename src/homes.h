@@ -11,6 +11,7 @@
 // ============================================================================
 
 static void estate_wake();
+static bool storyHouse(vec2 door);  // tale_oak.h: somebody else has bought it
 struct Homes {
   std::vector<std::string> deeds;  // "x z paid": front door and down payment, not an index: a new bake deals them anew. Where he lives comes last, and that may also be "x z rent" or "flat"
   int home = -1;           // the house of his own he lives in
@@ -196,6 +197,7 @@ struct Homes {
       if (!t) return;
       aim.i = Kit::homeOf(*t);
     }
+    if (aim.i >= 0 && !owns(aim.i) && storyHouse(all()[aim.i].door)) return void((aim.kind = Aim::NO_WAY, aim.i = -1));  // somebody lives there now
     if (aim.i >= 0) return void((aim.kind = Aim::OPEN, aim.h = all()[aim.i]));
     aim.kind = Kit::homeAt(*t, aim.h) ? Aim::RENT : Aim::NO_WAY;
     aim.what = t->kind == TB_HOUSE ? "HOUSE TO RENT" : t->kind == TB_ROW ? "FLAT OVER THE SHOPS" : "FLAT TO RENT";
@@ -384,6 +386,7 @@ struct Homes {
         h.inside(hero.p, q);
         if (q.x > -3.2f && q.x < 2.4f && fabsf(q.z) < 1.6f && fabsf(q.y) < 1.5f) at = (int)i;
       }
+    if (at >= 0 && !owns(at) && storyHouse(all()[at].door)) at = -1;
     if (at >= 0) card = at;
     cardA = damp(cardA, at >= 0 ? 1.f : 0.f, 10, dt);
     if (home >= 0) rest();

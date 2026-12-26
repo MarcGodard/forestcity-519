@@ -163,6 +163,7 @@ struct CastMember {
   };
   bool on = false, vanish = false;
   int who = 0, pose = 0;  // pose: PoseKind he holds while he stands
+  int hold = 0;           // what his hands do then, see Hold: HD_HAIL waves, HD_DANCE dances
   Look look;
   vec3 p, to, home;
   float yaw = 0, face = 0, sp = 0, ph = 0, pace = 1.7f, stuck = 0;
@@ -250,8 +251,12 @@ struct CastMember {
     if (d > 150) return;
     n.talk = talking ? 1.f : 0;
     if (pose && n.speed < .1f) n.pose = pose, n.a = 1;
-    const Skel sk = npcSkel(n, look, s);
+    if (hold && n.speed < .1f) n.hold = (int8_t)hold, n.phone = 1;
+    Skel sk = n.hold ? personSkel(n, look, s) : npcSkel(n, look, s);
+    if (d < 25) footing(sk, n, look, d < 8.5f);
+    if (d < 8.5f) eyesOf(n, sk, s);
     drawPerson(b, sk, look, lodFor(d));
+    gFace = {};
     fx.feet(sk, d);
   }
 };
@@ -497,7 +502,7 @@ static const std::vector<vec3> RUN_CARS = {{1804, 1, -763}, {1584, 1, -765}, {12
                                            {792, 1, 330},   {704, 1, 375},   {352, 1, 375},   {0, 1, 375},    {-350, 1, 375}, {-434, 1, 260}, {-434, 1, 86}};
 
 struct Missions {
-  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, BUS, GIG = 40, STORY };  // GIG: an order of the phone, see gigs.h; STORY: a chapter, see stories.h
+  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, BUS, GIG = 40, TRADE, STORY };  // GIG: an order of the phone, see gigs.h. TRADE: see trades.h; STORY: a chapter, see stories.h
   int cur = -1, st = 0;
   float t = 0, total = 0;
   bool fresh = false, enter = false;
@@ -1039,6 +1044,14 @@ struct Missions {
   int bought = 0, garage = VK_SPORT;
   unsigned garageCol = 0xd8201a;
   std::vector<std::pair<int, unsigned>> owns;
+  std::vector<Custom> dress;  // what the custom shop has done to each of them
+  void wear(int i, const Custom &c, vec3 col) {
+    if (i < 0 || i >= (int)owns.size()) return;
+    dress.resize(owns.size());
+    dress[i] = c;
+    owns[i].second = (unsigned)(col.x * 255 + .5f) << 16 | (unsigned)(col.y * 255 + .5f) << 8 | (unsigned)(col.z * 255 + .5f);
+    if ((size_t)i == pick) garageCol = owns[i].second;
+  }
   size_t pick = 0;
   bool pitched = false;
   float roll = -1;
@@ -1090,6 +1103,7 @@ struct Missions {
   void vigil(float dt);
   void gig(float dt);
   void gigIdle(float dt);
+  void trade(float dt);
   void gigOver(bool dead);
   void tale_(float dt);
   void taleAgain();
@@ -1246,7 +1260,7 @@ void Missions::script(float dt) {
   nurse(cur == 11 ? .18f : cur == 4 || cur == 9 ? .3f : .45f);
   switch (cur) {
     case 0:  // skate the block: a flip, the rail, a combo
-      gear.wear(Gear::DECK, true);
+      gear.need(Gear::DECK);
       if (len(flat(hero.p)) > 170) {
         say(C_MINA, "Dex? DEX? He just rolled off. We'll be here!");
         clean();
@@ -3110,6 +3124,9 @@ void Missions::side(float dt) {
     case GIG:
       gig(dt);
       break;
+    case TRADE:
+      trade(dt);
+      break;
     case STORY:
       tale_(dt);
       break;
@@ -3233,7 +3250,7 @@ void Missions::idle(float dt) {
   }
   for (int i = 0; i < SPOT_N; i++)
     if (spot(SPOTS[i].p, 0xff8ad0, BI_SKATE, SPOTS[i].name, fmt("%s, %s points", SPOTS[i].name, commas(SPOTS[i].score).c_str()),
-             hero.mode == PM_BOARD || (c && c->kind == VK_BMX), gear.on(Gear::DECK) ? "bring the board (G) or a BMX" : "take your skateboard along (PAUSE, OPTIONS) or bring a BMX", 2.2f)) {
+             hero.mode == PM_BOARD || (c && c->kind == VK_BMX), gear.on(Gear::DECK) ? "bring the board (G) or a BMX" : "your skateboard is at home. Fetch it, or bring a BMX", 2.2f)) {
       sideBegin(TRICKS, i);
       return;
     }
@@ -3284,7 +3301,7 @@ void Missions::step(float dt) {
       if (i >= 0) {
         cars.v[i].mission = true;
         gift = {i, cars.v[i].gen};
-        if (!owns.empty()) bought_.push_back(gift.gen);
+        if (!owns.empty()) bought_.push_back(gift.gen), dress.resize(owns.size()), cars.v[i].own = (int16_t)pick, cars.v[i].kit = (int16_t)gKits.of(dress[pick]);
       }
     }
     if (owns.size() > 1 && cur < 0 && hero.mode == PM_FOOT && D < 7 && D < len(flat(SAFE.p - hero.p)) && gift.i >= 0) {  // nearer the bed E is for sleeping
@@ -3320,7 +3337,7 @@ void Missions::step(float dt) {
       failed == STORY ? taleAgain() : begin(failed, true, true);
     }
   }
-  police.cap = cur < 0 || cur == BUS || cur == GIG || cur == STORY ? 5.f : 0.f;
+  police.cap = cur < 0 || cur == BUS || cur == GIG || cur == TRADE || cur == STORY ? 5.f : 0.f;
   police.grip = 1;
   traffic.ease = cur == STREET ? .2f : cur == TAXI || cur == VIGIL ? .45f : 1.f;
   fresh = enter;

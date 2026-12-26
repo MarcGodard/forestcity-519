@@ -80,6 +80,7 @@ static CarDef nowDef(int kind) {
       d.roofUp = .014f, d.crown = .10f, d.roofW = .865f;
       d.bulge = .020f, d.bowF = .20f, d.bowR = .02f, d.bowT = .08f, d.edge = .10f;
       break;
+    case VK_WORK:
     case VK_SEMI:  // the cab and what is before it; frame, tanks and fairings are separate things
       d.plan = {{3.85f, 0}, {3.83f, .50f}, {3.74f, .84f}, {3.52f, 1.04f}, {3.1f, 1.13f}, {2.3f, 1.18f}, {1.5f, 1.20f}, {-.45f, 1.20f}, {-.69f, 1.17f}, {-.74f, 1.02f}, {-.75f, .5f}, {-.75f, 0}};
       d.sh = {{-.75f, 1.98f}, {1.6f, 1.96f}, {2.3f, 1.80f}, {3.0f, 1.62f}, {3.5f, 1.44f}, {3.85f, 1.32f}};
@@ -928,13 +929,14 @@ void semi() {
   seats({s.seat}, 0);
   cockpit(1.72f, -.62f, 2.02f, 1.0f, inner, 1.16f, false);
   engineBay(1.95f, 3.4f, .60f, .75f, 1.45f, 6, 0x9a2a20);
-  semiBack(o.body, hi ? 0 : 1);
+  kind == VK_WORK ? workBack(o.body, hi ? 0 : 1) : semiBack(o.body, hi ? 0 : 1);
   mirrors(1.50f, 2.30f, gloss, {.06f, .28f, .11f}, true);
   o.plateOn[1] = -1;
-  o.plate[1] = mTrans({-3.87f, .70f, 0}) * mQuat(qbasis({0, 0, 1}, {0, 1, 0}));
+  const float tail = kind == VK_WORK ? -4.75f - WORK_FWD : -3.87f;
+  o.plate[1] = mTrans({tail, .70f, 0}) * mQuat(qbasis({0, 0, 1}, {0, 1, 0}));
   o.plate[0] = on(0, .60f, .024f);
-  o.tail = {-3.87f, .90f, .62f};
-  backLamps(-3.885f, .90f, .62f);
+  o.tail = {tail, .90f, .62f};
+  backLamps(tail - .015f, .90f, .62f);
   if (!hi) return;
   MB m(&o.body), l(&o.lit[LT_TAIL]);
   for (float z : {-.62f, -.2f, 0.f, .2f, .62f}) {  // five on the roof, as the law asks of what is wider than two metres
@@ -1001,7 +1003,6 @@ void trailerBox(Mesh &d, int lv) {
   for (float x : {-5.86f, -4.54f}) m.cyl({x, .5f, -.95f}, {x, .5f, .95f}, .07f, .07f, lv ? 5 : 8);
   for (float z : {-.78f, .78f}) {  // the legs it stands on, wound up while it is towed
     m.bbox({4.55f, .55f, z - .06f}, {4.67f, Y0, z + .06f});
-    m.bbox({4.45f, .47f, z - .13f}, {4.77f, .55f, z + .13f});
     m.box({-6.75f, .66f, z * 1.25f}, {.008f, .36f, .28f});
   }
   // rear guard

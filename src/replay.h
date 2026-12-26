@@ -20,6 +20,7 @@ struct Recorder {
     uint32_t head;
     long dents;
     float rain, wet, fog;
+    double signals;  // gSignals: online it jumps with every pause
   };  // from: where in the ring this tick began. The rest is what a replay needs besides the Snap
   std::vector<uint8_t> ring;
   std::vector<uint32_t> tab;
@@ -75,7 +76,7 @@ struct Recorder {
       tick_.resize(CAP);
     }
     Tick &t = tick_[count % CAP];
-    t = {pos, 0, gDents.puts, gEnv.rain, gEnv.wet, gEnv.fog};
+    t = {pos, 0, gDents.puts, gEnv.rain, gEnv.wet, gEnv.fog, gSignals};
     const uint8_t *src = (const uint8_t *)&s;
     uint8_t *old = (uint8_t *)&held;
     t.head = store(src, HEAD, src + TAIL, sizeof(Snap) - TAIL);
@@ -475,7 +476,7 @@ struct Replay {
     if (dot(m, m) > R * R + 4) return false;
     quat c = qconj(o.q);
     const vec3 A = qrot(c, e - o.p) - vec3{0, q.cy, 0}, d = qrot(c, p - e);
-    bool tall = q.cls != VC_CAR || o.kind == VK_BUS || o.kind == VK_TRUCK || o.kind == VK_VAN || o.kind == VK_SEMI || noCabin(o.kind);
+    bool tall = q.cls != VC_CAR || o.kind == VK_BUS || o.kind == VK_TRUCK || o.kind == VK_VAN || longNose(o.kind) || noCabin(o.kind);
     float deck = tall ? 0 : clampf(std::max(bodyTop(o.kind, q.half.x * .78f), bodyTop(o.kind, -q.half.x * .85f)) - q.cy, -q.half.y * .5f, q.half.y);
     for (int k = 0; k < (tall ? 1 : 2); k++) {
       vec3 a = A, h = q.half;
@@ -547,7 +548,7 @@ struct Replay {
         const VehS &o = recd.veh((long)q, b.veh);
         vec3 e = eyeAt(s, q), f = norm(aimAt(s, q) - e);
         float k = .90f;
-        if (s.type == SH_CABIN && (VEH[o.kind].cls != VC_CAR || o.kind == VK_BUS || o.kind == VK_TRUCK || o.kind == VK_SEMI)) return 0;
+        if (s.type == SH_CABIN && (VEH[o.kind].cls != VC_CAR || o.kind == VK_BUS || o.kind == VK_TRUCK || longNose(o.kind))) return 0;
         if (s.type != SH_CABIN && stuck(e, (long)q, b.veh)) k = -1.5f;
         if (qrot(o.q, {0, 1, 0}).y < .75f) k *= .5f;
         if (len(b.v) < 7 && s.type != SH_CABIN) k *= .6f;
@@ -1403,6 +1404,7 @@ static ChaseCam cam;
 // Everything hangs on a pivot near the body or the roof of the car. The mouse turns the camera around it; left alone, it swings in behind by itself.
 static float overSignals(vec3 eye);  // how high the camera has to be to look over a traffic light next to it, in traffic.h
 static bool rideView(View &v, float yaw, float pitch, int mode, const Snap &s);  // riding.h
+static bool sportView(View &v, float yaw, float pitch, int mode, const Snap &s);  // sports.h
 struct ModeCam {
   bool indoor = false;  // in a house: seen through his own eyes
   float lookT = 0;
@@ -1452,7 +1454,7 @@ struct ModeCam {
   View update(const Snap &s, float dt) {
     const VehS *vs = (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0 && s.veh_[s.veh].kind >= 0 ? &s.veh_[s.veh] : nullptr;
     const bool ended = hero.dead || hero.busted;
-    if (View r; s.mode == PM_RIDE && !ended && rideView(r, yaw, pitch, mode % 3, s)) {
+    if (View r; !ended && ((s.mode == PM_RIDE && rideView(r, yaw, pitch, mode % 3, s)) || (s.mode == PM_SPORT && hero.mode == PM_SPORT && sportView(r, yaw, pitch, mode % 3, s)))) {
       sim.seat = sim.glass = false;
       seen = gTime, piv = s.pos, init = true, blend = 1, was = -1;
       oldEye = r.eye, oldAt = r.at;
@@ -1572,7 +1574,10 @@ struct ModeCam {
       if (indoor && !aim && !ended && (s.mode == PM_FOOT || s.mode == PM_RAGDOLL)) {  // no room to stand behind him: through his own eyes
         D = 0, wantSide = 0, wantFov = 1.18f;
       }
-      if (aim) {
+      if (aim && player.peers()) {
+        D = 0, wantSide = 0, wantFov = .17f;
+        if (fov > .5f) fov = .45f;
+      } else if (aim) {
         D = player.gunOut() ? 1.9f : 2.9f;
         wantSide = .52f;
         wantFov = player.gunOut() ? .88f : 1.0f;
@@ -1633,7 +1638,7 @@ struct ModeCam {
         x = q.half.x + .08f;
         y = q.cy + q.half.y * .45f;
       }
-      if (vs->kind == VK_SEMI) x = 2.0f, y = 2.40f;
+      if (longNose(vs->kind)) x = vs->kind == VK_WORK ? 2.0f + WORK_FWD : 2.0f, y = 2.40f;
       float sg = player.lookBack ? -1.f : 1.f;
       if (sg < 0 && !bike) x = -q.half.x * .82f, y = std::max(y, bodyTop(vs->kind, x) + .3f);
       eye = vs->p + qrot(vs->q, {x, y, 0});
@@ -1985,7 +1990,7 @@ struct Moments {
   static std::string a_(int kind) {
     static const char *n[VK_N] = {"A CAB", "A SEDAN", "A COMPACT", "A SPORTS CAR", "A MUSCLE CAR", "AN SUV",    "A LIMO",   "A POLICE CAR",
                                   "A VAN", "A TRUCK", "A BUS",     "A TANK", "A HELICOPTER", "A PLANE", "A MOTORCYCLE", "A CHOPPER",    "A SCOOTER", "A BICYCLE", "A LAV",
-                                  "AN SUV", "A PICKUP", "A SEDAN", "A HATCHBACK", "A MINIVAN", "A TRACTOR TRAILER", "A TRAILER", "A STOCK CAR"};
+                                  "AN SUV", "A PICKUP", "A SEDAN", "A HATCHBACK", "A MINIVAN", "A TRACTOR TRAILER", "A TRAILER", "A STOCK CAR", "A HEAVY TRUCK"};
     return n[kind];
   }
   void close() {

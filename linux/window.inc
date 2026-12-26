@@ -243,15 +243,15 @@ struct Window {
       if (!strcmp(pit, "radio")) {  // 9 s of the real station number x as a WAV file, in real time
         const int i = (int)x;
         if (i >= (int)liveStations().size()) continue;
-        if (!snd.radio.live) snd.radio.start(0);
+        if (!snd.radio->live) snd.radio->start(0);
         snd.tune(ST_LIVE + i);
         std::vector<int16_t> out;
         float l[441], r[441];
         double sum = 0, first = -1;
         const double t0 = now();
         for (int k = 0; k < 900; k++) {
-          snd.radio.read(l, r, 441, 1);
-          if (first < 0 && !snd.radio.dry) first = now() - t0;
+          snd.radio->read(l, r, 441, 1);
+          if (first < 0 && !snd.radio->dry) first = now() - t0;
           for (int q = 0; q < 441; q++)
             for (float v : {l[q], r[q]}) sum += k > 450 ? v * v : 0, out.push_back((int16_t)(clampf(v, -1, 1) * 32767));
           while (now() - t0 < (k + 1) * .01) usleep(1000);
@@ -294,8 +294,8 @@ struct Window {
           fclose(o);
         }
         const Scene &q = ears.last;
-        fprintf(stderr, "%s: rms %.4f peak %.2f | core %.3g hum %.3g crowd %.3g birds %.2f gulls %.2f pigeons %.2f leaves %.2f water %.2f | cars %d\n", name, sqrt(sum / out.size()), top,
-                q.core, q.hum, q.crowd, q.birds, q.gulls, q.pigeons, q.leaves, q.water, [&] { int n = 0; for (auto &c : cars.v) n += c.on && c.driver > 0; return n; }());
+        fprintf(stderr, "%s: rms %.4f peak %.2f | core %.3g hum %.3g crowd %.3g birds %.2f gulls %.2f pigeons %.2f water %.2f | cars %d\n", name, sqrt(sum / out.size()), top,
+                q.core, q.hum, q.crowd, q.birds, q.gulls, q.pigeons, q.water, [&] { int n = 0; for (auto &c : cars.v) n += c.on && c.driver > 0; return n; }());
         fprintf(stderr, "    %s, %.0f m from the start, sounds:", hero.mode == PM_BOARD ? "on the board" : "on foot", len(flat(hero.p - vec3{x, 0, z})));
         for (auto &c : count) fprintf(stderr, " %d x%d", c.first, c.second);
         fprintf(stderr, " (kerb is %d)\n", (int)SX_CURB);

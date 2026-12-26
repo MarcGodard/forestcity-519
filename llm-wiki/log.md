@@ -2,6 +2,20 @@
 
 ## 2026-12-25
 
+- Shops that closed or moved, by public web pages: `closed`, `shops` and the new `renamed` (map has the
+  name wrong; kind and hours stay) in `tools/cities/london-on.json`. A closed shop stays until it is known
+  who has its place. Shows after the next bake. A front drawn from a photo goes to the next tenant.
+- The rest of that list is entered (`shopmap`). A new address counts only when the building is certain: open data or
+  Nominatim first, then the building outline over the City's aerial photograph. Otherwise the old sign only goes.
+  A chain that comes in gets a plain word for its trade. Upper floors, basements and booths get no sign.
+- The shared `citydata` now holds the strip west of -81.40 too, a bake works from any worktree.
+- High Water is built (`src/tale_water.h`): its page holds the facts and where they were read.
+- Gear with room for it, forty cards of London, trains to ride and the Western Fair in its days
+  of September: `src/gear.h`, `cards.h`, `rails.h`, `fair.h`, `things_page.h`, `kit_fair.inc`.
+  After a bake that moves houses or paths run `cards=-1` and look at every tin.
+- The sky of the hour: sun, moon, planets, stars, Milky Way, eclipses (`src/heaven.h`, `src/night.inc`),
+  checked by `tools/sky_check.py`; satellites and northern lights are made up, only their rarity and
+  the places and nights of the meteor showers are real.
 - [Delaware Speedway](speedway.md) added: map to longitude -81.45, track, stock cars, race
   nights; what is measured, what is guessed, what a wider pack changes.
 - [Realism list](realism-list.md): thirty differences between game and photographs or
@@ -47,11 +61,18 @@
   Each red and each overlap over .4 m names itself in the log.
 - Queues got away slowly because of the first car to turn left: its path had a kink in the
   middle of a divided crossing, driven at 1.5 m/s. `sweep()` in `src/map.h` makes one curve
-  of it. It keeps clear of those who turn left from the other side, or both lock in the middle. And nobody at a green light lets in who stands at the red one.
+  of it. It keeps clear of those who turn left from the other side, or both lock in the middle. He waits before
+  the way of those who come straight on; `sweeps` lists what still comes near it. And nobody at a green light lets in who stands at the red one.
+- Behind the player's own siren cars at a red light close up, steer aside, and the first ones roll
+  up to 5 m into the crossing (`Agent::part`, `edge`). For other sirens nobody passes a red light.
+- A replay and a clip keep `gSignals` for every tick: online it jumps with every pause.
 - Two face to face: who gives way stays back until the other one is past (`Agent::letsT`).
   Whoever has room behind him goes back, if the one who should cannot.
 - Where a lane ends the one whose nose is ahead goes. Nobody passes something on the other
   side of the road when a queue stands behind it: he never got back in.
+- Parked cars on narrow streets (`src/kerb.h`), where the others go round them over the other lane:
+  one here and there, and none within some 45 m of a crossing. Closer, a queue forms behind one and
+  nobody gets by any more: Victoria / Colborne let half as many through.
 - One take says little: the same place locks or not by how the minutes fall. Compare the
   sums of twenty takes with other starting hours (17.02, 17.05, 17.08).
 - Tried and dropped: a queue may stand on a junction where nobody crosses anybody, as where

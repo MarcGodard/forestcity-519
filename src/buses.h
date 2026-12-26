@@ -457,7 +457,7 @@ struct Buses {
       q.here = true, q.going = false, q.dwell = 0;
       const uint32_t x = hash(h.trip * 7 + 3, h.k);
       q.need = poleId(h) == waiting ? 14 : 3.2f + (x % 5) * 1.1f;  // he may have to walk a bus's length to it, or all of a terminal
-      if (a.car >= 0) noiseAt(SX_AIRBRAKE, a.p, .4f), noiseAt(SX_DOOR, a.p, .6f);
+      if (a.car >= 0) noiseAt(SX_AIRBRAKE, a.p, .7f), noiseAt(SX_BUSDOOR, a.p, 1);
     }
     if (q.here) {
       q.dwell += dt;
@@ -465,7 +465,7 @@ struct Buses {
       a.wait = 0;
       const double till = h.time || h.first ? h.dep : h.last ? 0 : h.dep - 15;
       if (q.dwell > q.need && q.clock >= till && !q.held) {
-        if (!q.going && a.car >= 0) noiseAt(SX_DOOR, a.p, .5f, .9f);
+        if (!q.going && a.car >= 0) noiseAt(SX_BUSDOOR, a.p, .9f, .93f);
         q.going = true;
       }
       q.open = clampf(q.open + (q.going ? -dt : dt) / .9f, 0, 1);

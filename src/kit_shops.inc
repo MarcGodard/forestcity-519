@@ -1,32 +1,134 @@
   // ---- what the plough leaves behind the kerbs in winter. Built only once snow lies ----
   // The banks themselves are also what a wheel feels, see Snow::bank().
-  struct Bank {
-    vec2 a, b, n;  // along the kerb, and away from the road
-    float top;
+  struct Bank {  // half a metre of it
+    vec2 a, b, n;     // along the kerb, and away from the road
+    vec2 na, nb;      // n at either end
+    float ha, hb, wa, wb;  // height and width there
+    int row;          // pieces with the same number hang together
   };
-  static float bankHigh(vec2 p, float far) {  // broken here and there, where people have cut through
-    const float n = sinf(p.x * .31f + sinf(p.y * .13f) * 2) + sinf(p.y * .37f + sinf(p.x * .11f) * 2) + .5f * sinf(p.x * 1.3f - p.y * 1.1f);
-    return smooth(-1.1f, .5f, n) * far * (1 + .35f * sinf(p.x * 5.7f + p.y * 4.9f));  // and lumpy
+  static float lumps(float x, float y, uint32_t seed) {  // smooth, 0 .. 1, a metre from one to the next
+    const auto h = [&](int a, int b) {
+      uint32_t k = (uint32_t)a * 73856093u ^ (uint32_t)b * 19349663u ^ seed * 83492791u;
+      k = (k ^ k >> 15) * 2246822519u, k = (k ^ k >> 13) * 3266489917u;
+      return ((k ^ k >> 16) & 0xffff) / 65535.f;
+    };
+    const int a = (int)floorf(x), b = (int)floorf(y);
+    float u = x - a, v = y - b;
+    u = u * u * (3 - 2 * u), v = v * v * (3 - 2 * v);
+    return lerp(lerp(h(a, b), h(a + 1, b), u), lerp(h(a, b + 1), h(a + 1, b + 1), u), v);
   }
+  static std::vector<std::pair<vec2, vec2>> crossings(const TownTile &t) {  // where people cross: the middle of the road, and along it
+    std::vector<std::pair<vec2, vec2>> gap;
+    for (int id : gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)]) {
+      const TownRoad &r = gTown.road[id];
+      if (r.tunnel()) continue;
+      for (int k = 0; k < 2; k++) {
+        const Junction &J = gMap.node[k ? r.n1 : r.n0];
+        if (J.in.size() < 3 && !J.signal) continue;
+        float s = J.rx < 1 ? 0 : J.rx + 2.6f;
+        for (size_t i = 1; i < r.p.size(); i++) {
+          const vec3 A = r.p[k ? r.p.size() - i : i - 1], D = flat(r.p[k ? r.p.size() - i - 1 : i] - A);
+          const float l = len(D);
+          if (s <= l && l > .01f) {
+            gap.push_back({{A.x + D.x * s / l, A.z + D.z * s / l}, vec2{D.x, D.z} * (1 / l)});
+            break;
+          }
+          s -= l;
+        }
+      }
+    }
+    return gap;
+  }
+  // The kerbs of a tile come as loose short pieces. They are strung together first: on a bend each piece for itself would lay its snow across that of the next.
   static std::vector<Bank> banksOf(const TownTile &t) {
-    std::vector<Bank> o;
-    for (vec4 e : t.edge[0]) {
-      const vec2 a{e.x, e.y}, b{e.z, e.w}, d = norm(b - a), mid = (a + b) * .5f;
+    struct Piece {
+      vec2 a, b, n;
+      float top;
+      bool used = false;
+    };
+    std::vector<Piece> e;
+    const auto gap = crossings(t);
+    std::vector<int> main;
+    for (int id : gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)])
+      if (const TownRoad &r = gTown.road[id]; r.rank <= 3 && !r.tunnel()) main.push_back(id);
+    for (vec4 q : t.edge[0]) {
+      const vec2 a{q.x, q.y}, b{q.z, q.w}, d = norm(b - a), mid = (a + b) * .5f;
+      if (len(b - a) < .02f) continue;
       vec2 n{-d.y, d.x};
       const auto land = [&](float o) {
         const TownClass k = (TownClass)t.hit(mid.x + n.x * o, mid.y + n.y * o);
         return k == TC_WALK || k == TC_GRASS || k == TC_YARD || k == TC_PAVED || k == TC_WOOD;
       };
-      if (!land(.15f)) n = n * -1.f;
+      const bool flip = !land(.15f);
+      if (flip) n = n * -1.f;
       if (!land(.15f) || !land(.8f)) continue;
-      bool main = false;
-      for (int id : gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)])
-        if (const TownRoad &r = gTown.road[id]; r.rank <= 3 && !r.tunnel() && offRoad(r, mid) < r.hw + 3) {
-          main = true;
+      bool big = false;
+      for (int id : main)
+        if (offRoad(gTown.road[id], mid) < gTown.road[id].hw + 3) {
+          big = true;
           break;
         }
-      o.push_back({a, b, n, main ? .45f : .28f});
+      e.push_back(flip ? Piece{b, a, n, big ? .50f : .30f} : Piece{a, b, n, big ? .50f : .30f});  // all with the land on the same hand, so ends meet beginnings
     }
+    std::unordered_map<uint64_t, std::vector<int>> from, to;
+    const auto key = [&](vec2 q) { return (uint64_t)(uint32_t)(int)lroundf((q.x - t.x0) * 20 + 100) << 32 | (uint32_t)(int)lroundf((q.y - t.z0) * 20 + 100); };
+    for (int i = 0; i < (int)e.size(); i++) from[key(e[i].a)].push_back(i), to[key(e[i].b)].push_back(i);
+    std::vector<Bank> o;
+    int row = 0;
+    const auto string = [&](int i) {
+      std::vector<vec2> p{e[i].a};
+      std::vector<float> at{0}, top{e[i].top};
+      while (i >= 0) {
+        e[i].used = true;
+        p.push_back(e[i].b), at.push_back(at.back() + len(e[i].b - e[i].a)), top.push_back(e[i].top);
+        int next = -1;
+        if (auto f = from.find(key(e[i].b)); f != from.end())
+          for (int k : f->second)
+            if (!e[k].used && dot(e[k].n, e[i].n) > .2f) next = k;
+        i = next;
+      }
+      const float L = at.back();
+      if (L < 1.6f) return;
+      const auto rim = [&](vec2 q) { return std::min(std::min(q.x - t.x0, t.x0 + Town::T - q.x), std::min(q.y - t.z0, t.z0 + Town::T - q.y)) < .3f; };  // it goes on in the next tile
+      const bool open0 = rim(p[0]), open1 = rim(p.back());
+      size_t c = 0;
+      const auto on = [&](float s, float *high = nullptr) {
+        s = clampf(s, 0, L);
+        while (c + 2 < p.size() && at[c + 1] < s) c++;
+        while (c && at[c] > s) c--;
+        const float k = (s - at[c]) / std::max(.001f, at[c + 1] - at[c]);
+        if (high) *high = lerp(top[c], top[c + 1], k);
+        return p[c] + (p[c + 1] - p[c]) * k;
+      };
+      const int n = std::max(2, (int)ceilf(L / .5f));
+      vec2 q0, n0;
+      float h0 = 0, w0 = 0;
+      for (int k = 0; k <= n; k++) {
+        const float s = L * k / n;
+        float high;
+        const vec2 q = on(s, &high), d1 = norm(on(s + .15f) - on(s - .9f)), d2 = norm(on(s + .9f) - on(s - .15f)), d = norm(d1 + d2 + vec2{1e-6f, 0});
+        const vec2 m{-d.y, d.x};
+        const float in = (d1.x * d2.y - d1.y * d2.x) / .75f;  // how fast it bends towards the land: there is less room there
+        float h = high * (.50f + .75f * lumps(q.x * .17f, q.y * .17f, 1)) * smooth(.06f, .20f, lumps(q.x * .11f, q.y * .11f, 2));  // broken here and there, where people have cut through
+        h *= .84f + .32f * lumps(q.x * 1.1f, q.y * 1.1f, 3);
+        if (!open0) h *= smooth(0, 1.5f, s + .1f);
+        if (!open1) h *= smooth(0, 1.5f, L - s + .1f);
+        for (auto &g : gap) {
+          const vec2 v = q - g.first;
+          if (dot(v, v) < 400) h *= smooth(1.5f, 2.8f, fabsf(dot(v, g.second)));
+        }
+        float w = .30f + h * 2.1f;
+        if (in > 0) w = std::min(w, .7f / in);
+        if (k && (h > .03f || h0 > .03f)) o.push_back({q0, q, norm(n0 + m), n0, m, h0, h, w0, w, row});
+        else if (k) row++;
+        q0 = q, n0 = m, h0 = h, w0 = w;
+      }
+      row++;
+    };
+    for (int i = 0; i < (int)e.size(); i++)
+      if (!e[i].used && !to.count(key(e[i].a))) string(i);
+    for (int i = 0; i < (int)e.size(); i++)
+      if (!e[i].used) string(i);  // islands, all round
     return o;
   }
   static bool packedRoad(const TownRoad &r) { return r.rank > 4 && !r.tunnel() && !r.high(); }  // ploughed, never salted: driven hard and white
@@ -71,26 +173,45 @@
   void townBanks(const TownTile &t) {
     townPacked(t);
     MB m = mb();
-    auto snow = [&](vec3 p, vec3 n, float dirt) {
-      m.st = S(lerp(vec3{.86f, .88f, .92f}, vec3{.58f, .57f, .56f}, dirt), M_PLAIN, .95f);
-      m.vert(p, n, {p.x, p.z});
+    const float SOOT = .5f;  // the shader knows ploughed snow by it
+    const auto snow = [&](vec3 p, vec3 n, float dirt) {
+      m.st = S(lerp(vec3{.77f, .785f, .81f}, vec3{.42f, .435f, .46f}, dirt), M_PLAIN, .95f, 0, SOOT);
+      return m.vert(p, n, {p.x, p.z});
     };
-    for (const Bank &e : banksOf(t)) {
-      const float L = len(e.b - e.a);
-      const int k = std::max(1, (int)(L / .9f));
-      const uint32_t v0 = (uint32_t)mesh.v.size();
-      for (int i = 0; i <= k; i++) {
-        const vec2 q = e.a + (e.b - e.a) * ((float)i / k);
-        const vec3 p{q.x, CURB + gTown.lift(q.x, q.y), q.y}, o{e.n.x, 0, e.n.y}, Y{0, 1, 0};
-        const float h = bankHigh(q, e.top), w = .5f + h * 1.8f;
-        snow(p + o * .03f - Y * .02f, norm(o * -1.f + Y * .6f), 1);
-        snow(p + o * (.03f + w * .35f) + Y * h, norm(Y - o * .15f), .12f);
-        snow(p + o * (.03f + w) - Y * .02f, norm(Y + o * .5f), 0);
+    // Steep and dirty where the blade went along, a round lumpy back, and a gentle slope towards the houses
+    static const float X[7] = {0, .07f, .20f, .38f, .56f, .78f, 1}, H[7] = {-.05f, .50f, .88f, 1, .86f, .42f, -.05f}, D[7] = {1, .75f, .42f, .20f, .10f, .05f, .12f};
+    const std::vector<Bank> all = banksOf(t);
+    std::vector<vec3> P;
+    for (size_t i = 0, k; i < all.size(); i = k) {
+      for (k = i; k < all.size() && all[k].row == all[i].row;) k++;
+      P.clear();
+      const int n = (int)(k - i) + 1;
+      for (int s = 0; s < n; s++) {
+        const Bank &b = all[s ? i + s - 1 : i];
+        const vec2 q = s ? b.b : b.a, d = s ? b.nb : b.na;
+        const float h = s ? b.hb : b.ha, w = s ? b.wb : b.wa, y0 = CURB + gTown.lift(q.x, q.y);
+        for (int j = 0; j < 7; j++) {
+          vec2 v = q + d * (.02f + w * X[j]);
+          const float a = lumps(v.x * 2.1f, v.y * 2.1f, 5) - .5f, c = lumps(v.x * 2.7f + 9, v.y * 2.7f, 6) - .5f, in = j && j < 6 ? sat(h * 4) : 0;
+          v = v + d * (in * .16f * c);
+          P.push_back({v.x, y0 + h * H[j] + in * (.10f + .30f * h) * a, v.y});
+        }
       }
-      for (int i = 0; i < k; i++)
-        for (int j = 0; j < 2; j++) {
-          const uint32_t q = v0 + i * 3 + j;
-          for (uint32_t c : {q, q + 1, q + 4, q, q + 4, q + 3}) mesh.i.push_back(c);
+      uint32_t v0 = 0;
+      for (int s = 0; s < n; s++)
+        for (int j = 0; j < 7; j++) {
+          const auto at = [&](int a, int b) { return P[(size_t)std::max(0, std::min(n - 1, a)) * 7 + std::max(0, std::min(6, b))]; };
+          const vec3 u = at(s + 1, j) - at(s - 1, j), v = at(s, j + 1) - at(s, j - 1);
+          vec3 q = norm(cross(v, u) + vec3{0, 1e-5f, 0});
+          if (q.y < 0) q = q * -1.f;
+          const vec3 &p = at(s, j);
+          const uint32_t x = snow(p, q, sat(D[j] + .5f * (lumps(p.x * .7f, p.z * .7f, 7) - .5f)));
+          if (!s && !j) v0 = x;
+        }
+      for (int s = 0; s + 1 < n; s++)
+        for (uint32_t j = 0; j < 6; j++) {
+          const uint32_t q = v0 + s * 7 + j;
+          for (uint32_t c : {q, q + 1, q + 8, q, q + 8, q + 7}) mesh.i.push_back(c);
         }
     }
     // What was pushed off a parking lot: a heap on the grass past the end of a row, one for some 2500 m2. Snow only, one drives through it
@@ -113,18 +234,23 @@
           }
         if (!ok) continue;
         const uint32_t v0 = (uint32_t)mesh.v.size();
-        const auto at = [&](float R, float y, int i) {
-          const float a = i * TAU / 10, f = R * (1 + .16f * sinf(i * 2.4f + own));
+        const int N = 22, M = 8;
+        const auto at = [&](int j, int i) {
+          const float a = i * TAU / N, u = (float)j / M, f = 2.9f * u * (1 + .13f * sinf(i * TAU / N * 3 + own) + .07f * sinf(i * TAU / N * 5 + own * 2));
           const vec2 q = c + vec2{cosf(a), sinf(a)} * f;
-          return vec3{q.x, CURB + gTown.lift(q.x, q.y) + y * (1 + .18f * sinf(i * 3.7f + own)), q.y};
+          const float y = j == M ? -.06f : 1.7f * powf(std::max(0.f, 1 - u * u), .85f) * (.80f + .4f * lumps(q.x * .8f, q.y * .8f, own)) + .30f * (lumps(q.x * 1.9f, q.y * 1.9f, own + 1) - .5f);
+          return vec3{q.x, CURB + gTown.lift(q.x, q.y) + y, q.y};
         };
-        for (int j = 0; j < 2; j++)
-          for (int i = 0; i < 10; i++) snow(at(j ? 1.5f : 2.9f, j ? 1.15f : -.05f, i), norm(vec3{cosf(i * TAU / 10), j ? 1.6f : 1, sinf(i * TAU / 10)}), j ? .1f : .5f);
-        snow(at(0, 1.8f, 0), {0, 1, 0}, 0);
-        for (uint32_t i = 0; i < 10; i++) {
-          const uint32_t n = (i + 1) % 10, a = v0 + i, b = v0 + n;
-          for (uint32_t q : {a, a + 10, b + 10, a, b + 10, b, a + 10, v0 + 20, b + 10}) mesh.i.push_back(q);
-        }
+        for (int j = 0; j <= M; j++)
+          for (int i = 0; i < N; i++) {
+            const vec3 p = at(j, i), n = norm(cross(at(j, i + 1) - at(j, i - 1), at(std::min(M, j + 1), i) - at(std::max(0, j - 1), i)) + vec3{0, 1e-4f, 0});
+            snow(p, j ? n * (n.y < 0 ? -1.f : 1.f) : vec3{0, 1, 0}, sat(.12f + .5f * powf((float)j / M, 3) + .5f * (lumps(p.x * .6f, p.z * .6f, 7) - .5f)));
+          }
+        for (int j = 0; j < M; j++)
+          for (int i = 0; i < N; i++) {
+            const uint32_t a = v0 + j * N + i, b = v0 + j * N + (i + 1) % N;
+            for (uint32_t q : {a, a + N, b + N, a, b + N, b}) mesh.i.push_back(q);
+          }
         break;
       }
     }
@@ -149,7 +275,7 @@
       const float px = small ? 72 : k ? 44 : 56, rim = small ? 9 : 0;
       if (small) t.more = 1.3f * 72 / 44 - 1, t.pad = rim / px, t.w[0] = .17f;  // small letters look smaller than capitals
       t.w['~' - 32] = small ? .62f : 1;
-      for (const char *c = small ? "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.'-&!+" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.'-&"; *c; c++) {
+      for (const char *c = small ? "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.'-&!+/" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.'-&"; *c; c++) {
         const char s[2] = {*c, 0};
         if (k) {
           CFStringRef fn = CFStringCreateWithCString(nullptr, font[k], kCFStringEncodingUTF8), str = CFStringCreateWithCString(nullptr, s, kCFStringEncodingUTF8);
@@ -279,7 +405,7 @@
     m.bbox({c - p, door, -.4f}, {c + p, top, z}, 0);
     m.st = S(f.trim, M_PLAIN, .6f);
     m.bbox({c - p - .1f, top, -.5f}, {c + p + .1f, top + .18f, z + .1f}, 0);
-    m.st = S(0xffffff, M_SHOPWIN, .1f);
+    m.st = shopGlass(&s, s.trade, s.name * 31u);
     const float a = c - p + 1.1f, b = c + p - 1.1f, own_ = windowRoom(&s, abs((int)(l.seed * 4)) & 3), u = (own_ < 0 ? 9 * 25.2f : own_) + 3;
     m.quadUV({a, y0, .06f}, {b, y0, .06f}, {b, door, .06f}, {a, door, .06f}, {u, 0, u + b - a, door - y0});
     if (!farView) {

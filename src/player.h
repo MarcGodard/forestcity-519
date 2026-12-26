@@ -18,6 +18,8 @@ static void nightInCells();  // game.h, once everything it tidies is known
 static void afterHospital();
 static Skel rideSkel();  // riding.h
 static void rideKeys(const Input &in);
+static Skel sportSkel();  // sports.h
+static void sportKeys(const Input &in);
 struct Player {
   // ---- state ----
   enum Act { A_MOVE, A_AIR, A_LAND, A_ROLL, A_CLIMB, A_VAULT, A_FENCE, A_HIT };
@@ -36,6 +38,10 @@ struct Player {
   const Clip *clip = nullptr;
   float clock = 0, actT = 0, actD = 0, sinceMode = 0, deckBuf = 0, shake = 0, phase = 0, vy = 0, visY = 0, lean = 0, acc = 0, idleT = 0, footL = 0, footR = 0,
         airT = 0, airTop = 0, windedT = 0, aimW = 0, kick = 0, fireT = 0, holdT = 0, flashT = 0, fadeT = 0, dip = 0, heldT = 0, poleT = 0, poleS = 0;
+  vec3 lever[2];  // where his hands are when he works something that stands beside him: set leverOn each tick, see trades_tow.inc
+  vec3 leverEye;
+  bool leverOn = false;
+  float leverW = 0;
   vec3 hv, heldP;
   bool ground = true, queued = false, struck = false, board = true, sneaking = false;
   int combo = 0, idleClip = -1, plat = -1;
@@ -120,7 +126,7 @@ struct Player {
     float v = std::min(len(flat(hero.v)), 7.f);
     mode(PM_BOARD);
     board = true;
-    gear.wear(Gear::DECK, true);  // whatever puts him on it takes it out
+    gear.need(Gear::DECK);  // whatever puts him on it takes it out
     aiming = false;
     aimW = 0;
     sk8.respawn(hero.p, hero.yaw);
@@ -631,7 +637,10 @@ struct Player {
     }
     float k = !ground ? 3.5f : w > .1f ? 22 : 17;
     if (slope.y < .72f) k = 5;
-    if (ground && Waters::onIce(hero.p)) k = w > .1f ? 3.2f : .9f;
+    if (ground) {
+      const float ice = Waters::onIce(hero.p) || (Grounds::ice() && Grounds::rinkAt(hero.p)) ? 1 : iced() ? .75f * Snow::ice(hero.p.x, hero.p.z, hero.p.y) : 0;
+      if (ice > 0) k = lerp(k, w > .1f ? 3.2f : .9f, gear.on(Gear::BOOTS) ? ice * .15f : ice);
+    }
     vec3 dv = to - hv;
     float l = len(dv);
     hv += l > k * dt ? dv * (k * dt / l) : dv;
@@ -640,7 +649,14 @@ struct Player {
     lean = damp(lean, strafe ? 0 : clampf(wrapPi(hero.yaw - y0) / dt * s1 * .018f, -.28f, .28f), 9, dt);
     acc = damp(acc, clampf((s1 - s0) / dt / 22, -1, 1) * (strafe ? 0 : 1), 9, dt);
   }
-  vec3 guide{0, 0, 0};  // he walks by himself, this way, see deeds.h. Any key of his own ends it
+  static bool iced() { return gTown.on && gEnv.temp < 3 && W.ground(hero.p.x, hero.p.z, hero.p.y + .1f).surf == SF_ASPHALT; }
+  // How fast his breath comes back: slower in the cold, unless he is dressed for it.
+  static float breath() { return gTown.on && !gear.on(Gear::COAT) ? lerp(1.f, .5f, smooth(0, -8, gEnv.temp)) : 1.f; }
+  vec3 guide{0, 0, 0};  // he walks by himself, this way
+  bool led = false, more = false;
+  // For one tick: whoever wants him to go on says so in every one, as deeds.h and trades_tow.inc do, and all else ends it by itself. `led` tells them
+  // whether he did, or a key of his own has stopped him.
+  void lead(vec3 way) { guide = way, more = true; }
   vec3 wish(const Input &in) const {
     if (dot(guide, guide) > 0) return guide;
     vec3 c = norm(flat(hero.look)), w = c * in.along() + vec3{-c.z, 0, c.x} * in.across();
@@ -649,6 +665,7 @@ struct Player {
   }
   void onFoot(const Input &in, float dt) {
     if (in.hit[K_UP] || in.hit[K_DOWN] || in.hit[K_LEFT] || in.hit[K_RIGHT] || in.hit[K_OLLIE] || in.hit[K_ENTER] || in.hit[K_BOARD]) guide = {0, 0, 0};
+    led = dot(guide, guide) > 0;
     if (in.hit[K_RESET] && ground && act == A_MOVE && len(hv) < .6f && sinceMode > 1) {
       vec3 p = hero.p;
       float y = hero.yaw;
@@ -691,7 +708,7 @@ struct Player {
     float wl = len(w);
     sneaking = in.down[K_X] && ground;
     bool sprint = in.down[K_MANUAL] && wl > .1f && !aiming && windedT <= 0;
-    const float lawn = ground && !Snow::lies() && W.ground(hero.p.x, hero.p.z, hero.p.y + .1f).surf == SF_GRASS ? (sim.on ? 1.f : .5f) * (1 + .5f * sat(gEnv.wet)) : 0;  // soft ground gives under every step
+    const float lawn = ground && !Snow::lies() && W.ground(hero.p.x, hero.p.z, hero.p.y + .1f).surf == SF_GRASS ? (gear.on(Gear::STICK) ? 0 : sim.on ? 1.f : .5f) * (1 + .5f * sat(gEnv.wet)) : 0;  // soft ground gives under every step
     if (sprint) {
       hero.stamina -= dt / 14 * (1 + .2f * lawn);
       if (hero.stamina <= 0) {
@@ -699,12 +716,12 @@ struct Player {
         windedT = 2.5f;
       }
     } else
-      hero.stamina = std::min(1.f, hero.stamina + dt / 9);
+      hero.stamina = std::min(1.f, hero.stamina + dt / 9 * breath());
     windedT -= dt;
     float top = sneaking ? 1.6f : aiming ? 2.3f : sprint ? 7.1f : 4.0f;
     top *= 1 - (sprint ? .12f : .05f) * lawn;
     if (in.pad && !aiming && !sprint) top *= lerp(.3f, 1.f, sat(wl));  // a stick pushed a little: a stroll
-    if (slope.y < .9f) top *= lerp(.55f, 1.f, sat((slope.y - .6f) / .3f));
+    if (slope.y < .9f) top *= lerp(gear.on(Gear::STICK) ? .78f : .55f, 1.f, sat((slope.y - .6f) / .3f));
     actT += dt;
     if (act == A_ROLL) {
       hv = yawDir(hero.yaw) * lerp(4.6f, 3.4f, sat(actT / actD));
@@ -777,7 +794,7 @@ struct Player {
       Ground g = W.ground(hero.p.x, hero.p.z, hero.p.y + .1f);
       float wet = waterY(hero.p.x, hero.p.z) > hero.p.y ? 1.f : 0;
       const bool white = Snow::lies() && Snow::foot(hero.p, hero.yaw, (int)floorf(a) & 1, 1);
-      snd.step(white ? (int)SF_GRASS : g.surf, !white && (wet > 0 || gEnv.wet > .6f), v);
+      snd.step(white ? (int)SF_SNOW : g.surf, !white && (wet > 0 || gEnv.wet > .6f), v);
       if (wet > 0) fx.splash({hero.p.x, waterY(hero.p.x, hero.p.z), hero.p.z}, .4f);
     }
   }  // a footfall every half cycle
@@ -811,7 +828,7 @@ struct Player {
     float wl = len(w);
     bool fast = in.down[K_MANUAL] && windedT <= 0 && wl > .1f;
     if (fast) {
-      hero.stamina -= dt / 10;
+      hero.stamina -= dt / (gear.on(Gear::WINGS) ? 20 : 10);
       if (hero.stamina <= 0) windedT = 3;
     } else
       hero.stamina = std::min(1.f, hero.stamina + dt / 14);
@@ -910,6 +927,7 @@ struct Player {
     if (i >= NPC_N && police.a[i - NPC_N].rag >= 0) return police.rag[police.a[i - NPC_N].rag].p[J_CHEST];
     return n.p + vec3{0, n.rag >= 0 ? .25f : 1.15f, 0};
   }
+  bool peers() const { return aiming && hero.weapon == WP_FISTS && hero.mode == PM_FOOT && gear.on(Gear::LENS) && lockNpc < 0 && lockCar < 0; }  // through the binoculars
   bool gunOut() const { return hero.weapon >= WP_PISTOL; }
   // The person or vehicle nearest to a direction, preferring people. Returns false when there is nobody.
   bool pick(vec3 o, vec3 d, float range, float cone, int &npc, int &car) const {
@@ -1186,6 +1204,7 @@ struct Player {
     if (me) return t;
     if (npc >= 0) {
       life.hit(npc, at, d * (2.5f + dmg * 8) + vec3{0, .6f, 0}, dmg);
+      life.shot(npc);
       gEvents.push(EV_PED_HIT, at, 6, npc, by);
       noiseAt(SX_PUNCH, at, .5f, .8f);
     } else if (car >= 0) {
@@ -1226,7 +1245,7 @@ struct Player {
     int best = -1;
     float bd = 1e9f;
     for (auto &c : cars.v) {
-      if (c.guest || c.kept || c.kind == VK_TRAILER || !carNear(c, hero.p, 4)) continue;
+      if (c.guest || c.kept || c.kind == VK_TRAILER || cars.riding(c) || !carNear(c, hero.p, 4)) continue;
       if ((c.up().y < .35f && !twoWheels(c)) || c.wrecked || len(c.v) > 7.5f || (c.driver > 0 && c.kind == VK_BUS && len(c.v) > 5.5f)) continue;
       vec3 l = c.local(hero.p + vec3{0, .5f, 0}), h = c.s().half;
       float d = len(vec3{std::max(0.f, fabsf(l.x) - h.x), std::max(0.f, fabsf(l.y - c.s().cy) - h.y), std::max(0.f, fabsf(l.z) - h.z)});
@@ -2216,6 +2235,8 @@ struct Player {
   }
 
   void step(const Input &in, float dt) {
+    if (!more) guide = {0, 0, 0};
+    more = led = false;
     clock += dt;
     sinceMode += dt;
     shake = damp(shake, 0, 5, dt);
@@ -2268,6 +2289,8 @@ struct Player {
       driving(k, dt);
     else if (hero.mode == PM_RIDE)
       rideKeys(k);
+    else if (hero.mode == PM_SPORT)
+      sportKeys(k);
     else if (hero.mode == PM_RAGDOLL)
       limp(k, dt);
     if (hero.mode != PM_BOARD) pose(dt);
@@ -2349,7 +2372,7 @@ struct Player {
       if (aimW > .02f) aimPose(o, aimDir, hero.weapon == WP_SMG, aimW, kick);
       return o;
     }
-    if (idleClip >= 0 && act == A_MOVE) return poseBody(b, hero.yaw, keyAt(idler(), actT), look, grip);
+    if (idleClip >= 0 && act == A_MOVE && leverW < .02f) return poseBody(b, hero.yaw, keyAt(idler(), actT), look, grip);
     BodyIn o = moveBody(b, hero.yaw, m, look, clock);
     float gl = 0, gr = 0;
     if (ground && plat < 0) {
@@ -2371,7 +2394,9 @@ struct Player {
       o.spine = norm(o.spine - flat(slope) * .35f);
       for (int q = 0; q < 2; q++) (q ? o.haR : o.haL) += U * .28f + cross(F, U) * (q ? .24f : -.24f);
     }
-    if (grip > 0 && aimW < .5f)
+    if (leverW > .02f)
+      for (int q = 0; q < 2; q++) reachTo(o, q, lever[q], -U + cross(F, U) * (q ? .5f : -.5f), leverW, U * -.11f * leverW), o.look = norm(lerp(o.look, norm(leverEye - b - U * 1.6f), .7f * leverW));
+    if (grip > 0 && aimW < .5f && leverW < .5f)
       for (int q = 0; q < 2; q++)
         if (q || hero.weapon == WP_SMG) {
           if (hero.weapon == WP_SMG) {
@@ -2438,8 +2463,9 @@ struct Player {
     return poseBody(b, hero.yaw, k, look);
   }
   void pose(float dt) {
+    leverW = damp(leverW, leverOn && hero.mode == PM_FOOT && act == A_MOVE ? 1.f : 0.f, 7, dt), leverOn = false;
     const bool busy =
-        hero.mode != PM_FOOT || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || hero.weapon == WP_SMG || hero.busted || aimW > .2f;
+        hero.mode != PM_FOOT || leverW > .2f || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || hero.weapon == WP_SMG || hero.busted || aimW > .2f;
     stowT = busy && !(hero.mode == PM_ENTER && stage == S_WALK) ? .8f : stowT - dt;
     stow = damp(stow, stowT > 0 ? 1 : 0, 11, dt);
     if (hero.mode == PM_RAGDOLL) {
@@ -2455,8 +2481,8 @@ struct Player {
       stow = 1;
       return;
     }
-    if (hero.mode == PM_RIDE) {
-      sk = rideSkel();
+    if (hero.mode == PM_RIDE || hero.mode == PM_SPORT) {
+      sk = hero.mode == PM_RIDE ? rideSkel() : sportSkel();
       slide = {0, 0, 0};
       loc = moved(sk, base(), hero.yaw, {0, 0, 0}, 0);
       stow = 1;
@@ -2469,6 +2495,7 @@ struct Player {
       t = sized(solveBody(swimmer()), base(), look.scale);
     else {
       BodyIn b = standing(dt);
+      if (gear.on(Gear::PACK)) stow = 1;
       if (board && gear.on(Gear::DECK) && stow < .99f) hold(b);
       t = sized(solveBody(b), base(), look.scale);
     }
@@ -2523,11 +2550,12 @@ struct Player {
   // Where the carried skateboard is: under the arm, or across the back when both hands are busy.
   mutable bool put = false;  // the board is with the car or strapped to the bike, and stays there when he is thrown off
   bool carried(vec3 &p, quat &q) const {
+    const bool pack = gear.on(Gear::PACK);  // then it is strapped to that, also on a bicycle
     if (hero.riding())
-      put = true;
+      put = !pack || hero.mode != PM_BIKE;
     else if (hero.mode != PM_RAGDOLL)
       put = false;
-    if (!board || !gear.on(Gear::DECK) || put || hero.mode == PM_BOARD || (hero.mode == PM_ENTER && (stage == S_IN || (stage == S_OUT && stT < .35f)))) return false;
+    if (!board || !gear.on(Gear::DECK) || put || hero.mode == PM_BOARD || hero.mode == PM_SPORT || (hero.mode == PM_ENTER && (stage == S_IN || (stage == S_OUT && stT < .35f)))) return false;
     const vec3 *j = sk.j;
     vec3 up = norm(j[J_CHEST] - j[J_PELVIS]), rt = norm(j[J_SHR] - j[J_SHL]), f = norm(cross(up, rt));
     vec3 a = norm(f + up * .12f), lie = cross(norm(j[J_ELL] - j[J_HAL]), a), n = norm(projPlane((dot(lie, rt) < 0 ? lie : -lie) - rt * .30f - up * .03f, a)),
@@ -2535,8 +2563,11 @@ struct Player {
     quat q0 = qbasis(a, n);
     a = norm(up + rt * .35f);
     n = norm(projPlane(-f, a));
-    vec3 p1 = j[J_CHEST] - f * .155f - up * (hero.mode == PM_SWIM ? .20f : .05f);
-    float w = smooth(0, 1, stow);
+    // Without a pack it leans on his back with all four wheels. They are a hand apart on each side of the spine, where the back is already rounder, and so
+    // low that the upper pair is below the neck, where it falls away.
+    const float back = (torso(.36f, look.fem).z * (look.topT == 5 ? 1.12f : 1.08f) * look.bulk * .82f + (look.topT == 5 ? .018f : .006f)) * look.scale;
+    vec3 p1 = j[J_CHEST] - f * (pack ? .30f : back) - up * (hero.mode == PM_SWIM ? .20f : pack ? .05f : .13f * look.scale);
+    float w = pack ? 1 : smooth(0, 1, stow);
     p = lerp(p0, p1, w) - (rt + f * .5f) * (.20f * sinf(PI * w));
     q = qlerp(q0, qbasis(a, n), w);
     return true;
@@ -2617,6 +2648,25 @@ struct Player {
       R.light(m, vec3{1, .72f, .35f} * 4.f, 3.6f);
     }
   }
+  // Headlamp, and the lights he clips to whatever bicycle he rides.
+  static void lit(MB &b, const Snap &s) {
+    const bool cycle = s.mode == PM_BIKE && s.veh >= 0 && s.veh_[s.veh].kind >= 0 && VEH[s.veh_[s.veh].kind].cls == VC_BICYCLE;
+    const vec3 *j = s.sk.j;
+    const vec3 up = norm(j[J_HEAD] - j[J_CHEST]), rt = norm(j[J_SHR] - j[J_SHL]), f = norm(cross(up, rt));
+    if (gear.on(Gear::LAMP) && s.mode != PM_CAR && s.mode != PM_RIDE) {
+      const vec3 p = j[J_HEAD] + vec3{0, .075f, 0} + f * .115f;
+      const bool dark = gEnv.lamps();
+      b.st = S(0x2a2a2e, M_PLAIN, .5f), b.ball(p, {.026f, .022f, .026f}, 8, 5);
+      b.st = dark ? S(0xfff6e0, M_GLOW, .3f, 1) : S(0xd8dce0, M_METAL, .2f, 0, .8f), b.ball(p + f * .016f, {.017f, .017f, .017f}, 8, 5);
+      if (dark) R.light(p + f * .1f, {2.6f, 2.5f, 2.2f}, 26, norm(f - vec3{0, .30f, 0}), .80f);
+    }
+    if (!cycle || !gear.on(Gear::LIGHTS) || !gEnv.lamps()) return;
+    const VehS &c = s.veh_[s.veh];
+    const vec3 d = qrot(c.q, {1, 0, 0}), at = c.p + qrot(c.q, {VEH[c.kind].half.x * .62f, VEH[c.kind].seat.y + .02f, 0}), back = c.p + qrot(c.q, {-VEH[c.kind].half.x * .55f, VEH[c.kind].seat.y - .16f, 0});
+    b.st = S(0xffffff, M_GLOW, .3f, 1), b.ball(at, {.024f, .024f, .024f}, 7, 5);
+    if (fmodf(s.t, .5f) < .3f) b.st = S(0xff2010, M_GLOW, .3f, 1), b.ball(back, {.02f, .02f, .02f}, 7, 5), R.light(back - d * .1f, {1.4f, .1f, .06f}, 5);
+    R.light(at + d * .1f, {6.5f, 6.5f, 6.1f}, 40, norm(d - vec3{0, .16f, 0}), .84f);
+  }
   void draw(MB &b, const Snap &s, const View &v) {
     if (s.flags & SNF_HIDE) return;
     bool hide = false;
@@ -2631,6 +2681,7 @@ struct Player {
     if (hide || len(v.eye - s.sk.j[J_HEAD]) < .42f) return;
     drawPerson(b, s.sk, look, 0);
     drawItem(s.sk, s.item, s.aim);
+    lit(b, s);
     if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM && s.mode != PM_RIDE) fx.feet(s.sk, len(s.pos - v.eye));
   }
   // Cross hairs, or brackets round whoever is locked on. Drawn over the finished picture.
@@ -2650,7 +2701,7 @@ struct Player {
       }
       return;
     }
-    if (aimW < .3f || hero.mode != PM_FOOT) return;
+    if (aimW < .3f || hero.mode != PM_FOOT || peers()) return;
     vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f), d = aimAt - v.eye;
     float z = dot(d, f), k = ui.H * .5f / tanf(v.fov * .5f);
     if (z < .3f) return;
@@ -3179,8 +3230,9 @@ void Police::act(int k, float dt) {
         return;
       }
     } else {
-      if (g.upT < 0 && g.settled()) g.rise();
+      if (g.upT < 0 && g.settled() && (n.lie -= dt) <= 0) g.rise();
       if (g.standing()) {
+        n.lie = 0;
         n.p = g.foot;
         n.yaw = g.yaw;
         ragOf[n.rag] = -1;
@@ -3718,7 +3770,7 @@ void Police::rules(float dt) {
     const vec3 e = l.p.back(), d = norm(flat(e - l.p[l.p.size() - 2]));
     const float s = dot(flat(c.p - e), d), side = fabsf(dot(flat(c.p - e), vec3{-d.z, 0, d.x}));
     if (s > 1 && ruleS <= 1) {
-      const bool red = l.n1 >= 0 && gMap.node[l.n1].signal && !(gTown.on && inBox(l)) && gMap.lamp(l, gTime) == SG_RED && gMap.lamp(l, gTime - .6f) == SG_RED;
+      const bool red = l.n1 >= 0 && gMap.node[l.n1].signal && !(gTown.on && inBox(l)) && gMap.lamp(l, gTime) == SG_RED && gMap.lamp(l, gTime - .6f) == SG_RED && !(gTime >= gSignalJump && gTime - gSignalJump < 2);  // nor right after a menu: he has not seen that light turn
       ruleLane = -1;
       if (red && side < 3 && dot(c.v, d) > 2 && !(sim.blink == VL_RIGHT && v < 7) && pull("Red light", 325)) return;
     } else
@@ -4757,7 +4809,10 @@ void Police::draw(MB &b, const Snap &s, const View &v) {
     if (L > 130 || (dot(d, f) < -3 && L > 14)) continue;
     const Look &k = faces[n.id & 63];
     Skel q = npcSkel(n, k, s);
+    if (L < 25) footing(q, n, k, L < 8.5f);
+    if (L < 8.5f) eyesOf(n, q, s);
     drawPerson(b, q, k, lodFor(L * coarse));
+    gFace = {};
     fx.feet(q, L);
     if (L < 60) player.drawItem(q, n.item, n.pose == PK_AIM ? yawDir(n.yaw) * cosf(n.a) + vec3{0, sinf(n.a), 0} : vec3{0, 0, 0});
   }

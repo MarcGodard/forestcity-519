@@ -36,6 +36,8 @@ STOPS = {
     "downtown-snow-drive": (SNOWY, 13, 0, 0, 0, 0, SNOW + " " + DRIVE % 12, 35),
     "old-east-drive": (SUMMER, 13, 1500, 0, -420, 0, DRIVE % 12, 30),
     "old-east-walk": (SUMMER, 17, 1500, 0, -420, 0, "0.5-99:w", 20),
+    "wortley-walk": (SUMMER, 13, -330, 0, 2060, 90, "0.5-99:w", 20),
+    "wortley-lights": ("day 2026 12 18", 19, -330, 0, 2060, 90, "0.5-99:w", 17),
     "masonville-drive": (SUMMER, 13, -2100, 0, -4600, 0, DRIVE % 14, 30),
     "suburb-stand": (SUMMER, 13, -4300, 0, 4500, 30, "", 17),
     "suburb-drive": (SUMMER, 13, -4300, 0, 4500, 30, DRIVE % 13, 30),
@@ -48,6 +50,7 @@ STOPS = {
     # a Friday: sixteen cars race, the benches are full, all lamps burn. From the benches and from beside the pit wall
     "speedway-night-stands": ("day 2026 7 17", 21.6, -13622, 6, 5900, 180, "", 30),
     "speedway-night-track": ("day 2026 7 17", 21.6, -13662, 0, 5925, 0, "", 30),
+    "queens-drive": (SUMMER, 13, 480, 0, -358, 160, DRIVE % 12, 30),  # cars at both kerbs
     # what makes a game stumble, one after the other: the map, the menu, an explosion, a house that falls, a clip, somewhere else at once
     "events": (SUMMER, 13, 0, 0, 0, 160, "6:m 8:esc 10:esc 12:esc 14:put=1,12,3,0,0 15:wreck=1 18:raze=25 22:y 26:at=-4300,4500,30 30:hour=22.5 33:at=113,297,-110", 38),
     "air-takeoff": (SUMMER, 13, 7700, 0, -6085, 49, "0:ride=13 0.05-10:glide=7960,-5786,.1,40 10-99:glide=10500,-2860,400,62", 40),
@@ -58,7 +61,7 @@ STOPS = {
     "air-fast": (SUMMER, 13, -6430, 0, 4602, 0, FLY % (PLANE, -6100, 4300, 150, 5500, -4500, 150, 110), 45),
 }
 OFF = {"shadows": 1, "people": 2, "cars": 4, "leaves": 8, "depth first": 16, "screen reflections": 32, "contact shade, bloom": 64, "props": 128, "far tiles": 256,
-       "HUD": 512, "glass": 1024, "far shadows": 2048}
+       "HUD": 512, "glass": 1024, "far shadows": 2048, "stars": 4096}
 
 
 def takes(names, w=1920, h=1080, off=0, how="0,1"):

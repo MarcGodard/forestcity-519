@@ -57,6 +57,7 @@ struct Receiver {
   std::string text;
   mutable std::mutex m;
   std::string song;
+  static inline std::atomic<int> opened{0};  // for tests
   static double now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
   std::string title() const {
     std::lock_guard<std::mutex> l(m);
@@ -75,6 +76,9 @@ struct Receiver {
   }
   void open(const std::string &url) {
     close_();
+    static std::mutex one;  // two sets, two threads: between pipe and fork the ffmpeg of the other would inherit this end, and never hear that it is closed
+    std::lock_guard<std::mutex> lock(one);
+    opened++;
     int a[2], b[2];
     if (pipe(a)) return;
     if (pipe(b)) {

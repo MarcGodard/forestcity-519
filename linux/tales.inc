@@ -72,6 +72,8 @@
       }
       tale::Memory::probe = nullptr;
       wrote.insert("snaps");
+      for (auto &q : wrote)
+        if (q == "n" || q == "day" || q == "told" || q == "done" || q.compare(0, 5, "paid-") == 0) tell(s, "a note cannot be called \"" + q + "\": the save has that word");
       for (auto &q : asked)
         if (!wrote.count(q)) tell(s, "asks for the note \"" + q + "\", which no step writes (fine if a function does)");
       for (auto &q : wrote)
@@ -80,10 +82,24 @@
     }
     fprintf(stderr, "tales RESULT %zu stories, %d things to look at\n", tale::all().size(), bad);
   }
+  // With gigrun=v,1,1 beside taleplay he really drives where the story wants him in a car, and jumps only on foot.
+  static inline bool taleRoad = false;
+  static bool taleDrives(bool ask = false) {
+    const tale::Run *r = stories.run_;
+    if ((!ask && !taleRoad) || !r || r->at < 0 || r->at >= (int)r->ch.step.size() || missions.talking() || places.busy()) return taleRoad = false;
+    const tale::Step &q = r->ch.step[r->at];
+    if (hero.veh < 0 || !gDash.goalOn || (q.kind == tale::Step::TOW ? !r->hook : q.kind != tale::Step::DRIVE)) return taleRoad = false;
+    static float stands = 0;  // cannot get there: the last metres are a jump
+    stands = len(hero.v) > .5f || len(flat(gDash.goal - hero.p)) > 90 ? 0 : stands + (ask ? 1 / 60.f : 0);
+    if (stands > 25 && q.kind != tale::Step::TOW) return taleRoad = false;
+    return q.kind == tale::Step::TOW || q.slot < 0 || (missions.veh(q.slot) && missions.car[q.slot].i == hero.veh);
+  }
   static int taleOf(const std::string &s) {
     const std::string k = s.substr(0, s.find(','));
     for (size_t i = 0; i < tale::all().size(); i++)
       if (k == tale::all()[i]->key) return (int)i;
+    for (auto *q : tale::shelf())
+      if (k == q->key) return tale::all().push_back(q), stories.init(), (int)tale::all().size() - 1;
     return fprintf(stderr, "tale: there is no %s\n", k.c_str()), -1;
   }
   static bool tales(const Cue &c, bool *wish = nullptr) {  // true: it was one of them
@@ -92,7 +108,27 @@
       while (k-- && a != std::string::npos) a = c.text.find(',', a + (a > 0));
       return a == std::string::npos ? std::string() : c.text.substr(a + (a > 0));
     };
-    if (c.what == "tales") return checkTales(), true;
+    if (c.what == "tales") {
+      for (auto *s : tale::shelf()) taleOf(s->key);
+      return checkTales(), true;
+    }
+    if (c.what == "talebook") {  // as a player has them
+      for (auto *s : tale::all()) fprintf(stderr, "book: %s is on\n", s->key);
+      for (auto *s : tale::shelf()) fprintf(stderr, "book: %s is off\n", s->key);
+      return true;
+    }
+    if (c.what == "talewait") {  // the days until the next chapter of that story go by, and he stands before who gives it
+      const int i = taleOf(c.text);
+      if (i < 0 || stories.run_ || !stories.next(i) || missions.cur >= 0) return true;
+      const auto &m = stories.all_[i].m;
+      if (const int t = stories.next(i)->when.minutes(m, 370); t > 0) weeksPass(t + 1, "You did what one does");
+      const tale::Spot g = stories.giver(i);
+      if (g.none()) return true;
+      ::W.stream(g.at(), {0, 0, 0}, true);
+      player.toFoot(Player::freeNear(onLand(g.at()) + vec3{4, 0, 0}, g.at().y + 1), PI);
+      fprintf(stderr, "talewait: %s, %s: %s\n", Env::date(gEnv.day).c_str(), Env::clock(gEnv.hour).c_str(), stories.ready(i) ? "it can begin" : stories.why(i).c_str());
+      return true;
+    }
     if (c.what == "taletest") {  // a story nobody plays: the steps that no other uses yet
       using namespace tale;
       static const auto lane = [](vec3 p, float on) {  // in the lane nearest to there, on metres further
@@ -160,7 +196,7 @@
       if (gDash.goalOn) s += fmt(" goal %.0f %.0f", gDash.goal.x, gDash.goal.z);
       if (r && r->hook && hero.veh >= 0 && r->at >= 0)
         if (const Vehicle *v = missions.veh(r->ch.step[r->at].slot)) s += fmt(" [strap %.2f, %.2f m, pull %.2f, his %.1f its %.1f m/s, askew %.0f, health %.2f]", r->strap, len(r->hooks[1] - r->hooks[0]), r->pull, len(cars.v[hero.veh].v), len(v->v), fabsf(wrapPi(v->yaw() - cars.v[hero.veh].yaw())) * 57.3f, v->health);
-      fprintf(stderr, "tale %s | job %d at %.0f %.0f veh %d hp %.2f $%ld heat %.1f | %s | %s | %s: %s | %s\n", s.c_str(), missions.cur, hero.p.x, hero.p.z, hero.veh, hero.hp, hero.cash, hero.heat, gDash.task.c_str(), gDash.tipT > 0 ? gDash.tip.c_str() : "",
+      fprintf(stderr, "tale %s | job %d at %.0f %.0f mode %d veh %d hp %.2f $%ld heat %.1f | %s | %s | %s: %s | %s\n", s.c_str(), missions.cur, hero.p.x, hero.p.z, (int)hero.mode, hero.veh, hero.hp, hero.cash, hero.heat, gDash.task.c_str(), gDash.tipT > 0 ? gDash.tip.c_str() : "",
               gDash.line.empty() ? "" : gDash.line[0].who.c_str(), gDash.line.empty() ? "" : gDash.line[0].text.c_str(), gDash.big.empty() ? "" : (gDash.big[0].a + ", " + gDash.big[0].b).c_str());
       return true;
     }
@@ -238,12 +274,19 @@
       if (q->kind != tale::Step::TOW) tales(g);
       return true;
     }
+    if (c.what == "talecars") {  // those of his kind within 60 m: is one there twice?
+      std::string o;
+      for (auto &q : cars.v)
+        if (q.on && q.kind == (int)c.n[0] && len(q.p - hero.p) < 60) o += fmt(" [%d at %.0f %.0f%s%s%s%s hp %.2f]", q.id, q.p.x, q.p.z, q.mission ? " story" : "", q.his ? " his" : "", q.id == hero.veh ? " sits in it" : "", q.locked ? " locked" : "", q.health);
+      fprintf(stderr, "cars of kind %d:%s\n", (int)c.n[0], o.c_str());
+      return true;
+    }
     if (c.what == "taledent") {  // takes n[0] off the health of the car he sits in, or of the nearest within 12 m
       Vehicle *v = hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
       if (!v)
         for (auto &q : cars.v)
           if (q.on && len(q.p - hero.p) < (v ? len(v->p - hero.p) : 12)) v = &q;
-      if (v) v->health = std::max(.05f, v->health - c.n[0]);
+      if (v) v->health = std::max(c.n[0] >= 1 ? 0.f : .05f, v->health - c.n[0]);  // 1: it is done for
       return true;
     }
     if (c.what == "talego") {

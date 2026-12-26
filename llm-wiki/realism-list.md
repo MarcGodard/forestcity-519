@@ -34,31 +34,46 @@ the list when it is done. The photographs are for looking only and not in the re
 1 sun and lamps by the date, 2 light of a clear day, 3 cars (`src/car_shapes.inc`),
 4 the city from the air, by day and night (`World::farPicture()`, `Renderer::farLamps()`), 6 Thames, 7 calendar of the trees,
 8 asphalt near the eye, 10 leaves without a mirror, 11 haze, 12 clouds of each day,
+13 cars at the kerb (`src/kerb.h`), 20 highways (`src/highway.h`, `kit_highway.inc`, `roadSigns()`),
 14 fronts nobody described, 17 hydro poles and wires,
 15 lawns, 16 farmland through the year, 18 night down town, 19 shadow under cars,
-28 winter twigs. The numbers of the others stay.
+28 winter twigs, light under trees and between houses (`skyOver()` in `src/renderer.h`), snow banks (`Bank` in
+`src/kit_shops.inc`), kerbs, slabs and wear of streets, collection day (`Kit::townCollection()`),
+31 clean flat fronts of shopping streets (`src/kit_wear.inc`, brick and render in `src/renderer.h`),
+33 houses close by (`src/kit_house_parts.inc`: windows and doors that sit in the wall, gutters and spouts, porches with things on
+them, meters, coolers, bins, paths, drives of several kinds, lawns without a kerb beside a drive, garages, sheds and decks, what hangs
+out in October and December). The numbers of the others stay.
 
 ## First ten
 
 5. **Trees**: kinds of 17 and 21 m are built (`PR_TALL`, `leafy()` in `src/kit_trees.inc`), and woods have
    them at once. Those of the streets come with the next full bake (`kin()` in `tools/city_bake.py`:
    trunks of 52 and 75 cm).
-9. **People** (mostly done on branch `folk`, 2026-12-25): what is left is hair as one
-   shell with loose locks on it, laps of seated people modelled in few corners, arms that
-   are stiff at the elbow with a phone at the ear, few kinds of bags.
+9. **People** (branch `folk`, 2026-12-25): what is left is the seam where a sleeve meets the
+   trunk, a jagged line at the top of the thigh, stiff aprons and scarf ends, skirts that open at
+   the knee when running, few body shapes, hands with few poses.
 
 ## The rest, in order
 
-13. No cars at the kerb of shopping streets (`src/traffic.h:324`). Small.
-20. Highway: no concrete wall in the middle, no green signs over the road, no high masts.
 21. Every signal has the same 44 s, people get 7 s for any width (`src/map.h:641`, `:656`).
 22. Nobody hesitates at green (`src/traffic.h:1628`); some cars roll in 3 to 4 s after red.
 25. On foot 4.0 m/s without SHIFT; people walk 1.1 to 1.4 (`src/player.h:701`). Owner decides.
-26. Sound: the distant hum now follows hour and highway (`place()` in `src/audio.h`), but single cars and
-   steps drown it: Wortley at 23:00 is .7 dB quieter than at 14:00 (real: 10), the shoulder of a highway
-   5 dB quieter than a street (real: louder).
+26. Sound (branch `real-sound`, 2026-12-25): levels now come from published figures (`src/noise.h`), measured with the word `listen` and
+   `tools/sound_check.py`, heard by nobody yet. Left: more cars drive at 23:00 than in life (about .4 of those at 14:00 where the clock in
+   `src/traffic.h` says .22), so a street sinks by 3 to 7 dB and not by 10; a bus or truck at arm's length is pressed by the limiter.
 29. Hard braking for nothing, 12 to 18 times in 70 s; see the branch `jams` first.
+31. Beside the highways: reeds and high grass in the ditches, hedgerows at the fences. Everything is mown there.
+    No snow fence was seen on any photograph of the 401, 402 or the parkway, so none is built.
 30. Two of five stops on a wet road took 47 and 52 m in place of 34. Cause unknown.
+32. Shopping streets, what is left: people behind the glass are flat and stand still, the houses mirrored in it are made
+   up (`across()` in `src/renderer.h`), flat roofs seen from above have no seams, described fronts have no fire stairs
+   unless their key says so, curtain walls mirror a coarse skyline. Small each.
+35. Dundas after sunset is about twice as bright as its photograph.
+36. A worn lane still ends in a faint rectangle at some junctions.
+37. Paint of cars mirrors the sky and a coarse skyline, not the houses beside them.
+
+34. Houses, what is left: chance decides colour and porch, not the house that stands there; dormers and gables come in few shapes, no
+   gambrel, no bay over two storeys, no turret; roofs have no sag and no moss; hedges and fences are the four panels of `PR_FENCE`.
 
 ## Right as it is
 
@@ -68,4 +83,4 @@ that were feared were not seen. Crowd walks 1.05 to 1.62 m/s. Overcast sky, rain
 
 ## Not looked at
 
-Highway 401 itself, a street of factories, a path in the woods; sounds only by numbers.
+A street of factories, a path in the woods; sounds only by numbers.

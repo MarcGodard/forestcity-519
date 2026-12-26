@@ -11,6 +11,7 @@
       case TC_WATER: return S(0x4c4b38, M_RIVER, .05f, 0, .3f);
       case TC_WOOD: return S(0x4c5a30, M_GRASS, .95f);
       case TC_FARM: return S(0x9a8c50, M_GRASS, .95f);
+      case TC_HARD: return townAsphalt(.82f);
       case TC_GRAVEL: return S(0x5a5852, M_ROCK, .95f, 0, .5f);
       case TC_SETT: return S(0x6e6e70, M_STONE, .8f);
       case TC_SAND: return S(0xb8a47c, M_PLAIN, .95f);
@@ -24,7 +25,7 @@
   static float townWorn(const TownRoad &r) {
     const unsigned h = (unsigned)(r.name > 0 ? r.name : r.n0 * 31 + r.n1) * 2654435761u >> 12;
     const float u = (h & 1023) / 1023.f;
-    return r.rank == 0 ? .08f + .30f * u : r.rank <= 3 ? .10f + .70f * u : .25f + .75f * u;
+    return r.rank == 0 ? .02f + .12f * u : r.rank <= 3 ? .10f + .70f * u : .25f + .75f * u;
   }
   static Finish townAsphalt(float worn) {
     Finish f = S(0x343434, M_ASPHALT, .9f);
@@ -237,8 +238,22 @@
     bool wet[32 * 32] = {};
     const auto pits = playPits(t);
     auto lay = [&](const TownLayer &l) {
-      m.st = townGround(l.k);
+      m.st = townGround(l.stone ? TC_GRAVEL : l.k);
       const float y = townY(l.k);
+      if (l.k == TC_PAVED) {  // triangle by triangle: a yard or a plaza
+        const Finish usual = m.st;
+        for (size_t i = 0; i + 2 < l.i.size(); i += 3) {
+          const vec2 a = l.v[l.i[i]], b = l.v[l.i[i + 1]], c = l.v[l.i[i + 2]];
+          Finish f = usual;
+          yardAt((a + b + c) * (1 / 3.f), f);
+          m.st = f;
+          for (int e = 0; e < 3; e++) {
+            const uint32_t k = l.i[i + e];
+            mesh.i.push_back(m.vert({l.v[k].x, l.up.empty() ? y : l.up[k] * CURB / 255, l.v[k].y}, {0, 1, 0}, l.v[k]));
+          }
+        }
+        return;
+      }
       const uint32_t i0 = (uint32_t)mesh.v.size();
       const bool peat = l.k == TC_PATH && Waters::bog(t);  // no gravel under a boardwalk
       const auto soft = [&](vec2 v) {  // chips or sand of a playground
@@ -251,6 +266,27 @@
           if (q.wood && inSoft(q, v)) return q.f;
         return townGround(TC_WOOD);
       };
+      if (fine && (l.k == TC_WALK || l.k == TC_APRON)) {  // each triangle for itself: it knows which way its street runs, for the joints between the flags
+        for (size_t i = 0; i + 2 < l.i.size(); i += 3) {
+          const vec2 c = (l.v[l.i[i]] + l.v[l.i[i + 1]] + l.v[l.i[i + 2]]) * (1 / 3.f);
+          float best = 20, turn = 0;
+          for (int id : ids) {
+            const TownRoad &r = gTown.road[id];
+            if (r.tunnel()) continue;
+            for (size_t k = 0; k + 1 < r.p.size(); k++) {
+              const vec2 a{r.p[k].x, r.p[k].z}, e = vec2{r.p[k + 1].x, r.p[k + 1].z} - a, w = c - a;
+              if (const float d = len(w - e * clampf(dot(w, e) / std::max(.01f, dot(e, e)), 0, 1)) - r.hw; d < best) best = d, turn = atan2f(e.y, e.x);
+            }
+          }
+          turn = fmodf(turn + TAU, PI / 2) / (PI / 2);
+          m.st.emis = clampf(turn, 1 / 255.f, 1);
+          for (int k = 0; k < 3; k++) {
+            const uint32_t q = l.i[i + k];
+            mesh.i.push_back(m.vert({l.v[q].x, l.up.empty() ? y : l.up[q] * CURB / 255, l.v[q].y}, {0, 1, 0}, l.v[q]));
+          }
+        }
+        return;
+      }
       for (size_t i = 0; i < l.v.size(); i++) m.st = l.k == TC_ROAD ? townAsphalt(townWorn(ids, l.v[i])) : l.k == TC_SAND ? soft(l.v[i]) : l.k == TC_WOOD && !pits.empty() ? floor(l.v[i]) : peat ? townGround(Waters::offWalk(l.v[i]) < 4 ? TC_WOOD : l.k) : m.st, m.vert({l.v[i].x, l.up.empty() ? y : l.up[i] * CURB / 255, l.v[i].y}, {0, l.k == TC_SOFFIT ? -1.f : 1.f, 0}, l.v[i] * (l.k == TC_SETT ? 2.6f : 1.f));
       for (uint32_t i : l.i) mesh.i.push_back(i0 + i);
     };
@@ -277,13 +313,23 @@
     };
     if (fine) {
       townKerbs(t);
+      townPlates(t);
     }
-    for (vec4 e : t.edge[2]) {
+    std::vector<uint8_t> ditch(t.edge[2].size());  // a pipe under the road for a ditch: no walls. Two blocks a metre long at the edge of the asphalt only wreck cars
+    for (size_t i = 0, k; i < ditch.size(); i = k) {
+      const auto rim = [&](float x, float z) { return std::min({x - t.x0, t.x0 + Town::T - x, z - t.z0, t.z0 + Town::T - z}) < .3f; };  // goes on in the next tile
+      const auto &E = t.edge[2];
+      float run = len(vec2{E[i].z - E[i].x, E[i].w - E[i].y});
+      for (k = i + 1; k < E.size() && E[k].x == E[k - 1].z && E[k].y == E[k - 1].w; k++) run += len(vec2{E[k].z - E[k].x, E[k].w - E[k].y});
+      if (run < 3 && !rim(E[i].x, E[i].y) && !rim(E[k - 1].z, E[k - 1].w)) std::fill(ditch.begin() + i, ditch.begin() + k, 1);
+    }
+    for (size_t at_ = 0; at_ < ditch.size(); at_++) {
+      const vec4 e = t.edge[2][at_];
       m.st = S(0xa09c92, M_STONE, .85f, 0, .5f);
       wall(e, -1.1f, CURB, 0);
       const vec2 a{e.x, e.y}, b{e.z, e.w};
       const float L = len(b - a);
-      if (L < .5f || Waters::onDam((a + b) * .5f)) continue;
+      if (ditch[at_] || L < .5f || Waters::onDam((a + b) * .5f)) continue;
       if (L < 3 && std::min({a.x - gTown.x0, gTown.x1 - a.x, a.y - gTown.z0, gTown.z1 - a.y}) < 60) continue;  // a ditch under the last stretch of a road: two blocks at the kerb look like the end of a bridge
       const vec3 c{(a.x + b.x) * .5f, .55f + CURB, (a.y + b.y) * .5f};  // parapet
       const float yaw = atan2f(b.y - a.y, b.x - a.x);
@@ -334,7 +380,7 @@
       if (len(b - a) > .05f)
         for (float s : {-1.f, 1.f}) {
           const TownClass road = (TownClass)t.hit(c.x + n.x * s * .16f, c.y + n.y * s * .16f), land = (TownClass)t.hit(c.x - n.x * s * .16f, c.y - n.y * s * .16f);
-          if (!bank && road == TC_ROAD && !Town::low(land) && land != TC_WATER && land != TC_N) q.land = land, q.n = n * s;
+          if (!bank && road == TC_ROAD && !Town::low(land) && land != TC_WATER && land != TC_HARD && land != TC_N) q.land = land, q.n = n * s;
         }
       if (q.n.x || q.n.y) at[key(a)].push_back((int)k.size()), at[key(b)].push_back((int)k.size());
       k.push_back(q);
@@ -372,10 +418,22 @@
           k.push_back({a, b, n, {CURB, CURB}, stone ? out : TC_BANK});
         }
     }
-    const Finish face = S(0x99958b, M_STONE, .85f, 0, 1);
+    const Finish face = S(0x99958b, M_STONE, .85f, 0, .9f);
     for (size_t i = 0; i < k.size(); i++) {
       const Kerb &q = k[i];
       m.st = face;
+      if (q.land == TC_ROAD && len(q.b - q.a) > .05f) {  // a garden comes down to the drive beside it, without a kerb
+        const vec2 d = norm(q.b - q.a), n{-d.y, d.x}, c = (q.a + q.b) * .5f;
+        for (float s : {1.f, -1.f}) {
+          const vec2 lo = c + n * (s * .16f), hi = c - n * (s * .16f);
+          if (t.hit(lo.x, lo.y) != TC_LOT || t.hit(hi.x, hi.y) != TC_YARD) continue;
+          const vec2 a = q.a - d * .04f, b = q.b + d * .04f;
+          m.st = townGround(TC_YARD);
+          const float off[] = {-.08f, .015f, .07f, .21f}, y[] = {CURB + .004f, CURB + .002f, CURB * .78f, .016f};  // over the top of the kerb first: its face must not show
+          for (int j = 0; j < 3; j++) groundQuad(m, a + n * (s * off[j]), b + n * (s * off[j]), b + n * (s * off[j + 1]), a + n * (s * off[j + 1]), y[j], y[j + 1], true);
+          m.st = face;
+        }
+      }
       for (float s : {0.f, 1.f}) {
         const vec3 A{s ? q.b.x : q.a.x, -.02f, s ? q.b.y : q.a.y}, B{s ? q.a.x : q.b.x, -.02f, s ? q.a.y : q.b.y};
         if (q.land == TC_ROAD) m.quad(A, B, {B.x, q.up[s ? 0 : 1], B.z}, {A.x, q.up[s ? 1 : 0], A.z});
@@ -409,13 +467,60 @@
       m.quad(a0 + lo, b0 + lo, b0 + hi, a0 + hi), m.quad(b0 + lo, a0 + lo, a0 + hi, b0 + hi);
       strip(.04f, CURB - .035f, 0, CURB + .006f, 0, .05f);  // the round of it, four centimetres into the street: the grass lies as high as the kerb and would show through
       strip(0, CURB + .006f, -.15f, CURB + .006f, .05f, .20f);
-      m.st = S(0x8f8b80, M_STONE, .85f, 0, 1);
+      m.st = S(0x8f8b80, M_STONE, .85f, 0, .95f);
       strip(.30f, .006f, 0, .006f, 0, .30f);
+      if (L > 1.2f && (((int)floorf(q.a.x * 3) * 31 + (int)floorf(q.a.y * 3) * 17) % 97 + 97) % 97 < std::min(60.f, L * 2.2f)) {  // where the rain runs off
+        const vec2 u = (q.b - q.a) * (1 / L), c = (q.a + q.b) * .5f;
+        const float yaw = atan2f(u.y, u.x);
+        MB g = mb();
+        g.X = mAt({c.x + q.n.x * .16f, .006f, c.y + q.n.y * .16f}, yaw);
+        g.st = S(0x17171a, M_PLAIN, .9f);
+        g.quad({-.31f, .003f, .145f}, {.31f, .003f, .145f}, {.31f, .003f, -.145f}, {-.31f, .003f, -.145f});
+        g.st = S(0x4e4a45, M_PLAIN, .6f);
+        for (int b = 0; b <= 7; b++) {
+          const float x = -.30f + b * .6f / 7;
+          g.quad({x - .017f, .006f, .15f}, {x + .017f, .006f, .15f}, {x + .017f, .006f, -.15f}, {x - .017f, .006f, -.15f});
+        }
+        for (float z : {-.14f, .14f}) g.quad({-.32f, .006f, z + .018f}, {.32f, .006f, z + .018f}, {.32f, .006f, z - .018f}, {-.32f, .006f, z - .018f});
+      }
       if (q.land == TC_GRASS || q.land == TC_YARD) {
         m.st = townGround(q.land), m.st.param = .3f;
         strip(-.15f, CURB + .003f, -.60f, CURB + .003f, 0, 1);
       }
     }
+  }
+  // Plates with studs where people step off the kerb, for those who cannot see it: red here
+  void townPlates(const TownTile &t) {
+    MB m = mb();
+    for (auto &g : crossings(t))
+      for (float s : {-1.f, 1.f}) {
+        const vec2 u = g.second, n = vec2{-u.y, u.x} * s;
+        const auto low = [&](vec2 p) {
+          const TownClass k = (TownClass)t.hit(p.x, p.y);
+          return k == TC_ROAD || k == TC_DECK || k == TC_SETT;
+        };
+        if (!low(g.first)) continue;
+        float o = 2;
+        while (o < 16 && low(g.first + n * o)) o += .05f;
+        if (o >= 16) continue;
+        for (float x : {-.64f, .64f}) {
+          const vec2 c = g.first + n * (o + .62f) + u * x;
+          bool ok = true;
+          for (float a : {-.6f, .6f})
+            for (float b : {-.3f, .3f}) ok &= t.hit(c.x + u.x * a + n.x * b, c.y + u.y * a + n.y * b) == TC_WALK;
+          if (!ok) continue;
+          m.X = mAt({c.x, CURB + .004f, c.y}, atan2f(u.y, u.x));
+          m.st = S(0x9c4a30, M_PLAIN, .85f);
+          m.quad({-.60f, 0, .30f}, {.60f, 0, .30f}, {.60f, 0, -.30f}, {-.60f, 0, -.30f});
+          m.st = S(0xa9553a, M_PLAIN, .7f);
+          for (int i = 0; i < 12; i++)
+            for (int j = 0; j < 6; j++) {
+              const float X = -.55f + i * .1f, Z = -.25f + j * .1f;
+              m.quad({X - .018f, .006f, Z + .018f}, {X + .018f, .006f, Z + .018f}, {X + .018f, .006f, Z - .018f}, {X - .018f, .006f, Z - .018f});
+            }
+        }
+      }
+    m.X = mat4();
   }
   // The lanes, a hand's breadth of nothing above their road: the shader learns from them where wheels run, see M_ASPHALT there.
   void townWear(const TownTile &t, const TownRoad &r0, int id) {
@@ -448,15 +553,22 @@
       for (size_t i = 1; i < n; i++) {
         const float at = l.s[i - 1], d = l.s[i] - at, s0 = std::max(a, at), s1 = std::min(l.s[i], L - b);
         if (s1 - s0 < .05f || std::max(out(i) - in(i), out(i - 1) - in(i - 1)) < .2f) continue;
-        const int c = std::max(1, (int)ceilf((s1 - s0) / 16));
-        for (int j = 0; j < c; j++) {
-          const float t0 = (lerp(s0, s1, (float)j / c) - at) / d, t1 = (lerp(s0, s1, (j + 1.f) / c) - at) / d;
+        constexpr float FADE = 7;  // towards a junction the tracks part: there the wear runs out, told by the roughness from .977 to 1
+        for (float x0 = s0, x1; x0 < s1 - .01f; x0 = x1) {
+          x1 = std::min(s1, x0 + 16);
+          for (float e : {a + FADE, L - b - FADE})
+            if (e > x0 + .05f && e < x1 - .05f) x1 = e;
+          const float t0 = (x0 - at) / d, t1 = (x1 - at) / d;
+          const auto worn = [&](float x) { m.st.rough = lerp(.977f, 1.f, sat(std::min(x - a, L - b - x) / FADE)); };
           const vec3 up{0, Y, 0}, A = lerp(C[i - 1], C[i], t0) + up, B = lerp(C[i - 1], C[i], t1) + up, q = (A + B) * .5f, u = lerp(l.n[i - 1], l.n[i], t0), v = lerp(l.n[i - 1], l.n[i], t1);
           if (q.x < t.x0 || q.z < t.z0 || q.x >= t.x0 + Town::T || q.z >= t.z0 + Town::T) continue;
           const float i0_ = lerp(in(i - 1), in(i), t0), i1_ = lerp(in(i - 1), in(i), t1), o0 = lerp(out(i - 1), out(i), t0), o1 = lerp(out(i - 1), out(i), t1), m0 = lerp(mid(i - 1), mid(i), t0), m1 = lerp(mid(i - 1), mid(i), t1);
+          worn(x0);
           const uint32_t i0 = m.vert(A + u * o0, {0, 1, 0}, {seed + at + t0 * d, o0 - m0});
+          worn(x1);
           m.vert(B + v * o1, {0, 1, 0}, {seed + at + t1 * d, o1 - m1});
           m.vert(B + v * i1_, {0, 1, 0}, {seed + at + t1 * d, i1_ - m1});
+          worn(x0);
           m.vert(A + u * i0_, {0, 1, 0}, {seed + at + t0 * d, i0_ - m0});
           for (int e : {0, 1, 2, 0, 2, 3}) mesh.i.push_back(i0 + e);
         }
@@ -738,9 +850,9 @@
             for (float s : {-1.f, 1.f}) broken(x0, x1, 9, .11f, Y_, [&](size_t k) { return s > 0 ? R[k] - .26f : Q[k] + .26f; }, wide);
         }
       }
-      if (r.yellow && !r.bike[1].kind && !l.rim[1].empty()) strip(x0, x1, .12f, Y_, [&](size_t k) { return l.rim[1][k]; });  // against the traffic coming the other way
+      if (r.yellow && !r.bike[1].kind && !l.rim[1].empty()) strip(x0, x1, r.rank ? .12f : .16f, r.rank ? Y_ : 0xd79a22u, [&](size_t k) { return l.rim[1][k]; });  // against the traffic coming the other way
       if (r.rank < 2 || (!r.town() && (r.rank <= 3 || r.spd > 16))) {
-        if (!l.rim[0].empty() && !r.bike[0].kind) strip(x0, x1, .12f, W_, [&](size_t k) { return l.rim[0][k]; });
+        if (!l.rim[0].empty() && !r.bike[0].kind) strip(x0, x1, r.rank ? .12f : .16f, r.rank ? W_ : 0xe8e8e2u, [&](size_t k) { return l.rim[0][k]; });
         if (!r.yellow && !r.bike[1].kind && !l.rim[1].empty()) strip(x0, x1, .12f, r.back ? W_ : Y_, [&](size_t k) { return l.rim[1][k]; });
       }
       // ---- between lanes of one direction: white, unbroken for the last metres before a light ----
@@ -860,14 +972,41 @@
       const vec3 d = norm(flat(r.p[std::min(i + 1, n - 1)] - r.p[i ? i - 1 : 0]));
       return vec3{-d.z, 0, d.x};
     };
-    auto half = [&](size_t i) { return r.line && (!i || i + 1 == n) ? r.line->half[i > 0] : r.hw; };
+    // the 401 and 402 keep their hard shoulders on banks and bridges, where nothing runs beside them
+    const char *name = gTown.text(r.name);
+    std::vector<float> aside(n);
+    if (!tracks && !r.back && (!strcmp(name, "HIGHWAY 401") || !strcmp(name, "HIGHWAY 402")))
+      for (size_t i = 0; i < n; i++) {
+        const vec3 c = gTown.up(r.p[i], r.atop), u = nrm(i);
+        aside[i] = 3;
+        for (float o : {-r.hw - 3.4f, -r.hw - 1.7f, r.hw + 1.7f, r.hw + 3.4f}) {
+          const vec3 q = c + u * o;
+          for (int id : gTown.roadsIn[(size_t)gTown.iz(q.z) * gTown.nx + gTown.ix(q.x)]) {
+            const TownRoad &w = gTown.road[id];
+            for (size_t k = 1; k < w.p.size() && aside[i] > 0; k++) {
+              const vec3 a = w.p[k - 1], e = flat(w.p[k] - a), d = flat(q - a);
+              const float f = clampf(dot(d, e) / std::max(.01f, dot(e, e)), 0, 1);
+              if (len(d - e * f) < w.hw + .2f && fabsf(gTown.up(lerp(a, w.p[k], f), w.atop).y - c.y) < 2.5f) aside[i] = 0;
+            }
+          }
+        }
+      }
+    auto lanes = [&](size_t i) { return r.line && (!i || i + 1 == n) ? r.line->half[i > 0] : r.hw; };
+    auto half = [&](size_t i) { return lanes(i) + aside[i]; };
     for (size_t i = 0; i + 1 < n; i++) {
       const vec3 a = gTown.up(r.p[i], r.atop), b = gTown.up(r.p[i + 1], r.atop);
       const float ha = r.p[i].y, hb = r.p[i + 1].y;  // above the ground
       if ((ha < .02f && hb < .02f && !(r.atop && r.bridge())) || !inTile((a + b) * .5f)) continue;
       const vec3 na = nrm(i) * half(i), nb = nrm(i + 1) * half(i + 1), u{0, .012f, 0};
       m.st = tracks ? S(0x6c7e40, M_GRASS, .95f) : townAsphalt(townWorn(r));
-      m.quad(a + na + u, b + nb + u, b - nb + u, a - na + u);
+      if (aside[i] + aside[i + 1] > 0) {
+        const vec3 ma = nrm(i) * lanes(i), mb_ = nrm(i + 1) * lanes(i + 1);
+        m.quad(a + ma + u, b + mb_ + u, b - mb_ + u, a - ma + u);
+        m.st = townGround(TC_HARD);
+        m.quad(a + na + u, b + nb + u, b + mb_ + u, a + ma + u);
+        m.quad(a - ma + u, b - mb_ + u, b - nb + u, a - na + u);
+      } else
+        m.quad(a + na + u, b + nb + u, b - nb + u, a - na + u);
       const bool span = r.bridge() && (r.atop || std::min(ha, hb) > 1.4f);  // atop: it begins on top of a wall, see underpass.h
       const float da = a.y - 1.2f, db = b.y - 1.2f;
       m.st = span ? S(0xa8a49a, M_STONE, .85f, 0, .5f) : S(0x6c7e40, M_GRASS, .95f);
@@ -1374,6 +1513,7 @@
       if (round(i)) return true;
       return h.kind == TB_ROW && len(l.p[(i + 1) % n] - l.p[i]) > 9;
     };
+    std::vector<char> edged(n);  // walls that put up a roof edge of their own
     for (int i = 0; i < n; i++) {
       const vec2 a = l.p[i], b = l.p[(i + 1) % n];
       const float w = len(b - a);
@@ -1460,7 +1600,14 @@
       }
       if (shut(i)) {
         m.st = S(rgb(l.wall) * .85f, M_BRICK, .9f, 0, .5f);
-        flatWall(m, 0, w, 0, total);
+        if (fine) agedWall(m, 0, w, 0, total, 0, .7f);
+        else flatWall(m, 0, w, 0, total);
+        continue;
+      }
+      if (l.face[i] == FC_REAR && l.floors && l.floors < 4 && w > 2 && (h.kind == TB_ROW || h.kind == TB_OFFICE) && freeWall(a, b)) {
+        const vec2 d = (b - a) * (1 / w), c = (a + b) * .5f + vec2{-d.y, d.x} * 2.2f;
+        if (const TownClass t = gTown.at(c.x, c.y); h.kind == TB_ROW && (t == TC_WALK || t == TC_PAVED)) edged[i] = total > std::min(l.G, total) + 2, sideWall(m, l, w, total, h.seed * 17 + i, fine);  // round the corner people walk by: no back door there
+        else rearWall(m, l, w, total, h.seed * 17u + i, fine);
         continue;
       }
       m.st = wallOf(l);
@@ -1473,15 +1620,20 @@
     for (int i = 0; i < n; i++) {  // parapet
       const vec2 a = l.p[i], b = l.p[(i + 1) % n];
       const float w = len(b - a);
-      if (w < .3f || (rowed(i) && (l.face[i] >= FC_STREET || !shopsOn(h, (2 * n - 2 - i) % n).empty()))) continue;  // townRow has put up its own
+      if (w < .3f || edged[i] || (rowed(i) && (l.face[i] >= FC_STREET || !shopsOn(h, (2 * n - 2 - i) % n).empty()))) continue;  // townRow has put up its own
       const vec3 rr{(b.x - a.x) / w, 0, (b.y - a.y) / w};
       MB m = facade({a.x, CURB + total, a.y}, rr, cross(rr, vec3{0, 1, 0}));
-      m.st = plain || h.kind == TB_STORE ? S(boxEdge(h), M_METAL, .6f, 0, .2f) : S(rgb(h.kind == TB_ROW ? l.wall : l.trim) * .95f, M_STONE, .9f, 0, .5f);
+      m.st = plain || h.kind == TB_STORE ? S(boxEdge(h), M_METAL, .6f, 0, .2f) : h.kind == TB_ROW ? wallOf(l, .9f) : S(rgb(l.trim) * .95f, M_STONE, .9f, 0, .5f);
       flatWall(m, 0, w, 0, ph);
       m.quad({w, 0, -.25f}, {0, 0, -.25f}, {0, ph, -.25f}, {w, ph, -.25f});
-      if (fine) m.bbox({0, ph, -.3f}, {w, ph + .08f, .06f}, 3);
+      if (fine) {
+        static const unsigned cap[] = {0x55585a, 0x8a8c8a, 0x9a9484, 0x3a3c3e, 0xa8a498};  // sheet metal or tiles on it
+        if (h.kind == TB_ROW) m.st = S(cap[h.seed % 5], M_METAL, .6f);
+        m.bbox({0, ph, -.3f}, {w, ph + .08f, .06f}, 3);
+      }
     }
     if (fine) {
+      roofGear(h, CURB + total, h.seed);
       townSolid(h, 0, CURB + total);
       const TownBox b = townBox(h.p, 0);
       if (b.a * b.b > 60)
@@ -1528,27 +1680,9 @@
       while (j < mods.size() && !known[j] && (mods[j].x + mods[j].w - x0 < 7.5f || (r.chance(.35f) && mods[j].x + mods[j].w - x0 < 12))) j++;
       if (j < mods.size() && !known[j] && W - mods[j].x < 3) j = mods.size();
       const float x1 = j < mods.size() ? mods[j].x : W, w = x1 - x0;
-      Lot q = l;
-      q.seed = (seed * 5 + (int)i * 7) % 60;
-      q.style = (int)"\0\7\0\1\2\7\0"[r.i(7)];
-      q.wall = gTown.shade("pal_row", r.i(97), {0xb8a884, 0xc4b894, 0x8a5040, 0x7c4638, 0xaca080, 0x6e4036, 0x98705c, 0xc8c0a8});
-      const float up = std::max(0.f, r.r(-.6f, 1.5f));
-      const unsigned trim = gTown.shade("pal_trim", r.i(97), {0xc8bea6, 0x3c3632, 0x2f4a40, 0x9a9284, 0x5c2a26, 0xd8d4c8, 0x4a5660});
       MB p = m;
       p.X = m.X * mTrans({x0, 0, 0});
-      townWindows(p, q, w, l.G, total, r.r(2.2f, 3.0f));
-      p.st = wallOf(q);
-      flatWall(p, 0, w, total, total + .7f + up, .02f);
-      p.quad({w, total, -.3f}, {0, total, -.3f}, {0, total + .7f + up, -.3f}, {w, total + .7f + up, -.3f});
-      for (float s : {.02f, w - .02f}) p.quad({s, total, -.3f}, {s, total, .02f}, {s, total + .7f + up, .02f}, {s, total + .7f + up, -.3f}), p.quad({s, total, .02f}, {s, total, -.3f}, {s, total + .7f + up, -.3f}, {s, total + .7f + up, .02f});
-      p.st = S(trim, M_PLAIN, .75f);
-      const float d = r.r(.25f, .6f), y = total + .35f + up;
-      p.bbox({.07f, y, -.36f}, {w - .07f, y + .38f, d}, 0);
-      if (fine) {
-        for (float x = .3f; x < w - .2f; x += .75f) p.bbox({x - .08f, y - .4f, 0}, {x + .08f, y, d * .8f}, 16);
-        p.st = wallOf(q, .92f);
-        for (float x : {0.f, w - .4f}) p.bbox({x, l.G + .15f, 0}, {x + .4f, y - .1f, .1f}, 16);
-      }
+      knownFront(p, plainFront(seed * 5 + (int)i * 7, w, l.floors, l.F), w, l.G, total, seed + (int)i, fine);
       i = j;
     }
   }
@@ -1855,7 +1989,7 @@
     if (h.plan.style) return townStyled(h, fine);
     if (h.kind != TB_POLICE && townKnown(h, fine)) return h.kind == TB_HOUSE ? void() : shopBoards(h, 3.25f);
     if (h.kind == TB_POLICE) return townPolice(h, fine);
-    if (h.kind == TB_HOUSE || h.kind == TB_SHED) return h.kind == TB_SHED && !fine ? void() : townHouse(h, fine);
+    if (h.kind == TB_HOUSE || h.kind == TB_SHED) return h.kind == TB_SHED ? homeShed(h, fine) : townHouse(h, fine);
     if (h.kind != TB_CANOPY) {
       townBlock(h, fine);
       if (h.kind == TB_CIVIC || h.kind == TB_STATION) shopBoards(h, 3.6f);  // a library or fire hall has its name on the wall and no shop windows
@@ -1997,6 +2131,56 @@
     static const int tk[] = {PR_TREE_A, PR_TREE_B, PR_TREE_C};
     for (auto &q : t.tree)
       if (q.size == 150 && !oddClear(q.p)) plant(tk[q.kind % 3], q);
+    townCollection(t, free);
+  }
+  // On one working day of the week, each neighbourhood on another, what people throw away stands in front of their houses. Last of all props, as they differ from day to day.
+  template <class F>
+  void townCollection(const TownTile &t, F &&free) {
+    const int day = Env::weekday(gEnv.day);
+    if (day < 1 || day > 5) return;
+    std::vector<vec4> kerb;  // where a lawn or a pavement begins, and away from the road
+    for (vec4 e : t.edge[0]) {
+      const vec2 a{e.x, e.y}, b{e.z, e.w}, mid = (a + b) * .5f;
+      if (len(b - a) < .6f) continue;
+      const auto &ids = gTown.roadsIn[(size_t)gTown.iz(mid.y) * gTown.nx + gTown.ix(mid.x)];
+      if (std::none_of(ids.begin(), ids.end(), [&](int id) { return offRoad(gTown.road[id], mid) < gTown.road[id].hw + 1.2f; })) continue;  // side of a driveway
+      const vec2 d = norm(b - a);
+      vec2 n{-d.y, d.x};
+      const auto land = [&](float o) {
+        const TownClass k = (TownClass)t.hit(mid.x + n.x * o, mid.y + n.y * o);
+        return k == TC_WALK || k == TC_GRASS || k == TC_YARD;
+      };
+      if (!land(.3f)) n = n * -1.f;
+      if (land(.3f) && land(1)) kerb.push_back(e);
+    }
+    for (auto &h : t.house) {
+      if (h.kind != TB_HOUSE || !h.shop.empty() || h.p.empty()) continue;
+      vec2 c{0, 0};
+      for (vec2 p : h.p) c = c + p * (1.f / h.p.size());
+      if ((((int)floorf(c.x / 700) * 7 + (int)floorf(c.y / 700) * 3) % 5 + 5) % 5 + 1 != day) continue;
+      Rng r(h.seed * 31 + gEnv.day / 7);
+      if (r.chance(.22f)) continue;
+      float best = 26;
+      vec2 at{0, 0}, d{1, 0}, n{0, 1};
+      for (vec4 e : kerb) {
+        const vec2 a{e.x, e.y}, u = vec2{e.z, e.w} - a, w = c - a, q = a + u * clampf(dot(w, u) / std::max(.01f, dot(u, u)), 0, 1);
+        if (const float l = len(c - q); l < best) best = l, at = q, d = norm(u), n = norm(c - q);
+      }
+      if (best >= 26) continue;
+      n = vec2{-d.y, d.x} * (dot(vec2{-d.y, d.x}, n) < 0 ? -1.f : 1.f);
+      const float x0 = r.r(-3.5f, 3.5f);
+      const auto put = [&](int kind, float x, float o, float turn) {
+        const vec2 q = at + d * (x0 + x) + n * o;
+        const TownClass k = (TownClass)t.hit(q.x, q.y);
+        if ((k == TC_GRASS || k == TC_YARD || k == TC_WALK) && free(vec3{q.x, CURB, q.y})) prop(kind, {q.x, CURB, q.y}, atan2f(-n.x, n.y) + turn);
+      };
+      float x = 0;
+      const float o = gEnv.snow > .5f ? 1.6f : .75f;  // behind the bank
+      if (r.chance(.75f)) put(PR_BAGS, x, o, r.r(0, 6)), x += .95f;
+      if (r.chance(.35f)) put(PR_CAN, x, o + r.r(-.1f, .15f), r.r(-.4f, .4f)), x += .65f;
+      for (int k = r.chance(.8f) + r.chance(.45f); k--;) put(PR_BLUEBOX, x, o + r.r(-.12f, .12f), r.r(-.35f, .35f)), x += .72f;
+      if (r.chance(.55f)) put(PR_GREENBIN, x, o + r.r(-.1f, .1f), r.r(-.5f, .5f));
+    }
   }
   static constexpr float ARM_HI = 12.4f, ARM_LO = 11.3f;  // crossarms of a pole on a main road
   static bool mainPole(vec2 p) {
@@ -2313,6 +2497,7 @@
     townLand(t, fine);
     townRoads(t, ids, fine);
     townRails(t, fine);
+    townHighway(t, fine);
     townUnder(t, fine);
     for (size_t i = 0; i < t.house.size(); i++) townStands(t, (int)i, fine);
     townThings(t, fine);
@@ -2325,7 +2510,9 @@
       const Mark m = mark();
       townFurniture(t, ids);
       townStalls(t);
+      homeGrounds(t);
       townYards(t);
+      townDocks(t);
       drape(m);
       townWorks(t, ids);
       townFences(t);
@@ -2340,6 +2527,8 @@
       townLedges(t);
     }
     waterPlaces(t);
+    sportPlaces(t);
+    if (!farView && fairTown() && fairAt(0, 0).x >= t.x0 && fairAt(0, 0).y >= t.z0 && fairAt(0, 0).x < t.x0 + Town::T && fairAt(0, 0).y < t.z0 + Town::T) fairSolids();
     farView = false;
   }
   // Seen beyond the tiles that are loaded: land by colour, and whatever is tall.
