@@ -43,13 +43,22 @@ Run it again only when the map's water changes.
 - `quays` in `tools/cities/london-on.json`: river walls out of the City's layer Walls, on their true line
   (within 7 m of the shore, the West London dyke up to 26 m). Before a wall lies low ground down to the
   water, as the aerial photographs show; paths on it go down with it. `rail`: 1 where one is known or
-  likely. What a wall is made of is guessed but for the Forks. `shores_as_they_are`: boxes that keep
+  likely. What a wall is made of is guessed but for the Forks. The low ground is the strip between wall and
+  nearest water, never past another wall, and runs out to nothing where it ends in a lawn. Where the map
+  has the wall standing in the river, the land is filled up to it: the wall is surveyed, the shore is not. `shores_as_they_are`: boxes that keep
   upright shores. `riversteps` among the things: the City's steps down a bank.
+- A bank ends at the first path, street or lot. Going on behind it dug a pit there. It ends at the mouth
+  of a pipe as well (`behind()`), or the head wall stood on a hill of its own. A creek that just stops
+  near a street or a lot has a pipe there; a ditch under the edge of a street is moved out beside it.
+- What cracks the ground: a long side with no corners on it (a splinter carries the depth of its far end
+  along it), one of two neighbours simplified after they were cut, and `segmentize()` of a polygon, which
+  mends the result and may drop most of it. Use it on the outline.
+- The two tiles at an edge may have other rings: both put a corner there every two metres.
 - A path crosses a creek on planks, and a river where the map has a bridge; a lane goes over a culvert.
 - A layer of a tile with bit 128 in its class has a number for each corner: centimetres below the land, for
   water the depth of its bed. Bit 128 in the overview: a bank in this cell. All corners and indices
   are stored as steps, low bytes first, triangles from neighbour to neighbour (`lace()`), which made room
-  for the banks: a sample of 400 tiles is as large with them as it was without.
+  for the banks: since the shores wave they take some 10 % all the same. `squeeze()` at the end of a bake wins 4 % back.
 
 ## In the game
 
@@ -64,5 +73,9 @@ Run it again only when the map's water changes.
 - Wading below 1.15 m, else he swims. A car fords what does not reach its middle.
 
 ## Tests
+
+`uv run tools/city_ground.py cities/london-on.city all` after every bake that touches land, lots or water:
+grooves, ridges, holes, steps, tiles that do not meet. The first full bake had 2,175 grooves, 419 steps and 79
+seams; 26 Dec 2026: 1,833, 119 and 16, nearly all of them ditches and steep banks. Growth is the alarm.
 
 Lines for `GRIDLOCK_SHOTS`, see `linux/banks.inc`: `shorescan`, `shorewalk`, `shorekeep`.

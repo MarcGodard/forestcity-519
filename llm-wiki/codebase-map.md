@@ -254,6 +254,7 @@ Trust the files over this table when they disagree.
 | `tools/city_speedway.py` | outlines, ground and drivers' line of the speedway into `tools/cities/<name>.speedway.json`, which the bake puts into the pack |
 | `tools/city_banks.py` | profiles of every creek and shore out of the federal lidar, once, into `tools/cities/<name>.banks.json` |
 | `tools/city_shore.py` | the slopes beside water, for the baker; see [banks](banks.md) |
+| `tools/city_ground.py` | looks for grooves, holes, steps and seams in the ground of a pack, and draws it from above; run it after a bake |
 | `tools/city_land.py` | federal lidar as height points every 16 m where the City has no contour lines |
 | `tools/city_houses.py` | year, kind, storeys, roof, garage, door and driveway of every house, out of the heritage register, the dates of the sewers, the lidar and the city's base map; used by the baker, or alone on the pack that is there |
 | `tools/city_bake.py` | build `cities/<name>.city`; `VERSION` must match the reader |

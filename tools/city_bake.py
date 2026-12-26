@@ -1004,7 +1004,12 @@ def tile(ij):
     if race: keep_ = unary_union([road, serv, walk, verge, water, blds, track]); gravel = unary_union([less(gravel, track), less(cut(G.oval["gravel"], M), keep_)])
     bank = less(less(unary_union([gravel, track]).buffer(RISE, join_style=2, mitre_limit=2), keep_), gravel) if bare_ or race else Polygon()
     dirt = U([l.buffer(w, quad_segs=2) for l, w in pick("dirt", M)])
-    lot = U(pick("lot", M)); pave = U(pick("paved", M)); isle_ = []
+    lot = U(pick("lot", M)); pave = U(pick("paved", M)); isle_ = []; walled = blds; slabs = [q[0] for q in pick("bld", M) if q[1] & 63 == CANOPY and q[10] <= 0]
+    if slabs:  # a lot leaves out every building, and a roof without walls stood over a lawn: by a lot or a drive the lot goes on below it and round it, elsewhere it has a slab
+        ground = unary_union([q for q in (lot, serv) if not q.is_empty]); by = [g for g in slabs if not ground.is_empty and g.distance(ground) < 9]; slabs = [g for g in slabs if not any(g is q for q in by)]
+        if by:
+            walled = U([q[0] for q in pick("bld", M) if not any(q[0] is g for g in by)]); near = unary_union([g.buffer(12) for g in by])
+            lot = unary_union([lot, less(less(unary_union([*[g.buffer(4, join_style=2) for g in by], cut(unary_union([ground, *by]).buffer(4.5, join_style=2).buffer(-4.5, join_style=2), near)]), walled), unary_union([q for q in (road, walk, verge, water) if not q.is_empty]))])
     if not lot.is_empty:  # a tree on a parking lot has an island, and one that is green all the way down a wide one: the game cuts leaves away that hang over asphalt
         shapely.prepare(lot); isle_ = [p.buffer(3 if G.kin.get((p.x, p.y), (0, 0))[0] > 0 else 1.7, quad_segs=1) for p in pick("tree", M) if lot.contains(p)]
         if isle_: lot = less(lot, unary_union(isle_))
@@ -1030,13 +1035,8 @@ def tile(ij):
     if not isles.is_empty:
         for g in polys(cut(isles, kerbs)): take(PAVED if survey.width(g) < 2.3 else GRASS, g)
     if not dk.is_empty: take(DECK, cut(less(cut(serv, water), walk), b)); take(PATH, cut(span, b))
-    take(WATER, water); take(APRON, cut(G.oval["slab"], track) if race else track); take(LOT, track); take(SETT, cut(road, U([LineString(r["p"]).buffer(r["hw"] + .1, cap_style=2) for r in low if r["sett"]]))) ; take(ROAD, road); take(APRON, apron); take(LOT, serv); take(SAND, pit); walk = unary_union([walk, slab]) if not slab.is_empty else walk; take(WALK, walk); take(LOT, less(lot, blds)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave)
-    # a roof without walls: lot() and yards leave out every building, and it stood over a lawn. By a lot or a drive the lot goes on below it and round it, elsewhere it has a slab
-    roofs = [q[0] for q in pick("bld", M) if q[1] & 63 == CANOPY and q[10] <= 0]
-    if roofs:
-        ground = unary_union([q for q in (lot, serv) if not q.is_empty]); by = [g for g in roofs if not ground.is_empty and g.distance(ground) < 9]; solid = U([q[0] for q in pick("bld", M) if q[1] & 63 != CANOPY])
-        if by: take(LOT, less(unary_union([unary_union([g.buffer(4, join_style=2) for g in by]), cut(unary_union([ground, *by]).buffer(4.5, join_style=2).buffer(-4.5, join_style=2), unary_union([g.buffer(12) for g in by]))]), solid))
-        take(PAVED, unary_union([g.buffer(.3, join_style=2) for g in roofs]))
+    take(WATER, water); take(APRON, cut(G.oval["slab"], track) if race else track); take(LOT, track); take(SETT, cut(road, U([LineString(r["p"]).buffer(r["hw"] + .1, cap_style=2) for r in low if r["sett"]]))) ; take(ROAD, road); take(APRON, apron); take(LOT, serv); take(SAND, pit); walk = unary_union([walk, slab]) if not slab.is_empty else walk; take(WALK, walk); take(LOT, less(lot, walled)); take(GRAVEL, gravel); take(BANK, bank); take(PATH, path); take(PAVED, pave)
+    if slabs: take(PAVED, unary_union([g.buffer(.3, join_style=2) for g in slabs]))
     take(GRASS, isle_)
     take(SAND, U(pick("sand", M))); take(GRAVEL, U(pick("earth", M)));  # sand glares from the air like a beach
     take(PITCH, U(pick("pitch", M))); take(SAND, dirt); take(WOOD, U(pick("wood", M))); take(GRASS, green)
@@ -1115,7 +1115,7 @@ def tile(ij):
                     o += [(*a, *e) for a, e in zip(C_, C_[1:]) if a != e]
         return o
     hardroad = unary_union([road, serv])
-    lots = unary_union([hardroad, less(less(lot, blds), walk)]); no_kerb = unary_union([gravel.buffer(.1) if not gravel.is_empty else gravel, dk.boundary.buffer(.1) if not dk.is_empty else dk])  # the side of a deck has its own wall
+    lots = unary_union([hardroad, less(less(lot, walled), walk)]); no_kerb = unary_union([gravel.buffer(.1) if not gravel.is_empty else gravel, dk.boundary.buffer(.1) if not dk.is_empty else dk])  # the side of a deck has its own wall
     if not dip.is_empty: no_kerb = unary_union([no_kerb, dip.buffer(.12)])  # it has walls
     soft = None if no_kerb.is_empty else less(box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41), no_kerb)
     nb = box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41)
