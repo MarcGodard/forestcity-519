@@ -28,6 +28,13 @@ jobs:
           [ $x = 0 ] && [ $y = 0 ]
       - name: Pack
         run: bash scripts/package-mac.sh forest-city-arm64 forest-city-x86_64
+      - uses: actions/upload-artifact@v5
+        with:
+          name: mac
+          path: build/pack/*.dmg
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
       - name: Secure line to the website, and none to a false one
         run: |
           cat > line.cpp <<'C'
