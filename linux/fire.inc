@@ -166,7 +166,8 @@ static void fireLog(float t) {
     s += fmt(" | engine %s %.0f of %.0f s", S[e.st], e.t, e.eta);
     if (const Vehicle *c = fires.truck()) s += fmt(" at %.0f %.0f, %.0f m from it, v %.1f jams %d", c->p.x, c->p.z, len(flat(c->p - e.to)), len(c->v), e.pilot.jams);
     for (auto &m : e.man)
-      if (const auto *n = fires.body(m)) s += fmt(" man %.0f %.0f", n->p.x, n->p.z);
+      if (const auto *n = fires.body(m)) s += fmt(" man %.1f %.1f stuck %.1f", n->p.x, n->p.z, m.stuck);
+    s += fmt(" post %.1f %.1f", fires.post.x, fires.post.z);
   }
   if (e.on && e.st == Fires::Engine::AWAY && e.t > e.eta) {  // why it does not appear
     int n[6] = {};
@@ -178,6 +179,8 @@ static void fireLog(float t) {
       }
     s += fmt(" | way %.0f m: far %d near %d no ground %d seen %d taken %d free %d, room %d", Fires::wayLen(e.way), n[0], n[1], n[2], n[3], n[4], n[5], police.room());
   }
+  for (auto &c : cars.v)
+    if (c.on && c.hitV > 5 && c.hitT < 60 && len(c.p - hero.p) < 230) s += fmt(" | hit %d %.0f m/s %.0f s ago hp %.2f up %.1f driver %d", c.kind, c.hitV, c.hitT, c.health, c.up().y, c.driver);
   s += fmt(" | stars %d rest %.0f", hero.stars(), fires.restT);
   s += fmt(" | sent %d done %d lost %d parts %zu", fires.sent, fires.done_, fires.lost, fx.ps.size());
   if (trades.as == Trades::FIRE) s += fmt(" | call %d.%d %s clock %.0f '%s'", trades.alarm.kind, trades.st, trades.alarm.street.c_str(), trades.clock, gDash.task.c_str());

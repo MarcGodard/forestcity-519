@@ -324,7 +324,7 @@ struct Fires {
     if (!gTown.on || gEnv.rain > .8f || hero.stars() > 1) return;
     for (auto &c : cars.v) {
       if (!c.on || c.guest || c.s().cls != VC_CAR || armoured(c.kind) || flies(c.kind) || c.kind == VK_STOCK || len(c.p - hero.p) > 230) continue;
-      const bool fire = c.wrecked && c.fireT < 14, smash = !c.wrecked && !c.mission && c.driver == DR_NONE && !c.his && c.health > 0 && len(c.v) < .3f && c.hitV > 9 && c.hitT < 60 && (c.health < .22f || c.up().y < .5f);
+      const bool fire = c.wrecked && c.fireT < 14, smash = !c.wrecked && !c.mission && c.driver == DR_NONE && !c.his && c.health > 0 && len(c.v) < .3f && c.hitV > 6 && c.hitT < 60 && (c.hitV > 11 || c.health < .22f || c.up().y < .5f);
       if (!fire && !smash) continue;
       bool known = false;
       for (auto &b : all) known |= b.car == c.id && b.gen == c.gen;
@@ -403,6 +403,7 @@ struct Fires {
       if (Life::Npc *n = body(m)) n->hold = HD_NONE, n->phone = 0, life.release(m.npc);
     e = Engine(), restT = 45;
   }
+  bool hidden(vec3 p) const { return unseen(p, 90) || (e.t > e.eta + 12 && len(p - hero.p) > 190); }  // he stares down the only street: then small and far off
   // A free place on its way, so many metres before the end, where he does not look.
   bool spot(float lo, float hi, float off, vec3 &g, vec3 &u) const {
     float left = 0;
@@ -413,7 +414,7 @@ struct Fires {
         const float l = left + s;
         if (l < lo || l > hi) continue;
         const vec3 p = a - d * (s / std::max(.1f, L));
-        if (len(p - hero.p) < off || len(p - hero.p) > 330 || !tileReady(p) || !unseen(p, 90) || cars.nearest(p, 9) >= 0) continue;
+        if (len(p - hero.p) < off || len(p - hero.p) > 330 || !tileReady(p) || !hidden(p) || cars.nearest(p, 9) >= 0) continue;
         float at_;
         u = norm(flat(d));
         if (const int k = gMap.nearest(p, &at_, u, false, 12); k >= 0) return g = gMap.at(k, at_, &u), true;
@@ -429,7 +430,7 @@ struct Fires {
       const int l = ln[(size_t)r.i((int)ln.size())];
       if (gMap.lane[l].link) continue;
       g = gMap.at(l, gMap.lane[l].len * r.r(.2f, .8f), &u), u = norm(flat(u));
-      if (len(g - hero.p) < 90 || len(g - e.to) < 90 || !tileReady(g) || !unseen(g, 90) || cars.nearest(g, 9) >= 0) continue;
+      if (len(g - hero.p) < 90 || len(g - e.to) < 90 || !tileReady(g) || !hidden(g) || cars.nearest(g, 9) >= 0) continue;
       auto w = gMap.route(g, e.to, u);
       if (w.size() >= 2 && wayLen(w) < 600 && std::all_of(w.begin(), w.end(), [](vec3 p) { return tileReady(p) && len(p - hero.p) < 330; })) return e.way = std::move(w), true;
     }
@@ -467,7 +468,7 @@ struct Fires {
     if (e.st == Engine::AWAY) {
       if (!b || b->cold > 0 || len(b->p - hero.p) > 330) return void(e = Engine());
       if (e.t < e.eta) return;
-      if (fmodf(e.t, .5f) < dt && !appear() && e.t > e.eta + 30) e = Engine(), restT = 20, lost++;
+      if (fmodf(e.t, .5f) < dt && !appear() && e.t > e.eta + 30) b->met = b->tries > 3, e = Engine(), restT = 10, lost++;
       return;
     }
     Vehicle *c = truck();
@@ -514,7 +515,7 @@ struct Fires {
       case Engine::WORK:
         c->in = VehCtl(), c->in.hand = true, c->in.brk = 1;
         work(*c, b, dt);
-        if (!b || b->cold > 6 || e.t > 110) done_ += b && b->cold > 0, shut(*c), e.st = Engine::PACK, e.t = 0;
+        if (!b || b->cold > 6 || e.t > 110 || (e.t > 50 && c->jet[0] < .05f && b->cold <= 0)) done_ += b && b->cold > 0, shut(*c), e.st = Engine::PACK, e.t = 0;  // the last: a fence, they do not get there
         return;
       case Engine::PACK: {
         c->in = VehCtl(), c->in.hand = true, c->in.brk = 1;
@@ -570,7 +571,8 @@ struct Fires {
     }
     if (n) {
       n->hold = HD_HOSE, n->phone = std::min(1.f, n->phone + dt * 3);
-      const bool there = walk(e.man[1], *n, post, dt, 2.4f);
+      const bool close = len(flat(f - n->p)) < 11 && W.clear(n->p + vec3{0, 1.2f, 0}, f + vec3{0, 1, 0});
+      const bool there = (close && (e.man[1].stuck > .5f || (c.jet[0] > .1f && len(post - n->p) < 1.5f))) || walk(e.man[1], *n, post, dt, 2.4f) || (close && fmodf(e.t, 16) > 8);  // wreckage lies about: from where he stands it does as well
       vec3 aim_ = f + vec3{0, .7f, 0};
       float hot = 0;
       for (auto &q : b->s)  // at the hottest place, swinging over the rest
