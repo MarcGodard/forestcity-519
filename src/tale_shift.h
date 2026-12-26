@@ -116,10 +116,11 @@ static bool stands(Run &r, float) {  // the train is in the way, and there is ti
   }
   return false;
 }
-static void lastBite(Run &r, float) {  // he does not drive off before there is something to follow him with, the second time neither
+static void lastBite(Run &r, float dt) {  // he does not drive off before there is something to follow him with, the second time neither
   Vehicle *v = r.car(1);
   const Vehicle *his = r.his();
-  if (!v || r.k || len(flat(v->p - at(6582, -657).at())) > 1.5f || (his && his->s().cls != VC_BICYCLE)) return;
+  if (v && len(v->v) < 5) r.still = std::max(0.f, r.still - dt / 6);  // everybody stands behind him at a stop sign
+  if (!v || r.k || len(flat(v->p - at(6634.7f, -636).at())) > 1.5f || (his && his->s().cls != VC_BICYCLE)) return;
   v->v = v->w = {0, 0, 0}, r.awayT = 0;
   gDash.hint("Get a car first. He is on his last bite", .2f);
 }
@@ -173,7 +174,7 @@ static const Story S = {
         {0, VK_TRUCK, at(-496.2f, -802, 249.5f), GREEN, 1, stage(1, 1), 2},
         {0, VK_TRUCK, at(6172, -3905, 90), GREEN, .9f, stage(4, 4), 2},
         {0, VK_TRUCK, TRUCK, GREEN, .9f, stage(0, 7) || !is("kept", 0), 2},
-        {1, VK_PICKUP, at(6582, -657, 339), WHITE, 1, stage(5, 5)},
+        {1, VK_PICKUP, at(6634.7f, -636, 70), WHITE, 1, stage(5, 5)},
         {1, VK_PICKUP, at(7700.9f, 609.4f, 339), WHITE, 1, stage(6, 99)},
     },
     {
@@ -212,7 +213,7 @@ static const Story S = {
                   {WENDELL, "You found the bridge. Everybody finds the bridge. The roof comes out of my half.", is("roof")},
                   {WENDELL, "He went for a coffee. He'll be back. Nobody else has hinges.", is("missed")}}),
          },
-         {{350, 2, "Got the hinges to the school buses", -1, 0, 0, !is("missed") && !is("roof")}, {200, 1, "Got the hinges to the school buses", -1, 0, 0, is("missed") || is("roof")}}, "Forty thousand hinges, minus none", kerb(-480, -806)},
+         {{350, 2, "Got the hinges to the school buses", -1, 0, 0, !is("missed") && !is("roof")}, {200, 1, "Got the hinges to the school buses", -1, 0, 0, is("missed") || is("roof")}}, "Six skids lighter", kerb(-480, -806)},
 
         {"train", "THE 5:54", WENDELL, "Wendell. We're down for want of a switch the size of a thumb. Meet me on Richmond, by the tracks, before five.", When().days(1).hours(12, 17),
          {
@@ -275,7 +276,7 @@ static const Story S = {
         {"lyle", "SCRAP PRICE", IMRAN, "Imran, from the plant. I think I have found L. He is at the bakery. I am behind a bush. Please come.", When().days(1).hours(9, 17),
          {
              talk({{IMRAN, "White pickup. He has been eating one bun for twenty minutes."}, {IMRAN, "I am not made for this. You go."}}),
-             followCar(1, LYLE, {at(7104, 577), at(7194, 805), at(7700.9f, 609.4f, 339)}, "Stay behind the white pickup, not too close", 12, 160, 12).also(lastBite),
+             followCar(1, LYLE, {at(7197, 803), at(7700.9f, 609.4f, 339)}, "Stay behind the white pickup, not too close", 12, 160, 12).also(lastBite),
              put(LYLE, at(7703, 612.5f, 90)),
              talk({{LYLE, "You drove behind me the whole way. You signal very nicely."},
                    {YOU, "The block from Wendell's truck. It's a die. It makes the hinge on a school bus door."},
