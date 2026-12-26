@@ -362,7 +362,7 @@ Decided by the owner on 2026-12-25:
   After that: racing sim (three screens, wheels, racing friends), VR, Squirrel with the stunt of the day, jobs without an update, film references, Steam.
 - Split agreed by the owner on 2026-12-25: 0.4 is fire trucks (`fire`), traffic and siren (`traffic`), glitches (`looks`), voice (`voice`), ads close up, per view and sponsored tasks
   (`adview`), shops corrected (next bake), shells and bullets that hit trains (owner shot one with the tank and it went straight through: `W.ray` and `carsRay` know no trains; `Trains::touch` does): bang, hole,
-  smoke or fire on that car, the brakes come on when alone, fire engine and police come. Creeks and rivers with banks one can climb down (branch `banks`, owner: "every single creek is a deep crack"), retaining walls where the city has them. The timetable goes by the clock and stays the same for everybody. 0.5: people and faces, `tale-shift`, `tale-oval`, `locals`, houses in Komoka, Kilworth and Delaware.
+  smoke or fire on that car, the brakes come on when alone, fire engine and police come. Creeks and rivers with banks one can climb down (branch `banks`, owner: "every single creek is a deep crack"), retaining walls where the city has them. The timetable goes by the clock and stays the same for everybody: a hit train only loses time on it when he plays alone (`Trains::hurt`; `Trains::engine` is set to `Fires::call` where `fire` is merged). 0.5: people and faces, `tale-shift`, `tale-oval`, `locals`, houses in Komoka, Kilworth and Delaware.
 - Army (owner said yes, 2026-12-25), for 0.4, same branch as shells that hit trains: five stars in the tank or the armoured vehicle starts a hidden clock of 20 minutes real time (owner: the tank
   is fun, and 20 is more realistic). Today nothing stops a tank: `Garage::hurt` takes 3 %, spikes nothing. No clock on screen, police radio tells: army called, ten minutes out, two minutes out.
   Losing the police stops it, changing vehicles does not. Then two armoured vehicles and a tank from different sides, police pull back and close streets. Hits break it in steps: smoke, a track off
@@ -385,6 +385,16 @@ Decided by the owner on 2026-12-25:
   limits and the bus timetable are the City's and the transit agency's open data already. Dundas Street between downtown and Lyle rougher: closed fronts, posters, murals and tags on blank walls, worn
   walks, buzzing neon, people out late, a cruiser passing more often. With respect: nobody homeless or sick as a joke, no shelter marked, no real shop shown as run down or shady. No machete and nobody made
   after a real person of the street: an everyday thing instead, a hockey stick. Bus and city police are FOREST CITY TRANSIT and FOREST CITY POLICE (owner, 2026-12-25, changed his mind); O.P.P. stays.
+- Astra's finds still open for 0.4 (branch playtest, sessions 4 and 5, 2026-12-25; 1 and 9 went to `trades`):
+  - people of a story have no body: he walks into them and talks from inside;
+  - in a talk he does not turn to the one who speaks, and stands with his back to them;
+  - ONE MORE SUMMER: the Bandit has neither the dent over the left rear wheel nor the dust its text speaks of;
+  - the banner after a night in the cells runs under the open phone;
+  - the ring of the coffee shop job, x 47 z -34, lies half in the ploughed snow;
+  - "The shadow on dundas" in the list of finished chapters wants a capital D;
+  - "Let the time go by until then" wakes him 90 minutes early: say that this is time for the trip;
+  - ideas: show the photograph in HIGH WATER; pay is out of balance (a box of tarts over 889 m $502, four hours of coffee $216).
+- Owner, 2026-12-25, night: the new people are good enough for 0.4, only faults are fixed; the army clock never resets by getting out, only busted, dead or police lost; sponsored task $49 a month, ads $10 per 1,000 views; he tests 0.4 on a Windows computer and a Mac too before friends get it.
 - Break-ins (owner, 2026-12-25), for 0.4: only select houses, and invented shops, warehouses, storage units, freight cars. Anywhere else the door says why not, in the voice of who stands there:
   "There are cameras here", "I hear a dog", a light goes on, a neighbour looks out; many lines, one place keeps its own. Select houses are ones nobody lives in (empty, for sale, being built), never
   one that stands for a real family's home, and real shops always refuse. By night, a door or window to force, alarm or dog by chance, what the backpack holds, the meter drops, wanted if seen,

@@ -4838,11 +4838,14 @@ static float inTheWay(vec3 p, quat q, vec3 mid, vec3 half, const View &v, bool l
     }
   return std::max(w, smooth(-.04f, .14f, -deep));
 }
-static void drawTank(const VehS &o, const mat4 &X) {  // what moves on it: turret, gun, wheels and every shoe of the tracks
+static void drawTank(const VehS &o, const mat4 &X, bool scope) {  // what moves on it: turret, gun, wheels and every shoe of the tracks
   const CarArt &A = carArt;
   const mat4 T = X * mTrans(TANK_RING) * mQuat(qaxis({0, 1, 0}, -o.ex[0]));
+  const int was = R.thin;
+  if (scope) R.thin = 4;  // none of the four samples: only its shadow is left
   R.inst(&A.tank[0], T);
   R.inst(&A.tank[1], T * mTrans(TANK_GUN - vec3{o.ex[2] * .35f, 0, 0}) * mQuat(qaxis({0, 0, 1}, o.ex[1])));
+  R.thin = was;
   const TankArt::Path &w = TankArt::path();
   const int n = (int)(w.len / TANK_LINK);
   for (int k = 0; k < 2; k++) {
@@ -4860,12 +4863,15 @@ static void drawTank(const VehS &o, const mat4 &X) {  // what moves on it: turre
   }
 }
 // Turret, gun and eight wheels. Each wheel stands on the ground below it: with four numbers for the springs the middle ones would float over a dip and sink into a kerb.
-static void drawLav(const VehS &o, const mat4 &X, int at, float Z, bool burnt) {
+static void drawLav(const VehS &o, const mat4 &X, int at, float Z, bool burnt, bool scope = false) {
   const GpuMesh *A = carArt.lav[burnt];
   const int far_ = Z > 35;
   const mat4 T = X * mTrans(LAV_RING) * mQuat(qaxis({0, 1, 0}, -o.ex[0]));
+  const int was = R.thin;
+  if (scope) R.thin = 4;
   R.inst(&A[far_], T);
   R.inst(&A[2], T * mTrans(LAV_GUN - vec3{o.ex[2] * .10f, 0, 0}) * mQuat(qaxis({0, 0, 1}, o.ex[1])));
+  R.thin = was;
   if (Z > 60 && !burnt) return;  // the wheels are part of the shape from there on, but not of a wreck's
   static struct Feet {
     uint32_t gen = 0, solids = 0;
@@ -5101,7 +5107,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       }
       if (k == VK_BUS && (!gTown.line.empty() || transit.on) && Z < 140) R.inst(&BusSigns::of(o.gen), X, {1, 1, 1, 1}, row);
     }
-    if (k == VK_LAV) drawLav(o, X, at, Z, false);
+    if (k == VK_LAV) drawLav(o, X, at, Z, false, sim.scope && at == s.veh);
     if (Z > 170) {
       R.inst(hauler ? &A.bareFar : &A.far[k], X, tint);
       continue;
@@ -5191,7 +5197,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     }
     if (k == VK_PLANE && char_ <= .85f) R.inst(&A.air[2], X * mTrans(PLANE_PROP + vec3{.12f, 0, 0}) * mQuat(qaxis({1, 0, 0}, o.ex[3])));
     if (k == VK_TANK) {
-      if (Z < 60) drawTank(o, X);
+      if (Z < 60) drawTank(o, X, sim.scope && at == s.veh);
       else R.inst(&A.tank[0], X * mTrans(TANK_RING) * mQuat(qaxis({0, 1, 0}, -o.ex[0])));
     }
     // wheels: suspension, steering, spin, and pushed askew by a bent body
@@ -5256,7 +5262,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         R.inst(&A.plate[k == VK_CAB ? 14 + (id & 1) : id % 14], (on_ >= 0 && o.loose >> on_ & 1 ? X * hg.pose(o, on_) : X) * P);
       }
     // people: posed and steering close by, frozen stand-ins farther off, fares and passengers in the back
-    if (Z > 40) continue;
+    if (Z > 40 || (R.thin > 1 && at != s.veh)) continue;  // posed people never thin out: in a car that is nearly gone he would sit in mid air
     for (auto &q : gFares)
       if (q.gen == o.gen && s.t >= q.t0 && s.t < q.t1) drawPerson(cm, fareSkel(o, q.back), q.look, Z < 7 ? 0 : 1);
     if (o.driver >= 0) {

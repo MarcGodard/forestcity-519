@@ -65,7 +65,7 @@ struct Player {
   } alarm;
   int nearVeh = -1;  // nearVeh: something he could get into from here, for the HUD. sitD: how long climbing in takes
   int lockNpc = -1, lockCar = -1;
-  vec3 aimDir{1, 0, 0}, aimAt, camEye;
+  vec3 aimDir{1, 0, 0}, aimAt, camEye, camLook{1, 0, 0};  // camLook: through the middle of the picture, not while he looks behind
   bool aiming = false, lookBack = false, stickUp = false;  // stickUp: the stick of a pad has been let go since he set out for a car
   GpuMesh gun[WP_N];
   float turn = 0,
@@ -1005,10 +1005,7 @@ struct Player {
       else if (lockCar >= 0)
         at = cars.v[lockCar].at({0, cars.v[lockCar].s().cy, 0});
       else if (mouse) {
-        float t = W.ray(camEye + hero.look * 2.2f, hero.look, 120);
-        int c = -1;
-        t = carsRay(camEye + hero.look * 2.2f, hero.look, t, &c);
-        at = camEye + hero.look * (t + 2.2f);
+        at = sighted(camEye + hero.look * 2.2f, hero.look, 120, -1, 0);
         if (dot(at - eye, hero.look) < 2) at = eye + hero.look * 20;
       } else {
         int n, c;
@@ -1135,13 +1132,13 @@ struct Player {
     flashT = .045f;
     vec3 m = muzzle(), d = norm(aimAt - m);
     if (dot(d, aimDir) < .5f) d = aimDir;
-    float sp = (smg ? .022f : .007f) * (len(hv) > 1 ? 1.8f : 1);
+    float sp = (smg ? .010f : .004f) * (len(hv) > 1 ? 1.8f : 1);
     d = norm(d + r.dir() * sp);
     snd.play(smg ? SX_SMG : SX_SHOT, .8f, 0, r.r(.96f, 1.04f));
     fx.flash(m, d);
     gEvents.push(EV_SHOT, m, 1, -1, 0);
     shake = std::max(shake, smg ? .05f : .09f);
-    bullet(m, d, 90, smg ? .22f : .35f, 0, -1);
+    bullet(m, d, 130, smg ? .22f : .35f, 0, -1);
   }
 
   // What a bullet of his finds on a car besides sheet metal: a tyre, or the tank behind the back wheels, which does not take many.
@@ -1164,31 +1161,77 @@ struct Player {
     if (c.health <= 0) c.fireT = std::max(c.fireT, 4.6f);
   }
 
+  // How far along a ray somebody of height h and half width r stands, or 1e9.
+  static float onPerson(vec3 o, vec3 d, vec3 p, float h, float r = .27f) {
+    const float a = d.x * d.x + d.z * d.z, x = o.x - p.x, z = o.z - p.z, b = x * d.x + z * d.z, q = b * b - a * (x * x + z * z - r * r);
+    if (a < 1e-6f || q < 0) return 1e9f;
+    const float s = (-b - sqrtf(q)) / a, y = o.y + d.y * s;
+    return s > 0 && y > p.y && y < p.y + h ? s : 1e9f;
+  }
+  // The same for a person of the street, on his feet or lying: then from hip to chest.
+  float onBody(vec3 o, vec3 d, int i, float r = .27f) const {
+    const auto &n = life.npc[i];
+    if (n.rag < 0) return onPerson(o, d, n.p, 1.8f, r);
+    const vec3 c = chestOf(i);
+    return std::min(onPerson(o, d, n.p, .45f, r), onPerson(o, d, {c.x, std::min(n.p.y, c.y - .15f), c.z}, .45f, r));
+  }
+  // What the middle of the picture lies on. People count: a gun beside or over the eye that aims at the wall behind somebody shoots past him.
+  // help: how much further out per metre police are still picked up. One step of the mouse is wider than a man far off.
+  vec3 sighted(vec3 o, vec3 f, float far_, int skip, float help) const {
+    float t = trains.ray(o, f, carsRay(o, f, W.ray(o, f, far_, true), nullptr, skip));
+    if (f.y < -.01f) t = std::min(t, landRay(o, f, t));
+    int who = -1;
+    for (int i = 0; i < NPC_ALL; i++)
+      if (life.npc[i].on)
+        if (const float s = onBody(o, f, i, .35f); s < t) t = s, who = i;
+    if (float best = 1; who < 0 && help > 0)
+      for (int i = NPC_N; i < NPC_ALL; i++)
+        if (life.npc[i].on && life.npc[i].rag < 0) {
+          const vec3 e = life.npc[i].p + vec3{0, 1.1f, 0} - o;
+          const float s = dot(e, f), off = len(e - f * s) / (.35f + help * s);
+          if (s > 3 && s < far_ && off < best && W.clear(o + e * .02f, o + e) && std::min(carsRay(o, norm(e), len(e), nullptr, skip), landRay(o, norm(e), len(e))) > len(e) - 1) best = off, who = i;
+        }
+    if (who < 0) return o + f * t;
+    const vec3 p = life.npc[who].p;
+    if (life.npc[who].rag >= 0) return o + f * t;
+    return {p.x, clampf(o.y + f.y * len(flat(p - o)) / std::max(.1f, len(flat(f))), p.y + .5f, p.y + 1.5f), p.z};
+  }
+  // A round that bursts at p: whoever is right beside it goes down. self: who has been hit already.
+  void splinters(vec3 p, int by, int self) {
+    const float R = 2.2f;
+    for (int i = 0; i < NPC_ALL; i++) {
+      if (!life.npc[i].on || i == self || life.npc[i].rag >= 0) continue;
+      const vec3 q = life.npc[i].p, e = vec3{q.x, clampf(p.y, q.y + .1f, q.y + 1.7f), q.z} - p;
+      if (len(e) > R || !W.clear(p + norm(e) * .1f + vec3{0, .15f, 0}, q + vec3{0, 1, 0})) continue;
+      const float k = 1 - len(e) / R;
+      life.hit(i, q + vec3{0, .7f, 0}, norm(flat(e) + vec3{1e-3f, 0, 0}) * (6.2f + k) + vec3{0, 1, 0}, .3f + .6f * k);
+      life.shot(i);
+      gEvents.push(EV_PED_HIT, q, 5, i, by);
+    }
+  }
+
   // One bullet from anybody's gun. by is a DriverKind (0 the player), self the pedestrian who fired it, or -1. Returns how far it went.
   // Goes past people on the shooter's own side, who know to keep out of the line of fire.
-  float bullet(vec3 o, vec3 d, float range, float dmg, int by, int self, int *struck = nullptr) {  // struck: the vehicle it went into, or -1
+  float bullet(vec3 o, vec3 d, float range, float dmg, int by, int self, int *struck = nullptr, int *felled = nullptr, int own = -1) {  // struck: the vehicle it went into, or -1; felled: the person; own: the vehicle it is fired from
     int sol = -1, car = -1, npc = -1;
     float t = W.ray(o, d, range, true, &sol);  // before the land: asked for no more than sight() found, it names no solid
     if (const float land = W.sight(o, d, t, true); land < t) t = land, sol = -1;
     int c = -1;
-    float u = carsRay(o, d, t, &c);
+    float u = carsRay(o, d, t, &c, own);
     if (c >= 0) {
       t = u;
       car = c;
     }
-    auto person = [&](vec3 p, float h) {
-      float a = d.x * d.x + d.z * d.z, x = o.x - p.x, z = o.z - p.z, b = x * d.x + z * d.z, q = b * b - a * (x * x + z * z - .27f * .27f);
-      if (a < 1e-6f || q < 0) return 1e9f;
-      float s = (-b - sqrtf(q)) / a, y = o.y + d.y * s;
-      return s > 0 && y > p.y && y < p.y + h ? s : 1e9f;
-    };
+    Trains::Struck wagon;
+    if (const float w = trains.ray(o, d, t, &wagon); w < t) t = w, car = sol = -1;
+    auto person = [&](vec3 p, float h) { return onPerson(o, d, p, h); };
     for (int i = 0; i < NPC_ALL; i++)
       if (life.npc[i].on && i != self && !(i >= NPC_N && (by == DR_COP || by == DR_GANG) && (police.a[i - NPC_N].role == AR_THUG) == (by == DR_GANG))) {
-        float s = person(life.npc[i].p, life.npc[i].rag >= 0 ? .45f : 1.8f);
+        float s = onBody(o, d, i);
         if (s < t) {
           t = s;
           npc = i;
-          car = -1;
+          car = wagon.run = -1;
         }
       }
     bool me = by != 0 && hero.mode != PM_CAR && person(hero.p, hero.mode == PM_RAGDOLL ? .5f : 1.8f) < t;
@@ -1199,12 +1242,13 @@ struct Player {
       shake = std::max(shake, .25f);
     }
     if (struck) *struck = car;
+    if (felled) *felled = me ? -1 : npc;
     vec3 at = o + d * t;
     float L = std::max(1.f, t);
     fx.add(o + d * .6f, d * 260, std::min(L / 260, .3f), .0045f, .003f, {8, 6, 3}, .9f, Fx::SPARK, 0);
     if (me) return t;
     if (npc >= 0) {
-      life.hit(npc, at, d * (2.5f + dmg * 8) + vec3{0, .6f, 0}, dmg);
+      life.hit(npc, at, d * std::min(7.f, 2.5f + dmg * 8) + vec3{0, .6f, 0}, dmg);
       life.shot(npc);
       gEvents.push(EV_PED_HIT, at, 6, npc, by);
       noiseAt(SX_PUNCH, at, .5f, .8f);
@@ -1214,6 +1258,14 @@ struct Player {
       holes.body(cars.v[car], o, d, t);
       fx.sparks(at, d * -3, 7);
       noiseAt(SX_RICO, at, .35f, r.r(.9f, 1.2f));
+    } else if (wagon.run >= 0) {
+      trains.struck(wagon, dmg > 1 ? .3f : 0);
+      fx.sparks(at, d * -3, 9);
+      noiseAt(SX_RICO, at, .4f, r.r(.7f, .95f));
+      if (dmg > 1) {
+        noiseAt(SX_THUD, at, .8f, .5f);
+        if (by == 0) police.crime(.5f, 3, at, true);
+      }
     } else if (t < range - .1f) {
       bool hard = sol >= 0 && W.sol[sol].surf == SF_METAL;
       if (const int pi = sol >= 0 ? W.sol[sol].prop : -1; pi >= 0 && W.props[pi].kind == PR_PUMP && !W.props[pi].broken && r.chance(.1f)) topple(pi, at, d * -1.f, 4, d * 2.f, by);
@@ -1786,20 +1838,28 @@ struct Player {
   // ---- the tank's gun: goes where the camera looks as fast as it can, left mouse fires ----
   void gunner(Vehicle &c, const Input &in, float dt) {
     const bool light = c.kind == VK_LAV;  // 25 mm, 200 rounds a minute, instead of a shell now and then
-    const vec3 RING = light ? LAV_RING : TANK_RING, GUN = light ? LAV_GUN : TANK_GUN, ring = c.at(RING + vec3{0, GUN.y, 0}), f = norm(hero.look);
-    float far_ = std::min(W.ray(camEye, f, 260, true), carsRay(camEye, f, 260, nullptr, c.id));
-    if (f.y < -.01f) far_ = std::min(far_, landRay(camEye, f, far_));
-    if (const vec3 h = police.heli.p - camEye; police.heli.on && !police.heli.down && dot(h, f) > 5 && len(h - f * dot(h, f)) < 7) far_ = std::min(far_, dot(h, f));  // near enough in the sight: the gun goes for it
-    const vec3 want = c.local(camEye + f * std::max(far_, 14.f)) - c.local(ring), at{want.x, want.y, want.z};
-    const float turn = clampf(wrapPi(atan2f(at.z, at.x) - c.aim), -1.1f * dt, 1.1f * dt), rise = clampf(atan2f(at.y, len(vec2{at.x, at.z})), light ? -.14f : -.17f, 1.1f);  // steeper than the real one, or no helicopter would be in reach
-    c.aim = wrapPi(c.aim + turn);
-    c.tilt += clampf(rise - c.tilt, -.5f * dt, .5f * dt);
+    const vec3 RING = light ? LAV_RING : TANK_RING, GUN = light ? LAV_GUN : TANK_GUN, ring = c.at(RING + vec3{0, GUN.y, 0}), f = camLook;
+    if (!lookBack) {  // the gun stays where it is while he looks behind
+      const vec3 o = camEye + f * std::max(0.f, dot(ring - camEye, f));  // what is between a camera behind him and his own turret is not in the sight
+      vec3 to = sighted(o, f, 300, c.id, .006f);
+      if (const vec3 h = police.heli.p - o; police.heli.on && !police.heli.down && dot(h, f) > 5 && dot(h, f) < len(to - o) && len(h - f * dot(h, f)) < 7) to = o + f * dot(h, f);  // near enough in the sight: the gun goes for it
+      if (len(to - ring) < 6) to = ring + f * 6.f;
+      const vec3 at = c.local(to) - c.local(ring);
+      const float rise = clampf(atan2f(at.y, len(vec2{at.x, at.z})), -.17f, 1.1f);  // up it goes steeper than the real one, or no helicopter would be in reach
+      c.aim = wrapPi(c.aim + clampf(wrapPi(atan2f(at.z, at.x) - c.aim), -1.1f * dt, 1.1f * dt));
+      c.tilt += clampf(rise - c.tilt, -.5f * dt, .5f * dt);
+    }
     c.recoil = damp(c.recoil, 0, light ? 18 : 5, dt);
     c.loadT = std::max(0.f, c.loadT - dt);
     const quat q = qmul(qaxis({0, 1, 0}, -c.aim), qaxis({0, 0, 1}, c.tilt));
     const vec3 d = c.dir(qrot(q, {1, 0, 0})), m = c.at(RING + qrot(qaxis({0, 1, 0}, -c.aim), GUN) + qrot(q, {light ? LAV_BARREL : TANK_BARREL, 0, 0}));
-    float t = std::min(W.ray(m, d, 300, true), carsRay(m, d, 300, nullptr, c.id));
+    Trains::Struck wagon;
+    float t = trains.ray(m, d, carsRay(m, d, W.ray(m, d, 300, true), nullptr, c.id), &wagon);
+    const float bare = t;
     t = std::min(t, landRay(m, d, t));
+    for (auto &n : life.npc)
+      if (n.on && n.rag < 0) t = std::min(t, onPerson(m, d, n.p, 1.8f));
+    if (t < bare) wagon.run = -1;
     auto &air = police.heli;
     const float up = dot(air.p - m, d);
     const bool bird = air.on && !air.down && up > 0 && up < t + 3 && len(air.p - m - d * up) < 3.2f;
@@ -1816,13 +1876,14 @@ struct Player {
       gEvents.push(EV_SHOT, m, 1, -1, 0);
       shake = std::max(shake, .07f);
       const vec3 way = norm(d + r.dir() * .0018f);
-      int hit = -1;
-      const float got = bullet(m, way, std::min(300.f, t + 1), .8f, DR_PLAYER, -1, &hit);
+      int hit = -1, who = -1;
+      const float got = bullet(m, way, std::min(300.f, t + 1), 1.3f, DR_PLAYER, -1, &hit, &who, c.id);  // c.id: with the gun aft and low its end is within the box of the hull
       const vec3 p = m + way * got;
       if (bird) {
         air.hp -= .12f, fx.sparks(air.p, way * -3.f, 10);
       } else if (got < 299) {  // the round bursts: sparks and dust, no crater
-        if (hit >= 0) cars.hurt(hit, p, way, .13f, DR_PLAYER);
+        if (hit >= 0) cars.hurt(hit, p, way, .35f, DR_PLAYER);  // two of them stop a police car
+        splinters(p - way * .1f, DR_PLAYER, who);
         fx.sparks(p, way * -3.f, 12);
         fx.dust(p - way * .15f, way * -1.2f + vec3{0, .6f, 0}, .35f);
       }
@@ -1841,6 +1902,7 @@ struct Player {
     fx.dust(c.at({3.2f, 0, 0}), d * 2.f, 1);
     gEvents.push(EV_SHOT, m, 1, -1, 0);
     shake = std::max(shake, .55f);
+    if (wagon.run >= 0 && !bird) trains.struck(wagon, 1), noiseAt(SX_THUD, aimAt, 1.3f, .35f), police.crime(1.5f, 4, aimAt, true);
     cars.blast(aimAt - d * .2f, DR_PLAYER, c.id);
     if (bird) air.hp = 0;
   }
@@ -3524,7 +3586,7 @@ void Police::hear() {
         if (a[k].on) {
           vec3 d = a[k].p + vec3{0, .9f, 0} - e.p;
           float l = len(d);
-          if (l < 8) hit(k, a[k].p + vec3{0, .8f, 0}, norm(d) * (12 - l) + vec3{0, 4, 0}, 1.3f - l * .13f);
+          if (l < 8) hit(k, a[k].p + vec3{0, .8f, 0}, norm(d) * (12 - l) + vec3{0, 4, 0}, 1.3f - .3f * std::max(0.f, l - 4));  // up to 4 m nobody stays on his feet, helmet or not
         }
   }
 }
