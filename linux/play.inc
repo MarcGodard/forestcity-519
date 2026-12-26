@@ -4006,6 +4006,36 @@ struct Take {
       }
     for (int k = 0; k < 2; k++) fprintf(stderr, "fit all %d: %d of %d, worst %.1f mm, spike %.2f\n", k, all[k].n, all[k].of, all[k].deep * 1000, all[k].kink);
   }
+  // Twelve grown-ups of London, always the same: cast from n x z yaw step pose turn winter   (n of them from the from-th on; pose as in folk; winter 1: dressed for it)
+  static Look cast(int k, bool cold) {
+    struct P { int fem; float age; unsigned skin, hair; int hairT, face, eyes, beard; float scale, bulk, belly; int topT, shirt, longS, pat; unsigned top, pants; int legT, skirt, shorts, shoeT; unsigned shoe; int glasses; int coat; unsigned coatC; int hat; unsigned hatC; };
+    static const P C[12] = {
+        {0, .12f, 0xd6ad98, 0x35271c, 6, 9, 2, 3, 1.03f, .97f, 0, 0, 0, 0, 0, 0x3f5a70, 0x2a3348, 1, 0, 0, 0, 0xc8c4ba, 0, 5, 0x23262e, 1, 0x7a2f2a},
+        {1, .10f, 0xddb9a6, 0x66523c, 1, 12, 2, 0, .95f, .94f, 0, 0, 0, 0, 4, 0xb9b6ae, 0x33415c, 1, 0, 0, 0, 0xe0dcd2, 0, 3, 0x8f7a5c, 1, 0xb8b2a6},
+        {0, .45f, 0x8f6343, 0x14100e, 11, 15, 0, 2, 1.0f, 1.06f, .35f, 0, 1, 1, 2, 0x8fa4bc, 0x3a3d44, 2, 0, 0, 1, 0x2a1c14, 1, 3, 0x2b2d33, 0, 0},
+        {1, .40f, 0x583a2a, 0x14100e, 13, 34, 0, 0, .96f, 1.04f, .20f, 0, 0, 0, 0, 0xa8762c, 0x23262e, 1, 0, 0, 0, 0xc8c4ba, 0, 5, 0x4c2a2e, 1, 0x23262e},
+        {0, .95f, 0xd9b29e, 0xb4b0a8, 8, 20, 2, 0, .98f, 1.03f, .55f, 0, 1, 1, 5, 0x6a3a34, 0x8f8778, 0, 0, 0, 1, 0x4a3020, 1, 3, 0x4a4438, 2, 0x3f4638},
+        {1, .90f, 0xd2a68e, 0xa8a49c, 5, 22, 3, 0, .92f, 1.02f, .30f, 0, 1, 1, 0, 0x7a6a80, 0x4a4d55, 0, 0, 0, 1, 0x2a2b30, 2, 5, 0x5a4a66, 0, 0},
+        {0, .20f, 0xd2ab88, 0x14100e, 12, 11, 0, 0, .99f, .92f, 0, 1, 0, 1, 0, 0x74777c, 0x1c1d21, 1, 0, 0, 0, 0x2a2b30, 0, 5, 0x3f4638, 0, 0},
+        {1, .22f, 0xcda98a, 0x17120f, 4, 13, 0, 0, .93f, .92f, 0, 0, 1, 1, 0, 0xc4c8cc, 0x1c1d21, 2, 1, 0, 1, 0x1a1718, 1, 3, 0x2a3348, 0, 0},
+        {0, .30f, 0x432c20, 0x14100e, 3, 36, 0, 1, 1.05f, 1.05f, 0, 0, 0, 1, 8, 0x4c5648, 0x2a3348, 1, 0, 0, 2, 0x4a3020, 0, 5, 0x1c1d21, 1, 0x1c1d21},
+        {1, .30f, 0xb98c6e, 0x1e1510, 14, 18, 0, 0, .95f, .98f, 0, 0, 0, 1, 0, 0x5a2430, 0x5c5546, 0, 0, 0, 0, 0x6a6c70, 0, 3, 0x6a5a48, 0, 0},
+        {0, .55f, 0xcda08a, 0x4c2e20, 0, 25, 1, 3, 1.01f, 1.20f, .95f, 0, 0, 0, 0, 0x4a5a4c, 0x566274, 1, 0, 1, 0, 0x8c8478, 0, 5, 0x33415c, 2, 0x24344e},
+        {1, .65f, 0xc4987c, 0x5e5a55, 9, 27, 1, 0, .94f, 1.12f, .55f, 0, 0, 0, 0, 0x37566a, 0x3a3d44, 1, 0, 0, 0, 0x7a7c80, 0, 5, 0x6a2a34, 1, 0xa89c8c}};
+    const P &p = C[k % 12];
+    Look l;
+    l.fem = p.fem, l.age = p.age, l.skin = rgb(p.skin), l.hair = rgb(p.hair), l.hairT = p.hairT, l.face = p.face, l.eyes = p.eyes, l.beard = p.beard, l.scale = p.scale, l.bulk = p.bulk, l.belly = p.belly;
+    l.topT = p.topT, l.shirt = p.shirt, l.longS = p.longS, l.pat = p.pat, l.top = l.top2 = rgb(p.top), l.pants = rgb(p.pants), l.legT = p.legT, l.skirt = p.skirt, l.shoeT = p.shoeT, l.shoe = rgb(p.shoe), l.glasses = p.glasses;
+    l.town = 17 + k * 19, l.seed = 11 + k * 7, l.makeup = p.fem ? k % 3 : 0, l.trim = l.skin;
+    if (p.shorts && !cold) l.wear |= WR_SHORTS;
+    if (p.skirt) l.trim = cold ? rgb(0x1c1d21) : l.skin;
+    if (cold) {
+      l.topT = p.coat, l.shirt = false, l.pat = 0, l.top = rgb(p.coatC), l.shoeT = 2, l.shoe = rgb(k & 1 ? 0x2a2320 : 0x4a3626), l.hatT = p.hat, l.hat = rgb(p.hatC);
+      if (k % 3 == 0) l.wear |= WR_SCARF, l.top2 = rgb(k % 2 ? 0x7a2f3a : 0x8a8f96);
+      if (k % 4 == 1) l.wear |= WR_GLOVES, l.glove = rgb(0x1c1d21);
+    }
+    return l;
+  }
   static bool folk(const char *l) {
     if (int legs, build, tall, fem, walk; true) {
       float x, z, yaw, step, turn;
@@ -4019,6 +4049,24 @@ struct Take {
           o.n.p = vec3{x, 0, z} + cross(yawDir(yaw), vec3{0, 1, 0}) * ((i - 4) * step);
           o.n.p.y = ::W.ground(o.n.p.x, o.n.p.z, gTown.on ? gTown.lift(o.n.p.x, o.n.p.z) + .5f : 1).y;
           o.n.yaw = yaw + turn * PI / 180, o.n.phase = i * .7f, o.n.speed = walk == 2 ? 4.5f : walk * 1.4f, o.n.id = (int16_t)(i * 5 + 3), o.n.pose = walk == 2 ? PK_RUN : PK_NONE;
+          gShown.push_back(o);
+        }
+        return true;
+      }
+    }
+    if (int from, n, pose, cold; true) {
+      float x, z, yaw, step, turn;
+      if (sscanf(l, "cast %d %d %f %f %f %f %d %f %d", &from, &n, &x, &z, &yaw, &step, &pose, &turn, &cold) == 9) {
+        ::W.stream({x, 0, z}, {0, 0, 0}, true);
+        gShown.clear();
+        yaw *= PI / 180;
+        static const float A[] = {0, .55f, -1, .2f, -.6f, 1};
+        for (int i = 0; i < n; i++) {
+          Shown o;
+          o.l = cast(from + i, cold);
+          o.n.p = vec3{x, 0, z} + cross(yawDir(yaw), vec3{0, 1, 0}) * ((i - (n - 1) * .5f) * step);
+          o.n.p.y = ::W.ground(o.n.p.x, o.n.p.z, gTown.on ? gTown.lift(o.n.p.x, o.n.p.z) + .5f : 1).y;
+          o.n.yaw = yaw + A[i % 6] * turn * PI / 180, o.n.phase = i * 1.37f, o.n.speed = pose == 1 ? 1.4f : 0, o.n.id = (int16_t)(from + i + 40), o.n.pose = PK_NONE;
           gShown.push_back(o);
         }
         return true;

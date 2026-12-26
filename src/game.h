@@ -110,6 +110,18 @@ struct Game {
     R.makeNoise();
     show(.1f);
     R.init(show);
+    if (bodyKit.load(); bodyKit.on) {
+      UARM = .268f, FARM = .256f, SHOULDER = .047f, BROAD = .957f;
+      std::vector<std::pair<int, const uint8_t *>> map;
+      std::vector<float> metre(bodyKit.map.size(), 1.f);
+      for (auto &q : bodyKit.map) map.push_back({q.s, q.px.data()});
+      for (auto &q : bodyKit.part)
+        if (q.kind == BodyKit::K_CLOTH) metre[q.tex - 2] = q.metre;
+      for (size_t i = 2; i < bodyKit.map.size(); i++)
+        if (bodyKit.map[i].metre > 0) metre[i - 2] = bodyKit.map[i].metre;
+      R.people(map, metre, bodyKit.layer("lashes") - 8);
+      for (auto &q : bodyKit.map) q.px = {};
+    }
     shields.init();
     R.wetGlass = [](const mat4 &m, vec3 e, float w, float h) { shields.draw(m, e, w, h); };
     ui.init();
@@ -1042,6 +1054,7 @@ struct Game {
     }
   }
   void scene(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {  // without anything written over it
+    gFolkEye = v.eye, gFolkEyeOn = true;
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear();
     R.lights.clear();

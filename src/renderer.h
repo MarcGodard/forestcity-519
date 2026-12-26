@@ -39,7 +39,8 @@ enum Mat : uint8_t {
   M_SCREEN,
   M_WEAR,
   M_HAIR,
-  M_FLESH  // the last three only on people, see drawPerson: they have a program of their own, FM_BODY. For the rest see the renderer notes: M_FACADE and M_CURTAIN draw a whole wall of windows on one quad, M_SCREEN is a moving video billboard
+  M_FLESH,
+  M_BODY  // the last four only on people, see drawPerson: they have a program of their own, FM_BODY. For the rest see the renderer notes: M_FACADE and M_CURTAIN draw a whole wall of windows on one quad, M_SCREEN is a moving video billboard
 };
 
 static const int LX = 7, LY = 3, LZ = 4, LN = LX * LY * LZ;  // soft-body lattice: nodes along the length, height and width of a vehicle
@@ -1009,6 +1010,57 @@ void face(vec2 uv,int f1,int f2,int f3,int now,inout vec3 alb,inout float rough,
   rough=mix(rough,.44,.6*max(BLOB(0.,-.026,.010,.016),BLOB(0.,.058,.034,.016))*(1.-km)); if(hi) N=bump(N,(n3+n2*.7)*nr*.00022+H*mix(1.,.0,smoothstep(.0012,.005,w)),1.);
 }
 #endif
+//PERSON<
+#if defined(P_BODY)
+// The people of bodies.h: what their maps say, and what is painted on the spot. kind: 0 head, 1 other skin, 2 eyes, 3 teeth, 4 shoes, from 8 on a layer of uBody: clothes, from 128 on hair.
+uniform sampler2DArray uFaceT,uBody; uniform float uMetre[64]; uniform int uLash;
+vec3 relief(vec2 r,vec2 uv,vec3 N){ vec3 px=dFdx(vE),py=dFdy(vE); vec2 a=dFdx(uv),b=dFdy(uv); float d=a.x*b.y-a.y*b.x; if(abs(d)<1e-14) return N; vec3 T=(px*b.y-py*a.y)*sign(d),B=(py*a.x-px*b.x)*sign(d); T-=N*dot(N,T); B-=N*dot(N,B); return normalize(N*sqrt(max(1.-dot(r,r),.04))+T/max(length(T),1e-9)*r.x+B/max(length(B),1e-9)*r.y); }
+vec3 hairCol(int b){ float v=float(b&15)/15.; v*=v; int t=(b>>4)&3; return v*(t==0?vec3(1.,.96,.91):t==1?vec3(1.,.66,.46):t==2?vec3(1.,.47,.22):vec3(1.,.78,.50))*.60; }
+void person(vec2 uv,int kind,int a,int b,float zone,inout vec3 alb,inout float rough,inout float spec,inout float wrap,inout float clear,inout vec3 N,inout vec3 hairT,out float cover){
+  cover=1.; float fw_=max(length(dFdx(uv)),length(dFdy(uv)));
+  if(kind<2){                                      // skin
+    float l=smoothstep(.03,.40,alb.g); alb=desat(alb,mix(.58,.80,l))*mix(1.75,.62,smoothstep(0.,.55,l)); wrap=.20; rough=.50; spec=.030; float w=length(fwidth(vE)),nr=1.-smoothstep(.0006,.0028,w),age=float((a>>4)&3)/3.;
+    vec3 red=mix(vec3(1.01,.88,.85),vec3(1.04,.84,.78),l); vec2 su=kind==0?uv*vec2(1.,.55):uv; float m1=ns(su*1.3),m2=ns(su*3.7+.3)*.6+ns(su*9.1)*.4,m3=texture(uNoise,su*7.1).b; alb*=.93+.10*m1; alb=mix(alb,alb*red,.45*smoothstep(.42,.66,m2)*nr); { float d1=texture(uNoise,su*27.).b,d2=texture(uNoise,su*63.+.4).b; alb*=1.+((m3-.5)*.16+(d1-.5)*.17+(d2-.5)*.12)*nr; alb=mix(alb,alb*vec3(.86,.74,.70),.55*smoothstep(.70,.82,d1)*nr); alb*=mix(vec3(1.),vec3(1.03,1.,.93),smoothstep(.45,.70,ns(su*2.3+.7))); }
+    if(kind==0){ vec4 f=texture(uFaceT,vec3(uv,0.)),h=texture(uFaceT,vec3(uv,1.)); int by=a&3,bd=(a>>2)&3; bool fem=(a&128)!=0; int mk=b>>6;
+      alb=mix(alb,alb*mix(vec3(.96,.72,.68),vec3(1.10,.62,.55),l),f.g*mix(.25,.40,l)); rough=mix(rough,.40,.6*smoothstep(.2,.0,abs(uv.x-.5)*8.-.15)*step(.4,uv.y));
+      vec3 hc=hairCol(b); float g=texture(uNoise,uv*vec2(26.,19.)).b,g2=texture(uNoise,uv*vec2(61.,47.)).b,fine=texture(uNoise,uv*31.).b;
+      if((a&64)!=0) alb*=1.-.24*smoothstep(.62,.72,texture(uNoise,uv*9.3).b)*smoothstep(.1,.6,f.g+.25);
+      vec3 lp=mix(alb*mix(vec3(.95,.70,.70),vec3(.92,.60,.60),l),mk==0?alb*vec3(.90,.62,.62):mk==1?vec3(.36,.115,.105):mk==2?vec3(.30,.05,.055):vec3(.24,.065,.085),mk==0?0.:.65); alb=mix(alb,lp,f.r*.85); rough=mix(rough,mk>0?.32:.42,f.r); if(hi) N=bump(N,ns(uv*vec2(60.,9.))*f.r*nr,.0006);
+      float br=by==0?h.r:by==1?h.g:h.b; alb=mix(alb,hc*.55+.004,clamp(br*(fem?1.15:1.45),0.,.93));
+      if(!fem&&bd==0) alb=mix(alb,alb*vec3(.80,.83,.87),f.b*.32*smoothstep(.02,.10,lum(alb)));
+      if(bd==1) alb=mix(alb,hc*.7+alb*.12,f.b*mix(.50,.25+.75*smoothstep(.35,.62,g2),nr)*.85);
+      float edge_=texture(uNoise,vec2(uv.x*52.,uv.y*9.)).b*.6+texture(uNoise,uv*vec2(83.,31.)).b*.4; float zone_=bd==2?f.b*smoothstep(.135,.10,abs(uv.x-.5))*smoothstep(.24,.27,uv.y):f.b; if(bd>=2){ float k=clamp(smoothstep(.02,.46,zone_-(edge_-.32)*1.05)*(1.05+(g-.5)*1.2),0.,1.); alb=mix(alb,hc*(.45+.95*g)+.003,k*.96); rough=mix(rough,.75,k); if(hi) N=bump(N,(g+g2*.5)*k,.0016*nr+.0006); }
+      float sc=h.a*zone; alb=mix(alb,hc*(.55+.7*g2)+alb*.03,clamp(sc*mix(.92,.80+.4*g2,nr),0.,.97)); rough=mix(rough,.7,sc);
+      if(hi){ float ln=f.a*(age*age*.62+.05); N=bump(N,-ln*1.,.0016); alb*=1.-.16*ln; N=bump(N,((fine-.5)+(texture(uNoise,uv*67.).b-.5)*.7)*nr*(1.-sc),.00052+.00030*age); }
+      if(age>.6) alb=mix(alb,alb*vec3(.80,.70,.62),.5*smoothstep(.66,.74,texture(uNoise,uv*3.7).b)); }
+    else if(hi) N=bump(N,(texture(uNoise,uv*37.).b-.5)*nr,.00025+.0003*age); }
+  else if(kind==2){                                // eyes: white, iris, pupil, and a wet front over all
+    vec2 p=(uv-.5)*2.; float r=length(p),q=atan(p.y,p.x); const float I=.415; vec3 ir=a==0?vec3(.150,.068,.028):a==1?vec3(.215,.140,.055):a==2?vec3(.150,.210,.265):vec3(.150,.175,.095); float fb=ns(vec2(q*3.2,r*1.1))*.6+ns(vec2(q*9.,r*2.))*.4;
+    vec3 wh=vec3(.66,.615,.585)*(1.-.10*smoothstep(.45,.95,abs(p.x)))*(1.-.10*smoothstep(.62,.72,ns(p*3.))); vec3 ic=ir*(.55+1.1*fb)*mix(1.35,.8,smoothstep(.18,.40,r)); ic=mix(ic,ir*.25,smoothstep(I*.80,I,r)); ic=mix(vec3(.004),ic,smoothstep(.15,.18,r)); alb=mix(ic,wh,smoothstep(I-.02,I+.035,r)); alb*=vC.rgb; alb*=mix(.66,1.,smoothstep(.48,.12,p.y)); rough=.30; spec=.04; clear=.45; wrap=.12; }
+  else if(kind==3){ alb=vec3(.52,.49,.43)*vC.rgb; rough=.35; clear=.2; }
+  else if(kind==4){                                // shoes: upper, sole, sock
+    float s=step(.5,zone*255.)*step(zone*255.,1.5),k=step(1.5,zone*255.),g=texture(uNoise,uv*9.).b; vec3 so=a==1?alb*.30:vec3(.50,.48,.44); alb=mix(alb*(.86+.28*g),so*(.7+.3*g),s); alb=mix(alb,vec3(float(b)/255.)*(.8+.4*g),k); rough=mix(a==1?.38:.72,.85,max(s,k)); spec=.035; wrap=.08; if(a==1) clear=.12*(1.-s)*(1.-k); }
+  else if(kind<128){                               // clothes. a: cloth | pattern << 4, b: how much it has seen
+    vec4 t=texture(uBody,vec3(uv,float(kind-8))); vec2 r=t.xy*2.-1.; int f=a&15,p=a>>4; float M=uMetre[kind-8]; vec2 m=uv*M; float w=max(length(dFdx(m)),length(dFdy(m))),nr=1.-smoothstep(.0008,.0035,w),md=1.-smoothstep(.003,.012,w),old=float(b&15)/15.;
+    N=relief(clamp(r*(f==3||f==5?1.15:1.05),-.96,.96),uv,N); float ao=mix(.52,1.,smoothstep(.25,.95,t.z)); float n1=ns(m*1.3),n2=ns(m*5.1),g=texture(uNoise,m*3.1).b;
+    if(p>0) checks(m,p,max(w,.0002),alb); wrap=.14; spec=.028; rough=.93; alb*=.92+.16*n1;
+    if(f==1){ float ed=clamp((t.z-.70)*1.6,0.,1.)*smoothstep(.40,.70,n2),fade=smoothstep(.45,.75,ns(m*vec2(.9,.55)+.3)); alb=mix(alb,alb*1.7+.014,.35*fade+.35*ed*old); float tw=abs(fract((m.x+m.y*.6)*640.)-.5)*2.; alb*=1.+(tw-.5)*.34*nr; alb*=.90+.22*texture(uNoise,m*vec2(23.,3.)).b; alb*=.97+.10*g; }
+    else if(f==2){ alb*=1.+(texture(uNoise,m*17.).b-.5)*.38*md; if(hi) N=bump(N,texture(uNoise,m*21.).b*md,.0007); rough=.97; }
+    else if(f==3){ rough=.46; spec=.036; wrap=.08; if(hi) N=bump(N,ns(m*vec2(11.,8.))*md,.0009); }
+    else if(f==4){ vec2 q=vec2(m.x/.0046,m.y/.0062); q.y+=abs(fract(q.x)-.5)*.9; float k=(1.-abs(fract(q.x)-.5)*2.)*(1.-abs(fract(q.y)-.5)*1.2),v=1.-smoothstep(.0008,.0030,w); alb*=mix(1.,.66+.60*k,v); if(hi) N=bump(N,k*v,.0011); rough=.97; }
+    else if(f==5){ rough=.44; spec=.045; clear=.10; float c=texture(uNoise,m*9.).b; alb*=.80+.4*c; if(hi) N=bump(N,c*md,.0008); }
+    else if(f==7){ rough=.8; vec2 q=abs(fract(m/.0042)-.5); alb*=1.-.25*nr*smoothstep(.30,.16,length(q)); if(t.a>.80){ alb=vec3(.40,.41,.40)*(.9+.2*nr*step(.5,fract((m.x+m.y)*160.))); rough=.35; spec=.10; } }
+    else if(f==6){ alb*=1.+(texture(uNoise,m*29.).b-.5)*.22*nr; alb*=.96+.08*g; }
+    else { alb*=1.+(texture(uNoise,m*25.).b-.5)*.16*nr; if(hi) N=bump(N,n2*md,.0008); }
+    if((b&16)!=0&&(t.a>.80||(zone*255.>19.&&zone*255.<21.))){ float k=abs(fract(m.x/.0062)-.5)*2.; alb*=1.-.26*(1.-k)*nr; if(hi) N=bump(N,k*nr,.0013); }
+    float mk=t.a>(f==7?.60:.86)?0.:t.a; if((b&16)!=0&&(f==0||f==4)&&mk>.34) mk=0.; if(mk>.10){ float se=smoothstep(.10,.22,mk)*(1.-smoothstep(.30,.42,mk)),bu=smoothstep(.36,.47,mk); bool zip=(b&32)!=0; if(zip||mk>.66) alb=mix(alb,vec3(.075,.075,.08)*(1.+nr*(.6*abs(fract(max(m.x,m.y)*240.)-.5)*2.-.3)),zip?smoothstep(.34,.50,mk):smoothstep(.62,.72,mk)),bu=0.; if(zip) se*=smoothstep(.24,.20,abs(mk-.25)*4.); alb=mix(alb,f==1?alb*.45+vec3(.030,.018,.006):alb*.55,se*.7); vec3 bc=lum(vC.rgb)>.10?vec3(.10,.09,.08):vec3(.26,.25,.23); alb=mix(alb,bc,bu*.9); rough=mix(rough,.35,bu); }
+    alb*=ao; }
+  else {                                           // hair: light and dark strands and what covers, from the map
+    vec4 t=texture(uBody,vec3(uv,float(kind-128))); float s=t.r; if(a>0){ float k=1.-smoothstep(.0012,.006,fwidth(uv.x)); s=clamp(s*(.70+.30*k)+((texture(uNoise,vec2(uv.x*17.,uv.y*.45)).b-.5)*.75+(texture(uNoise,vec2(uv.x*47.,uv.y*.9)).b-.5)*.55)*k,0.,1.); } cover=clamp((t.g-.42)/max(fwidth(t.g),.08)+.5,0.,1.); if(kind!=128+uLash){ float z=zone*255.; if(z<16.){ vec2 q=a>0?vec2(uv.x*120.,uv.y*2.):uv*vec2(58.,34.); cover*=smoothstep(-.10,.22,z/16.-(texture(uNoise,q).b-.30)*1.15); } } if(cover<.03) discard; float mn=min(alb.r,min(alb.g,alb.b)),mx=max(alb.r,max(alb.g,alb.b)),grey=smoothstep(.70,.85,mn/(mx+1e-4))*smoothstep(.05,.10,mx);
+    alb=max(alb,vec3(.016,.013,.011)); alb*=mix(.42+1.5*s*s+.35*s,.62+.75*s,grey); wrap=.12; rough=.55; spec=.03; vec3 px=dFdx(vE),py=dFdy(vE); float sx=dFdx(s),sy=dFdy(s); hairT=vec3(0.,1.,0.)-N*N.y; hairT=normalize(hairT+vec3(1e-4)); hairT=normalize(hairT+N*(s-.5)*.8); if(hi) N=bump(N,s,.0012); if(dot(N,-normalize(vE))<0.) N=-N; }
+}
+#endif
+//PERSON>
 
 void main(){
   vec3 Ng=cross(dFdx(vE),dFdy(vE)); { float g2=dot(Ng,Ng); Ng=g2>0.?Ng*inversesqrt(g2):normalize(vN.xyz); } vec3 V=-vE; float dist=length(V); V/=dist; if(dot(Ng,V)<0.) Ng=-Ng;
@@ -1327,8 +1379,9 @@ void main(){
 #endif
 
 #if defined(P_BODY)
-  emi=vec3(0.);
-  if(id==31){ float f=vC.a; int fab=(vId>>8)&255; wrap=.26; if(fab>130){ rough=.85; spec=.03; wrap=.1; shoe(uv,fab,alb,rough,spec,N); } else { wrap=.14; wear(uv,fab,f,alb,N); rough=fab>115?.66:.95; spec=fab>110?.034:.028; int g=(vId>>16)&255; if(g>0){ float w=max(max(fwidth(uv.x),fwidth(uv.y)),.0002),h; if(w<.05){ garment(uv,g,vU,w,alb,rough,h); if(hi) N=bump(N,h*(1.-smoothstep(.003,.010,w)),1.); } else if((g&15)==2||(g&15)==10) alb*=(g>>4)==1?.52:(g>>4)==5?.70:1.; } } }
+  emi=vec3(0.); float cover_=1.; int kind_=(vId>>8)&255;
+  if(id==34) person(uv,kind_,int(vC.a*255.+.5),(vId>>16)&255,vU,alb,rough,spec,wrap,clear,N,hairT,cover_);
+  else if(id==31){ float f=vC.a; int fab=(vId>>8)&255; wrap=.26; if(fab>130){ rough=.85; spec=.03; wrap=.1; shoe(uv,fab,alb,rough,spec,N); } else { wrap=.14; wear(uv,fab,f,alb,N); rough=fab>115?.66:.95; spec=fab>110?.034:.028; int g=(vId>>16)&255; if(g>0){ float w=max(max(fwidth(uv.x),fwidth(uv.y)),.0002),h; if(w<.05){ garment(uv,g,vU,w,alb,rough,h); if(hi) N=bump(N,h*(1.-smoothstep(.003,.010,w)),1.); } else if((g&15)==2||(g&15)==10) alb*=(g>>4)==1?.52:(g>>4)==5?.70:1.; } } }
   else if(id==32){                                 // hair: strands along uv.y, shining across them. Grey hair is dark and white strands side by side. From 8 on it is a lock, see hairMesh, and ends strand by strand
     bool gone_=false; if(uv.y>7.5){ float t=uv.y-8.,s=texture(uNoise,vec2(uv.x*2.9,t*.035)).b*1.5-.25; gone_=s<smoothstep(.42,1.04,t)*close; uv.y=t*.055; }
     float s1=texture(uNoise,vec2(uv.x*2.3,uv.y*.055)).b,s2=ns(vec2(uv.x*1.6+uv.y*.10,uv.y*.11)); float s3=ns(vec2(uv.x*4.3+uv.y*.35,uv.y*.33)); alb*=mix(1.,(.36+.66*s1+.36*s2)*(.66+.62*s3),close); wrap=.10; { float mn=min(alb.r,min(alb.g,alb.b)),mx=max(alb.r,max(alb.g,alb.b)); alb*=mix(1.,.90+.42*smoothstep(.35,.65,s1),smoothstep(.70,.85,mn/(mx+1e-4))*smoothstep(.05,.10,mx)*close); } hairT=dFdx(vE)*dFdy(uv.x)-dFdy(vE)*dFdx(uv.x); hairT=dot(hairT,hairT)>1e-20?normalize(hairT):vec3(0.,1.,0.); hairT=normalize(hairT+N*(s1-.5)*.7); if(hi) N=bump(N,(s1+s3*1.6)*close,.0016);  rough=.6; spec=.03; if(gone_) discard; }
@@ -1442,8 +1495,8 @@ void main(){
 #ifdef P_BASE
   if(clear>0.){ float Fc=.04+.96*pow(1.-nv,5.); vec3 dl=vec3(0.),sl=dl; if(uGridP.w>.5) lamps(vP,N,V,.12,0.,dl,sl); c=mix(c,OVER*ENV(R,id==17?.21:mix(.05,.20,uNight)),Fc*clear); c+=(uSunCol*pow(max(dot(R,uSun),0.),420.)*5.*sn+sl)*clear; }
 #ifdef P_BODY
-  if(id==33) c+=vec3(.42,.11,.05)*dcol*uSunCol*smoothstep(-.30,.12,ndl)*smoothstep(.42,.05,ndl)*sn*.18;      // light that comes out again beside where it went in
-  if(id==31&&rough>.8) c+=dcol*(amb*.55+uSunCol*sn*.16)*pow(1.-nv,3.);      // the nap of cloth catches light at its outline: what separates wool and cotton from clay
+  if(id==33||(id==34&&kind_<2)) c+=vec3(.42,.11,.05)*dcol*uSunCol*smoothstep(-.30,.12,ndl)*smoothstep(.42,.05,ndl)*sn*.18;      // light that comes out again beside where it went in
+  if((id==31||(id==34&&kind_>=8&&kind_<128))&&rough>.8) c+=dcol*(amb*.55+uSunCol*sn*.16)*pow(1.-nv,3.);      // the nap of cloth catches light at its outline: what separates wool and cotton from clay
   if(dot(hairT,hairT)>.5){ float th=dot(hairT,H),s=sqrt(max(1.-th*th,0.)); c+=(uSunCol*sn*smoothstep(-.2,.4,ndl)*(.030*pow(s,90.)+alb*.55*pow(s,22.))+amb*(.02+.25*alb)*sq(1.-abs(dot(hairT,V))))*.9; }
 #endif
   if((id==18||id==11||id>30)&&uNight>.01) c+=dcol*vec3(.70,.82,1.)*uNight*(.055+.24*pow(1.-nv,2.5)*max(.35+N.y,0.))*smoothstep(16.,6.,distance(vP,uCam));      // people close by never sink into the dark altogether
@@ -1467,6 +1520,8 @@ void main(){
   c+=emi;
 #ifdef P_CUT
   oC=out_(c,alpha);
+#elif defined(P_BODY)
+  oC=out_(c,cover_);      // hair ends in single strands: how many samples it covers
 #else
   oC=out_(c,mw*(1.-hazeAmt(vP)));
 #endif
@@ -1788,7 +1843,7 @@ struct Prog {
   void m(const char *n, const mat4 &a) { glUniformMatrix4fv(u(n), 1, GL_FALSE, a.m); }
 };
 // Every sampler keeps one texture unit for good, so a pass only binds what changes.
-enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER, TU_REAR, TU_ICE, TU_FAR, TU_COVER, TU_STREW, TU_MOON, TU_MILKY, TU_OPEN };
+enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER, TU_REAR, TU_ICE, TU_FAR, TU_COVER, TU_STREW, TU_MOON, TU_MILKY, TU_OPEN, TU_FACE, TU_BODY };
 static bool gLawn = false;  // a city pack's lawns: darker than the parks of the built-in New York
 static void gaveUp(const char *kind, const char *name, const char *log);  // report.h
 static GLuint compileStage(GLenum t, const char *name, const char *src, bool common, std::string defs) {
@@ -1832,7 +1887,7 @@ static Prog makeProg(const char *name, const char *vs, const char *fs, const std
   p.use();
   static const std::pair<const char *, int> un[] = {{"uNoise", TU_NOISE}, {"uAtlas", TU_ATLAS}, {"uRefl", TU_REFL}, {"uShadow", TU_SHADOW}, {"uWear", TU_WEAR},
                                                     {"uLDat", TU_LDAT},   {"uLIdx", TU_LIDX},   {"uWave", TU_WAVE}, {"uWords", TU_WORDS},   {"uDef", TU_DEF},
-                                                    {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uRear", TU_REAR}, {"uIceMap", TU_ICE}, {"uCity", TU_FAR}, {"uCover", TU_COVER}, {"uStrew", TU_STREW}, {"uMoonT", TU_MOON}, {"uMilkyT", TU_MILKY}, {"uOpen", TU_OPEN}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
+                                                    {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uRear", TU_REAR}, {"uIceMap", TU_ICE}, {"uCity", TU_FAR}, {"uCover", TU_COVER}, {"uStrew", TU_STREW}, {"uMoonT", TU_MOON}, {"uMilkyT", TU_MILKY}, {"uOpen", TU_OPEN}, {"uFaceT", TU_FACE}, {"uBody", TU_BODY}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
                                                     {"uBloom", TU_D},     {"uSsr", TU_D},       {"uAO", TU_E},      {"uRoof", TU_E},        {"uFont", TU_A}, {"uKeep", TU_E}};
   for (auto &q : un) {
     GLint l = glGetUniformLocation(p.id, q.first);
@@ -1998,6 +2053,7 @@ static Fam famOf(uint8_t m) {
     case M_WEAR:
     case M_HAIR:
     case M_FLESH:
+    case M_BODY:
       return FM_BODY;
     default:
       return FM_BASE;
@@ -3241,6 +3297,28 @@ struct Renderer : Targets {
     wave = makeTex(N, N, GL_RGBA16F, GL_RGBA, GL_FLOAT, g.data(), true, GL_REPEAT);
     mips();
   }
+  GLuint faceT = 0, bodyT = 0;
+  // The maps of people, see bodies.h: big ones for the face, the others one layer each. metre: how much cloth a layer covers
+  void people(const std::vector<std::pair<int, const uint8_t *>> &map, const std::vector<float> &metre, int lash) {
+    for (int big = 0; big < 2; big++) {
+      const int N = big ? 1024 : 512;
+      std::vector<const uint8_t *> l;
+      for (auto &q : map)
+        if (q.first == N) l.push_back(q.second);
+      GLuint &t = big ? faceT : bodyT;
+      glGenTextures(1, &t);
+      glActiveTexture(GL_TEXTURE0 + (big ? TU_FACE : TU_BODY));
+      glBindTexture(GL_TEXTURE_2D_ARRAY, t);
+      glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+      glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, N, N, (int)l.size(), 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+      for (size_t i = 0; i < l.size(); i++) glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, (int)i, N, N, 1, GL_RGBA, GL_UNSIGNED_BYTE, l[i]);
+      glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+      glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+      glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+      glTexParameterf(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_ANISOTROPY_EXT, 8);
+    }
+    for (Prog *p : {&scene[FM_BODY], &low[FM_BODY]}) p->use(), glUniform1fv(p->u("uMetre"), (int)metre.size(), metre.data()), p->i("uLash", lash);
+  }
   void makeLeaves() {  // R: light and shade on each leaf  G: its hue  B: how near the front it lies  A: cover. See LEAF_GLSL for the layers
     const int N = 512, K = 12;
     std::vector<vec4> px((size_t)N * N);
@@ -4288,6 +4366,7 @@ struct Renderer : Targets {
     tex(TU_WAVE, GL_TEXTURE_2D, wave);
     if (farPic) tex(TU_FAR, GL_TEXTURE_2D, farPic), tex(TU_COVER, GL_TEXTURE_2D, farCover), tex(TU_STREW, GL_TEXTURE_2D, farStrew);
     tex(TU_LEAF, GL_TEXTURE_2D_ARRAY, leaf);
+    if (faceT) tex(TU_FACE, GL_TEXTURE_2D_ARRAY, faceT), tex(TU_BODY, GL_TEXTURE_2D_ARRAY, bodyT);
     tex(TU_WORDS, GL_TEXTURE_2D, words);
     tex(TU_LDAT, GL_TEXTURE_2D, lDat);
     tex(TU_LIDX, GL_TEXTURE_2D, lIdx);
@@ -4430,6 +4509,9 @@ struct Renderer : Targets {
           glBlendFuncSeparate(GL_ONE, GL_ZERO, GL_ZERO, GL_ZERO);
           if (pr == scene && !covered) glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
         }
+        const bool folk = f == FM_BODY;  // as above: the alpha of hair only says which samples it covers
+        if (folk) glEnable(GL_BLEND), glBlendFuncSeparate(GL_ONE, GL_ZERO, GL_ZERO, GL_ZERO);
+        if (folk && pr == scene) glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
         const bool sure = f == FM_CUT && covered;
         Prog &p = sure ? seen : pr[f];
         solid(p, vp, cam, w, h);
@@ -4439,6 +4521,7 @@ struct Renderer : Targets {
         play(f);
         play(b, f);
         if (sure) glDepthFunc(GL_LEQUAL), glDepthMask(GL_TRUE), covered = false;
+        if (folk) glDisable(GL_BLEND), glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
         static const char *N[FM_N] = {"main: base", "main: ground", "main: wall", "main: rich", "main: cut", "", "main: people"};
         if (pr == scene) stamp(N[f]);
         if (pr == scene && prof) {
