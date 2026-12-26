@@ -863,6 +863,7 @@ inline float Traffic::density(int id) const {
   if (ds == DS_THEATER) day = std::max(day, .85f * smooth(17, 19, h) + .9f * smooth(1.8f, .3f, h));
   static const float per[] = {4.0f, 5.4f, 5.2f, 5.2f, 5.0f, 4.2f, 4.0f, 3.7f, 0, 2.0f, 3.0f, 0};
   float k = !tr ? per[ds] : tr->core() ? 3.6f : tr->rank < 2 ? 1.5f : tr->rank < 4 ? 2.6f : tr->town() ? .8f : .7f;
+  if (tr && tr->rank > 1) k = std::min(k, tr->each() * (tr->core() ? .0006f : .0003f));  // 7.4 % of a day in the worst hour at some 7 m/s with the lights, half of that down town. The number before is the most that gets through
   if (!tr && q.kind == RK_STREET) k *= stHW(33) < q.hw ? .85f : ds == DS_HELLS || ds == DS_TURTLE ? .55f : .72f;
   if (q.kind == RK_BROADWAY) k *= 1.05f;
   if (l.spd > 16) k = std::min(k, 3.4f);
@@ -1222,7 +1223,7 @@ inline void Traffic::refill(vec3 c) {
   for (int k = 0; k < 4 && ord.size() < all; k++) {
     const Act &q = act[r.i((int)act.size())];
     const float L = q.b - q.a, n = (float)(hi[q.lane] - lo[q.lane]);
-    if (n + r.f() > q.want * L * few) continue;
+    if (n + (gTown.on ? Rng((uint32_t)q.lane * 7919u + (uint32_t)(gTime * 8 / L + q.lane * .37f)).f() : r.f()) > q.want * L * few) continue;  // in a town one throw for as long as a car takes to drive through: with another one every second a small street would never be empty
     float held = 0;
     for (int e = lo[q.lane]; e < hi[q.lane]; e++) held += ag[ord[e]].wait;
     if (held > 5 * n && n > 1) continue;
@@ -1701,8 +1702,13 @@ inline int Traffic::pick(const Agent &a, int id) {  // the way across the next j
     if ((a.kind == VK_TRUCK || a.kind == VK_WORK) && k.turn != 0) q *= .4f;
     if (a.kind == VK_SEMI) q *= (k.turn != 0 ? .02f : 1) * (geo[nx[i]].blind ? 1e-6f : hauled(townOf(l)) ? 1 : .002f);
     if (gMap.road[l.road].kind == RK_STREET && k.turn != 0 && a.kind == VK_BUS) q *= .1f;
-    q *= .25f + std::min(1.f, density(out) * 22);
-    if (l.bay || geo[out].left) q *= geo[out].spare ? .01f : .42f;  // it only leads to the left
+    const TownRoad *tr = townOf(l);
+    q *= tr ? clampf(tr->way() / 20000, .004f, 1) : .25f + std::min(1.f, density(out) * 22);  // people go where the others go: into a small street only who lives there
+    if (l.bay || geo[out].left) {  // it only leads to the left
+      q *= geo[out].spare ? .01f : .42f;
+      if (tr && !l.next.empty())
+        if (const TownRoad *to = townOf(gMap.lane[gMap.lane[l.next[0]].next[0]])) q *= clampf(to->way() / std::max(1.f, tr->way()), .05f, 1);
+    }
     const float full = (hi[out] - lo[out]) * 8.f / l.len;
     q *= full > .8f ? .06f : full > .55f ? .45f : 1;
     if (gTown.on && (a.kind == VK_TRUCK || longNose(a.kind) || a.kind == VK_BUS) && l.road >= 0 && l.road < (int)gTown.road.size() && gTown.road[l.road].low) q *= 1e-4f;  // they know the sign. The player need not
@@ -3379,9 +3385,9 @@ struct SignalArt {
       Mesh o;
       MB b(&o);
       b.st = S(lit[i], M_GLOW, .5f, .62f);
-      b.cyl({.021f, 0, 0}, {.034f, 0, 0}, .112f, .098f, 14);
+      b.cyl({.021f, 0, 0}, {.034f, 0, 0}, gTown.on ? .137f : .112f, gTown.on ? .122f : .098f, 14);
       b.st = S(lerp(rgb(lit[i]), vec3{1, 1, 1}, .45f), M_GLOW, .5f, .8f);
-      b.cyl({.034f, 0, 0}, {.037f, 0, 0}, .055f, .05f, 10);
+      b.cyl({.034f, 0, 0}, {.037f, 0, 0}, gTown.on ? .08f : .055f, gTown.on ? .074f : .05f, 10);
       m[i].upload(o);
     }
     auto bar = [](MB &b, float z0, float y0, float z1, float y1, float w) {
@@ -3481,7 +3487,7 @@ inline void Traffic::drawSignals(MB &b, vec3 eye) {
         if (go || wait || fmodf(gTime, 1.f) < .55f) R.inst(&signalArt.m[go ? SignalArt::MAN : SignalArt::HAND], X);
         continue;
       }
-      R.inst(&signalArt.m[h.phase > 1 && s == SG_GREEN ? (int)SignalArt::LEFT : s], X * mTrans({0, (s - 1) * .3f, 0}));
+      R.inst(&signalArt.m[h.phase > 1 && s == SG_GREEN ? (int)SignalArt::LEFT : s], X * mTrans({0, (s - 1) * .3f, 0}) * mScale(1 + (gTown.on ? .6f * smooth(50, 150, D) : 0)));  // further off it would be a point or two of the picture
       if (dark > .3f && D < 60 && lights < 14 && h.p.y - (gTown.on ? gTown.lift(h.p) : 0) > 4) {
         lights++;
         R.light(h.p + h.n * .7f + vec3{0, (s - 1) * .3f, 0}, glow[s] * (dark * .8f), 9);

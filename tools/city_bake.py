@@ -34,7 +34,7 @@ import city_rail as railway
 import city_cross as crossings
 import city_roads as survey
 import city_under as under
-import city_bikes as bikes, city_bus as bus, city_fronts as fronted, city_hours as hours, city_shops as shops, city_signs as signs, city_transit as transit, city_turns as barred, city_wires as overhead
+import city_bikes as bikes, city_bus as bus, city_fronts as fronted, city_hours as hours, city_shops as shops, city_signs as signs, city_transit as transit, city_turns as barred, city_volume as volume, city_wires as overhead
 
 def unary_union(l):
     try: return shapely.ops.unary_union(l)
@@ -403,9 +403,9 @@ def graph(c):
         survey.survey(nodes, roads, whole, [(LineString([c.xy(*p) for p in l]), t["VolumeCount"]) for t, l in opened(c.name, "volume") if t.get("VolumeCount") and len(l) > 1])
         crossings.between(nodes, roads, crossings.read(f"{ROOT}/tools/cities/{c.name}.roads.json")); crossings.cuts(nodes, roads, survey.lay); crossings.exits(nodes, roads); bikes.lay(nodes, roads, crossings.read(f"{ROOT}/tools/cities/{c.name}.bikes.json"), c.xy, [[c.xy(g["lat"], g["lon"]) for g in q["geometry"]] for q in c.el if q["type"] == "way" and (q.get("tags", {}).get("highway") == "cycleway" or q.get("tags", {}).get("bicycle") == "designated" and q["tags"].get("highway") in ("path", "footway"))], crossings.divide); survey.grows(nodes, roads); crossings.faults(nodes, roads, survey.half, 60 if os.environ.get("FAULTS") else 5)
         pads(c, roads); lt = STRtree([l for l, _ in lim])
-        for r in roads:  # posted by the city where OpenStreetMap has no sign
-            if r["posted"] or r["rank"] < 2: continue
-            l = LineString(r["p"]); P = [l.interpolate(f, normalized=True).buffer(7) for f in (.3, .5, .7)]
+        for r in roads:  # posted by the city; OpenStreetMap still has 50 on many streets that are 40 now, and counts only where the city has none
+            if r["cls"] == "entrance" or r["rank"] < 2: continue
+            l = LineString(r["p"]); P = [l.interpolate(f, normalized=True).buffer(max(7, r["hw"] + 3)) for f in (.3, .5, .7)]
             k = [set(lt.query(p, predicate="intersects")) for p in P]; k = k[0] & k[1] & k[2]
             if k: r["spd"] = max(8, lim[min(k)][1] / 3.6 * .97); r["posted"] = True
         c.asphalt = survey.pieces([g.simplify(.08) for g in whole]) + [h for h in small if width_ok(h)]
@@ -1360,7 +1360,7 @@ def retell(name):
     """Only that text anew, in a second: for colours, plans and signs. What "w", "h", "rows", "G" and "row" do to the houses needs a bake."""
     p = f"{ROOT}/cities/{name}.city"; al = open(p, "rb").read(); m, v, n, z = struct.unpack_from("<4sIII", al); h = zlib.decompress(al[16:16 + z]); q = 0
     for _ in range(3): q += 2 + struct.unpack_from("<H", h, q)[0]
-    k = struct.unpack_from("<I", h, q)[0]; old = h[q + 4:q + 4 + k].decode(); t = (told(json.load(open(f"{ROOT}/tools/cities/{name}.json")), name) + "".join(l + "\n" for l in old.split("\n") if l.startswith(("bikes=", "week=", "noturn=")))).encode()
+    k = struct.unpack_from("<I", h, q)[0]; old = h[q + 4:q + 4 + k].decode(); t = (told(json.load(open(f"{ROOT}/tools/cities/{name}.json")), name) + "".join(l + "\n" for l in old.split("\n") if l.startswith(("bikes=", "week=", "noturn=", "cars=")))).encode()
     kinds = lambda b: re.findall(rb"^house=([^|]*)", b, re.M)
     if kinds(h[q + 4:q + 4 + k]) != kinds(t)[:len(kinds(h[q + 4:q + 4 + k]))]: sys.exit("the kinds of houses are others or in another order, and the tiles know them by number: uv run tools/city_houses.py " + name)
     if v != VERSION: sys.exit("needs a bake")
@@ -1638,7 +1638,7 @@ def main():
                 dirb += struct.pack("<III", at, len(d), raw); at += len(d); body.append(d)
         f.write(dirb); f.writelines(body)
     os.rename(p + ".tmp", p)
-    signs.put(name); overhead.put(name); barred.put(name); transit.bake(name)  # into the pack as it is now, the last one beside it; each also works alone
+    signs.put(name); overhead.put(name); barred.put(name); volume.put(name); transit.bake(name)  # into the pack as it is now, the last one beside it; each also works alone
     say(p, f"{os.path.getsize(p) / 1e6:.1f} MB, header {len(z) / 1e6:.1f} MB")
 
 

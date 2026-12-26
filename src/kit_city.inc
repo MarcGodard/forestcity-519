@@ -685,13 +685,14 @@
     }
     m.st = S(0xd8a010, M_PLAIN, .5f);
     m.box({-.09f, 0, 0}, {.10f, .47f, .17f});
+    const float R_ = gTown.on ? .145f : .12f;  // lenses of 300 mm
     for (int i = -1; i <= 1; i++) {
       m.st = S(0x141618, M_PLAIN, .4f);
-      m.cyl({.01f, i * .3f, 0}, {.02f, i * .3f, 0}, .12f, .12f, 12);
+      m.cyl({.01f, i * .3f, 0}, {.02f, i * .3f, 0}, R_, R_, 12);
       m.st = S(0xb88808, M_PLAIN, .5f);
       for (int k = 0; k < 6; k++) {
         float a = PI * k / 6 - .1f, e = PI * (k + 1) / 6 + .1f;
-        vec3 p{.01f, i * .3f + sinf(a) * .13f, cosf(a) * .13f}, q{.01f, i * .3f + sinf(e) * .13f, cosf(e) * .13f};
+        vec3 p{.01f, i * .3f + sinf(a) * (R_ + .01f), cosf(a) * (R_ + .01f)}, q{.01f, i * .3f + sinf(e) * (R_ + .01f), cosf(e) * (R_ + .01f)};
         m.quad(q, p, p + vec3{.17f, -.02f, 0}, q + vec3{.17f, -.02f, 0});
       }
     }
@@ -727,19 +728,31 @@
     m.st = S(col, M_METAL, .5f, 0, .4f);
     m.cyl({0, 0, 0}, {0, .5f, 0}, .17f, .13f, 10);
     m.cyl({0, 5.3f, 0}, {5.95f, 5.55f, 0}, .06f, .04f, 7);
-    m.cyl({6.02f, 5.55f, .05f}, {5.9f, 5.55f, .05f}, .04f, .04f, 5);
-    m.cyl({0, 5.6f, 0}, {-1.6f, 6.95f, .05f}, .04f, .035f, 6);
+    m.cyl({6.02f, 5.55f, -.05f}, {5.9f, 5.55f, -.05f}, .04f, .04f, 5);
+    m.cyl({0, 5.6f, 0}, {-1.6f, 6.95f, -.05f}, .04f, .035f, 6);
     for (vec2 q : {vec2{6.1f, 5.55f}, vec2{-1.6f, 7}}) {
       m.st = S(0xd8a010, M_PLAIN, .5f);
-      m.box({q.x, q.y, .13f}, {.3f, .6f, .012f});
-      housing(m, {q.x, q.y, .2f}, PI / 2, false);
+      m.box({q.x, q.y, -.13f}, {.3f, .6f, .012f});
+      housing(m, {q.x, q.y, -.2f}, -PI / 2, false);
     }
     housing(m, {.24f, 3.55f, 0}, 0, false);
-    housing(m, {0, 2.55f, .2f}, PI / 2, true);
+    housing(m, {0, 2.55f, -.2f}, -PI / 2, true);
   }
   void shortSignal() {
     MB m = mb();
-    m.st = gTown.on ? S(0xa8b0b4, M_METAL, .5f, 0, .4f) : S(0x4a5250, M_METAL, .55f, 0, .3f);
+    if (gTown.on) {  // the second head, at the far left. townHeads() has the same places
+      m.st = S(0xa8b0b4, M_METAL, .5f, 0, .4f);
+      m.cyl({0, 0, 0}, {0, .5f, 0}, .15f, .12f, 10);
+      m.cyl({0, .5f, 0}, {0, 5.35f, 0}, .075f, .06f, 9);
+      m.ball({0, 5.36f, 0}, {.065f, .065f, .065f}, 8, 5);
+      m.st = S(0xd8a010, M_PLAIN, .5f);
+      m.box({.12f, 4.7f, 0}, {.012f, .6f, .3f});
+      housing(m, {.2f, 4.7f, 0}, 0, false);
+      housing(m, {.2f, 2.2f, 0}, 0, true);
+      solid(SOL_CYL, {0, 0, 0}, {.1f, 0, .1f}, 0, 0, 5.3f, 5.3f, SF_METAL, true);
+      return;
+    }
+    m.st = S(0x4a5250, M_METAL, .55f, 0, .3f);
     m.cyl({0, 0, 0}, {0, .4f, 0}, .14f, .12f, 12);
     m.cyl({0, .4f, 0}, {0, 3.6f, 0}, .06f, .055f, 9);
     m.ball({0, 3.62f, 0}, {.07f, .07f, .07f}, 8, 5);

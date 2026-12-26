@@ -5,11 +5,6 @@
 // ============================================================================
 
 static float len2(vec3 a) { return dot(a, a); }
-static mat4 mScale(float k) {
-  mat4 m;
-  m.m[0] = m.m[5] = m.m[10] = k;
-  return m;
-}
 static bool near2(vec3 a, vec3 b, float r, float h = 3) { return len2(flat(a - b)) < r * r && fabsf(a.y - b.y) < h; }
 static vec3 onLand(vec3 p) {
   p.y = W.ground(p.x, p.z, p.y + .02f).y;

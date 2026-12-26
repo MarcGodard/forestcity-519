@@ -138,6 +138,11 @@ static inline vec3 xform(const mat4 &m, vec3 p) {
 static inline vec3 xdir(const mat4 &m, vec3 p) {
   return {m.m[0] * p.x + m.m[4] * p.y + m.m[8] * p.z, m.m[1] * p.x + m.m[5] * p.y + m.m[9] * p.z, m.m[2] * p.x + m.m[6] * p.y + m.m[10] * p.z};
 }
+static inline mat4 mScale(float k) {
+  mat4 m;
+  m.m[0] = m.m[5] = m.m[10] = k;
+  return m;
+}
 static mat4 mTrans(vec3 t) {
   mat4 r;
   r.m[12] = t.x;

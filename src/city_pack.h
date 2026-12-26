@@ -22,6 +22,9 @@ struct TownRoad {
   bool atop = false;  // crosses one on its lid, or on a bridge that begins on top of a wall
   bool twin = false;  // one way, and the other way is another road right beside it on the left
   bool yellow = false;  // painted so on its left: twin, and what runs on from it
+  float day = 0;        // cars a day over it, both ways together; see busy()
+  float each() const { return day / std::max(1, fwd + back); }           // on each of its lanes
+  float way() const { return fwd && back ? day * .5f : day; }            // in one direction
   std::vector<vec3> p;  // y: above the ground, see Town::up()
   // What a direction (0 with p, 1 against it) has lanes for besides going on, where OpenStreetMap says so: how many from the left, from the right, and is the
   // one in the middle its own to turn left from? All 0: not known.
@@ -640,6 +643,7 @@ struct Town {
           for (float u = -cuts[i].W - 2; u < cuts[i].W + 6; u += 4)
             if (!past(q.x + u, q.y + v)) dug[(size_t)((q.y + v - z0) / G) * gx + (size_t)((q.x + u - x0) / G)] = (uint8_t)(i + 1);
     cycle();
+    busy();
     paint();
     tile = std::vector<std::atomic<TownTile *>>((size_t)nx * nz);
     for (auto &t : tile) t = nullptr;
@@ -658,6 +662,27 @@ struct Town {
       if (id < 0 || id >= (int)road.size() || (kind & 7) < 1 || (kind & 7) > 3) continue;
       TownRoad::Bike &b = road[id].bike[way & 1];
       b.kind = kind & 7, b.green = kind & 8, b.w = w, b.gap = b.kind == 2 ? .6f : b.kind == 3 ? .5f : 0;
+    }
+  }
+  // Cars a day from "cars=road tens;", where the City counted them, see tools/city_volume.py. Of a thousand kilometres of small streets it counted fifty, the busier ones: half of those have less than 1500.
+  // The others carry who lives there and hardly anybody else.
+  void busy() {
+    std::vector<uint8_t> ends(node.size());
+    for (auto &r : road)
+      for (int n : {r.n0, r.n1}) ends[n] += ends[n] < 9;
+    for (auto &r : road) {
+      static const float guess[] = {40000, 5000, 12000, 2500, 400, 350};
+      r.day = guess[std::min(r.rank, 5)];
+      if (r.rank > 4 && r.name >= 0 && r.name < (int)str.size() && str[r.name].empty() && (node[r.n0].signal || node[r.n1].signal)) r.day = 3000;  // the way into a plaza or a school that has a light of its own
+      else if (r.rank > 3 && (ends[r.n0] < 2 || ends[r.n1] < 2)) r.day = 120;  // nobody passes through
+    }
+    const size_t at = look.find("\ncars=");
+    if (at == std::string::npos) return;
+    const char *q = look.c_str() + at + 6;
+    for (char *e; (unsigned)(*q - '0') < 10; q = e + 1) {
+      const long id = strtol(q, &e, 10), tens = strtol(e, &e, 10);
+      if (id < (long)road.size()) road[id].day = tens * 10.f;
+      if (*e != ';') break;
     }
   }
   void level();  // see water.h

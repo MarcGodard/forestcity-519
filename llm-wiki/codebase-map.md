@@ -237,6 +237,7 @@ Trust the files over this table when they disagree.
 | `tools/city_hours.py` | opening hours of shops: reads `opening_hours` of the map into the weeks of the pack, the last part of a tile; run alone it tests itself |
 | `tools/city_signs.py` | turns the city's own road signs to their roads; used by the baker, or alone to put them into the pack that is there |
 | `tools/city_turns.py` | turns that are not allowed, from OpenStreetMap, into the pack (`noturn=`); traffic and GPS have no lane for them |
+| `tools/city_volume.py` | cars a day of each street out of the City's counts, into the pack (`cars=`); how many drive there and where drivers turn go by it, streets nobody counted get a guess in `Town::busy()` |
 | `tools/city_wires.py` | wires between hydro poles that all carry a light; used by the baker, or alone on the pack that is there |
 | `tools/city_homes.py` | picks the houses that are for sale, used by the baker; prices per area in `tools/cities/<name>.json` |
 | `tools/city_heights.py` | heights of the houses out of the federal lidar, a patch of a metre a cell each, into `citydata/` |

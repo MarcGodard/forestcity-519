@@ -659,7 +659,7 @@
         for (auto &q : r.p) q = gTown.up(q, r.atop);
       }
       const bool cycled = r.bike[0].kind || r.bike[1].kind, minor = r.rank > 4;
-      if (!fine || (minor && !cycled && !A.signal && !B.signal)) return;
+      if (!fine || (minor && !cycled && !A.signal && !B.signal && !r.halt(false) && !r.halt(true))) return;
       float Y = high ? .03f : .008f;
       auto bar = [&](const TownRun &q, float off, float w, float L, unsigned c) {
         const vec3 n{-q.d.z, 0, q.d.x}, o = q.p + n * off + vec3{0, Y, 0}, h = q.d * (L * .5f), v = n * (w * .5f);
@@ -795,6 +795,20 @@
       }
       for (int e = 0; e < 2; e++) {  // stop line and crossing
         const Junction &j = e ? B : A;
+        const auto line = [&](float stop) {
+          const int d = !e;
+          const float x = e ? L - stop : stop, sg = d ? -1.f : 1.f;
+          const auto &C = l.cut[d];
+          float in = l.at(C[0], x) * sg, out = l.at(C.back(), x) * sg;  // only for those who arrive
+          if (r.back && r.mid > 2.5f && !r.bay[!d]) in = l.at(l.cut[!d][0], x) * sg + .1f;
+          if (!r.back) in = l.at(l.rim[1], x) + .1f;
+          if (r.hw - out < 2.4f) out = r.hw - .3f;
+          bar(spot(x, 0), sg * (in + out) * .5f, out - in, .4f, W_);
+        };
+        if (!j.signal && r.halt(e) && (e ? r.fwd : r.back)) {  // at a STOP sign: where the noses come to rest, see trim() in map.h
+          const float stop = j.rx < 1 ? 1.2f : j.rx + 4.5f;
+          if (L > stop + 3 && here_(spot(e ? L - stop : stop, 0).p)) line(stop);
+        }
         if (!j.signal && !(!minor && r.core() && j.in.size() > 2)) continue;
         const int nd = e ? r.n1 : r.n0, own = gMap.crossed(nd);
         if (L < j.rx + 10 || (j.rx < 1 && own < 0)) continue;  // where only two roads meet nobody crosses
@@ -808,15 +822,7 @@
           for (float s : {-1.35f, 1.35f}) bar(spot((e ? L - mid_ : mid_) + s, 0), 0, 2 * r.hw - .5f, .2f, W_);
         } else
           for (float o = -r.hw + .55f; o < r.hw - .3f; o += 1.1f) bar(z, o, .5f, 2.4f, W_);
-        const int d = !e, n = d ? r.back : r.fwd;
-        if (!n || !j.signal) continue;
-        const float stop = own < 0 ? j.rx + 4.5f : 2.4f, x = e ? L - stop : stop, sg = d ? -1.f : 1.f;
-        const auto &C = l.cut[d];
-        float in = l.at(C[0], x) * sg, out = l.at(C.back(), x) * sg;  // only for those who arrive
-        if (r.back && r.mid > 2.5f && !r.bay[!d]) in = l.at(l.cut[!d][0], x) * sg + .1f;
-        if (!r.back) in = l.at(l.rim[1], x) + .1f;
-        if (r.hw - out < 2.4f) out = r.hw - .3f;
-        bar(spot(x, 0), sg * (in + out) * .5f, out - in, .4f, W_);
+        if (j.signal && (e ? r.fwd : r.back)) line(own < 0 ? j.rx + 4.5f : 2.4f);
       }
       if (minor) return;
       // ---- between the two directions: yellow ----
@@ -2582,7 +2588,9 @@
       m.bbox({-len(u) * .46f, t.y0, -len(v) * .46f}, {len(u) * .46f, t.h - .5f, len(v) * .46f}, 4);
     }
   }
-  // ---- traffic lights: a mast on the far right of every way into a junction, a short post on the near right ----
+  // ---- traffic lights ----
+  // As the Ontario Traffic Manual, Book 12 (2024), asks for: whoever comes sees two heads, both behind the crossing. The first on a mast at the far right, five metres up over the lanes, the second on a
+  // pole at the far left, or on the median. Lenses of 300 mm on a yellow board.
   struct TownPost {
     vec3 p;
     float yaw;
@@ -2591,35 +2599,57 @@
     bool core;
   };
   static std::vector<TownPost> townPosts(int node) {
-    std::vector<TownPost> o;
-    const Junction &j = gMap.node[node];
-    if (!j.signal) return o;
-    std::vector<int> seen;
-    for (int l : j.in) {
-      const Lane &q = gMap.lane[l];
-      if (q.right >= 0 || std::find(seen.begin(), seen.end(), q.road) != seen.end()) continue;
-      seen.push_back(q.road);
-      vec3 d;
-      gMap.at(l, q.len, &d);
-      d = norm(flat(d));
-      const vec3 r{-d.z, 0, d.x};
-      const Road &rd = gMap.road[q.road];
-      const float hw = rd.hw + .9f;
-      for (int k = 0; k < 2; k++) {
-        vec3 p{};
-        bool ok = false;
-        for (float e = 1.5f; e < 14 && !ok; e += 1.5f) {  // out along the kerb until it stands on something that is no road
-          p = j.p + d * (k ? -(j.rx + 2.2f + e * .3f) : j.rx + 1.2f) + r * (hw + (e - 1.5f));
-          ok = gTown.at(p.x, p.z) != TC_WATER && !Town::low(gTown.at(p.x, p.z));
+    std::vector<TownPost> o, own;
+    if (!gMap.node[node].signal) return own;
+    std::vector<int> all{node};  // the nodes of one crossing: two or four where divided roads meet. Their posts share the corners
+    for (size_t i = 0; i < all.size() && all.size() < 12; i++)
+      for (auto *v : {&gMap.node[all[i]].in, &gMap.node[all[i]].out})
+        for (int l : *v)
+          if (const Lane &q = gMap.lane[l]; inBox(q))
+            for (int n : {q.n0, q.n1})
+              if (std::find(all.begin(), all.end(), n) == all.end()) all.push_back(n);
+    std::sort(all.begin(), all.end());
+    for (int nd : all) {
+      const Junction &j = gMap.node[nd];
+      std::vector<int> seen;
+      for (int l : j.in) {
+        const Lane &q = gMap.lane[l];
+        if (q.right >= 0 || inBox(q) || std::find(seen.begin(), seen.end(), q.road) != seen.end()) continue;
+        seen.push_back(q.road);
+        vec3 d;
+        gMap.at(l, q.len, &d);
+        d = norm(flat(d));
+        const vec3 r{-d.z, 0, d.x};
+        const float hw = gMap.road[q.road].hw + .9f;
+        int last = nd;  // straight on over the crossing to the last of its nodes
+        for (int l2 = l, k = 0; k < 3; k++) {
+          int to = -1;
+          for (int e : gMap.lane[l2].next)
+            if (const Lane &x = gMap.lane[e]; x.turn == 0 && !x.next.empty() && inBox(gMap.lane[x.next[0]])) to = x.next[0];
+          if (to < 0) break;
+          l2 = to, last = gMap.lane[to].n1;
         }
-        if (!ok) continue;
-        p = gTown.up({p.x, CURB, p.z});
-        bool dup = false;
-        for (auto &x : o) dup |= len(x.p - p) < 1.2f;
-        if (!dup) o.push_back({p, k ? atan2f(-d.z, -d.x) : atan2f(-r.z, -r.x), !k, q.phase, q.road < (int)gTown.road.size() ? gTown.road[q.road].name : 0, q.road < (int)gTown.road.size() && gTown.road[q.road].core()});
+        const Junction &f = gMap.node[last];
+        const vec3 mid_ = j.p + d * dot(f.p - j.p, d) + r * clampf(dot(f.p - j.p, r), -4, 4);
+        for (int k = 0; k < 2; k++) {
+          vec3 p{};
+          bool ok = false;
+          for (float e = 1.5f; e < (k ? 26 : 14) && !ok; e += 1.5f) {  // out along the kerb until it stands on something that is no road
+            p = mid_ + d * (f.rx + 1.2f) + r * ((k ? -1 : 1) * (hw + (e - 1.5f)));
+            ok = gTown.at(p.x, p.z) != TC_WATER && !Town::low(gTown.at(p.x, p.z));
+          }
+          if (!ok) continue;
+          p = gTown.up({p.x, CURB, p.z});
+          for (int m = 0; m < 3; m++)  // two at one corner stand side by side
+            for (auto &x : o)
+              if (len(flat(x.p - p)) < 1.2f) p = gTown.up({p.x + d.x * 1.4f, CURB, p.z + d.z * 1.4f});
+          const TownRoad *t = q.road < (int)gTown.road.size() ? &gTown.road[q.road] : nullptr;
+          o.push_back({p, k ? atan2f(-d.z, -d.x) : atan2f(-r.z, -r.x), !k, q.phase, t ? t->name : 0, t && t->core()});
+          if (nd == node) own.push_back(o.back());
+        }
       }
     }
-    return o;
+    return own;
   }
   static void townHeads(int node, std::vector<SignalHead> &out) {
     out.clear();
@@ -2627,14 +2657,14 @@
       const mat4 X = mAt(c.p, c.yaw);
       auto add = [&](vec3 at, float face, int ph, bool walk) { out.push_back({xform(X, at), norm(flat(xdir(X, yawDir(face)))), ph, walk, c.p}); };
       if (c.mast) {
-        add({6.1f, 5.55f, .2f}, PI / 2, c.phase, false);  // as townMast() has them
-        add({-1.6f, 7, .2f}, PI / 2, c.phase, false);
-        if (const Junction &j = gMap.node[node]; j.arrow[c.phase & 1] > 0 && dot(flat(xdir(X, yawDir(PI / 2))), j.heads[c.phase & 1]) < -.5f)
-          add({dot(flat(xdir(X, {1, 0, 0})), vec3{j.heads[c.phase & 1].z, 0, -j.heads[c.phase & 1].x}) > 0 ? 7.f : 5.2f, 5.55f, .2f}, PI / 2, c.phase + 2, false);  // left of the other head, for him who comes
+        add({6.1f, 5.55f, -.2f}, -PI / 2, c.phase, false);  // as townMast() has them. The arm runs to his left, so they look to -z
+        add({-1.6f, 7, -.2f}, -PI / 2, c.phase, false);
+        if (const Junction &j = gMap.node[node]; j.arrow[c.phase & 1] > 0 && dot(flat(xdir(X, yawDir(-PI / 2))), j.heads[c.phase & 1]) < -.5f)
+          add({dot(flat(xdir(X, {1, 0, 0})), vec3{j.heads[c.phase & 1].z, 0, -j.heads[c.phase & 1].x}) > 0 ? 7.f : 5.2f, 5.55f, -.2f}, -PI / 2, c.phase + 2, false);  // left of the other head, for him who comes
         add({.24f, 3.55f, 0}, 0, 1 - c.phase, false);
-        add({0, 2.55f, .2f}, PI / 2, c.phase, true);
+        add({0, 2.55f, -.2f}, -PI / 2, c.phase, true);
       } else {
-        add({.2f, 3.0f, 0}, 0, c.phase, false);
+        add({.2f, 4.7f, 0}, 0, c.phase, false);  // as shortSignal() has them
         add({.2f, 2.2f, 0}, 0, c.phase, true);
       }
     }

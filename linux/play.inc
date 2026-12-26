@@ -30,7 +30,7 @@
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h); shop=c,m,1 of those with known hours
 //   lamps=rail,now  forty minutes of the clock of the signals online, from that hour of the trains on, at once or (now 0) drawn there gently: what all lights show every five minutes
-//   apart=rail,s  as if online: the clock of the trains at that hour, and s seconds on while his own stands    sweeps  left turns that sweep() bent and that come near an oncoming path which clash does not know
+//   apart=rail,s  as if online: the clock of the trains at that hour, and s seconds on while his own stands    sweeps  left turns that sweep() bent and that come near an oncoming path which clash does not know    heads=k  how many lights each way into a crossing sees, at the line and 60 m before; k above 1 names every k-th that sees fewer than two; heads=0,x,z  where those near x, z hang
 //   tree=kind,ahead,speed  puts his vehicle in front of the nearest tree, 0 street, 1 young, 2 grown; -1 bus stop pole, -2 shelter, -3 corner sign, -4 signal, -5 lawn sign, -6 board fence, -7 petrol pump, -8 bike rack, -9 mailbox (on foot, beside it), -10 price of petrol, -11 plaza sign, -12 billboard on a frame, -13 on a mast, -14 a screen
 //   geese=m, squirrel=m  so far before the nearest one, facing it
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
@@ -249,7 +249,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes" && c.what != "heeds")
+      } else if (c.what != "kinds" && c.what != "heads" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes" && c.what != "heeds")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -1595,6 +1595,46 @@ struct Take {
     } else if (c.what == "apart") {  // the clock of the trains, as if he were online; then the others' goes on by n[1] s while his stands
       if (!gEnv.live) gEnv.live = true, net.rail = n[0], net.skyT = net.real();
       net.skyT -= n[1], net.tockT = 0;
+    } else if (c.what == "heads") {
+      int all = 0, at_[3] = {}, before[3] = {}, sides = 0, near_ = 0, calm_ = 0;
+      std::vector<Kit::SignalHead> hs;
+      for (int nd = 0; nd < (int)gMap.node.size(); nd++) {
+        const Junction &j = gMap.node[nd];
+        if (!j.signal) continue;
+        for (int l : j.in) {
+          const Lane &q = gMap.lane[l];
+          if (q.left >= 0 || q.bay || inBox(q)) continue;
+          vec3 d;
+          const vec3 e = gMap.at(l, q.len, &d);
+          d = norm(flat(d));
+          const vec3 rt{-d.z, 0, d.x};
+          int see[2] = {}, sd = 0, close = 0;
+          float first = 999;
+          for (int m = 0; m < (int)gMap.node.size(); m++) {
+            const Junction &k = gMap.node[m];
+            if (!k.signal || (m != nd && (k.off != j.off || len(k.p - j.p) > 45))) continue;
+            Kit::signalHeads(m, hs);
+            if ((int)n[0] == 0 && len(flat(j.p - vec3{n[1], 0, n[2]})) < 40)
+              for (auto &c : Kit::townPosts(m))
+                if (m == nd && l == j.in[0]) fprintf(stderr, "heads: node %d at %.0f %.0f, radius %.1f: %s at %.1f %.1f, phase %d\n", m, k.p.x, k.p.z, k.rx, c.mast ? "mast" : "pole", c.p.x, c.p.z, c.phase);
+            for (auto &h : hs) {
+              if (h.walk || h.phase != q.phase || dot(h.n, d) > -.5f) continue;
+              for (int far_ : {0, 1}) {
+                const vec3 w = h.p - (e - d * (far_ ? 60.f : 0.f) + vec3{0, 1.2f, 0});
+                const float x = dot(w, d), z = dot(w, rt);
+                if (x < 3 || x > (far_ ? 140 : 80) || fabsf(z) > x * .7f || w.y > x * .45f) continue;  // 35 degrees to the side, 24 up: what a windshield shows
+                see[far_]++;
+                if (!far_) sd |= z < -.5f ? 1 : z > .5f ? 2 : 0, close += x < 12, first = std::min(first, x);
+              }
+              if ((int)n[0] == 0 && len(flat(j.p - vec3{n[1], 0, n[2]})) < 40) fprintf(stderr, "heads: %s lane %d: head %.1f ahead, %.1f right, %.1f up\n", gMap.road[q.road].name, l, dot(h.p - e, d), dot(h.p - e, rt), h.p.y - e.y);
+            }
+          }
+          if (j.calm) { calm_++; continue; }
+          all++, at_[std::min(2, see[0])]++, before[std::min(2, see[1])]++, sides += sd == 3, near_ += close > 0;
+          if (n[0] > 1 && see[0] < 2 && all % (int)n[0] == 0) fprintf(stderr, "heads: %d seen at the line, %d before it at %.0f %.0f %s\n", see[0], see[1], e.x, e.z, gMap.road[q.road].name);
+        }
+      }
+      fprintf(stderr, "heads: %d ways in; at the line none %d, one %d, more %d; 60 m before none %d, one %d, more %d; one on each side %d; one nearer than 12 m %d; lights for people on foot alone %d\n", all, at_[0], at_[1], at_[2], before[0], before[1], before[2], sides, near_, calm_);
     } else if (c.what == "sweeps") {
       int near_ = 0, open = 0, stand = 0;
       for (auto &q : gMap.swept)
