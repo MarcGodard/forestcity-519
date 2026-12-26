@@ -1041,8 +1041,11 @@ struct Speedway {
     for (int r_ = 0; r_ < s.rows; r_++)
       for (int k = 0; k < 74; k++) {
         const uint32_t h = (uint32_t)(r_ * 131 + k * 7 + gEnv.day * 977) * 2654435761u;
-        if ((h >> 12 & 1023) / 1023.f > full) continue;
         const float u = (k + .5f + .25f * ((h >> 5 & 7) / 7.f - .5f)) / 74;
+        // They come with their families and friends: threes and fours side by side and a gap, not one here and one there. Full in the middle, thinner at the ends and at the top
+        const uint32_t party = (uint32_t)(r_ * 61 + (k + r_ * 2) / 4 * 13 + gEnv.day * 991) * 2246822519u;
+        const float empty = .05f + .30f * (2 * u - 1) * (2 * u - 1) + .16f * r_ / s.rows;
+        if (full < .1f ? (h >> 12 & 1023) / 1023.f > full : (party >> 12 & 1023) / 1023.f < empty || (h >> 12 & 1023) / 1023.f > full * 1.5f) continue;
         if (Kit::ovalAisle(u)) continue;
         vec3 look, p = s.seat(r_, u, &look);
         const bool up = cheerT > .3f + (h >> 22 & 7) * .12f && (h >> 20 & 3);  // on their feet when there is something to see

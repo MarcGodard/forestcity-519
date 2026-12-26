@@ -142,6 +142,7 @@ struct Listen {
     double took = 0, worst = 0;
     long k = 0;
     float top = 0;
+    long odd = 0;  // samples that are no number
     snd.only = only;
     const auto go = [&](const Frame &f, bool keep) {
       for (auto &e : f.ev) snd.push(e);
@@ -153,7 +154,7 @@ struct Listen {
       if (!keep) return;
       took += d, worst = std::max(worst, d / f.n * Audio::SR), k += f.n;
       for (int i = 0; i < f.n; i++)
-        for (float x : {l[i], r[i]}) top = std::max(top, fabsf(x)), out.push_back((int16_t)(clampf(x, -1, 1) * 32767));
+        for (float x : {l[i], r[i]}) odd += !std::isfinite(x), top = std::max(top, fabsf(x)), out.push_back((int16_t)(clampf(x, -1, 1) * 32767));
     };
     Frame hush = tape[0];
     hush.ev.clear();
@@ -164,6 +165,7 @@ struct Listen {
       const uint32_t by = (uint32_t)out.size() * 2, h[11] = {0x46464952, by + 36, 0x45564157, 0x20746d66, 16, 0x20001, (uint32_t)44100, (uint32_t)44100 * 4, 0x100004, 0x61746164, by};
       fwrite(h, 4, 11, o), fwrite(out.data(), 2, out.size(), o), fclose(o);
     }
+    if (odd) fprintf(stderr, "listen %s: %ld samples are NO NUMBER\n", name.c_str(), odd);
     if (say)
       fprintf(stderr, "listen %s: %.1f s, peak %.2f, mixer %.2f%% of a core (worst picture %.1f%%), ear %.3f ms a picture\n", name.c_str(), k / Audio::SR, top, took / (k / Audio::SR) * 100, worst * 100, told / tape.size() * 1000);
   }
