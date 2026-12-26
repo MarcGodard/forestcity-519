@@ -956,7 +956,7 @@ struct Places {
     if (flyD > j.d * .9f || (j.wet && hero.mode != PM_BOARD && waterY(hero.p.x, hero.p.z) > hero.p.y - 3))
       landT = 0;
     else {
-      if (airT > .5f && flyD > j.d * .4f) gDash.say(fmt("%.0f FT", flyD * 3.28f), fmt("%s wants %.0f", j.name, j.d * 3.28f), 0xff8a4a, 2);
+      if (airT > .5f && flyD > j.d * .4f) gDash.say(farText(flyD), std::string(j.name) + " wants " + farText(j.d), 0xff8a4a, 2);
       fly = -1;
       camOn = false;
     }

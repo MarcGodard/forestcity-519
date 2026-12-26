@@ -2267,7 +2267,7 @@ struct Moments {
     if (flips) d += flips > 1 ? fmt(", %d flips", flips) : ", flip";
     if (turns) d += fmt(", %d turn", turns * 180);
     const char *n = S > 620 ? "LEGENDARY STUNT" : S > 330 ? "INSANE STUNT" : S > 170 ? "HUGE AIR" : "BIG AIR";
-    std::string name = rolls ? "BARREL ROLL" : flips ? "CAR FLIP" : fmt("%.0f FT JUMP", dist * 3.28f);
+    std::string name = rolls ? "BARREL ROLL" : flips ? "CAR FLIP" : farText(dist) + " JUMP";
     if (!good) name = !rolls && !flips && up < 0 ? "LANDED ON THE ROOF" : name + " GONE WRONG";
     long cash = good && car ? (long)(S / 2) * 5 : 0;
     if (S > 60) {
@@ -2307,7 +2307,7 @@ struct Moments {
     slide = Slide();
     if (q.dist < 20 || hitT < 1) return;
     int spins = (int)(fabsf(q.turn) / TAU + .2f);
-    std::string n = spins ? fmt("%d SPIN", spins * 360) : fmt("%.0f FT DRIFT", q.dist * 3.28f);
+    std::string n = spins ? fmt("%d SPIN", spins * 360) : farText(q.dist) + " DRIFT";
     style(n, q.dist * 5 * (.7f + q.ang) + spins * 250);
     long b = t - 48, mid = std::max(q.t0 + 30, std::min(q.best, b - 30)), a = std::max(q.t0, mid - 190);
     beat({BT_SLIDE, a, mid, std::min(b, mid + 190), 6 + q.dist * .1f, hero.p, -1, -1}, .30f + .35f * sat(q.dist / 90) + .15f * spins, n);
@@ -2372,7 +2372,7 @@ struct Moments {
     float h = fall.top - y;
     if (h < 4.5f || t - fall.t0 < 50) return;
     bool wet = hero.mode == PM_SWIM;
-    std::string n = wet ? fmt("%.0f FT HIGH DIVE", h * 3.28f) : fmt("%.0f FT FALL", h * 3.28f);
+    std::string n = farText(h) + (wet ? " HIGH DIVE" : " FALL");
     long cash = wet && h > 6 ? (long)h * 5 : 0;
     if (cash) pay(cash, "HIGH DIVE", farText(h));
     if (wet || !lastOf(BT_THROWN, t - 40))

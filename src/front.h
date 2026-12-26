@@ -1311,7 +1311,10 @@ struct Front {
     }
     ink.fit(FN_BODY, 15, x + 74, y + 94 + (OPT_N - 1) * optRow + optRow * .5f + 8, C(Ink::DUST), "How fast it ran, and where in the program and the city it broke, with version and machine. Never your name, account or files.", w - 104);
   }
-  static std::string miles(double m) { return m * 6.2137e-4 < 10 ? fmt("%.2f mi", m * 6.2137e-4) : fmt("%.1f mi", m * 6.2137e-4); }
+  static std::string far(double m) {
+    if (gTown.on) return m < 10000 ? fmt("%.2f km", m * .001) : fmt("%.1f km", m * .001);
+    return m * 6.2137e-4 < 10 ? fmt("%.2f mi", m * 6.2137e-4) : fmt("%.1f mi", m * 6.2137e-4);
+  }
   std::vector<std::pair<const char *, std::string>> figures() const {
     const Tally &q = tally;
     int sec = (int)q.secs;
@@ -1377,7 +1380,7 @@ struct Front {
       float px = x + 28 + i * qw;
       ink.icon(I[i], px + 11, yy + 40, 22, C(K[i]));
       ink.fit(FN_BODY, 15, px + 28, yy + 32, C(Ink::PAPER, .85f), N[i], qw - 34);
-      ink.text(FN_STEN, 18, px + 28, yy + 50, C(0xffffff), miles(tally.way[i]));
+      ink.text(FN_STEN, 18, px + 28, yy + 50, C(0xffffff), far(tally.way[i]));
     }
   }
 
