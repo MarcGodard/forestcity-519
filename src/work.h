@@ -15,7 +15,7 @@ struct Work {
         {"SUPERMARKET JOB", "supermarket", {-3435.5f, -446.5f}, 7, 22, 18},
         {"SUPERMARKET JOB", "supermarket", {1496.9f, 3005.1f}, 7, 22, 18},
         {"SUPERMARKET JOB", "supermarket", {6475.5f, -813.0f}, 7, 22, 18},
-        {"COFFEE SHOP JOB", "coffee shop", {47.4f, -34.4f}, 6, 22, 18},
+        {"COFFEE SHOP JOB", "coffee shop", {47.0f, -35.4f}, 6, 22, 18},
         {"COFFEE SHOP JOB", "coffee shop", {2853.8f, -1064.2f}, 6, 22, 18},
         {"COFFEE SHOP JOB", "coffee shop", {-1566.9f, -2977.5f}, 6, 22, 18},
         {"COFFEE SHOP JOB", "coffee shop", {-2586.3f, 1628.2f}, 6, 22, 18},

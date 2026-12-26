@@ -31,7 +31,12 @@ static void sportsMap() {  // on the map
   };
   if (Sport::on(Sport::HOOPS)) for (auto &c : Grounds::courts()) court({c.x, c.z}, "BASKETBALL");
   had.clear();
-  if (Sport::on(Sport::TENNIS)) for (int i : Tennis::courts()) court(gTown.thing[i].p, "TENNIS");
+  if (Sport::on(Sport::TENNIS)) {
+    for (auto &c : Tennis::courts())
+      if (!c.dome) court(c.p, "TENNIS");
+    for (auto &l : Grounds::locks())
+      if (l.front) chart.fixed.push_back({xform(l.X, vec3{l.l + 1, 1, 0}), 0xe8a060, BI_SIGHT, false, "TENNIS, INDOORS"});
+  }
   if (Sport::on(Sport::FISH)) for (auto &b : Fishing::banks()) chart.fixed.push_back({gTown.up({b.x, 1, b.z}), 0x7ab8d8, BI_SIGHT, false, "FISHING"});
   if (Sport::on(Sport::DISC) && !Grounds::holes().empty()) chart.fixed.push_back({Grounds::holes()[0].tee(), 0x8fd08a, BI_SIGHT, false, "DISC GOLF, RIVERS EDGE"});
 }
@@ -196,8 +201,8 @@ static void sportsTry(int k, float s) {
     for (size_t i = 0; i < Tennis::ladder().size(); i++) {
       Tennis g;
       g.r = Rng(3 + (uint32_t)i);
-      const auto &q = gTown.thing[Tennis::courts()[0]];
-      g.X = mAt({q.p.x, gTown.lift(q.p.x, q.p.y) + CURB + .03f, q.p.y}, q.yaw), g.court = Tennis::courts()[0];
+      const auto &q = Tennis::courts()[0];
+      g.X = mAt({q.p.x, q.floor(), q.p.y}, q.yaw), g.court = 0;
       g.man[1].look = 0, g.man[1].skill = Tennis::ladder()[i].skill;
       int back = 0, in = 0, tried = 0, twice = 0, serves = 0, good = 0;
       Rng r(4);
@@ -259,7 +264,7 @@ static void sportsTry(int k, float s) {
       const auto &c = Grounds::courts()[(size_t)s - 10];
       p = {c.x, 0, c.z}, yaw = c.deg * PI / 180;
     } else if (s >= 100 && s < 200) {
-      const auto &q = gTown.thing[Tennis::courts()[(size_t)s - 100]];
+      const auto &q = Tennis::courts()[(size_t)s - 100];
       p = xform(mAt({q.p.x, 0, q.p.y}, q.yaw), {-9, 0, 1}), yaw = q.yaw;
     } else if (s >= 200) {
       const auto &b = Fishing::banks()[(size_t)s - 200];

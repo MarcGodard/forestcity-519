@@ -753,7 +753,8 @@
   // ---- what stands on grounds measured by hand ("grounds" in tools/cities/<name>.play.json): things of wood, each at the height of the land where it is ----
   // hut: w d h, metal 1; shelter: w d h on posts; pile: branches leant together, r h; stumps: a ring of n, radius r; seat: a log, length r; hoop: height
   static float fract(float v) { return v - floorf(v); }
-  void townYard(const mat4 &X, const TownLook &k, bool fine) {
+  void townYard(const mat4 &X, const TownThing &q, const TownLook &k, bool fine) {
+    const Mark one = mark();
     MB m = mb();
     m.X = X;
     const std::string s = k.get("kind");
@@ -829,6 +830,7 @@
       }
       if (fine) playBox(X, {-.07f, 0, -.07f}, {.07f, h, .07f}, SF_METAL);
     }
+    playPiece(one, Wrecks::pieceOf(q, -1), {X.m[12], CURB, X.m[14]});
     // round logs or boulders along a line: rims of beds and of places to play
     const auto line = playLine(k, "line");
     const bool stone = k.num("stone", 0) > 0;
@@ -850,6 +852,27 @@
         }
       }
       if (fine) solid(SOL_BOX, {o.x + (a.x + b.x) * .5f, 0, o.y + (a.y + b.y) * .5f}, {L * .5f, 0, t * .8f}, atan2f(e.y, e.x), CURB - .1f, CURB + t * 1.6f, CURB + t * 1.6f, stone ? SF_CONCRETE : SF_WOOD, true);
+    }
+  }
+  // One piece of it is drawn, from there on: its solids get its number, and if it is a wreck it lies there bent and burnt and stops nobody.
+  void playPiece(const Mark &from, int id, vec3 c) {
+    if (id < 0) return;
+    if (!gWrecks.of(id).down) {
+      for (size_t i = from.s; i < sol.size(); i++) sol[i].house = id;
+      return;
+    }
+    sol.resize(from.s), rails.resize(from.r);
+    const float w = id % 61 * .7f;
+    for (size_t i = from.v; i < mesh.v.size(); i++) {
+      Vtx &v = mesh.v[i];
+      const float x = v.p.x - c.x, z = v.p.z - c.z, y = std::max(0.f, v.p.y - c.y), a = w + 1.6f * sinf(x * .9f + w) + 1.3f * sinf(z * 1.1f + w * 2), k = .5f + .5f * sinf(x * 1.7f + z * 2.3f + w);
+      const float lie = y / (1 + .35f * y);  // tall ones do not reach further than they are long
+      v.p = {v.p.x + cosf(a) * lie * .8f, c.y + std::min(v.p.y - c.y, .04f) + y * (.07f + .16f * k), v.p.z + sinf(a) * lie * .8f};
+      v.n = norm(v.n + vec3{0, .5f, 0});
+      const float s = .30f + .55f * (.5f + .5f * sinf(x * 2.9f - z * 2.1f + w * 3)) * (.6f + .4f * k);  // soot
+      static const float soot[] = {30, 27, 25};
+      for (int j = 0; j < 3; j++) v.c[j] = (uint8_t)lerp((float)v.c[j], soot[j], s);
+      v.m[1] = std::max<uint8_t>(v.m[1], 200);
     }
   }
   void townPlay(const TownThing &q, const TownLook &k, bool fine) {
@@ -875,6 +898,7 @@
       const int kind = (int)s[0];
       const float yaw = s[3] * PI / 180;
       const mat4 X = mAt({s[1], kind >= PK_BANK ? kind == PK_STAIRS || kind == PK_HUBBA || kind == PK_BANK || (kind == PK_BAR && v[1] > .5f) ? CURB : playFoot(from, s[1], s[2]) : CURB, s[2]}, yaw);
+      const Mark one = mark();
       switch (kind) {
         case PK_FRAME: playFrame(X, (int)v[0], v[1] < 0 ? -1.f : 1.f, (int)v[2], hue, fine); break;
         case PK_SWING: playSwing(X, (int)v[0], hue, fine); break;
@@ -932,6 +956,7 @@
         m.X = X;
         for (int j = 0; j < (int)v[0] * 2; j++) swingHang(m, swingSeat((int)v[0], j), 0, (int)v[1] >> (j / 2) & 1, false);
       }
+      if (!park && kind < PK_SPLASH) playPiece(one, Wrecks::pieceOf(q, (int)(i / 9)), {s[1], CURB, s[2]});
     }
     raise(from, up);
     if (!fine) return;

@@ -1753,8 +1753,10 @@ void main(){ vec2 u=q; float t=uTime;
 
 // The mirror over the windscreen: what is behind the car, in a dark frame with round corners.
 static const char *FS_REAR = R"GLSL(
-in vec2 q; out vec4 o; uniform sampler2D uTex,uMeter; uniform float uFade; uniform vec2 uPart; void main(){ vec2 p=abs(q-.5)*uRes,h=uRes*.5; float r=uRes.y*.24; vec2 e=max(p-h+r,0.); float d=length(e)-r,b=uRes.y*.045;
-  vec2 u=(q-.5)*uRes/(uRes-2.*b)*uPart+vec2(.5,.58),x=uPart/uRes; vec3 c=.25*(textureLod(uTex,u+x*vec2(.12,.38),0.).rgb+textureLod(uTex,u+x*vec2(-.38,.12),0.).rgb+textureLod(uTex,u+x*vec2(-.12,-.38),0.).rgb+textureLod(uTex,u+x*vec2(.38,-.12),0.).rgb); c*=uExp*texelFetch(uMeter,ivec2(0),0).r*.92; c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.); c=pow(c,vec3(1./2.2)); c=mix(c,c*vec3(.93,.98,1.03),.7);
+in vec2 q; out vec4 o; uniform sampler2D uTex,uMeter; uniform float uFade,uSnow; uniform vec2 uPart; void main(){ vec2 p=abs(q-.5)*uRes,h=uRes*.5; float r=uRes.y*.24; vec2 e=max(p-h+r,0.); float d=length(e)-r,b=uRes.y*.045;
+  vec2 u=(q-.5)*uRes/(uRes-2.*b)*uPart+vec2(.5,.58),x=uPart/uRes; vec3 c=.25*(textureLod(uTex,u+x*vec2(.12,.38),0.).rgb+textureLod(uTex,u+x*vec2(-.38,.12),0.).rgb+textureLod(uTex,u+x*vec2(-.12,-.38),0.).rgb+textureLod(uTex,u+x*vec2(.38,-.12),0.).rgb);
+  if(uSnow>.01){ float n=texture(uNoise,u*vec2(1.9,.5)).r*.40+texture(uNoise,u*vec2(6.,1.6)+.3).r*.35+texture(uNoise,u*vec2(9.,2.3)).b*.25; c=mix(c,envAt(vec3(0.,1.,0.),.4,3.)*(.42+.2*n),smoothstep(.86-uSnow,.98-uSnow,n)); }  // as on the window itself, see windshield.h, with the light behind it
+  c*=uExp*texelFetch(uMeter,ivec2(0),0).r*.92; c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.); c=pow(c,vec3(1./2.2)); c=mix(c,c*vec3(.93,.98,1.03),.7);
   c=mix(c,vec3(.030,.030,.034)+.05*smoothstep(.0,.9,q.y),smoothstep(-b-1.,-b,d)); o=vec4(c*uFade,1.-smoothstep(-1.,0.,d)); }
 )GLSL";
 
@@ -2799,6 +2801,7 @@ struct Renderer : Targets {
     bool on = false;
     vec3 eye, at, up;
     bool seat = false, over = false;  // shown in the mirrors of his car, laid over the picture
+    float snow = 0;                   // how much of the rear window is under it
   } rear;  // what the driver sees over his shoulder, asked for anew every picture
   Target rearT;
   struct {  // past the border of a city pack, set by edge.h for every picture. k: uEdgeK
@@ -4728,7 +4731,7 @@ struct Renderer : Targets {
       glViewport((outW - w) / 2, outH - h - (int)(outH * .016f), w, h);
       common(rearP, v.eye, (float)w, (float)h);
       tex(TU_A, GL_TEXTURE_2D, rearT.tex);
-      rearP.f("uFade", v.fade);
+      rearP.f("uFade", v.fade), rearP.f("uSnow", rear.snow);
       rearP.v2("uPart", .56f, .56f / 4.4f * rearT.w / rearT.h);
       glEnable(GL_BLEND);
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

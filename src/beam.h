@@ -196,9 +196,32 @@ struct Beam {
     for (int w = 0; w < 4; w++) c.wv[w] = 0, c.susp[w] = SUSP_REST;
     gBikes[c.id] = Bike();  // begins afresh from where the vehicle stands
   }
+  // He pointed at a gas station: beside a pump, as near as Player::fuel() wants it.
+  bool pumps(Vehicle &c) const {
+    const vec3 h = c.s().half;
+    std::vector<std::pair<float, vec3>> all;
+    W.stream(to, {0, 0, 0}, true);
+    for (auto &q : W.props)
+      if (q.kind == PR_PUMP && !q.broken && len(flat(q.p - to)) < 45) all.push_back({len(flat(q.p - to)), q.p});
+    std::sort(all.begin(), all.end(), [](auto &a, auto &b) { return a.first < b.first; });
+    for (auto &[d, p] : all)
+      for (int k = 0; k < 16; k++) {
+        const float yaw = TAU * k / 16;
+        const vec3 f = yawDir(yaw);
+        Pose q;
+        q.p = p + vec3{-f.z, 0, f.x} * (h.z + 1.1f), q.d = f;
+        if (!fits(q, c.s(), h.x, h.x, c.id, -1)) continue;
+        set(c, q.p, yaw);
+        hero.p = c.p, hero.yaw = yaw, hero.v = {0, 0, 0};
+        player.knock = Player::Knock();
+        return true;
+      }
+    return false;
+  }
   bool wheels() const {
     Vehicle &c = cars.v[hero.veh], *t = cars.mate(c);
     const float front = c.s().half.x, back = t ? -HITCH.x + KINGPIN.x + t->s().half.x : front;
+    if (!t && pumps(c)) return true;
     vec3 at{1e6f, 0, 0};
     for (const Pose &q : kerbs({to.x, to.z}, front, back, front < 2.7f && !t)) {
       load(q.p, at);

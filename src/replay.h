@@ -1416,14 +1416,17 @@ struct ModeCam {
   float oldFov = 1, seat = 0, seen = 0, spin = 0, hd0 = 0, clear = 0;
   bool init = false;
   bool through = false;
+  bool laid = false;  // he has pointed the gun of a tank or LAV: from then on it stays there while the hull turns below it, and nothing moves the camera but he
   int mode = 0, was = -1;  // mode: C key, 0 normal 1 far 2 close. lift: looking down on him when his back is to a wall. climb: looking over the car behind his.
                            // dodge: a step sideways when something slim hides him. over: seconds since it all ended
   void look(float mx, float my) {
     if (mx == 0 && my == 0) return;
     float k = player.aimW > .5f ? .6f : sim.scope && mode == 3 ? .4f : 1;
     yaw = wrapPi(yaw + mx * .0032f * k);
-    pitch = clampf(pitch + my * .0028f * k, player.aimW > .5f ? -1.15f : std::min(-.75f, pitch), 1.25f);
+    const bool gun = hero.veh >= 0 && armoured(cars.v[hero.veh].kind);  // its gun goes where he looks, and the helicopter stands steeply above him
+    pitch = clampf(pitch + my * .0028f * k, gun ? -1.40f : player.aimW > .5f ? -1.15f : std::min(-.75f, pitch), 1.25f);
     freeT = 1.6f;
+    laid |= gun;
   }
   // How far the camera may stand from o towards d: feelers to the four sides keep the near plane out of walls, and samples along the way out of quays.
   static float room(vec3 o, vec3 d, float L) {
@@ -1467,6 +1470,8 @@ struct ModeCam {
     const float sp = len(flat(s.vel)), big = vs ? VEH[vs->kind].half.x : 0, tall = vs ? VEH[vs->kind].half.y : 0;
     const bool bike = vs && VEH[vs->kind].cls != VC_CAR;
     const bool scope = vs && armoured(vs->kind) && mode >= 2 && !ended;
+    if (!vs || !armoured(vs->kind)) laid = false;
+    const bool put = scope || laid;
     const bool cycle = vs && VEH[vs->kind].cls == VC_BICYCLE && sim.on;
     const bool fitted = vs && gFit[vs->kind].x != 1;  // a car brought to its true size is seen from where the drawn one was and a step back, or it would fill as much of the road as ever
     vec3 o = vs                     ? vs->p + vec3{0, VEH[vs->kind].cy + tall * .55f + (cycle ? .44f : bike ? .55f : armoured(vs->kind) ? 1.25f : .25f), 0}  // armour: over the turret, or that would hide what the gun points at
@@ -1515,7 +1520,7 @@ struct ModeCam {
     bool hood = false;
     if (vs) {
       seat += dt;
-      if (seat < 4 && freeT < 0 && sp <= 1.2f && !ended && !scope)
+      if (seat < 4 && freeT < 0 && sp <= 1.2f && !ended && !put)
         yaw = wrapPi(yaw + clampf(wrapPi(s.heading - yaw) * (1 - expf(-2.6f * dt)), -2.4f * dt, 2.4f * dt) *
                                smooth(0, .5f, seat));  // just got in: round to the back of it
       const float up = qrot(vs->q, {0, 1, 0}).y, fw = dot(s.vel, F);
@@ -1524,7 +1529,7 @@ struct ModeCam {
       const bool tumble = up < .55f || spin > 3.2f;
       revT = fw < -2.2f && !tumble ? revT + dt : fw > .5f || sp < .3f ? 0 : revT;
       back = damp(back, revT > .8f ? 1 : 0, 5, dt);
-      if (freeT < 0 && sp > (tumble ? 4.f : 1.2f) && !ended && !scope) {  // a sight stays where he has put it
+      if (freeT < 0 && sp > (tumble ? 4.f : 1.2f) && !ended && !put) {  // a sight stays where he has put it
         float a = revT > .8f ? s.heading + PI
                              : lerpAng(s.heading, atan2f(s.vel.z, s.vel.x),
                                        tumble   ? 1.f
@@ -1637,7 +1642,8 @@ struct ModeCam {
       const vec3 ring = vs->kind == VK_LAV ? LAV_RING : TANK_RING;
       eye = vs->p + qrot(vs->q, ring + vec3{0, .95f, 0});
       const float a = player.lookBack ? s.heading + PI : yaw;
-      at = eye + norm(vec3{cosf(a), player.lookBack ? -.16f : -sinf(pitch), sinf(a)}) * 6.f;  // as hero.look
+      const float p = player.lookBack ? .16f : pitch;
+      at = eye + vec3{cosf(a) * cosf(p), -sinf(p), sinf(a) * cosf(p)} * 6.f;
       fov = damp(fov, mode == 3 ? .38f : .95f, 12, dt);
       dist = 2;
     } else if (hood) {  // on the bonnet, or over the bars; looks out of the back with V
@@ -1659,9 +1665,11 @@ struct ModeCam {
       if (freeT < 0) yaw = s.heading;
       dist = 2;
     } else {
+      // Up along the gun of a tank the camera itself stays low behind it and only tilts, or it would go into the ground and the hull.
+      const float all = this->pitch, pitch = vs && armoured(vs->kind) ? std::max(all, -.25f) : all;
       {
         vec3 q = piv - yawDir(vy + dodgeTo) * dist + vec3{0, dist * sinf(pitch), 0};
-        hid = ChaseCam::post(piv, q) && freeT < 0 ? hid + dt : 0;
+        hid = ChaseCam::post(piv, q) && freeT < 0 && !put ? hid + dt : 0;
         if (hid > (sp > 6 ? .45f : .2f)) {
           hid = 0;
           for (float a : {.15f, -.15f, .28f, -.28f, .42f, -.42f, .6f, -.6f})
@@ -1670,7 +1678,7 @@ struct ModeCam {
               clear = 0;
               break;
             }
-        } else if (dodgeTo != 0 && ((clear += dt) > .7f || freeT > 0) && !ChaseCam::post(piv, piv - yawDir(vy) * dist + vec3{0, dist * sinf(pitch), 0}))
+        } else if (dodgeTo != 0 && (put || (((clear += dt) > .7f || freeT > 0) && !ChaseCam::post(piv, piv - yawDir(vy) * dist + vec3{0, dist * sinf(pitch), 0}))))
           dodgeTo = 0;
         dodge = damp(dodge, dodgeTo, 3.5f, dt);
         vy += dodge;
@@ -1722,6 +1730,7 @@ struct ModeCam {
             if (r > D * .9f) break;
           }
         }
+        if (put) want = 0;
         climb = damp(climb, want, want > climb ? 6.f : 1.5f, dt);
         if (climb > .01f) d = away(pitch + climb);
         const float free_ = room(p0, d, D), seen_ = open(pitch + climb);
@@ -1747,6 +1756,11 @@ struct ModeCam {
         if (fabsf(l.x) < q.half.x + .3f && fabsf(l.z) < q.half.z + .3f && l.y > 0 && l.y < top) eye += qrot(vs->q, {0, top - l.y, 0});
       }
       at = p0 + vec3{0, vs ? .12f + tall * .1f : .06f, 0} - d * .5f;
+      if (all < pitch) {
+        const vec3 l = at - eye;
+        const float w = std::max(.01f, len(flat(l))), up = std::min(1.45f, atan2f(l.y, w) + pitch - all);
+        at = eye + (flat(l) * (cosf(up) / w) + vec3{0, sinf(up), 0}) * 6.f;
+      }
       v.roll = roll;
     }
     oldEye = eye;
@@ -2267,7 +2281,7 @@ struct Moments {
     if (flips) d += flips > 1 ? fmt(", %d flips", flips) : ", flip";
     if (turns) d += fmt(", %d turn", turns * 180);
     const char *n = S > 620 ? "LEGENDARY STUNT" : S > 330 ? "INSANE STUNT" : S > 170 ? "HUGE AIR" : "BIG AIR";
-    std::string name = rolls ? "BARREL ROLL" : flips ? "CAR FLIP" : fmt("%.0f FT JUMP", dist * 3.28f);
+    std::string name = rolls ? "BARREL ROLL" : flips ? "CAR FLIP" : farText(dist) + " JUMP";
     if (!good) name = !rolls && !flips && up < 0 ? "LANDED ON THE ROOF" : name + " GONE WRONG";
     long cash = good && car ? (long)(S / 2) * 5 : 0;
     if (S > 60) {
@@ -2307,7 +2321,7 @@ struct Moments {
     slide = Slide();
     if (q.dist < 20 || hitT < 1) return;
     int spins = (int)(fabsf(q.turn) / TAU + .2f);
-    std::string n = spins ? fmt("%d SPIN", spins * 360) : fmt("%.0f FT DRIFT", q.dist * 3.28f);
+    std::string n = spins ? fmt("%d SPIN", spins * 360) : farText(q.dist) + " DRIFT";
     style(n, q.dist * 5 * (.7f + q.ang) + spins * 250);
     long b = t - 48, mid = std::max(q.t0 + 30, std::min(q.best, b - 30)), a = std::max(q.t0, mid - 190);
     beat({BT_SLIDE, a, mid, std::min(b, mid + 190), 6 + q.dist * .1f, hero.p, -1, -1}, .30f + .35f * sat(q.dist / 90) + .15f * spins, n);
@@ -2372,7 +2386,7 @@ struct Moments {
     float h = fall.top - y;
     if (h < 4.5f || t - fall.t0 < 50) return;
     bool wet = hero.mode == PM_SWIM;
-    std::string n = wet ? fmt("%.0f FT HIGH DIVE", h * 3.28f) : fmt("%.0f FT FALL", h * 3.28f);
+    std::string n = farText(h) + (wet ? " HIGH DIVE" : " FALL");
     long cash = wet && h > 6 ? (long)h * 5 : 0;
     if (cash) pay(cash, "HIGH DIVE", farText(h));
     if (wet || !lastOf(BT_THROWN, t - 40))

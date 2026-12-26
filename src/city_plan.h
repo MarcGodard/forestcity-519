@@ -19,7 +19,9 @@ static void busUnder(const Chart &c);  // bus_page.h: the lines under the names,
 static void busOver(const Chart &c);
 static bool busPress(const Chart &c);
 static bool busShown();
+static bool forSale();  // homes.h: the house under the cursor has to be bought first
 static bool busCan();
+static void busToggle();
 struct Chart {
   struct V {
     float x, z, nx, nz, w, least, out;
@@ -696,6 +698,8 @@ struct Chart {
                         OFF0 = 1L << BI_HOME;
   static constexpr unsigned OWN = 0x5fe07a;  // his own houses, never hidden
   long off = OFF0, need = 0;
+  enum { LINES = 99 };  // the last switch is no icon: the lines of the buses, what T does
+  static bool can(int ic) { return ic == LINES || (ic < BI_N && CAN >> ic & 1); }
   bool shown(const Blip &b) const { return b.col == OWN || !((off & ~need) >> b.icon & 1); }
   struct Row {
     int icon;
@@ -707,7 +711,7 @@ struct Chart {
   void next(int d) {
     std::vector<int> can;
     for (auto &r : rows)
-      if (CAN >> r.icon & 1) can.push_back(r.icon);
+      if (Chart::can(r.icon)) can.push_back(r.icon);
     const int n = (int)can.size();
     if (!n) return;
     const int i = (int)(std::find(can.begin(), can.end(), pick) - can.begin());
@@ -723,7 +727,7 @@ struct Chart {
   int rowAt(vec2 c) const {  // the icon of the row under the cursor, 0 none, -1 the legend beside a row
     if (c.x < rowX || rows.empty() || c.y > rows.back().y + 12) return 0;
     for (auto &r : rows)
-      if (fabsf(c.y - r.y) < 11.5f && CAN >> r.icon & 1) return r.icon;
+      if (fabsf(c.y - r.y) < 11.5f && can(r.icon)) return r.icon;
     return -1;
   }
   // Names of the streets in the round window of a town. One stays at its place on the road for as long as that is in sight, or they would jump about.
@@ -967,6 +971,7 @@ struct Chart {
     float hx = ink.W * .5f / mag, hz = ink.H * .5f / mag, x0 = MAP_X0 - 130, x1 = MAP_X1 + 130, z0 = MAP_Z0 - 30, z1 = MAP_Z1 + 30;
     look.x = x1 - x0 < 2 * hx ? (x0 + x1) * .5f : clampf(look.x, x0 + hx, x1 - hx);
     look.y = z1 - z0 < 2 * hz ? (z0 + z1) * .5f : clampf(look.y, z0 + hz, z1 - hz);
+    if (row == LINES && ((click && row0 == row) || ok)) return busToggle(), busShown() ? 1 : 2;
     if (row > 0 && ((click && row0 == row) || ok)) {
       off ^= 1L << row;
       return off >> row & 1 ? 2 : 1;
@@ -1087,6 +1092,7 @@ struct Chart {
     if (gDash.goalOn) note({gDash.goal, 0xffc531, BI_GOAL, true, nullptr});
     for (auto &b : gDash.blips) note(b);
     for (auto &b : fixed) note(b);
+    if (busCan()) leg.push_back({LINES, "Bus lines"}), lc.push_back(0xe2574c);
     const float lh = 62 + (leg.size() + 1) * 23.f, ly = 24;
     used.push_back({lx - 4, ly - 4, lw + 8, lh + 8});
     used.push_back({0, 0, 330, 104});
@@ -1310,10 +1316,11 @@ struct Chart {
       yy += 23;
       const int ic = leg[i].first;
       rows.push_back({ic, yy});
-      const bool can = CAN >> ic & 1, on = !(off >> ic & 1), now_ = !on && need >> ic & 1;
+      const bool can = Chart::can(ic), on = ic == LINES ? busShown() : !(off >> ic & 1), now_ = ic != LINES && !on && need >> ic & 1;
       if (can && over == ic) ink.box(lx + 10, yy - 11, lw - 20, 22, 5, Ink::C(0x34313b));
       Ink::Dim dim(ink, on || now_ ? 1 : .5f);
-      blip(lx + 27, yy, {{0, 0, 0}, lc[i], leg[i].first, false, nullptr}, t, 15);
+      if (ic == LINES) ink.box(lx + 18, yy - 2.5f, 18, 5, 2.5f, Ink::C(lc[i]));
+      else blip(lx + 27, yy, {{0, 0, 0}, lc[i], leg[i].first, false, nullptr}, t, 15);
       ink.text(FN_BODY, 15.5f, lx + 48, yy, Ink::C(Ink::PAPER), leg[i].second);
       if (now_) ink.text(FN_CAPS, 11.5f, lx + lw - 16, yy, Ink::C(Ink::CAB), "NOW", 1);  // comes by itself while he needs it
       else if (can) {
@@ -1328,7 +1335,7 @@ struct Chart {
     for (auto &e :
          {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"T", busShown() ? "Without buses" : "Buses"}, K{"ENTER", busShown() ? "Route, stop, or how to get there" : over > 0 ? "On, off" : gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
           K{"H", "Live here"}, K{"R", "Find me"}, K{"ROWS", "Switches"}, K{"M", leave}}) {
-      if ((*e.k == 'H' && (!gTown.on || busShown())) || (!strcmp(e.k, "T") && !busCan())) continue;
+      if ((*e.k == 'H' && (!gTown.on || busShown() || forSale())) || (!strcmp(e.k, "T") && !busCan())) continue;
       if (!strcmp(e.k, "ROWS") && !pads.on) continue;
       x += ink.keys(x, y, e.k, 13) + 8;
       ink.text(FN_BODY, 16, x, y, Ink::C(Ink::PAPER), e.d);

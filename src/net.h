@@ -833,7 +833,7 @@ struct Net {
     const int t = id / Wrecks::PER;
     if (t >= gTown.nx * gTown.nz) return 0;
     const size_t n = gTown.get(t % gTown.nx, t / gTown.nx).house.size();
-    ok = (size_t)(id % Wrecks::PER) < n;
+    ok = (size_t)(id % Wrecks::PER) < n || Wrecks::piece(id);
     return id;
   }
   static void mend(int id) {
@@ -852,7 +852,7 @@ struct Net {
     const float gone = t;
     t = 0;
     for (int id : gWrecks.news) {
-      const vec2 p = Wrecks::house(id).p[0];
+      const vec2 p = Wrecks::at(id);
       if (!estate.veiled({p.x, 0, p.y})) struck.insert(id);  // what he breaks near home stays between him and his neighbours, for good
     }
     gWrecks.news.clear();
@@ -868,7 +868,7 @@ struct Net {
         const Hole &h = w.hole[i];
         o.u16((unsigned)h.wall), o.u32((uint32_t)h.seed), o.i16(h.x * 100), o.i16(h.y * 100), o.i16(h.w * 100), o.i16(h.h * 100);
       }
-      const vec2 p = Wrecks::house(id).p[0];
+      const vec2 p = Wrecks::at(id);
       send(true, (uint32_t)id, {p.x, 0, p.y}, o.s);
     }
     for (auto &c : cars.v) {
@@ -915,9 +915,13 @@ struct Net {
     if (!ok || r.bad) return;
     for (auto i = junk.begin(); i != junk.end();)  // an older ruin of it that still waits to be mended would mend this one
       i = &i->second != &j && i->second.house && i->second.gone && i->second.ref == j.ref ? junk.erase(i) : std::next(i);
-    const TownHouse &h = Wrecks::house(id);
-    if (len(h.p[0] - vec2{j.p.x, j.p.z}) > 2 || !gWrecks.take(id, k)) return;  // the server has looked at the place, not at the number
+    if (len(Wrecks::at(id) - vec2{j.p.x, j.p.z}) > 2 || !gWrecks.take(id, k)) return;  // the server has looked at the place, not at the number
     W.changed(id, k.down);
+    if (const auto *q = Wrecks::piece(id)) {
+      if (j.fresh && len(q->p - hero.p) < 250) fx.dust(q->p + vec3{0, 1, 0}, {0, .8f, 0}, 1.4f), noiseAt(SX_CRASH, q->p, .8f, .8f);
+      return void(j.fresh = false);
+    }
+    const TownHouse &h = Wrecks::house(id);
     if (const vec3 p{h.p[0].x, h.base + 1, h.p[0].y}; j.fresh && len(p - hero.p) < 250) {
       for (auto &q : h.p) fx.dust({q.x, h.base + 1, q.y}, {0, .8f, 0}, k.down ? 2.4f : 1.2f);
       noiseAt(k.down ? SX_BOOM : SX_CRASH, p, .9f, .62f);
@@ -937,7 +941,7 @@ struct Net {
         if (j.gone) {  // put up again once nobody is about to be inside it
           bool ok;
           const int id = houses((int)std::min(j.ref, 0x7fffffffu), ok);
-          const vec2 p = ok ? Wrecks::house(id).p[0] : vec2{1e9f, 0};
+          const vec2 p = ok ? Wrecks::at(id) : vec2{1e9f, 0};
           if (const float d = len(p - vec2{hero.p.x, hero.p.z}); ok && (d < 45 || (d < 160 && seen({p.x, 0, p.y})) || (gWrecks.of(id).down && !W.ready(id)))) {
             ++i;
             continue;

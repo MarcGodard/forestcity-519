@@ -477,6 +477,7 @@ struct Homes {
   }
 };
 static Homes estate;
+static bool forSale() { return estate.aim.kind == Homes::Aim::OPEN && !estate.owns(estate.aim.i); }
 // What the player is after at this moment comes onto the map by itself, whatever the switches say.
 static void mapNeeds(bool settle) {
   static long least = 0;
