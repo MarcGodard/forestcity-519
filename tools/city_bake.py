@@ -1398,6 +1398,12 @@ def stalls(g):  # of one parking lot
     except shapely.errors.GEOSException: return []
 
 
+def by_town(c, p):
+    """A street or a lot is about, and no water but the creek's own: where such a creek ends there is a pipe."""
+    near = lambda k, d: (t := c.tree[k][0]) is not None and len(t.query(Point(p), predicate="dwithin", distance=d)) > 0
+    return (near("road", 70) or near("lot", 40)) and not near("water", 6)
+
+
 def tree(l, f=lambda g: g): return (STRtree([f(g) for g in l]) if l else None, l)
 
 
@@ -1593,7 +1599,7 @@ def main():
     trees = [p for p in trees if (int((p.x - c.x0) // T), int((p.y - c.z0) // T)) not in c.known] + own if (own := fixtures(c, name, roads, nodes, B)) else trees
     c.tree["cut"] = tree(c.cuts + c.bores, lambda q: q.gravel if q in c.bores else q.area(q.W + .1))
     c.tree["held"] = tree(c.walls, lambda w: w.line)
-    c.tree["culvert"] = tree([(Point(p), p, u, w) for p, u, w in shore.culverts(c.el, c.xy, lambda q: creek(c, q), lambda p: len(c.tree["road"][0].query(Point(p), predicate="dwithin", distance=70)) > 0 and not len(c.tree["water"][0].query(Point(p), predicate="dwithin", distance=6)))], lambda q: q[0])
+    c.tree["culvert"] = tree([(Point(p), p, u, w) for p, u, w in shore.culverts(c.el, c.xy, lambda q: creek(c, q), lambda p: by_town(c, p))], lambda q: q[0])
     c.tree["firm"] = tree([box(*q["box"]) for q in c.cfg.get("shores_as_they_are", [])])
     c.tree["quay"] = tree([(LineString(q["line"]), q.get("rail", 0)) for q in c.cfg.get("quays", [])], lambda q: q[0])
     c.spans = shore.spans(c.el, c.xy)

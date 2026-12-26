@@ -168,8 +168,8 @@ def spans(E, xy):
 
 
 def culverts(E, xy, wide, near):
-    """Where a creek goes into a pipe: the place, the way into it, how wide the creek is. E: elements of the map. near(p): a street about and no other water? Then a creek that just ends does so in a
-    drain, and one that just begins comes out of one."""
+    """Where a creek goes into a pipe: the place, the way into it, how wide the creek is. E: elements of the map. near(p): a street or a lot about and no other water? Then a creek
+    that just ends does so in a drain, and one that just begins comes out of one."""
     end = {}; W = [q for q in E if q["type"] == "way" and "waterway" in q.get("tags", {}) and len(q.get("geometry", [])) > 1]; meets = Counter(n for q in W for n in set(q["nodes"]))
     lines = [LineString([xy(g["lat"], g["lon"]) for g in q["geometry"]]) for q in W]; at = STRtree(lines)
     for q in E:
