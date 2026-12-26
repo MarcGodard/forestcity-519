@@ -1975,7 +1975,7 @@ struct CarSigns {
         bool h = e < 2;
         float L = h ? 400.f : 256.f;
         for (float a = 0; a < L;) {
-          float w = r.r(12, 46), d = r.chance(.35f) ? r.r(3, 8) : r.r(10, 42);
+          float w = r.r(2, 6), d = r.chance(.12f) ? r.r(5, 9) : r.r(1, 5);  // tempered glass falls out in crumbs and only the rubber still holds some; long splinters became spikes of half a metre in a bus
           auto P = [&](float t, float q) { return h ? vec2{t, e ? 256 - q : q} : vec2{e == 3 ? 400 - q : q, t}; };
           vec2 x = P(a, 0), y = P(a + w, 0), z = P(a + w * r.r(.2f, .8f), d);
           p.poly(r.chance(.5f) ? 0x5f7a72 : 0x8aa49c, {{x.x, x.y}, {y.x, y.y}, {z.x, z.y}});

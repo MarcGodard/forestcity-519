@@ -72,7 +72,7 @@ Trust the files over this table when they disagree.
 | `src/rims.h`, `src/wheel_page.h` | — | steering wheels: what each axis and button means (kept in `controllers.txt`), listening for them, what the motor is told (`Rims::force`; the force itself comes from `Sim::pull`, `kick`, `rough` set in `driveCar`, mixed in `Game::hands`); the page under Options. Lever, clutch and stalling: `Sim::engage` and `driveCar`. Only `linux/pad.cpp` reads wheels, with a thread that lets the motor go when the game falls silent |
 | `src/cleared.h` | - | ground the player's plough has cleared or the water truck washed, by squares of a metre: `Snow::at` feels it, `sweptAt` in the shader draws it through the chart of ice |
 | `src/snow.h` | — | winter under the wheels: grip and drag of salted road, packed side street, loose snow and ice; ploughed banks as felt; tracks of traffic and the snowplow |
-| `src/windshield.h` | — | rain and snow on the glass of vehicles close by, the shape of each windshield, wipers and their motors. Its shader needs no memory: a drop shows if it fell after the blade was last there |
+| `src/windshield.h` | — | rain and snow on the glass of vehicles close by, the shape of each windshield, wipers and their motors. Its shader needs no memory: a drop shows if it fell after the blade was last there. `Wet`: height of the ground round the camera, where drops burst (`VS_RAIN` in `renderer.h`) |
 | `src/cycling.h` | — | the rider of the player's bicycle: power, tiredness, rolling and air drag, the wind over the streets; the wheels, lean, brakes and falls are `BikeSim` in `crash.h` |
 | `src/crash.h` | 9 | rigid bodies on sprung wheels with a deformable node lattice: driving and crashing |
 | `src/trains.h` | — | trains of a city pack by the hour of `Env::railHour()`: timetable with its sources, lines traced along the tracks, consists, gates and bell of the level crossings, where traffic waits, the holiday train |
@@ -114,6 +114,9 @@ Trust the files over this table when they disagree.
 | `src/bus_page.h` | 11h | routes, stops and next buses on the map (T), how to get somewhere by bus, the rows on the phone |
 | `src/stories.h` | 11i | stories in chapters: the table they are written in, the steps, people and cars that stand about, memory in the save, the page STORIES, the marker. A running chapter is the job `Missions::STORY`. Guide: [stories](stories.md) |
 | `src/tales.inc`, `src/tale_*.h` | - | the stories themselves, a file each |
+| `src/plays.h` | 11j | small games on a panel for a step of a story (`play()`): memory, two coins by ear, a stove, seats, a seam, quiz, slips, a stone, humidity, sitting still, follow spot, laser tag, tent ropes, a cut, a grill, trays, two prints. Keys through `playKeys` in `missions.h` |
+| `src/observatory.h` | 11k | the Hume Cronyn Observatory: dome, slit, finder, eyepiece, and the evening's three things out of `heavens()` |
+| `src/tale_locals.h` | - | one small task for each local business, each with a switch that is off until the business has agreed: [locals](locals.md) |
 | `src/tale_oak.h`, `src/stray.h` | - | OAK STREET: beside its table the snow that is pushed off a drive, the street without current (`Renderer::outage`), the closed street, somebody who follows him through a house; a dog off the leash (`Stray`: gait, sitting, sniffing, barking), for any story |
 | `src/carvings.h` | 11e | the line each carving and animal of `kit_odd.inc` says to a player on foot |
 | `src/remember.h` | 11g | the line of each place of `kit_remember.inc` for a player on foot; the party in the pit is `posts()` in `street_life.h`, its fire kind 7 of `World::emit`, its cars `Spot::pit` |
@@ -137,7 +140,10 @@ Trust the files over this table when they disagree.
 | `src/account.h` | 26b | creating an account and signing in inside the game: pages, typing, the website's API; hands its session to the server of the worlds. To try it: `dev/site.js` in forestcity-519-server |
 | `src/friends.h` | 26c | the contacts on the phone: an offer beside another player (E, T), the page YOUR PHONE. The server keeps it all, `src/friends.js` in forestcity-519-server |
 | `src/update.h` | 29 | the game updates itself: feed, download, signature (`src/sign/`: TweetNaCl and BLAKE2b, both public domain), unpacking, and the exchange that may be cut off at any moment. Tests: `tools/update_test.py`. Releases: `scripts/README.md`. `GRIDLOCK_UPDATES` names a feed on 127.0.0.1 |
-| `src/report.h` | 30 | crash reports: what is written while the program dies, how a start that never reached the title is told from one that was closed, sending at the next start. Names for the addresses: `tools/crash_names.py`; the server's half is `src/reports.js` in forestcity-519-server. Its handler may use only calls that are safe in a dying program |
+| `src/speed.h` | 30b | how fast the pictures come, in all and by dark, rain, highway, inside a car, crowd; the machine; the diary, a short log in fixed words |
+| `src/jpeg.h` | - | a small jpg writer |
+| `src/trouble.h` | 30c | "something is wrong here" (key 0, View and Menu, pause page): picture without names of others (`Ink::blank`, `Front::unnamed`), his words, facts, the page |
+| `src/report.h` | 30 | consent (`asks`, `choose`), what waits to be sent and the sending of crash reports, speed and his own words; shapes are checked by `src/inbox.js` in forestcity-519-server. Crash reports: what is written while the program dies, how a start that never reached the title is told from one that was closed, sending at the next start. Names for the addresses: `tools/crash_names.py`; the server's half is `src/reports.js` in forestcity-519-server. Its handler may use only calls that are safe in a dying program |
 | `src/beam.h` | - | a secret, told nowhere a player reads: Shift+T on the map arms the next click, and he dissolves in light and stands there, with what he drives. When not (`why`), how a place is found (`foot`, `wheels`), the light; the leap itself is `Game::beamed`. Test: `linux/beam.inc` |
 | `src/front.h` | 23 | title flight, pause menu, options (`GRIDLOCK_SEASON`) |
 | `src/game.h` | 24 | game loop |
@@ -195,7 +201,7 @@ Trust the files over this table when they disagree.
 - Linux: `linux/port.h` declares stand-ins for the Apple calls the game makes;
   `paint.cpp` (Core Graphics/Core Text on Cairo and FreeType), `sound.cpp`
   (ALSA), `screen.cpp` (X11, GLX, XInput2), `window.inc` (replaces the Cocoa
-  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for the stories: `tales.inc`, `oak.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
+  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for the stories: `tales.inc`, `oak.inc`; the word `letters`, shops whose name cannot be read: `letters.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
   `linux/fonts`.
 - Windows: `linux/port.h`, `paint.cpp`, `window.inc` and `play.inc` as well, with
   `windows/screen.cpp` (Win32, WGL, raw mouse), `sound.cpp` (WASAPI), `posix.cpp`
@@ -253,6 +259,7 @@ Trust the files over this table when they disagree.
 | `tools/cities/<name>.json` | per-city settings: title, start, districts, palette, words, landmarks |
 | `tools/cities/<name>.courts.json` | tennis and pickleball courts measured on aerial photos: place, direction, colours |
 | `tools/cities/<name>.crossings.json` | lanes, medians and crosswalks of crossings as read off the city's aerial photographs, with the year; places of signals from its open data |
+| `tools/cities/<name>.numbers.txt` | the number of every name of a pack, by line. Fronts are drawn by it, so it only ever grows |
 | `tools/cities/<name>.arrows.json` | arrows on the asphalt as read off the same photographs: place, driving direction, a letter for each lane. Goes into the text part of the pack (`city_bake.py <name> --text` is enough); `src/town_lines.h` finds the road, and an arrow whose lane is missing stays away |
 | `tools/cities/<name>.roads.json` | lanes, middle and kerbs of main roads every 200 m between the crossings, read off the same photographs; `between()` in city_cross.py uses it, `city_aerial.py <name> between` compares; `entrances`: driveways of plazas and schools the city has a signal at |
 | `tools/cities/<name>.bikes.json` | bicycle lanes and tracks as the city lists them, and the points where the lane is green on its photographs |

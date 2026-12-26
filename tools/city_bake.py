@@ -1524,14 +1524,23 @@ def main():
     for n, r in enumerate(found):  # lots drawn over each other
         if not any(k < n for k in t.query(q[n], predicate="intersects")) and not any(g.area(g.W).intersects(q[n]) for g in c.cuts + c.bores): c.rows.append(r)
     say(len(A["stalls"]), "parking lots,", sum(r[5] for r in c.rows), "stalls in", len(c.rows), "rows")
-    S = [""]; c.sid = {"": 0}
+    p = f"{ROOT}/tools/cities/{name}.numbers.txt"; known = open(p, encoding="utf-8").read().split("\n") if os.path.exists(p) else [""]  # line n: the name that has number n
+    NEW = 10000  # new names get theirs from here on, whatever the length of the file: never change it
+    if len(known) > NEW: sys.exit(f"{p}: more than {NEW} lines")
+    # The game draws front, stock and wear by the number of a name: it stays the same whoever comes or goes. A name not in the file gets one from its letters.
+    S = [""] * len(known); c.sid = {"": 0}; number = {s: n for n, s in enumerate(known)}
     def sid(s):
         s = s.encode("ascii", "ignore").decode()[:60]
-        if s not in c.sid: c.sid[s] = len(S); S.append(s)
+        if s not in c.sid:
+            n = number.get(s) or 0; again = 0
+            while not n or n < len(S) and S[n]:  # taken: two new names of one number. Who comes later tries the next one of its own
+                if again == 1: print(f"  {s!r} has the number of {S[n]!r}: a line of its own at the end of {name}.numbers.txt would settle it")
+                n = NEW + zlib.crc32(f"{s}{'#' * again}".encode()) % 50000; again += 1
+            S.extend([""] * (n + 1 - len(S))); S[n] = s; c.sid[s] = n
         return c.sid[s]
     for r in (*roads, *c.low): r["sid"] = sid(r["name"])
     for b in B:
-        if len(S) < 60000: c.sid[b[7]] = sid(public(b[7]))
+        if len(c.sid) < 40000: c.sid[b[7]] = sid(public(b[7]))
     for v in seats.values():
         for q in v: sid(q[3])
     L = [""]; c.lid = {"": 0}
@@ -1590,8 +1599,8 @@ def main():
     sx, sz = c.xy(*c.cfg.get("spawn", c.ll))
     say("tiles")
     jobs = [(i, j) for j in range(c.nz) for i in range(c.nx)]
-    if len(sys.argv) > 2 and sys.argv[2].isdigit():  # a square of tiles round the middle or the x z after it, for trying things
-        r = int(sys.argv[2]); x, z = map(float, sys.argv[3:5]) if len(sys.argv) > 4 else (0, 0); ci, cj = int((x - c.x0) // T), int((z - c.z0) // T); jobs = [q for q in jobs if abs(q[0] - ci) <= r and abs(q[1] - cj) <= r]
+    if len(sys.argv) > 2 and sys.argv[2].isdigit():  # squares of tiles round the middle or each x z after it, for trying things
+        r = int(sys.argv[2]); w = [*map(float, sys.argv[3:])] or [0, 0]; mid = [(int((x - c.x0) // T), int((z - c.z0) // T)) for x, z in zip(w[::2], w[1::2])]; jobs = [q for q in jobs if any(abs(q[0] - a) <= r and abs(q[1] - b) <= r for a, b in mid)]
     data, ov = {}, np.full((c.nz * 32, c.nx * 32), GRASS, np.uint8)
     # fork: workers share what is loaded
     with Pool(CORES) as pool:

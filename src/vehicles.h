@@ -72,6 +72,7 @@ struct TowDeck {  // body axes of the truck: it slides back, then tips until its
     const float t = tip(u), x = p.x - PX - slide(u), y = p.y - PY;
     return {PX + cosf(t) * x - sinf(t) * y, PY + sinf(t) * x + cosf(t) * y, p.z};
   }
+  static constexpr float DRUM = HEAD - .22f, DRUM_Y = TOP + .17f, WOUND = .085f;  // the winch: its axle, and how thick the cable lies on it
   static float foot() { return at(1, {TAIL, TOP, 0}).x; }
 };
 static inline bool ploughs(int kind, vec3 col) { return kind == VK_WORK && len(col - PLOUGH) < .004f; }
@@ -4619,7 +4620,33 @@ struct CarArt {
     int plateOn[2];
     mat4 dial;
     vec2 dialS;
+    vec3 pull[2][2];  // where a hook goes on low at nose and tail, beside the plate; the second with that bumper gone
   } info[VK_N];
+  // The outermost point there is a hand above the lowest edge: what a cable from ahead reaches without touching the paint.
+  static constexpr float PULL_Z = .30f;
+  static vec3 pullAt(const CarModel &m, int kind, bool tail, bool bare) {
+    const float g = tail ? -1.f : 1.f, h = VEH[kind].half.x;
+    std::vector<vec3> p;
+    const auto add = [&](const Mesh &a) {
+      for (size_t i = 0; i + 2 < a.i.size(); i += 3) {  // the skin has few corners in the middle: along its edges too
+        for (int e = 0; e < 3; e++) {
+          const vec3 u = a.v[a.i[i + e]].p, w = a.v[a.i[i + (e + 1) % 3]].p;
+          for (int q = 0; q < 5; q++)
+            if (const vec3 c = lerp(u, w, q / 5.f); fabsf(c.z - PULL_Z) < .12f && c.x * g > h - .5f) p.push_back(c);
+        }
+      }
+    };
+    add(m.body);
+    if (!bare) add(m.part[tail ? VP_BUMP_R : VP_BUMP_F]);
+    float low = 1e9f, x = -1e9f;
+    for (auto &c : p)
+      if (c.x * g > h - .3f) low = std::min(low, c.y);
+    if (low > 2) return {g * (h - .1f), .42f, PULL_Z};
+    const float y = std::max(low + .10f, .28f);
+    for (auto &c : p)
+      if (fabsf(c.y - y) < .07f) x = std::max(x, c.x * g);
+    return {g * (x > 0 ? x : h - .1f), y, PULL_Z};
+  }
   static void wheelNow(Mesh &d) {  // a thick rim, a padded hub, three spokes with keys on two; radius 1, its axis along x
     MB b(&d);
     b.st = S(0x101112, M_PLAIN, .6f);
@@ -4946,6 +4973,7 @@ struct CarArt {
         }
       }
       info[k] = {m.helm, m.head, m.tail, m.helmR, m.helmTilt, m.floorY, m.roofY, {m.plate[0], m.plate[1]}, {m.plateOn[0], m.plateOn[1]}, m.dial, m.dialS};
+      for (int e = 0; e < 4; e++) info[k].pull[e & 1][e >> 1] = pullAt(m, k, e & 1, e >> 1);
     }
     {
       Mesh m;
@@ -5643,6 +5671,7 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
     z.lean = lerp(x.lean, y.lean, t);
     for (int k = 0; k < 10; k++) z.ex[k] = lerp(x.ex[k], y.ex[k], t);
     if (hauls(z.kind, z.col)) z.ex[1] = (t < .5f ? x : y).ex[1], z.ex[2] = (t < .5f ? x : y).ex[2];  // names, not numbers
+    if (tows(z.kind, z.col)) z.ex[2] = (t < .5f ? x : y).ex[2];
     if (armoured(z.kind)) z.ex[0] = lerpAng(x.ex[0], y.ex[0], t);  // the turret passes straight behind
     z.rpm = lerp(x.rpm, y.rpm, t);
     z.burn = lerp(x.burn, y.burn, t);
@@ -6093,6 +6122,44 @@ struct Fx {
       if (q.t > a && q.t <= b) run(q);
     }
   }
+  // What wheels throw up from a wet road: next to nothing at a walk, a low plume in town, behind a lorry on the highway a cloud
+  void roadSpray(const Snap &s, float dt) {
+    static vec3 at[VEH_MAX];
+    static uint32_t gen[VEH_MAX] = {};
+    static bool splash[VEH_MAX];  // wheels on a wet road under the open sky
+    static int turn = 0;
+    turn++;
+    for (int i = 0; i < VEH_MAX; i++) {
+      const VehS &c = s.veh_[i];
+      if (c.kind < 0 || flies(c.kind) || len(c.p - s.pos) > 80) {
+        gen[i] = 0;
+        continue;
+      }
+      const vec3 v = (c.p - at[i]) / dt;
+      const bool known = gen[i] == c.gen;
+      at[i] = c.p, gen[i] = c.gen;
+      const float sp = len(flat(v));
+      if (!known) splash[i] = false;
+      if (!known || sp < 5 || sp > 75) continue;
+      if ((turn + i) % 8 == 0) {
+        const Ground g = W.ground(c.p.x, c.p.z, c.p.y + .5f);
+        splash[i] = g.surf != SF_GRASS && g.surf != SF_DIRT && c.p.y - g.y < .35f && W.ray(c.p + vec3{0, VEH[c.kind].half.y * 2 + .4f, 0}, {0, 1, 0}, 30) > 29.9f;
+      }
+      if (!splash[i]) continue;
+      const VehSpec &q = VEH[c.kind];
+      const bool two = q.cls != VC_CAR, big = q.half.x > 3.2f;
+      const float k = sat((sp - 5) / 22) * sat(gEnv.wet * 1.3f);
+      const vec3 f = qrot(c.q, {1, 0, 0}), l = qrot(c.q, {0, 0, 1});
+      const float near_ = smooth(80, 30, len(c.p - s.pos));
+      for (float o : {-1.f, 1.f}) {
+        if (two && o > 0) break;
+        for (int n = (int)((22 + 50 * k) * near_ * dt + r.f()); n > 0; n--) {
+          const vec3 p = c.p + f * (q.axR - q.wheelR * r.r(.6f, 1.2f)) + l * (two ? 0.f : o * q.track + r.r(-.12f, .12f)) + vec3{0, q.wheelR * r.r(.2f, .7f), 0};
+          add(p, v * r.r(.30f, .55f) + l * (o * r.r(0, .8f)) + vec3{0, r.r(.3f, 1) * (.4f + 1.6f * k), 0}, r.r(.25f, .5f) + .45f * k, .06f, (.22f + .55f * k) * (big ? 1.5f : 1), {.58f, .60f, .62f}, (.030f + .035f * k) * (big ? 1.3f : 1), VAPOUR, 1.2f, 1.9f);
+        }
+      }
+    }
+  }
   void sim(const Snap &s, float dt) {
     for (auto &q : R.rip)
       if (q.w > 0) {
@@ -6181,6 +6248,7 @@ struct Fx {
         for (int i = rate(8, 6, dt); i > 0; i--)
           add(e.p, {r.r(-.05f, .25f), r.r(.45f, .85f), r.r(-.1f, .1f)}, 2.0f, .06f, .50f, steam, .20f, VAPOUR, -.1f, .4f);
     }
+    if (gEnv.wet > .25f && gEnv.snow < .5f) roadSpray(s, dt);
     for (int i = rate(9, 5, dt); i > 0; i--) {
       vec3 p{r.r(-45, 45), r.r(5, 8), r.r(8, 44)};
       static const unsigned lc[] = {0xc98f24, 0xb0651f, 0xa3942c, 0x94401f};

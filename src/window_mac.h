@@ -93,7 +93,7 @@ struct Window {
     static bool done = false;
     if (done) return;
     done = true;
-    report.leave();
+    report.leave(false);
     platStill();
     saves.quit();  // first: the line may be slow
     account.quit();
@@ -102,6 +102,7 @@ struct Window {
     msg<void>(win, "orderOut:", (id) nullptr);
     snd.stop();
     W.shut();
+    report.bye(!front.renew && !front.travel);  // last: nobody waits for it at the screen
   }  // may come from the end of main or from the menu, a logout, the Dock
 
   void open() {
@@ -350,6 +351,7 @@ struct Window {
       }
     }
     pace.screen(hz);
+    speed.full = full();
   }
   void show() {
     double t = now();
@@ -372,6 +374,7 @@ struct Window {
     if (held.pad(dt, active())) touched = t0;
     game.frame(dt, 0, pw, ph, scale * R.scale);
     if (!R.dozing) pace.cost((float)(now() - t0) * 1000, R.gpuMs), pace.tell(!front.sharp);
+    speed.picture(t0, (now() - t0) * 1000, R.gpuMs, game.mode == Game::PLAY && !R.dozing, pw, ph, pace.hz);
     show();
     msg<void>(fp, "drain");
     busy = false;
