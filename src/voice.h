@@ -580,7 +580,7 @@ struct Voices {
   void draw(bool help) {  // beside the map in the corner, as long as the microphone is open
     if (!on() || help) return;
     const bool speaks_ = want >= 0, bad = state() != MIC_ON;
-    const float x = 232, y = ink.H - 44;
+    const float x = 232, y = ink.H - 86;  // over the row of keys
     ink.disc(x, y, 17, Ink::C(speaks_ && !bad ? 0xc8402a : Ink::NIGHT, .82f));
     sign(x, y, 21, Ink::C(Ink::PAPER, bad ? .5f : 1), 0, bad);
     float q = x + 28;
