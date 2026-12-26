@@ -49,6 +49,12 @@
       }
     }
     m.quad(at(b, W_, Grounds::Hill::JH), at(b + .35f, W_, -.2f), at(b + .35f, -W_, -.2f), at(b, -W_, Grounds::Hill::JH));
+    for (float e : {-1.f, 1.f})  // round the corners from the sides to the front
+      for (int i = 0; i < 4; i++) {
+        const auto foot = [&](int k) { return at(b + .35f * sinf(k * PI / 8), e * (W_ + .55f * cosf(k * PI / 8)), -.2f); };
+        const vec3 top = at(b, e * W_, Grounds::Hill::JH), p = foot(i), q = foot(i + 1);
+        e > 0 ? m.quad(top, p, q, top) : m.quad(top, q, p, top);
+      }
     for (float w : {-6.f, 6.f}) {
       const vec3 p = at(h.line, w, 0);
       m.st = S(0x8a7350, M_PLAIN, .6f);

@@ -35,6 +35,7 @@ struct Trades {
     for (auto *q : {&paper.other[0], &paper.other[1], &paper.tail})
       if (Vehicle *c = of(*q)) c->mission = false;
     if (paper.on) paper = Paper();
+    levers.on = false;
     as = -1, st = 0, away = 0, quitT = 0, wait = 0, told_ = false;
   }
   // T, and T again within four seconds.
@@ -93,7 +94,7 @@ struct Trades {
   }
   Missions::Slot lent[16];
   void init() const {
-    for (auto &s : stands()) chart.fixed.push_back({ground(s.at) + vec3{0, 1, 0}, 0xffb03a, BI_JOB, false, s.map});
+    for (auto &s : stands()) chart.fixed.push_back({ground(s.at) + vec3{0, 1, 0}, 0xffb03a, BI_TRUCK, false, s.map});
   }
   static bool own(const Vehicle &c) { return c.his || missions.his(c) || c.id == player.target; }
   static void clearAround(vec3 p, float yaw, int kind) {  // nothing of the street's stands where one of ours is put

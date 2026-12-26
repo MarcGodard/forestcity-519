@@ -118,6 +118,9 @@
   bool wingOn = false;
   // Out only where it runs over asphalt, and past nothing that stands there.
   static bool wingFree(const Vehicle &c) {
+    for (auto &n : life.npc)
+      if (n.on && fabsf(n.p.x - c.p.x) < 14 && fabsf(n.p.z - c.p.z) < 14)
+        if (const vec3 l = c.local(n.p); fabsf(l.y) < 2 && l.x > 0 && l.x < 11 && l.z > 0 && l.z < 3.6f) return false;
     for (float x : {.8f, 4.f, 8.f}) {
       const vec3 p = c.at({x, .5f, 2.75f});
       if (W.ground(p.x, p.z, p.y + .5f).surf != SF_ASPHALT) return false;
