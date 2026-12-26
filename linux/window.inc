@@ -4,6 +4,7 @@
 static double now() { return platNow(); }
 
 #include "play.inc"
+#include "step.inc"
 
 struct Window {
   Held held;
@@ -142,7 +143,7 @@ struct Window {
     }
   }
   // GRIDLOCK_SHOTS=file: no window, no save. Each line is one picture: name w h hour x y z yaw pitch (degrees, yaw 0 looks along +x), or
-  // "season k", "day 2027 1 20", "clean k" (see Take::clean), or name w h hour x metres z 0 top straight down, or name w h hour x y z yaw - for the camera behind the player standing there. "play ..." plays a script: see play.inc.
+  // "season k", "day 2027 1 20", "clean k" (see Take::clean), or name w h hour x metres z 0 top straight down, or name w h hour x y z yaw - for the camera behind the player standing there. "play ..." plays a script: see play.inc. "steps ..." waits for one step after the other: see step.inc.
   void shots(const char *list) {
     int W0 = 1600, H0 = 900;
     if (!platHidden(5120, 2400)) {
@@ -164,7 +165,7 @@ struct Window {
     FILE *f = fopen(list, "r");
     char line[4400], name[200], pit[40];
     while (f && fgets(line, sizeof line, f)) {
-      if (Take::line(line)) continue;
+      if (Take::line(line) || Steps::line(line)) continue;
       if (int k; sscanf(line, "season %d", &k) == 1) {  // from here on: 0 spring, 1 summer, 2 autumn, 3 winter
         gEnv.day = front.dayIn(k & 3), gEnv.season = Env::seasonOf(gEnv.day);
         continue;
