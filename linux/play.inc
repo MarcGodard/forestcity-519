@@ -225,7 +225,7 @@ struct Take {
         {"u", K_TRE},  {"i", K_HARD},  {"o", K_IMP},  {"n", K_INDY},      {"m", K_METHOD},    {"z", K_REPLAY}, {"c", K_CAM}, {"r", K_RESET},
         {"f", K_ENTER}, {"g", K_BOARD}, {"h", K_HORN}, {"e", K_ACT},      {"q", K_Q},         {"x", K_X},    {"v", K_V},    {"t", K_T},
         {"1", K_1},    {"2", K_2},     {"3", K_3},    {"4", K_4},         {"5", K_5},         {"ok", K_OK},  {"shift", K_MANUAL},
-        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}, {"b", K_MUSIC}};
+        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}, {"0", K_WRONG}, {"b", K_MUSIC}};
     for (auto &q : k)
       if (s == q.first) return q.second;
     return -1;
@@ -258,6 +258,7 @@ struct Take {
   }
   std::string wire0;
   Listen heard;
+  double tellMs = 0;
   bool real = false;
   // Everything one game could inherit from another: its save, and what no save holds.
   void dump(int k) {
@@ -3643,7 +3644,9 @@ struct Take {
       else
         began = now() - i / 60.;
       const double t0 = now();
+      if (report.able()) speed.picture(t0, tellMs, R.gpuMs, game.mode == Game::PLAY, w, h, 60);  // else no script could try the reports
       View v = game.advance(dt, !test);
+      tellMs = (now() - t0) * 1000;
       if (hears) heard.hear(dt);
       if (strolls && !gShown.empty()) {
         vec3 mid{};

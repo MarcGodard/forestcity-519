@@ -39,6 +39,7 @@ struct Window {
     platClose();
     snd.stop();
     W.shut();
+    report.bye(!front.renew && !front.travel);  // last: nobody waits for it at the screen
   }
   static void labels() {
     for (int i = 0; i < 26; i++) {
@@ -97,6 +98,7 @@ struct Window {
     ph = std::max(1, h);
     scale = std::min(1.f, sqrtf(4.2e6f / ((float)pw * ph)));  // by area: wide screens keep their sharpness. R.scale follows graphics chip from there
     pace.screen(platHz());
+    speed.full = platWhole();
   }
   void show() {
     double t = now();
@@ -116,6 +118,7 @@ struct Window {
     if (held.pad(dt, platActive())) touched = t0;
     game.frame(dt, 0, pw, ph, scale * R.scale);
     if (!R.dozing) pace.cost((float)(now() - t0) * 1000, R.gpuMs), pace.tell(!front.sharp);
+    speed.picture(t0, (now() - t0) * 1000, R.gpuMs, game.mode == Game::PLAY && !R.dozing, pw, ph, pace.hz);
     show();
   }
   void loading(float k) {
@@ -156,7 +159,9 @@ struct Window {
     rims.open(keep ? keep : "");
     saves.told = true;  // no banner about it in the pictures
     weather.still = 1;
+    if (report.able()) report.window();
     game.init();
+    if (report.able()) report.arrived();
     fprintf(stderr, "ready after %.1f s\n", now() - t0);
     front.leave();
     game.mode = Game::PLAY;
@@ -336,8 +341,10 @@ struct Window {
       Take::save(name, W0, H0, over);
       fprintf(stderr, "%s: load %.2f s, frame %.1f ms, worst %.1f ms\n", name, s1 - s0, sum / 60 * 1000, worst * 1000);
     }
+    if (report.able()) report.leave();
     W.shut();
     snd.stop();
+    report.bye(true);
     fflush(stderr);
     platRimTest(nullptr), platPadTest(nullptr);  // the system waits for them otherwise
     usleep(50000);
