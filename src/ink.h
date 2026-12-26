@@ -757,7 +757,19 @@ struct Ink {
     }
     return x - (s.empty() ? 0 : track * sz);
   }
-  float text(Face f, float sz, float x, float y, vec4 c, const std::string &s, int align = -1, const Fx &fx = Fx()) {
+  std::vector<std::string> blank;  // names that are not written while a picture is taken that leaves this computer, see trouble.h
+  std::string masked(std::string s) const {  // whole words only: Lee is a name, sleep is not
+    const auto letter_ = [&](size_t i) { return i < s.size() && (isalnum((unsigned char)s[i]) || (unsigned char)s[i] > 127); };
+    for (auto &n : blank)
+      for (size_t i = 0; n.size() && i + n.size() <= s.size(); i++) {
+        size_t k = 0;
+        while (k < n.size() && tolower((unsigned char)s[i + k]) == tolower((unsigned char)n[k])) k++;
+        if (k == n.size() && !(i && letter_(i - 1)) && !letter_(i + k)) s.replace(i, k, k, '.');
+      }
+    return s;
+  }
+  float text(Face f, float sz, float x, float y, vec4 c, const std::string &s_, int align = -1, const Fx &fx = Fx()) {
+    const std::string hidden = blank.empty() ? std::string() : masked(s_), &s = blank.empty() ? s_ : hidden;
     const float w = width(f, sz, s, fx.track);
     if (c.w * dim < .004f) return w;
     if (align >= 0) x -= align ? w : w * .5f;

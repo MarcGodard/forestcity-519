@@ -57,7 +57,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL, BANK, GAMES, PHONE, THINGS, CUSTOM, TALES } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL, BANK, GAMES, PHONE, THINGS, CUSTOM, TALES, ASK, SENT, WRONG } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to cities().at
@@ -73,6 +73,7 @@ struct Front {
   int ask = 0, going = 0;   // questions of the page MULTIPLAYER: 1 which game comes along, 2 and 3 whether he means to start over. going: the world he has chosen
   vec2 mouse{-1, -1};
   bool moved = false, press = false, click = false, right = false;  // right: the other button has gone down
+  bool later = false;  // whether the game may tell of speed and crashes he will say another time
   bool met = false;  // has been offered a character of his own
   int settle = 0;  // the map asks where he wants to live. 1: before he starts, 2: in the middle of a game
   float wheel = 0;  // from the window, in canvas units
@@ -179,7 +180,9 @@ struct Front {
     if (static bool once = tell; once) once = false, startDay = gEnv.day = dayIn(atoi(tell) & 3);
     if (!gEnv.day) gEnv.day = startDay;
     gEnv.real = gTown.on;
+    speed.sharp = sharp;
     report.step(dt, title);
+    if (title && page == HOME && !later && report.asks()) go(ASK), opt = -1;  // neither answer is suggested
     if (title) gEnv.day = startDay, update.title();
     if (title && update.phase == Update::SET) quit = renew = true;
     gEnv.season = Env::seasonOf(gEnv.day);
@@ -270,11 +273,14 @@ struct Front {
         Gps::on = !Gps::on;
         break;
       case 14:
-        report.tell = !report.tell, report.allow();
+        report.choose(!report.telling());
+        break;
+      case 15:
+        go(SENT);
         break;
     }
   }
-  static const int OPT_N = 15;
+  static const int OPT_N = 16;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *Y[] = {"SPRING", "SUMMER", "AUTUMN", "WINTER"}, *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
@@ -287,7 +293,8 @@ struct Front {
            : i == 6 ? std::string(Y[Env::seasonOf(dateNow())]) + ", " + Env::date(dateNow(), false)
            : i == 7 ? sim.on ? "REALISTIC" : "ARCADE"
            : i == 11 ? rims.shake ? "ON" : "OFF"
-           : i == 14 ? !report.able() ? "NOT IN THIS BUILD" : report.tell ? "ON" : "OFF"
+           : i == 15 ? "SHOW ME"
+           : i == 14 ? !report.able() ? "NOT IN THIS BUILD" : report.telling() ? "ON" : "OFF"
            : i == 13 ? Gps::on ? "ON" : "OFF"
            : i == 12 ? rims.cur ? "SET IT UP" : rims.n ? "NEW: SET IT UP" : "NONE FOUND"
            : i == 10 ? !update.able() ? "NOT IN THIS BUILD" : update.ask ? "ON" : "OFF"
@@ -310,6 +317,7 @@ struct Front {
               {"STATS", 3},  {"OPTIONS", 4}, {!asked ? "QUIT" : saves.lost ? "QUIT AND LOSE IT?" : "SAVE AND QUIT?", 5}};
       if (Stories::here()) o.insert(o.begin() + 2, {"STORIES", 17});
       if (!saves.away) o.insert(o.begin() + 2, {"SAVED GAMES", 15});
+      if (report.able()) o.insert(o.end() - 1, {"REPORT A PROBLEM", 18});
       return o;
     }
     std::vector<std::pair<const char *, int>> o{{"SEASON", 9}, {"TIME OF DAY", 10}, {"CONTROLS", 2}, {"OPTIONS", 4}, {"QUIT", 5}};
@@ -405,6 +413,31 @@ struct Front {
     const int i = saves.vacant();
     if (i < 0) return openGames(true);
     play = i, fresh = true;
+  }
+  // ---- something is wrong here ----
+  bool mayTell() const { return report.able() && page != WRONG && page != ASK && !trouble.want; }
+  bool named() const { return page == ONLINE || page == PHONE || page == GAMES || page == CLIPS; }  // full of names, or of films with people in them
+  void unnamed(std::vector<std::string> &o) const {
+    const auto add = [&](const std::string &s) {
+      if (s.size() > 1) o.push_back(s);
+      for (size_t a = 0, b; a < s.size(); a = b + 1)  // over two lines a name comes in parts
+        if (b = std::min(s.find(' ', a), s.size()); b - a > 2 && b - a < s.size()) o.push_back(s.substr(a, b - a));
+    };
+    for (auto &g : net.guest) add(g.second.name);
+    for (auto *l : {&friends.card, &friends.gone, &friends.blocked})
+      for (auto &c : *l) add(c.name);
+    for (auto &h : friends.heard) add(h.name);
+    add(net.me), add(friends.asks);
+    if (o.empty()) o.push_back("\n");  // never empty: that would mean nothing is hidden
+    std::stable_sort(o.begin(), o.end(), [](const std::string &a, const std::string &b) { return a.size() > b.size(); });
+  }
+  const char *pageName(bool pause) const {
+    static const char *const N[] = {"pause", "controls", "options", "stats", "map", "multiplayer", "clips", "update", "character", "wheel", "bank", "saved games", "phone", "gear", "custom shop", "stories", "question", "what is sent", "problem"};
+    return pause && !trouble.street ? N[page] : "";
+  }
+  void openTrouble(bool play) {  // not go(): the page under it stays as it is
+    trouble.play = play, trouble.page = page;
+    page = WRONG, pageT = 0;
   }
   void openPause() {
     title = false;
@@ -568,6 +601,9 @@ struct Front {
           case 0:
             act = RESUME;
             break;
+          case 18:
+            trouble.want = trouble.street = true;
+            break;
           case 15:
             openGames();
             break;
@@ -626,6 +662,22 @@ struct Front {
       }
       return act;
     }
+    if (page == ASK) {
+      if (esc) return later = true, go(HOME), tick_(1.3f), NOTHING;
+      if (dy || dx) opt = opt < 0 ? dy + dx < 0 : opt ^ 1, tick_();
+      if (mv && at >= 300 && at < 302) opt = at - 300;
+      if (ck && at >= 300 && at < 302) opt = at - 300, ok = true;
+      in.down[K_OLLIE] = false;
+      if (ok && opt >= 0) report.choose(opt == 0), go(HOME), tick_(1.8f);
+      return NOTHING;
+    }
+    if (page == WRONG) {
+      in.down[K_OLLIE] = false;
+      if (!trouble.steer(dx, dy, in.hit[K_OK], in.hit[K_PAUSE], ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1)) return NOTHING;
+      page = (Page)trouble.page, pageT = 0;
+      return trouble.play ? RESUME : NOTHING;
+    }
+    if (page == SENT && dx) crashTab = !crashTab, tick_();
     if (page == PERSON) {
       if (in.hit[K_Q]) dx = 0, dy = 0, personPage.sheet ^= 1, personPage.row = 0, tick_();
       if (in.pad && in.mx != 0) personPage.yaw += in.mx * .0035f, personPage.still = 3;  // the right stick turns him as the mouse does
@@ -789,6 +841,7 @@ struct Front {
     return NOTHING;
   }
   float valueX = 0;
+  bool crashTab = false;  // of the page SENT
   struct Choice {
     std::string name, more;
     int id;
@@ -1030,18 +1083,18 @@ struct Front {
     Ink::Dim d(ink, a);
     auto it = items();
     float yy = y;
-    const float row = std::min(50.f, (ink.H - 62 - y) / it.size());
+    const float row = std::min(50.f, (ink.H - 62 - y) / it.size()), z = std::min(36.f, row * .92f), hb = std::min(56.f, row * 1.1f);
     for (int i = 0; i < (int)it.size(); i++) {
       const std::string small = note(it[i].second);
       bool on = i == sel && page == HOME, here = i == sel && page != HOME;
-      float w = ink.width(FN_STEN, 36, it[i].first), in = smooth(.03f * i, .18f + .03f * i, title ? t - .7f : pageT + (page == HOME ? 0 : 9)),
+      float w = ink.width(FN_STEN, z, it[i].first), in = smooth(.03f * i, .18f + .03f * i, title ? t - .7f : pageT + (page == HOME ? 0 : 9)),
             xx = x - 36 * (1 - in);
       Ink::Dim q(ink, in);
       if (on) {
-        ink.brush(xx - 88, yy - 28, w + 186, 56, C(Ink::CAB), .13f + i * .17f, .98f);
-        ink.text(FN_STEN, 38, xx, yy, C(Ink::NIGHT), it[i].first);
+        ink.brush(xx - 88, yy - hb * .5f, w + 186, hb, C(Ink::CAB), .13f + i * .17f, .98f);
+        ink.text(FN_STEN, z + 2, xx, yy, C(Ink::NIGHT), it[i].first);
       } else
-        ink.text(FN_STEN, 36, xx, yy, C(here ? Ink::CAB : Ink::PAPER, page == HOME || here ? 1 : .55f), it[i].first, -1, Hud::ol(2.6f, Ink::NIGHT, 2));
+        ink.text(FN_STEN, z, xx, yy, C(here ? Ink::CAB : Ink::PAPER, page == HOME || here ? 1 : .55f), it[i].first, -1, Hud::ol(2.6f, Ink::NIGHT, 2));
       if (page == HOME) spots.push_back({x - 26, yy - row * .5f, 260.f, row, i});
       if (!small.empty()) {
         ink.fit(FN_BODY, 17, xx, yy + 38, C(Ink::PAPER, .92f), small, ink.W - x - 20, -1, Hud::ol(2));
@@ -1094,6 +1147,13 @@ struct Front {
       foot(thingsPage.tab ? std::vector<KeyRow>{{"W A S D", "Look through"}, {"Q", "Gear"}, {"ESC", "Back"}} : keys);
       return;
     }
+    if (page == WRONG) {
+      ink.box(0, 0, W_, H, 0, C(Ink::NIGHT, .6f));
+      header("SOMETHING IS WRONG", 66, 74);
+      trouble.draw([&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); }, [](GLuint t, float x, float y, float w, float h) { clipPage.panes.push_back({t, x, y, w, h}); });
+      foot(trouble.stage == Trouble::WRITE ? std::vector<KeyRow>{{"ENTER", trouble.at ? "Do it" : "Done writing"}, {"ESC", "Back, nothing is sent"}} : std::vector<KeyRow>{{"ENTER", "Back"}});
+      return;
+    }
     if (page == GAMES) {
       ink.grad(0, H - 110, W_, 110, C(Ink::NIGHT, 0), C(Ink::NIGHT, .6f));
       header("SAVED GAMES", 66, 74);
@@ -1110,20 +1170,21 @@ struct Front {
       ink.box(0, 0, W_, H, 0, C(Ink::NIGHT, .40f));
       ink.side(0, 0, W_ * .75f, H, C(Ink::NIGHT, .72f), C(Ink::NIGHT, 0));
     }
-    const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 128 : 160,
+    const float bx = page == ASK ? 74 : 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 128 : 160,
                 bh = std::min(H - by - 74, page == OPTIONS ? 116 + OPT_N * 43 - 10.f
                                            : page == STATS ? 404.f
                                            : page == UPDATE ? 330.f
+                                           : page == ASK ? 376.f
                                                            : 999.f);
     if (title) {
       if (page == HOME)
         titleMenu();
       else {
         logo(60, 70, std::min(ink.W - 120, 480.f));
-        column(74, 300, 1);
+        if (page != ASK) column(74, 300, 1);
       }
     } else {
-      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == ONLINE ? "MULTIPLAYER" : page == CLIPS ? "CLIPS" : page == BANK ? "THE BANK" : page == PHONE ? "YOUR PHONE" : page == TALES ? "STORIES" : page == WHEEL ? "STEERING WHEEL" : "OPTIONS", 66, 88);
+      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == ONLINE ? "MULTIPLAYER" : page == CLIPS ? "CLIPS" : page == BANK ? "THE BANK" : page == PHONE ? "YOUR PHONE" : page == TALES ? "STORIES" : page == WHEEL ? "STEERING WHEEL" : page == SENT ? "WHAT IS SENT" : "OPTIONS", 66, 88);
       column(74, 200, 1);
     }
     if (page == HOME) {
@@ -1145,6 +1206,8 @@ struct Front {
     optRow = std::min(43.f, (bh - 136) / (OPT_N - 1));
     if (page == OPTIONS) options(bx, by, bw);
     if (page == STATS) stats(bx, by, bw);
+    if (page == ASK) return question(bx, by, bw);
+    if (page == SENT) sent(bx, by, bw, bh);
     if (page == ONLINE) lobby(bx, by, bw);
     if (page == UPDATE) renewing(bx, by, bw);
     if (page == CLIPS) clipPage.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
@@ -1174,10 +1237,42 @@ struct Front {
       foot({{"ENTER", "Send"}, {"ESC", "Stop writing"}});
     else if (page == ONLINE || page == UPDATE || page == PHONE || page == TALES)
       foot({{"W S", "Choose"}, {"ENTER", "Select"}, {"ESC", "Back"}});
+    else if (page == SENT)
+      foot({{"A D", "Speed, crash"}, {"ESC", "Back"}});
     else if (page == OPTIONS)
       foot({{"W S", "Choose"}, {"A D", "Change"}, {"ESC", "Back"}});
     else
       foot({{"ESC", "Back"}});
+  }
+  // Once, before anything of the kind has left this computer. ESC, or closing the window, is no answer: the next start asks again.
+  void question(float x, float y, float w) {
+    ink.fit(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "MAY THE GAME TELL US HOW IT RUNS?", w - 56);
+    ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
+    float yy = y + 86;
+    for (const char *s : {"After you play, the game sends how fast it ran, and after a crash where in the program it broke, together with its version, your system, graphics card, processor, memory and picture settings.",
+                          "It never sends your name, your account, your files, what you wrote or an address, and nothing that would let us recognise your computer another day. A crash report also says where in the city the game was."}) {
+      for (auto &l : ink.wrap(FN_BODY, 19, s, w - 60)) ink.text(FN_BODY, 19, x + 28, yy, C(Ink::PAPER), l), yy += 25;
+      yy += 9;
+    }
+    yy += 16;
+    for (int i = 0; i < 2; i++, yy += 46) {
+      const bool on = i == opt;
+      ink.box(x + 18, yy - 20, w - 36, 40, 8, C(on ? Ink::CAB : 0x24222a));
+      ink.text(FN_CAPS, 19, x + 34, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), i ? "DO NOT SEND" : "SEND");
+      spots.push_back({x + 18, yy - 21, w - 36, 42, 300 + i});
+    }
+    ink.fit(FN_BODY, 16, x + 28, yy, C(Ink::DUST), "You can change this and see exactly what is sent under OPTIONS.", w - 56);
+    foot({{"W S", "Choose"}, {"ENTER", "Select"}, {"ESC", "Ask me next time"}});
+  }
+  void sent(float x, float y, float w, float h) {
+    ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), crashTab ? "AFTER A CRASH" : "AFTER YOU HAVE PLAYED");
+    ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
+    float yy = y + 82;
+    const std::string say = !report.able() ? "Nothing: this build has no version, and sends nothing." : std::string(report.telling() ? "" : "Nothing, for it is switched off. Switched on, it would be this. ") +
+                            (crashTab ? "These lines as they are now, and which part of the program it was in: lines of numbers, no contents." : speed.enough() ? "This, as it stands now, once at the end or at the next start." : "This, once at the end or at the next start. So far too little to be sent: less than 20 seconds on the street.");
+    for (auto &l : ink.wrap(FN_BODY, 18, say, w - 60)) ink.text(FN_BODY, 18, x + 28, yy, C(Ink::PAPER), l), yy += 24;
+    Trouble::table(x + 28, yy + 4, w - 56, y + h - 46 - yy, crashTab ? report.crashNow() : report.speedNow(), 16);
+    ink.fit(FN_BODY, 15, x + 28, y + h - 22, C(Ink::DUST), "What you write yourself with the key 0 goes only when you press SEND there, whatever is set here.", w - 56);
   }
   void keys(float x, float y, float w, float h) {
     const KeySheet &k = keySheet(tab);
@@ -1197,8 +1292,8 @@ struct Front {
   }
   float optRow = 43;  // closer together where the plate is cut short by the picture
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel", "Turn by turn", "Send crash reports"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW, IC_WRENCH};
+    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel", "Turn by turn", "Send speed and crashes", "What is sent"};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW, IC_WRENCH, IC_CHEV};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
@@ -1214,7 +1309,7 @@ struct Front {
       for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
       spots.push_back({x + 18, yy - optRow * .5f, w - 36, optRow, 200 + i});
     }
-    ink.fit(FN_BODY, 15, x + 74, y + 94 + (OPT_N - 1) * optRow + optRow * .5f + 8, C(Ink::DUST), "If the game breaks: where in the program and the city, version, system and graphics card. Never your name, account or files.", w - 104);
+    ink.fit(FN_BODY, 15, x + 74, y + 94 + (OPT_N - 1) * optRow + optRow * .5f + 8, C(Ink::DUST), "How fast it ran, and where in the program and the city it broke, with version and machine. Never your name, account or files.", w - 104);
   }
   static std::string miles(double m) { return m * 6.2137e-4 < 10 ? fmt("%.2f mi", m * 6.2137e-4) : fmt("%.1f mi", m * 6.2137e-4); }
   std::vector<std::pair<const char *, std::string>> figures() const {
@@ -1403,7 +1498,7 @@ struct Front {
       fair.show();
       speedway.show(hud.help);
       sports.show(hud.help);
-      friends.draw(hud.help);
+      if (ink.blank.empty()) friends.draw(hud.help);
       hud.take(20, ink.H - 206, 184, 206);
       Ink::Dim d(ink, (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
       mapNeeds(false);
@@ -1413,14 +1508,13 @@ struct Front {
     if (play && places.dark() > 0) ink.box(0, 0, ink.W, ink.H, 0, Ink::C(0x000000, places.dark()));
     if (play && missions.roll > 5 && !missions.talking()) credits(missions.roll - 5);
     if (play) {
-      net.tags(v);
-      net.talk();
+      if (ink.blank.empty()) net.tags(v), net.talk();
       saves.mark();
       hud.ending();
     }
     if (tape) hud.tape(replay, dt);
     if (play || tape) clipPage.corner(dt, tape);
-    if (!play && !tape) draw(s, dt);
+    if (!play && !tape && !(trouble.want && (trouble.street || named()))) draw(s, dt);  // on the title too
     ink.flush();
     clipPage.paint(fb, pw, ph);
   }
