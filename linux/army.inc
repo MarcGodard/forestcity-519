@@ -53,6 +53,8 @@ void trainLog(float t, bool all) {
   for (auto &q : police.a) up += q.on && !q.out;
   fprintf(stderr, ", stars %d, police on foot %d\n", hero.stars(), up);
 }
+//   army=s  five stars, and the army is s seconds away (more than 1200: not called yet)    armylog=s  what everybody of it does, every s seconds (give a span)
+//   duel=k  he fights as well as he can: k 0 turns his gun on the nearest of them and fires, 1 sits there and takes it, 2 drives off along the lanes at 11 m/s, 3 gets out (give a span)
 struct Range {
   enum { STAND, WALK, DOOR, SWAT, BESIDE, CAR, CASES };
   static constexpr const char *N[CASES] = {"standing", "walking", "behind a car door", "SWAT standing", "1.2 m beside him", "police car"};
@@ -167,3 +169,40 @@ struct Range {
   }
 };
 Range range;
+void armyLog(float t) {
+  static const char *S[] = {"whole", "smokes", "track off", "turret stuck", "burns"};
+  const Vehicle *h = hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
+  fprintf(stderr, "army t %.0f clock %.0f told %d here %d waves %d stars %d unseen %.1f shots %d hits %d | he mode %d hp %.2f %s %.2f at %.0f %.0f\n", t, army.clock, army.told, army.here, army.waves, hero.stars(), police.unseen, army.shots, army.hits, (int)hero.mode, hero.hp, h ? S[Army::step_(h->beaten)] : "on foot", h ? h->beaten : 0, hero.p.x, hero.p.z);
+  for (auto &q : army.u)
+    if (q.on) {
+      const Vehicle &c = cars.v[q.car];
+      fprintf(stderr, "  %s %.0f m off, %.1f m/s, %s %.2f, sees %d, out %d, wrecked %d, at %.0f %.0f\n", c.name(), len(c.p - hero.p), len(c.v), S[Army::step_(c.beaten)], c.beaten, q.sees, q.out, c.wrecked, c.p.x, c.p.z);
+    }
+}
+void duel(const Cue &c, float t, bool *want) {
+  const int k = (int)c.n[0];
+  if (hero.veh < 0 || !armoured(cars.v[hero.veh].kind)) return;
+  if (k == 3) return void(want[K_ENTER] = fmodf(t, 1.f) < .1f);
+  if (k == 1) return;
+  const Vehicle &me = cars.v[hero.veh];
+  if (k == 2) {
+    want[K_UP] = me.speed() < 11;
+    float s;
+    if (const int l = gMap.nearest(me.p, &s, me.fwd()); l >= 0) {
+      vec3 d;
+      const vec3 to = me.local(gMap.at(l, std::min(s + 16, gMap.lane[l].len), &d));
+      want[to.z > 0 ? K_RIGHT : K_LEFT] = fabsf(atan2f(to.z, to.x)) > .06f;
+    }
+    return;
+  }
+  const Vehicle *b = nullptr;
+  for (auto &q : army.u)
+    if (q.on && !q.out)
+      if (const Vehicle &o = cars.v[q.car]; W.clear(me.at({0, 3, 0}), o.at({0, 1.6f, 0})) && (!b || len(o.p - hero.p) < len(b->p - hero.p))) b = &o;
+  if (!b) return;
+  const vec3 d = b->at({0, 1.5f, 0}) - player.camEye, at = b->at({0, 1.5f, 0}) - me.at({0, 2.2f, 0});
+  mcam.mode = 2, mcam.freeT = 2;
+  mcam.yaw = wrapPi(mcam.yaw + wrapPi(atan2f(d.z, d.x) - atan2f(player.camLook.z, player.camLook.x)) * .2f);
+  mcam.pitch = clampf(mcam.pitch - .2f * (d.y / std::max(1.f, len(flat(d))) - player.camLook.y / len(flat(player.camLook))), -.75f, 1.25f);
+  if (fabsf(wrapPi(me.yaw() + me.aim - atan2f(at.z, at.x))) < .03f) want[K_FIRE] = me.kind == VK_LAV || (int)(t * 60) % 18 < 3;
+}

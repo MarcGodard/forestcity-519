@@ -1181,6 +1181,7 @@ struct Player {
     if (c.health <= 0) c.fireT = std::max(c.fireT, 4.6f);
   }
 
+  static void armour(int i, vec3 p, vec3 dir, float size);  // his gun hits another one, see army.h
   // How far along a ray somebody of height h and half width r stands, or 1e9.
   static float onPerson(vec3 o, vec3 d, vec3 p, float h, float r = .27f) {
     const float a = d.x * d.x + d.z * d.z, x = o.x - p.x, z = o.z - p.z, b = x * d.x + z * d.z, q = b * b - a * (x * x + z * z - r * r);
@@ -1918,7 +1919,7 @@ struct Player {
   void gunner(Vehicle &c, const Input &in, float dt) {
     const bool light = c.kind == VK_LAV;  // 25 mm, 200 rounds a minute, instead of a shell now and then
     const vec3 RING = light ? LAV_RING : TANK_RING, GUN = light ? LAV_GUN : TANK_GUN, ring = c.at(RING + vec3{0, GUN.y, 0}), f = camLook;
-    if (!lookBack) {  // the gun stays where it is while he looks behind
+    if (!lookBack && c.beaten < .75f) {  // the gun stays where it is while he looks behind
       const vec3 o = camEye + f * std::max(0.f, dot(ring - camEye, f));  // what is between a camera behind him and his own turret is not in the sight
       // No help here: the turret is quick enough, and a gun that is drawn to people fights the hand. Only how far off the thing in the middle is counts, never what stands beside it.
       float far_ = trains.ray(o, f, carsRay(o, f, W.ray(o, f, 300, true), nullptr, c.id));
@@ -1935,12 +1936,14 @@ struct Player {
     c.loadT = std::max(0.f, c.loadT - dt);
     const quat q = qmul(qaxis({0, 1, 0}, -c.aim), qaxis({0, 0, 1}, c.tilt));
     const vec3 d = c.dir(qrot(q, {1, 0, 0})), m = c.at(RING + qrot(qaxis({0, 1, 0}, -c.aim), GUN) + qrot(q, {light ? LAV_BARREL : TANK_BARREL, 0, 0}));
+    int struck = -1;
     Trains::Struck wagon;
-    float t = trains.ray(m, d, carsRay(m, d, W.ray(m, d, 300, true), nullptr, c.id), &wagon);
+    float t = trains.ray(m, d, carsRay(m, d, W.ray(m, d, 300, true), &struck, c.id), &wagon);
     const float bare = t;
     t = std::min(t, landRay(m, d, t));
     for (auto &n : life.npc)
       if (n.on && n.rag < 0) t = std::min(t, onPerson(m, d, n.p, 1.8f));
+    if (t < bare || wagon.run >= 0) struck = -1;
     if (t < bare) wagon.run = -1;
     auto &air = police.heli;
     const float up = dot(air.p - m, d);
@@ -1964,7 +1967,7 @@ struct Player {
       if (bird) {
         air.hp -= .12f, fx.sparks(air.p, way * -3.f, 10);
       } else if (got < 299) {  // the round bursts: sparks and dust, no crater
-        if (hit >= 0) cars.hurt(hit, p, way, .35f, DR_PLAYER);  // two of them stop a police car
+        if (hit >= 0) armoured(cars.v[hit].kind) ? armour(hit, p, way, .3f) : cars.hurt(hit, p, way, .35f, DR_PLAYER);  // two of them stop a police car
         splinters(p - way * .1f, DR_PLAYER, who);
         fx.sparks(p, way * -3.f, 12);
         fx.dust(p - way * .15f, way * -1.2f + vec3{0, .6f, 0}, .35f);
@@ -1985,6 +1988,7 @@ struct Player {
     gEvents.push(EV_SHOT, m, 1, -1, 0);
     shake = std::max(shake, .55f);
     if (wagon.run >= 0 && !bird) trains.struck(wagon, 1), noiseAt(SX_THUD, aimAt, 1.3f, .35f), police.crime(1.5f, 4, aimAt, true);
+    if (struck >= 0 && !bird) armour(struck, aimAt, d, 1);
     cars.blast(aimAt - d * .2f, DR_PLAYER, c.id);
     if (bird) air.hp = 0;
   }
@@ -2086,6 +2090,10 @@ struct Player {
                                                : "The right trigger opens the throttle, the left one closes it and brakes. Above 100 km/h pull the left stick back to climb; to the side it banks."
                    : c.kind == VK_HELI ? "SPACE climbs, SHIFT sinks. W and S tilt it forward and back, A and D turn. Let the rotor get up to speed first."
                                      : "W opens the throttle, S closes it and brakes. Above 100 km/h pull up with SPACE; SHIFT pushes the nose down, A and D bank.", .2f);
+    }
+    if (c.beaten >= .5f) {  // a track off: it turns, and that is all. On eight wheels it crawls
+      if (c.kind == VK_TANK) k.thr = 0, k.brk = std::max(k.brk, .3f);
+      else k.thr = fabsf(v) > 1.4f ? 0 : k.thr * .3f;
     }
     c.in = two ? bikeCtl(in, c) : k;
     hero.p = two ? bikePos(c) : c.p;
@@ -4246,6 +4254,13 @@ void Police::drive(int i, float dt) {
     return;
   }
 
+  if (back && m.law && d < 90) {  // out of the way of the guns
+    const float to = dot(norm(flat(hero.p - c.p)), c.fwd());
+    c.in = VehCtl();
+    if (d < 70 && fabsf(to) > .3f) c.in.thr = to > 0 ? -.8f : .7f;
+    else c.in.brk = 1;
+    return;
+  }
   // after the player
   static const float cap[] = {20, 26, 31, 35, 39, 44};
   top = clampf(hv * (st > 4 ? 1.12f : 1.f) + 4 + std::min(d, 110.f) * (st > 4 ? .18f : .10f), 16, cap[st]);
@@ -4566,7 +4581,7 @@ void Police::dispatch(float dt) {
     }
   if (spawnT <= 0) {
     spawnT = .5f;
-    if (n < cars_[st]) {
+    if (n < cars_[st] && !back) {
       vec3 p;
       float yaw;
       if (adopt())

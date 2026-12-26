@@ -86,6 +86,7 @@ Trust the files over this table when they disagree.
 | `src/skating.h` | 13 | 120 Hz skateboard simulation and tricks |
 | `src/edge.h` | 5b | what lies past the last tile of a city pack: hills and roads that run on, where they come apart into lines, the last line, who may go how far. Its shader half is in `GLSL_COMMON` of `renderer.h` |
 | `src/player.h` | 14 | the player on foot, swimming, climbing, fighting, entering vehicles (≈5,200 lines) |
+| `src/army.h` | - | what comes for a tank after twenty minutes at five stars: the clock, two armoured vehicles and a tank, and how armour breaks in steps (`Vehicle::beaten`) |
 | `src/wildlife.h` | — | geese of the river parks, squirrels, the December lights in Victoria Park, the player and a train; the birds sit behind the pigeons in `Snap::bird` |
 | `src/replay.h` | 15 | every tick recorded; Z replays; cameras |
 | `src/collection.h` | — | collection day: bags, green bins and blue boxes at the kerb, the two trucks that fetch them and their crews |

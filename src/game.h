@@ -326,6 +326,7 @@ struct Game {
     lots.step(hero.p);
     rounds.step(DT);
     police.step(DT);
+    army.step(DT);
     net.place();
     trains.step(DT);
     edge.step();
