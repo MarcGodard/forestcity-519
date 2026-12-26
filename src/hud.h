@@ -1187,7 +1187,7 @@ struct Hud {
   float topCentre(const Snap &s, float dt) {
     const float X = ink.W * .5f;
     float y = sim.over ? 20 + ink.H * .135f : 20;  // under the mirror
-    static const char *BM[] = {"CHASE CAMERA", "WIDE CAMERA", "LOW CAMERA"}, *CM[] = {"NORMAL CAMERA", "FAR CAMERA", "HOOD CAMERA", "DRIVER'S SEAT"},
+    static const char *BM[] = {"CHASE CAMERA", "WIDE CAMERA", "LOW CAMERA"}, *CM[] = {"NORMAL CAMERA", "FAR CAMERA", "HOOD CAMERA", "DRIVER'S SEAT"}, *AM[] = {"GUNNER'S SIGHT", "SIGHT, CLOSE UP"},
                       *FM[] = {"NORMAL CAMERA", "FAR CAMERA", "SHOULDER CAMERA"};
     if (!seeded) {
       camSeen[0] = cam.mode;
@@ -1199,7 +1199,7 @@ struct Hud {
     if (cam.mode != camSeen[0] || mcam.mode != camSeen[1]) {
       camSeen[0] = cam.mode;
       camSeen[1] = mcam.mode;
-      say(s.mode == PM_BOARD ? BM[cam.mode % 3] : s.mode == PM_CAR ? CM[mcam.mode % 4] : FM[mcam.mode % 3], IC_TAPE);
+      say(s.mode == PM_BOARD ? BM[cam.mode % 3] : s.mode == PM_CAR ? s.veh >= 0 && armoured(s.veh_[s.veh].kind) && mcam.mode % 4 > 1 ? AM[mcam.mode % 4 - 2] : CM[mcam.mode % 4] : FM[mcam.mode % 3], IC_TAPE);
     }
     if (snd.music != musicSeen) {
       musicSeen = snd.music;

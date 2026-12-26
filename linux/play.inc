@@ -152,6 +152,8 @@
 //   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 //   drivejob, yards  the same jobs from the seat, by the keys, see pilot.inc
+//   trackside, trainlog  a place beside a railway line, and how the train there does, see army.inc
+//   range  how many rounds police take, see army.inc    view=k,a,p  camera k, as with C, looks a degrees to the right of his nose and p up (give a span)
 //   docks, tradeto, riglane, backup, towto, towhook, towside, towman, towdrop, towgap, sweepall, binrun, tradeset, tradepick, tradelog, tradehurt  the work of trades.h, see trades.inc
 //   rider  what is heard as if he sat in the last thing put, a bus
 //   voice=k,x  one sound now: 0 somebody mows (x: dBA here), 1 the nearest church rings x times, 2 that share of the newer cars is electric, 3 that share of the cars has the radio on for the whole street, 4 he turns to the station heard last, 7 real lines of station x in real time, and what is open when, 8 real lines from here on (with the word real), 9 the option music on or off, 100 + a Run (over a span) or 200 + an Sfx eight metres ahead
@@ -438,6 +440,7 @@ struct Take {
 #include "beam.inc"
 #include "trades.inc"
 #include "pilot.inc"
+#include "army.inc"
   static void nudge(int id, float v) {
     cars.v[id].v = cars.v[id].fwd() * v;
     if (Bike &b = gBikes[id]; cars.v[id].s().cls != VC_CAR && b.gen == cars.v[id].gen) b.s = v, b.lastV = cars.v[id].v;  // or it is taken for a blow
@@ -840,6 +843,8 @@ struct Take {
         }
       }
       fprintf(stderr, "churches: %d, %d built as such, %d to walk into by %d doors, %d of them no good\n", n_, built, open, doors, bad);
+    } else if (c.what == "trackside") {
+      trackside(n);
     } else if (c.what == "train") {
       if (!trains.built) trains.build();
       const float h0 = gEnv.hour, lead = n[3] * Env::FAST / 60;
@@ -2339,6 +2344,13 @@ struct Take {
           binRun(i);
         } else if (c.what == "sweepall") {
           sweepAll(c.n[0], 1 / 60.f);
+        } else if (c.what == "view") {
+          const float a = (hero.veh >= 0 ? cars.v[hero.veh].yaw() : hero.yaw) + c.n[1] * PI / 180;
+          mcam.mode = (int)c.n[0], mcam.yaw = a, mcam.pitch = c.n[2] * -PI / 180, mcam.freeT = 2;
+        } else if (c.what == "trainlog") {
+          if (i % std::max(1, (int)(c.n[0] * 60)) == 0) trainLog(t);
+        } else if (c.what == "range") {
+          range.step(c, t, want);
         } else if (c.what == "towgap") {
           towGap(t, t + 1 / 60.f >= std::min(secs, c.b) - 1e-4f);
         } else if (c.what == "tradelog") {
@@ -3684,7 +3696,7 @@ struct Take {
         v = View();
         v.eye = {n[0], n[1] + (gTown.on ? gTown.lift(n[0], n[2]) : 0), n[2]};
         v.at = v.eye + vec3{cosf(a) * cosf(p), sinf(p), sinf(a) * cosf(p)} * 10.f;
-        player.camEye = mcam.eye = cam.eye = v.eye, mcam.yaw = cam.yaw = a, hero.look = norm(v.at - v.eye);
+        player.camEye = mcam.eye = cam.eye = v.eye, mcam.yaw = cam.yaw = a, hero.look = player.camLook = norm(v.at - v.eye);
       }
       if (aboard) {
         const auto &a = traffic.ag[with];
@@ -3703,7 +3715,7 @@ struct Take {
         }
       }
       if (lens > 0) v.fov = lens;
-      if (from || eye) sim.glass = false;  // no mirror of the car he sits in
+      if (from || eye) sim.glass = sim.scope = false;  // no mirror of the car he sits in
       if (hide) game.shown.flags = (game.shown.flags | SNF_HIDE) & ~SNF_BOARD;
       if (test) {
         bench.picture(v, w, h);
