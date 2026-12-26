@@ -573,6 +573,15 @@ def oval(c, A):
     return {"slab": cut(Polygon(q["concrete"]).buffer(0), pave), "pave": pave, "gravel": less(unary_union([G_] + [l.buffer(2.7) for l in way]), pave), "wall": W, "bare": unary_union([W.buffer(9), Polygon(q["plaza"]).buffer(5), Polygon([W.exterior.interpolate(W.exterior.project(Point(x, z))).coords[0] for x, z in q["plaza"]] + q["plaza"][::-1]).convex_hull])}
 
 
+def medians(c, A):
+    """Grass with trees between the rows of a parking lot, where somebody looked: no stall and no parked car on it."""
+    m = [Polygon(q["ring"]) for q in c.cfg.get("medians", [])]
+    if not m: return
+    t = STRtree(m)
+    for k, room in (("lot", 0), ("stalls", .3)): A[k] = [p for g in A[k] for p in (polys(less(g, unary_union([m[i].buffer(room) for i in t.query(g)]))) if len(t.query(g, predicate="intersects")) else [g])]
+    A["green"] += m
+
+
 def grounds(c, A, B, roads):
     """The land of plants, plazas and what lies waste, none of which is one slab: asphalt where the city drew a yard, close round the halls elsewhere, and grass. What somebody marks as construction is mostly
     a field for years: bare earth only along the streets being built in it or laid already for houses to come, and the fence of the site round that."""
@@ -956,7 +965,9 @@ def tile(ij):
     water = less(less(U(pick("water", M) + [run]), unary_union(aside + [g for g, _ in heads])), blds.buffer(.6)) if lines or heads else U(pick("water", M))
     if G.land.on and not water.is_empty:
         few = not pick("water", M) and all(w < 3 for _, w in lines); still = unary_union([q for q in (road, serv, blds) if not q.is_empty] + [g for g, _ in heads] + [l.buffer(.3) for l, _ in pick("quay", M)])
-        water = shore.wobble(shore.waves(water.simplify(.08), still, 5 if few else 3, .25 if few else .55).simplify(.1), 20 if few else 9)
+        mouth = unary_union([g for g, _ in heads]) if heads else None; walls_ = [l for l, _ in pick("quay", M) if l.length > 3]
+        if walls_: water = shore.reclaim(walls_, water)
+        water = shore.wobble(shore.waves(water.simplify(.08), still, 7 if few else 4, .25 if few else .55).simplify(.1), 20 if few else 9, None, mouth)
     # pavements: beside every town street, except along fast roads and out in the fields
     town = [r for r in low if r["rank"] >= 2 and not r["tunnel"] and G.town(r)]
     D = [r for r in town if r["core"]]
@@ -1030,13 +1041,13 @@ def tile(ij):
         quays = shore.Quays([l for l, _ in pick("quay", M) if l.length > 3 and (l.length > 40 or path.is_empty or not shore.Quays([l], water).front.intersects(path))], water)  # a short one behind a path would press a dent into it
         level = [q for q in (road, serv, walk, gravel, U(pick("earth", M)), bank, lot, pit, slab, pave, less(dirt, span), blds.buffer(1), dip.buffer(.8), held, less(less(path, span).buffer(.5), quays.front), firm, quays.back, *[g for g, _ in heads], *rails, *[survey.strip(r, 6) for r in low if r["rank"] == 0]) if not q.is_empty]
         thin = U([l.buffer(w / 2 + .3) for l, w in lines]); shapely.prepare(thin)
-        small = not pick("water", M) and all(w < 3 for _, w in lines); banks = shore.Shore(G.land, water, unary_union(level) if level else Polygon(), G.land.bank_slope, small, lambda q: np.where(shapely.dwithin(shapely.points(q), thin, 12) if lines else False, 9.0, 18.0), quays)
+        small = not pick("water", M) and all(w < 3 for _, w in lines); banks = shore.Shore(G.land, water, unary_union(level) if level else Polygon(), G.land.bank_slope, small, lambda q: np.where(shapely.dwithin(shapely.points(q), thin, 12) if lines else False, 9.0, 18.0), quays, mouth)
         if banks.all.is_empty: banks = None
     V = defaultdict(lambda: ([], [])); sunk = []; seen = defaultdict(dict)
     def corners(k, g, low_=False):
         v, ix = V[k, low_]; R = [np.array(g.exterior.coords)[:-1]] + [np.array(h.coords)[:-1] for h in g.interiors]; P = np.concatenate(R); e = np.cumsum([len(r) for r in R]).astype(np.uint32)
         if low_:  # from one side of a ring to the other, not along it: a triangle with all its corners on one line of a slope is a terrace. A long border is cut up, or a splinter beside it carries the depth of its far end along it: a crack
-            t = shapely.get_coordinates(shapely.get_parts(shapely.constrained_delaunay_triangles(shore.wobble(g, banks.long * 1.1, (x0, z0, T))))).reshape(-1, 4, 2)[:, :3].reshape(-1, 2); P = t; t = np.arange(len(t))
+            t = shapely.get_coordinates(shapely.get_parts(shapely.constrained_delaunay_triangles(shore.wobble(g, banks.long * 1.1, (x0, z0, T), banks.fine)))).reshape(-1, 4, 2)[:, :3].reshape(-1, 2); P = t; t = np.arange(len(t))
         else:
             try: t = earcut.triangulate_float64(P, e)
             except Exception: return
@@ -1062,10 +1073,12 @@ def tile(ij):
         trail = banks and k == PATH and not quays.front.is_empty and g.intersects(quays.front)  # one that runs on the low ground before a wall
         if banks and (k in SOFT or trail) and not under:
             if trail: h = less(cut(g, quays.front), span); parts, r_ = banks.split(h); g = unary_union([less(g, h), r_])
-            else: parts, g = banks.split(g)
+            else: parts, g = banks.split(g.simplify(.06, preserve_topology=True))
             for p, f in parts:
                 if (banks.low if f else banks.drop)(shapely.get_coordinates(p.boundary.segmentize(6))).max() < .03: corners(k, p); continue
                 corners(GRASS if k == PAVED else k, p, 1 + f); sunk.append(p)  # a yard as the map has it ends where the bank begins
+            for p in polys(g): corners(k, p)  # not simplified again: its corners along the bank would go, and leave a slit
+            continue
         for p in polys(g.simplify(.06, preserve_topology=True)): corners(k, p)
     if sunk:
         a = unary_union(sunk); shapely.prepare(a); ras[shapely.intersects(a, shapely.box(cx - CELL / 2, cz - CELL / 2, cx + CELL / 2, cz + CELL / 2))] |= 128
@@ -1103,8 +1116,8 @@ def tile(ij):
          edge(cut(water, nb), dk.buffer(.05)) if not dk.is_empty else []]  # last: the banks a deck rests on
     top = []
     if banks:
-        up_ = [(*q, 0) for q in banks.upright([((a[0] / Q + x0, a[1] / Q + z0), (a[2] / Q + x0, a[3] / Q + z0)) for a in E[1]])]
-        rail_ = [l for l, r_ in pick("quay", M) if r_]; up_ += [(a, e, 0, 0, 1 + any(l.distance(Point((a + e) / 2)) < .1 for l in rail_)) for a, e in shore.faces(quays, b)]
+        rail_ = [l for l, r_ in pick("quay", M) if r_]; up_ = [(a, e, h, g, 0) for a, e, h, g in banks.upright([((a[0] / Q + x0, a[1] / Q + z0), (a[2] / Q + x0, a[3] / Q + z0)) for a in E[1]]) if not any(l.distance(Point((a + e) / 2)) < .4 for l in quays.lines)]
+        up_ += [(a, e, 0, 0, 1 + any(l.distance(Point((a + e) / 2)) < .1 for l in rail_)) for a, e in shore.faces(quays, b, water)]
         E[1] = [(*q16(a), *q16(e)) for a, e, *_ in up_]; top = [(-n, -n) if n else (round(h * 100), round(g * 100)) for _, _, h, g, n in up_]
     E.append([(*q16(a), *q16(e)) for _, (a, e) in heads if x0 <= (a[0] + e[0]) / 2 < x0 + T and z0 <= (a[1] + e[1]) / 2 < z0 + T])  # walls round the mouth of a pipe, which lies to their left
     for e in E: out += struct.pack("<I", len(e)) + np.array(e, "<i2").tobytes()
@@ -1197,7 +1210,10 @@ def tile(ij):
     wr = [q for q in pick("wire", b) if here((q[0] + q[2]) / 2, (q[1] + q[3]) / 2)]
     out += struct.pack("<H", len(wr)) + b"".join(struct.pack("<hhhh", *q16(q[:2]), *q16(q[2:])) for q in wr)
     wl = []; clear = unary_union([road.buffer(.6), serv, water, blds.buffer(.25), deck, dip.buffer(4), pit.buffer(.3), slab.buffer(.1)])
+    high_ = [q.buffer(1.5) for q, _ in pick("quay", b)]
     for l, k in pick("wall", b):
+        if high_: l = l.difference(unary_union(high_))  # the same wall, built as one that holds a bank: see city_shore.py
+        if l.is_empty: continue
         g = less(l.simplify(.12).intersection(b), clear)
         for q in getattr(g, "geoms", [g]):
             if q.geom_type == "LineString" and q.length > 1.2:
@@ -1571,9 +1587,9 @@ def main():
         for n, (k, m, real) in made.items(): print(f"{m:4} {k:12} {n:26}", " | ".join(real)[:150])
         print("own names:", " | ".join(sorted({s[1] for s in shown if s and not s[2]}))); return
     nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] > 0 for n in nodes), "with signals")
-    A = areas(c); c.lanes = list(A["service"]); c.era = ages(c); B = buildings(c, roads); grounds(c, A, B, roads); forecourts(c, B, roads, A); say(len(B), "buildings; houses by age:", dict(Counter("suburb old new postwar".split()[b[1] >> 6] for b in B if b[1] & 63 == HOUSE)))
+    A = areas(c); c.lanes = list(A["service"]); c.era = ages(c); B = buildings(c, roads); grounds(c, A, B, roads); medians(c, A); forecourts(c, B, roads, A); say(len(B), "buildings; houses by age:", dict(Counter("suburb old new postwar".split()[b[1] >> 6] for b in B if b[1] & 63 == HOUSE)))
     c.play = play.lay(c, B, roads, A, geom, opened); why = Counter(w or "built" for w in c.play.told.values()); say("playgrounds and skate parks:", dict(why))
-    c.land.level(c.play.flat); c.land.level([b[0] for b in B if b[1] & 63 in (POLICE, CHURCH) and b[10] <= 0]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"], c.banked["at"]); c.base = c.land.floors(B)
+    c.land.level(c.play.flat); c.land.level([b[0] for b in B if b[1] & 63 in (POLICE, CHURCH) and b[10] <= 0]); A["stream"] = shore.beside(A["stream"], [(LineString(r["p"]), r["hw"] + r.get("edge", 0)) for r in c.low if not r["tunnel"]]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"], c.banked["at"]); c.base = c.land.floors(B)
     flat = []
     for q in c.cfg.get("things", []):
         if q["type"] != "hall": continue

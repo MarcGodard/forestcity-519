@@ -275,6 +275,12 @@
     ["Mission Services of London", 42.98419, -81.23689],
     ["Sanctuary London", 42.98676, -81.25408]
   ],
+  "medians_from": "City of London, aerial photograph of 2026, looked at only",
+  "medians": [
+    {"name": "Talbot lot, before the University Tennis Centre", "ring": [[-1611.7, -2649.1], [-1572.3, -2646.0], [-1572.7, -2636.7], [-1612.3, -2640.0]]},
+    {"name": "Talbot lot, under the three trees", "ring": [[-1617.0, -2622.3], [-1575.0, -2620.0], [-1575.3, -2616.9], [-1617.4, -2619.1]]},
+    {"name": "Talbot lot, south", "ring": [[-1629.0, -2601.6], [-1586.5, -2599.4], [-1586.8, -2596.2], [-1629.0, -2598.7]]}
+  ],
   "open_lawns": [["Fanshawe Pioneer Village", 5600, -8010, 5850, -7840], ["Covent Garden Market square", -150, 86, -92, 176], ["St Peter's Cathedral Basilica", -95, -450, 45, -335]],
   "shops": [
     ["TALBOT LUGGAGE", "shop", "bag", 202, -72],

@@ -387,9 +387,9 @@
     if (r < .15f) return;
     if (L > 3.4f) {  // boxes side by side
       for (int i = 0, n = std::max(1, (int)(L / 3.2f)); i < n; i++) {
-        const float x = L * ((i + .5f) / n - .5f), h = L / n * .5f - .22f;
+        const float x = L * ((i + .5f) / n - .5f), h = L / n * .5f - .22f, high = std::max(w + .2f, std::min(top - .5f, w + std::min(2.2f, h * 1.3f)));  // wider than high, however deep it lies
         m.st = S(0x0c0c0d, M_PLAIN, .95f);
-        m.quad({x + h, w - .4f, -.146f}, {x - h, w - .4f, -.146f}, {x - h, std::max(w + .2f, top - .5f), -.146f}, {x + h, std::max(w + .2f, top - .5f), -.146f});
+        m.quad({x + h, w - .4f, -.146f}, {x - h, w - .4f, -.146f}, {x - h, high, -.146f}, {x + h, high, -.146f});
       }
       return;
     }
@@ -565,7 +565,9 @@
         const vec4 e = t.edge[k][j];
         const vec2 A{e.x, e.y}, d = vec2{e.z, e.w} - A, brim = k == 1 && j < t.brim.size() ? t.brim[j] : vec2{0, 0};
         const bool built = brim.x < 0;
-        m.st = k == 3 ? S(0xa8a49a, M_STONE, .85f, 0, .5f) : built ? S(0x9d998c, M_STONE, .88f, 0, .5f) : S(0x5e5c44, M_ROCK, .95f);
+        const vec2 mid = A + d * .5f;
+        const bool wing = k == 1 && std::any_of(t.edge[4].begin(), t.edge[4].end(), [&](vec4 q) { return len(vec2{q.x + q.z, q.y + q.w} * .5f - mid) < 7; });  // beside the mouth of a pipe
+        m.st = k == 3 || wing ? S(0xa8a49a, M_STONE, .85f, 0, .5f) : built ? S(0x9d998c, M_STONE, .88f, 0, .5f) : S(0x5e5c44, M_ROCK, .95f);
         if (built && fine) quayTop(A, A + d, brim.x < -.015f);
         townPieces(A, {e.z, e.w}, [&](vec2 a, vec2 b) {
           const auto top = [&](vec2 q) { return gTown.plain(q.x, q.y) + (k == 1 ? CURB : -.1f) - lerp(brim.x, brim.y, len(q - A) / std::max(.01f, len(d))); };

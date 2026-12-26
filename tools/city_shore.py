@@ -13,8 +13,8 @@ from scipy.spatial import cKDTree
 from shapely.geometry import LineString, MultiPoint, Point, Polygon
 from shapely.ops import unary_union
 
-RINGS = (.7, 1.8, 3.5, 6, 9.5, 14, 20, 27)          # metres from the water where the slope may bend
-BED = ((0, 0), (.4, .28), (1.6, .46), (4, 1.0), (7.5, 1.9), (16, 3.4))  # metres from the shore, depth: one wades through a creek and swims in the river
+RINGS = (.9, 2.6, 5.5, 10, 17, 27)  # metres from the water where the slope may bend
+BED = ((0, 0), (.4, .28), (4, 1.0), (7.5, 1.9), (16, 3.4))  # metres from the shore, depth: one wades through a creek and swims in the river
 CURB = .14                                  # so far the ground lies above the land of city_hills.py, in the game
 STEEP, WALL = 1.25, .12                     # against what stays level; what is left of an upright shore, not worth a wall
 DITCH = (1.2, 3.4, 7, 14, 24); BASIN = ((0, 0), (.4, .3))  # the same where there is nothing but ditches: they run through every field
@@ -44,9 +44,10 @@ def waves(g, still, far, high):
     return unary_union([q if q.is_valid else q.buffer(0) for q in o])
 
 
-def wobble(g, far, tile=None):
+def wobble(g, far, tile=None, fine=None):
     """No side of an outline longer than that. The new corners stand two centimetres off the line, by turns: the triangulation throws away what lies on it. The same ones whichever way
-    round it is told: two areas share a border. Along the edge of a tile a corner every two metres: the tile beside it may have other rings."""
+    round it is told: two areas share a border. Along the edge of a tile a corner every two metres: the tile beside it may have other rings. Short
+    sides near what is fine, the mouths of pipes, where the ground climbs at once."""
     def seam(a, b):
         for k in (0, 1):
             if a[k] == b[k] and min(abs(a[k] - tile[k]), abs(a[k] - tile[k] - tile[2])) < 1e-6:
@@ -57,8 +58,8 @@ def wobble(g, far, tile=None):
         C = np.array(r.coords); o = []
         for a, b in zip(C, C[1:]):
             if tile and (e := seam(a, b)): o += e; continue
-            n = max(1, int(math.ceil(math.dist(a, b) / far))); d = (b - a) / max(math.dist(a, b), 1e-9); w = np.array([-d[1], d[0]]); back = tuple(b) < tuple(a); w = -w if back else w
-            o += [a + (b - a) * i / n + w * (.022 * ((n - i if back else i) % 2 * 2 - 1) if i else 0) for i in range(n)]
+            n = max(1, int(math.ceil(math.dist(a, b) / (2.5 if fine is not None and math.dist(a, b) > 2.5 and shapely.dwithin(LineString([a, b]), fine, 3) else far)))); d = (b - a) / max(math.dist(a, b), 1e-9); w = np.array([-d[1], d[0]]); back = tuple(b) < tuple(a); w = -w if back else w
+            o += [a + (b - a) * i / n + w * (.022 * ((n - i if back else i) % 2 * 2 - 1) if i and not tile else 0) for i in range(n)]
         return o
     return unary_union([q if q.is_valid else q.buffer(0) for q in (Polygon(ring(p.exterior), [ring(h) for h in p.interiors]) for p in areas(g))])
 
@@ -77,9 +78,9 @@ class Quays:
             see &= d < 30; u = np.where((see & (d > .3))[:, None], (q - P) / np.maximum(d, .3)[:, None], n); far = P - u * 28
             for k in range(len(P) - 1):
                 if see[k] and see[k + 1] and max(d[k], d[k + 1]) > .1: F.append(MultiPoint([P[k], P[k + 1], q[k + 1], q[k]]).convex_hull if d[k] + d[k + 1] > .3 and math.dist(q[k], q[k + 1]) < 6 else Polygon([P[k], P[k + 1], q[k + 1], q[k]]).buffer(0))
-                B.append(Polygon([P[k], P[k + 1], far[k + 1], far[k]]).buffer(0))
+                B.append(MultiPoint([P[k], P[k + 1], far[k + 1], far[k]]).convex_hull)  # inside a bend its sides cross
         f = unary_union([g.buffer(.002) for g in F if g.area > 0]) if F else Polygon()
-        s.front = unary_union([g for g in areas(f.difference(water)) if g.area > .5] or [Polygon()]); s.back = unary_union([b for b in B if not b.is_empty] or [Polygon()]).difference(unary_union([s.front, water]))
+        s.front = unary_union([g for g in areas(f.difference(water)) if g.area > .5] or [Polygon()]); s.back = unary_union([b for b in B if b.geom_type == "Polygon"] or [Polygon()]).difference(unary_union([s.front, water]))
         s.open = s.front.boundary.difference(unary_union([all_, water]).buffer(.15)) if not s.front.is_empty else LineString(); shapely.prepare(s.front)
 
     def share(s, P):
@@ -88,9 +89,9 @@ class Quays:
 
 
 class Shore:
-    def __init__(s, land, water, hard, slope, small, cap, quays):
+    def __init__(s, land, water, hard, slope, small, cap, quays, fine=None):
         """hard: what stays level. slope(P), cap(P): how steep a bank is there, and how far it may reach. small: only ditches here."""
-        s.quays = quays; s.land, s.water, s.hard, s.slope, s.cap = land, water, hard, slope, cap; s.rings, s.beds, s.long = (DITCH, BASIN, 20) if small else (RINGS, BED, LONG)
+        s.quays = quays; s.fine = fine; s.land, s.water, s.hard, s.slope, s.cap = land, water, hard, slope, cap; s.rings, s.beds, s.long = (DITCH, BASIN, 20) if small else (RINGS, BED, LONG)
         shapely.prepare(water); shapely.prepare(hard)
         P = shapely.points(np.concatenate([shapely.get_coordinates(r.segmentize(4)) for g in areas(water) for r in (g.exterior, *g.interiors)]))
         s.at = P; s.wide = s.reach(P); s.near = cKDTree(shapely.get_coordinates(P)); s.zone = []
@@ -98,7 +99,7 @@ class Shore:
         for a, b in zip((0, *s.rings), s.rings):
             near = P[s.wide > a + .05]
             if not len(near): break
-            line = wobble(water.buffer(b, quad_segs=3).simplify(.4 if small else .3), s.long); ring = safe(shapely.difference, line, last) if a else line; last = line
+            line = wobble(water.buffer(b, quad_segs=3).simplify(.4 if small else .3), s.long, None, fine); ring = safe(shapely.difference, line, last) if a else line; last = line
             if len(near) < len(P): ring = safe(shapely.intersection, ring, MultiPoint(near).buffer(b + 7, quad_segs=2))
             s.zone.append(ring)
         if not quays.front.is_empty:  # right up to the wall, also beyond the last ring
@@ -153,7 +154,8 @@ class Shore:
         """Of a shore as pairs of points: what of it stays a wall, and how far below the land its top lies at both ends."""
         o = []
         for a, b in segs:
-            n = max(1, int(math.dist(a, b) / 2.5)); q = np.array(a) + (np.array(b) - a) * np.linspace(0, 1, n + 1)[:, None]; m = (q[0] + q[-1]) / 2; h = s.low(q) if s.quays.front.distance(Point(m)) < .05 else s.drop(q); D = s.deep(q); k = D + CURB - h > WALL; i = 0
+            n = max(1, int(math.dist(a, b) / 2.5)); e = np.linspace(0, 1, n + 1)[:, None]; q = np.array(a) + (np.array(b) - a) * e; m = (q[0] + q[-1]) / 2; ends = q[[0, -1]]; h = s.low(ends) if s.quays.front.distance(Point(m)) < .05 else s.drop(ends); h = h[0] + (h[1] - h[0]) * e[:, 0]  # as the ground lies between two corners
+            D = s.deep(q); k = D + CURB - h > WALL; i = 0
             while i < n:
                 if not (k[i] or k[i + 1]): i += 1; continue
                 j = i + 1
@@ -162,7 +164,7 @@ class Shore:
         return o
 
 
-def faces(quays, box):
+def faces(quays, box, water):
     """The walls themselves inside a tile, in pieces: from a to b with the land they hold to the left as x and z are counted."""
     o = []
     for l in quays.lines:
@@ -174,8 +176,36 @@ def faces(quays, box):
                 if L < .1: continue
                 n = np.array([-d[1], d[0]]) / L; m = (a + b) / 2
                 f = [quays.front.contains(Point(m + n * e)) for e in (.15, -.15)]
+                if f[0] == f[1] and water.distance(Point(m)) < .6: w = [water.distance(Point(m + n * e)) for e in (.3, -.3)]; f = [w[0] < w[1], w[1] < w[0]]  # it stands in the water, or as good as
                 if f[0] != f[1]: o.append((a, b) if f[1] else (b, a))
     return o
+
+
+def reclaim(lines, water):
+    """Land up to a wall of the city that stands out in the water as the map has it: the wall is surveyed, the shore is drawn by hand."""
+    o = []; shore_ = water.boundary; shapely.prepare(water)
+    for l in lines:
+        P = np.array(l.segmentize(2).coords); p = shapely.points(P); q = np.array([x.coords[1] for x in shapely.shortest_line(p, shore_)]); d = np.hypot(*(q - P).T); wet = shapely.contains(water, p) & (d < 8)
+        for k in range(len(P) - 1):
+            if wet[k] and (wet[k + 1] or d[k + 1] < 8) or wet[k + 1] and d[k] < 8: o.append(MultiPoint([P[k], P[k + 1], q[k + 1], q[k]]).convex_hull.buffer(.05, join_style=2))
+    if not o: return water
+    left = list(areas(safe(shapely.difference, water, unary_union(o)))); big = max(g.area for g in left); return unary_union([g for g in left if g.area > 60 or g.area == big])
+
+
+def beside(lines, roads):
+    """Ditches a map has under the edge of the asphalt they run along, moved out beside it. What crosses the street stays. lines: (line, width); roads: (line, half its width)."""
+    t = STRtree([r for r, _ in roads]); o = []; n = 0
+    for l, w in lines:
+        C = np.array(l.segmentize(4).coords); D = np.zeros_like(C); u = np.gradient(C, axis=0) if len(C) > 1 else C * 0; u /= np.maximum(np.hypot(*u.T), 1e-6)[:, None]
+        for i, k in zip(*t.query(shapely.points(C), predicate="dwithin", distance=16)):
+            r, hw = roads[k]; p = Point(C[i]); s = r.project(p); c = np.array(r.interpolate(s).coords[0]); a, b = (np.array(r.interpolate(max(0, min(r.length, s + e))).coords[0]) for e in (-2, 2)); v = C[i] - c; d = math.hypot(*v); need = hw + w / 2 + 5
+            if d >= need or d < .3 or abs((b - a) @ u[i]) < .85 * math.dist(a, b) or s < .01 or s > r.length - .01: continue
+            m = v / d * (need - d)
+            if math.hypot(*m) > math.hypot(*D[i]): D[i] = m
+        if not D.any(): o.append((l, w)); continue
+        n += 1; k = np.ones(5) / 5; far = np.hypot(*D.T); S_ = np.column_stack([np.convolve(np.pad(D[:, j], 2, "edge"), k, "valid") for j in (0, 1)]); D = np.where((far > 0)[:, None] & (np.hypot(*S_.T) < far)[:, None] & (np.hypot(*S_.T) > .6 * far)[:, None], D, S_)
+        D[0] = D[-1] = 0; o.append((LineString(C + D).simplify(.1), w))
+    print(f"  {n} creeks and ditches moved out from under the edge of a street"); return o
 
 
 def spans(E, xy):
