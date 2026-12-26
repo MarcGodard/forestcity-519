@@ -1367,6 +1367,7 @@ struct World {
     horP = eye, horNow = gTime;
   }
   void draw(vec3 eye, vec3 fwd) {
+    const Kit::Ward *const hall = Kit::wardAt(eye);
     LAP("World::draw (lists)");
     horizon(eye);
     clearFelled();
@@ -1436,6 +1437,9 @@ struct World {
       if (gEnv.lamps())
         for (auto &l : t->lights)
           if (len(l.p - eye) < l.r + 160 && R.power(l.p) > .5f) R.light(l.p, l.c * (gEnv.night() * .5f), l.r, l.d, l.cone);
+      if (hall && !gEnv.lamps())  // under a roof they burn by day as well
+        for (auto &l : t->lights)
+          if (len(l.p - eye) < 45 && Kit::wardAt(l.p) == hall && R.power(l.p) > .5f) R.light(l.p, l.c * .5f, l.r, l.d, l.cone);
       drawProps(*t, eye, fwd);
     }
     if (gEnv.lamps())

@@ -94,7 +94,7 @@
 //   meet=n  waits until n games have come to this word, which each writes into the file $GRIDLOCK_MEET: then they are at the same second of their scripts
 //   friends  the contacts, and the rows of their page, whenever they change (give a span)
 //   y  saves a clip into $GRIDLOCK_CLIPS (without it none is made), as long as half a second opens the page CLIPS    clipset=wide,mark,seconds  how they are to be
-//   slope=p,road  at the foot of grass (road 1: a street) that climbs p in a hundred, facing up it    gas  where the stations are
+//   slope=p,road  at the foot of grass (road 1: a street) that climbs p in a hundred, facing up it    gas  where the stations and the halls are
 //   ramp=k,m  m before the k-th launch ramp, facing it
 //   circle=v,s  drives with the wheel hard over (s: that far, below 0 to the left) at v km/h and tells how wide the circle is (give a span of 8 s)
 //   paved=r  to the nearest place that is all asphalt for r m around
@@ -2166,6 +2166,7 @@ struct Take {
     } else if (c.what == "gas") {
       for (auto &q : gTown.poi)
         if (q.kind == 1) fprintf(stderr, "gas %.0f %.0f\n", q.p.x, q.p.y);
+      for (auto &w : Kit::wards()) fprintf(stderr, "hall %s, %s: door %.1f %.1f, inwards %.1f degrees\n", w.title.c_str(), w.rooms.c_str(), w.door.x, w.door.y, w.yaw() * 180 / PI);
     } else if (c.what == "fuel") {  // share of a full tank, of what he sits in or the last thing put
       if (const int i = hero.veh >= 0 ? hero.veh : put; i >= 0) cars.v[i].fuel = n[0];
     } else if (c.what == "fuel") {

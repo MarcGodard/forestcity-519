@@ -1234,13 +1234,22 @@
             if (q.game == CG_CARDS || q.game == CG_WHEEL) w.staff.push_back({q.x - u * .75f, q.face, q.z - v * .75f});
             if (q.game == CG_SLOT) w.chair.push_back({q.x + u * .95f, q.face + PI, q.z + v * .95f});
           }
-          w.staff.push_back({4.8f, PI, -6}), w.staff.push_back({w.N - 1, PI, 0}), w.staff.push_back({15, PI, 8.8f});
+          w.staff.push_back({4.8f, PI, -6}), w.staff.push_back({w.N - 1, PI, 0});
+          for (float s : {-1.f, 1.f}) w.staff.push_back({15 + s * 1.75f, s < 0 ? PI : 0, 7.2f});  // behind the bar
         }
         o.push_back(w);
       }
       return o;
     }();
     return all;
+  }
+  static const Ward *wardAt(vec3 p) {  // the hall he is in
+    if (gTown.on)
+      for (auto &w : wards()) {
+        const vec2 d = vec2{p.x, p.z} - w.door;
+        if (const float x = dot(d, w.in), z = dot(d, w.side); x > 0 && x < w.N && z > -w.L && z < w.R && p.y > w.up - 1 && p.y < w.up + w.H + 1) return &w;
+      }
+    return nullptr;
   }
   static bool wardOut(vec3 p, vec3 &to) {  // the next step of the way out of the hall he stands in
     if (gTown.on)
