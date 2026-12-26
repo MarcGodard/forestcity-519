@@ -667,13 +667,14 @@ struct TownLines {
       }
       if (w <= r.hw) continue;
       const vec3 m = spot(r, half[i * 2].L * .5f);
+      const auto high = [&](vec3 p, bool atop) { return atop ? T.onLand(p).y : p.y + T.plain(p.x, p.z); };  // not up(): it asks tiles for banks, and there are none yet while a city loads
       for (int j : T.roadsIn[(size_t)T.iz(m.z) * T.nx + T.ix(m.x)]) {  // room for the other carriageway
         const TownRoad &o = T.road[j];
         if (j == (int)i || !o.high()) continue;
         for (size_t k = 1; k < o.p.size(); k++) {
           const vec3 a = flat(o.p[k - 1]), e = flat(o.p[k]) - a;
           const float t = clampf(dot(m - a, e) / std::max(.01f, dot(e, e)), 0, 1);
-          if (fabsf(T.up(lerp(o.p[k - 1], o.p[k], t), o.atop).y - T.up(r.p[r.p.size() / 2], r.atop).y) < 3) w = std::min(w, len(m - a - e * t) * .5f - .15f);
+          if (fabsf(high(lerp(o.p[k - 1], o.p[k], t), o.atop) - high(r.p[r.p.size() / 2], r.atop)) < 3) w = std::min(w, len(m - a - e * t) * .5f - .15f);
         }
       }
       r.hw = std::max(r.hw, w);
