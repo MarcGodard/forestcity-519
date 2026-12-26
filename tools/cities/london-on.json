@@ -49,12 +49,12 @@
   "core_km": 0.75,
   "spawn": [42.98825, -81.25065],
   "look": {"looks_everywhere": 1, 
-    "police": "LONDON", "police2": "POLICE", "police3": "DEEDS NOT WORDS  -  911", "police_badge": "LPS", "police_unit": "LONDON POLICE", "police_no": "519",
+    "police": "FOREST CITY", "police2": "POLICE", "police3": "EMERGENCY  -  911", "police_badge": "FCP", "police_unit": "FOREST CITY POLICE", "police_no": "519",
     "police_ink": "12306e", "police_stripe": "1c3f8f", "police_stripe2": "c8202c",
     "highway": "O.P.P.", "highway2": "ONTARIO PROVINCIAL POLICE", "highway3": "1-888-310-1122", "highway_badge": "OPP", "highway_unit": "O.P.P.  POLICE", "highway_no": "1-400",
     "highway_home": "OPP|REGION", "highway_ink": "14286a", "highway_stripe": "14286a", "highway_stripe2": "d8a51c",
     "shirt": "519", "taxi": "LONDON TAXI", "taxi_lic": "CITY LIC. 0519",
-    "region": "ONTARIO", "area": "519", "plate": "AAAA 000", "plate_line": "YOURS TO DISCOVER", "bus_name": "london transit", "bus_band": "1f55b5", "bus_band2": "00614f"
+    "region": "ONTARIO", "area": "519", "plate": "AAAA 000", "plate_line": "YOURS TO DISCOVER", "bus_name": "forest city transit", "bus_band": "1f55b5", "bus_band2": "00614f"
   },
   "districts": [
     ["DELAWARE", 42.9110, -81.4190], ["DELAWARE", 42.9310, -81.4180], ["KOMOKA", 42.9455, -81.4330], ["KILWORTH", 42.9490, -81.4030], ["LOBO", 43.0020, -81.4250], ["DOWNTOWN", 42.9836, -81.2497], ["RICHMOND ROW", 42.9905, -81.2524], ["OLD EAST VILLAGE", 42.9905, -81.2275],

@@ -382,7 +382,7 @@ Decided by the owner on 2026-12-25:
 - From a friend who played 0.3 (2026-12-25), for 0.4: signals on the far side by OTM Book 12, cars per street by the City's daily counts, small streets quieter, signs by OTM (all branch `traffic`). Speed
   limits and the bus timetable are the City's and the transit agency's open data already. Dundas Street between downtown and Lyle rougher: closed fronts, posters, murals and tags on blank walls, worn
   walks, buzzing neon, people out late, a cruiser passing more often. With respect: nobody homeless or sick as a joke, no shelter marked, no real shop shown as run down or shady. No machete and nobody made
-  after a real person of the street: an everyday thing instead, a hockey stick. The transit name stays (owner decided).
+  after a real person of the street: an everyday thing instead, a hockey stick. Bus and city police are FOREST CITY TRANSIT and FOREST CITY POLICE (owner, 2026-12-25, changed his mind); O.P.P. stays.
 - Break-ins (owner, 2026-12-25), for 0.4: only select houses, and invented shops, warehouses, storage units, freight cars. Anywhere else the door says why not, in the voice of who stands there:
   "There are cameras here", "I hear a dog", a light goes on, a neighbour looks out; many lines, one place keeps its own. Select houses are ones nobody lives in (empty, for sale, being built), never
   one that stands for a real family's home, and real shops always refuse. By night, a door or window to force, alarm or dog by chance, what the backpack holds, the meter drops, wanted if seen,
