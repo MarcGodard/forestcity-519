@@ -5,6 +5,9 @@
 - Shops that closed or moved, by public web pages: `closed`, `shops` and the new `renamed` (map has the
   name wrong; kind and hours stay) in `tools/cities/london-on.json`. A closed shop stays until it is known
   who has its place. Shows after the next bake. A front drawn from a photo goes to the next tenant.
+- The rest of that list is entered (`shopmap`). A new address counts only when the building is certain: open data or
+  Nominatim first, then the building outline over the City's aerial photograph. Otherwise the old sign only goes.
+  A chain that comes in gets a plain word for its trade. Upper floors, basements and booths get no sign.
 - The shared `citydata` now holds the strip west of -81.40 too, a bake works from any worktree.
 - High Water is built (`src/tale_water.h`): its page holds the facts and where they were read.
 - Gear with room for it, forty cards of London, trains to ride and the Western Fair in its days
