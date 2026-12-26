@@ -33,6 +33,7 @@
 //   deeds  what the good deeds are doing, twice a second (give a span)
 //   inroad=k,n  part k of n: drives every lane and tells of anything solid but a prop on it, or a wall of a building over it
 //   plays  rolls round every playground on its concrete and up its slide, and tells what would stop a board
+//   letters, letters=1  the shops whose name is not on the building, hidden, cut or larger than its board, see letters.inc
 //   churches  walks in at every door of every church and up to the altar
 //   resume  goes on with the game saved in $GRIDLOCK_SAVES    games  the page of the saved games    game=i  plays the one in place i; game=i,1 a new one there    dump=n  all that one game could inherit from another, into $GRIDLOCK_SAVES/dumpn.txt
 //   rink=1  ice on every road    stop  how far his vehicle goes from here on until it stands (give a span)    icy=n  to the n-th place near here where ice lies, facing along the road; -1 how much of the roads round here can freeze
@@ -163,6 +164,7 @@
 #include "listen.inc"
 #include "buses.inc"
 #include "speedway.inc"
+#include "letters.inc"
 struct Take {
   static inline int woundOf = -1;
   static inline int clean = 0;  // from the line "clean k": nothing written over the picture; k: so many times the points in either direction, averaged down
@@ -796,6 +798,8 @@ struct Take {
         }
       }
       fprintf(stderr, "plays: %d pits, %.0f m round them, %.0f m of it concrete, %d with next to none, %d where something stops a board; %d slides, %d not to be ridden\n", pits, run, hard, bare, bad, slides, steep);
+    } else if (c.what == "letters") {
+      Letters::run(n[0] > 0);
     } else if (c.what == "churches") {
       int n_ = 0, built = 0, open = 0, doors = 0, bad = 0;
       for (auto &q : gTown.poi) {
