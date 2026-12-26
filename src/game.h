@@ -348,7 +348,7 @@ struct Game {
     customShop.step();
     deeds.step(DT);
     greet(hero.p);
-    old86.step();
+    old86.step(DT);
     casino.step(DT);
     carvings.step(DT);
     remember.step();
@@ -1121,7 +1121,8 @@ struct Game {
     fx.emitQuads(v);
     laps.to("draw: rest");
     if (sim.glass && s.mode == PM_CAR && s.veh >= 0) {
-      const VehS &c = s.veh_[s.veh];
+      const Vehicle *t = cars.mate(cars.v[s.veh]);
+      const VehS &c = s.veh_[t && s.veh_[t->id].kind == VK_TRAILER ? t->id : s.veh];  // from behind the tractor one looks into the trailer
       const VehSpec &q = VEH[c.kind];
       const vec3 e = c.p + qrot(c.q, {-q.half.x - .2f, q.cy + q.half.y * .7f, 0});  // from the tail: nothing of the own car in the way
       R.rear = {true, e, e + qrot(c.q, {-10, -.55f, 0}), qrot(c.q, {0, 1, 0}), sim.seat, sim.over};

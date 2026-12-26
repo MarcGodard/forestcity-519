@@ -4,7 +4,15 @@
     if (c.what == "beam") {
       const char *no = Beam::why();
       fprintf(stderr, "beam: %s\n", no ? no : "goes");
-      if (!no) beam.begin({n[0], n[1]});
+      vec2 to{n[0], n[1]};
+      if (n[2] > 0) {
+        float d = 1e9f;
+        for (auto &q : gTown.poi)
+          if (const float e = len(q.p - vec2{n[0], n[1]}); q.kind == 1 && e < d) d = e, to = q.p;
+        if (hero.riding()) cars.v[hero.veh].fuel = .2f;
+        fprintf(stderr, "beam: to the gas station at %.0f %.0f\n", to.x, to.y);
+      }
+      if (!no) beam.begin(to);
     } else if (c.what == "tap")
       front.click = true, fprintf(stderr, "tap: armed %d at %.0f %.0f, says %s\n", chart.armed, chart.view().back(chart.cur).x, chart.view().back(chart.cur).y, chart.flash.c_str());
     else if (c.what == "beamno")

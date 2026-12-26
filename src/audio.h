@@ -2079,7 +2079,7 @@ static const MotorSpec MOTOR[VK_N] = {
      .030f, 17.3f,
      .008f, 1.4f,
      1.40f},
-    {8,     {0, .125f, .25f, .375f, .5f, .625f, .75f, .875f}, 0x55, .16f, 520, 2400, 14.5f, .50f, 105, 390, 330, 980, 52, 1.7f, 120, .36f, .70f, 1050, .050f, 21.3f, .010f, 1.8f,
+    {8,     {0, .125f, .25f, .375f, .5f, .625f, .75f, .875f}, 0x55, .16f, 520, 2400, 14.5f, .50f, 105, 390, 330, 980, 52, 1.7f, 120, .36f, .40f, 1050, .050f, 21.3f, .010f, 1.8f,
      1.60f},  // tank: two diesels and a lot of iron
     {0, {}, 0, 0, 0, 1, 1, 0, 100, 100, 100, 100, 100, 0, 100, 0, 0, 100, 0, 1, 0, 1, 0},  // helicopter: all rotor, see overhead()
     {4, {0, .25f, .5f, .75f}, 0, .20f, 650, 2700, 9.0f, .62f, 150, 620, 420, 1500, 90, 1.2f, 210, .60f, .10f, 1800, .010f, 8.3f, .012f, 2.2f, 1.35f},  // light plane: a big flat four and its propeller
@@ -2218,7 +2218,7 @@ struct Ride {
   Svf t1, t2, wd, sk, sn, hf, sc[3], tw, sq2[2];
   Hiss nz{9};
   float rpm = 0, load = 0, speed = 0, slip = 0, scrape = 0, gain = 0, pan = 0, dop = 1, dull = 0, run = 0, hornE = 0, hornT = 0, boost = 0, whis = 0,
-        wob = 0, hp[4] = {}, beepT = 0, beepP = 0, tick = 0, tock = 0, seam = 0, chain = 0, lp1 = 0, lp2 = 0, el1 = 0, el2 = 0, eng = 0, roadP[8] = {}, humG = 0, hum[2] = {}, popT = 0, wasLoad = 0, grain = 0,
+        wob = 0, hp[4] = {}, beepT = 0, beepP = 0, tick = 0, tock = 0, seam = 0, chain = 0, link = 0, lp1 = 0, lp2 = 0, el1 = 0, el2 = 0, eng = 0, roadP[8] = {}, humG = 0, hum[2] = {}, popT = 0, wasLoad = 0, grain = 0,
         soft = 0, deck = 0, spray = 0, last = 0, held = 0;
   Band8 road;
   int pops = 0, was = 0;  // was: kind of the vehicle that key stands for
@@ -2339,7 +2339,14 @@ struct Ride {
     static const float none[8] = {};
     for (int k = 0; k < 8; k++) roadP[k] += ((in.key == key ? t.road : none)[k] - roadP[k]) * (1 - expf(-(in.key == key ? 14 : 90) * dt));
     road.to(roadP, n);
-    for (int i = 0; i < n; i++) q_[i] += road(nz());
+    if (kind == VK_TANK && speed > .3f)  // link after link falls on the road: even noise is rain, or a radio without a station
+      for (int i = 0; i < n; i++) {
+        link += speed / .19f / SR, link -= floorf(link);
+        const float c = .5f + .5f * osc(link);
+        q_[i] += road(nz()) * (.3f + 2.2f * c * c * c);
+      }
+    else
+      for (int i = 0; i < n; i++) q_[i] += road(nz());
     if (deck > .002f && speed > .5f) {
       const float dk = deck * powf(sat(speed / 38), 1.25f) * (heavy ? 1.5f : two ? .6f : 1) * .20f, dp = 38.f + speed * 7.1f;
       for (int i = 0; i < n; i++) {
@@ -6629,6 +6636,8 @@ struct Ears {
         const Oct w = Din::both(Din::arrives(mine || aboard ? 4.f : std::max(d, 1.2f), (around.soft + .6f * gEnv.snow) * smooth(12, 60, d)), Din::both(Din::behind(mine || aboard ? 0 : t.wall), Din::snowed(mine || aboard ? 0 : d)));
         const float mute = mine || aboard ? 1 : smooth(Roads::FAR1, Roads::FAR0, t.d);  // further off he is one of many, see Roads
         t.road = Din::both(Din::tyres(cls, t.sp, gEnv.wet, packed, stones), w).times(mute);
+        if (static const float iron[8] = {2, 3, 2, 0, -6, -10, -13, -16}; c.kind == VK_TANK)  // tracks have no tread to hiss with
+          for (int j = 0; j < 8; j++) t.road.v[j] *= Oct::up(iron[j]);
         const MotorSpec &m = MOTOR[c.kind];
         t.current = byCurrent(c.kind, c.gen) && !mine && !cars.v[i].his && !cars.v[i].stolen;
         const float rev = m.cyl ? sat((t.rpm - m.idle) / (m.red - m.idle)) : 0, L = !c.engine ? 0 : t.current ? 58 : m.cyl ? Din::engine(c.kind, rev, t.load) : 0;
@@ -6799,6 +6808,15 @@ struct Ears {
     const Oct air = wind.at((shut ? 66 : 60) + 55 * log10f(std::max(t.sp, 1.f) * 3.6f / 100));
     for (int j = 0; j < 8; j++) q.road[j] = (t.road.v[j] * Oct::up(shut ? body[j] : -5.f) + air.v[j]) * msq * (radio ? .4f : 1);
     q.eng = t.eng * (shut ? .65f : 1.6f) * (radio ? .55f : 1);
+    {  // a tank stood 12 dB above the music and the limiter then took the music down with it: of what is above the set only a quarter stays. The same without music: his own car is no louder than the street
+      float p = q.eng * q.eng;
+      for (float x : q.road) p += x;
+      if (const float over = Oct::down(p / msq) - 62; over > 0) {
+        const float k = Oct::up(-.75f * over);
+        for (float &x : q.road) x *= k;
+        q.eng *= sqrtf(k);
+      }
+    }
     q.dull = shut && VEH[c.kind].cls == VC_CAR ? .35f : 0;
   }
   static bool onBridge(vec3 p) { return !gTown.on && p.x < BR_X0 - 60 && p.x > BR_X2 && fabsf(p.z - BR_Z) < BR_OUT && p.y > 6; }

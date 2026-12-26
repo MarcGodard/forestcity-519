@@ -64,7 +64,7 @@
 //   kerb=h,m  m before the nearest kerb with h m of ploughed snow on it, square to it    lawn=m  at the edge of so much open grass, facing east
 //   plow=m,r  m ahead of the nearest snowplow and r to its right, looking back at it (from behind when m is below 0)
 //   own=h,s  the car he sits in is his by right, h: how sound it is, 0 to 1, s: seconds it has been on fire    honest=1  how near anything shady comes to a real garage
-//   up  looks at the police helicopter and tells about it (give a span)
+//   up=p  looks at the police helicopter and tells about it, p: no further up than that, as with the mouse: 1.15 in a tank, .75 in a car (give a span)
 //   pace  plays in real time and tells of every picture that took over 20 ms (give no other word for it)
 //   ram=k,m,r,v  as soon as the crew of truck k is at a bin his vehicle comes from m behind it, r to the right, at v m/s; v 0: a shot falls; below 0: he stands there on foot and looks away; -2: he turns to it while it stands and he had not seen it (give a span)
 //   day=n  n days on
@@ -115,7 +115,7 @@
 //   stick=right,forward, wheel=turn,seconds  a stick or a steering wheel instead of the keys, -1 to 1; seconds: from side to side in that time. pedals=gas,brake,clutch,handbrake  with either (give spans)
 //   plug=1  plugs in a virtual pad, through the kernel where /dev/uinput lets us; 2 one of Sony's, 3 one of Nintendo's, 0 pulls it out. pad=lx,ly,rx,ry  its sticks, pull=left,right  its triggers, btn=a+rb  its buttons: a b x y lb rb view menu l3 r3 up down left right (give spans)
 //   hints  what the pad is taken to be doing and the line of advice on the screen (give a span)
-//   beam=x,z  as a click on the map there after Shift+T, see beam.h    tap  a click of the mouse where it is on the map    beamno  every reason why not, by turns
+//   beam=x,z,k  as a click on the map there after Shift+T, see beam.h; k 1: on the gas station nearest to it, with a fifth of a tank    tap  a click of the mouse where it is on the map    beamno  every reason why not, by turns
 //   beamrun=n,seed,k  n random places of the whole map, k 0 on foot, else in a car, on a bike, in a truck by turns: where he ends and whether he gets away from there
 //   station  to the nearest gas station    hours=m  what is known of the shops within m, and whether they are open
 //   work=k  to the k-th place that gives work, -1 looks at them all    clock  time, date and what the save says of them; clock=n writes it to clockn.txt    kill  him    leave  goes out of the shared world; leave=1 the line breaks
@@ -2901,7 +2901,7 @@ struct Take {
         } else if (c.what == "up") {
           const auto &h = police.heli;
           const vec3 d = h.p - player.camEye;
-          if (h.on) mcam.yaw = atan2f(d.z, d.x), mcam.pitch = -asinf(clampf(d.y / std::max(1.f, len(d)), -1, 1)), mcam.freeT = 2;
+          if (h.on) mcam.yaw = atan2f(d.z, d.x), mcam.pitch = std::max(-asinf(clampf(d.y / std::max(1.f, len(d)), -1, 1)), c.n[0] > 0 ? -c.n[0] : -2.f), mcam.freeT = 2;
           if (i % 30 == 0) fprintf(stderr, "heli t %.1f on %d down %d hp %.2f at %.0f m, %.0f up; gun %.2f %.2f stars %d\n", t, h.on, h.down, h.hp, len(d), d.y, hero.veh >= 0 ? cars.v[hero.veh].aim : 0, hero.veh >= 0 ? cars.v[hero.veh].tilt : 0, hero.stars());
         } else if (c.what == "junction") {
           if (i % 300 == 0) {
