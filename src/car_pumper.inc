@@ -17,10 +17,10 @@ void pumpSide(Mesh &d, float q_, int lv) {
   k.hy = 1.5f;
   const float z = 1.235f, ra = .67f, ax = s.axR, wy = s.wheelR;
   k.m.st = paint;
-  Cuts X = cuts(PUMP_TAIL, PUMP_X0 - .02f, lv ? .5f : .25f, {ax - ra, ax + ra});
+  Cuts X = cuts(PUMP_TAIL, PUMP_X0 - .02f, lv ? 2.f : .25f, {ax - ra, ax + ra});
   for (int i = 1, m = lv ? 4 : 12; i < m; i++) X.push_back(ax - ra * cosf(PI * i / m));
   std::sort(X.begin(), X.end());
-  k.grid(X, lin(0, 1, lv ? 2 : 6), [&](float x, float v) {
+  k.grid(X, lin(0, 1, lv ? 1 : 6), [&](float x, float v) {
     const float e = fabsf(x - ax), y0 = e < ra ? std::max(.52f, wy + sqrtf(ra * ra - e * e)) : .52f;
     return vec3{x, lerp(y0, PUMP_TOP, v), q_ * z};
   });
@@ -30,7 +30,7 @@ void pumpSide(Mesh &d, float q_, int lv) {
   k.in = false;
   if (lv > 1) return;
   k.m.st = pumpSteel();
-  k.grid(lin(0, PI, lv ? 8 : 22), {0, 1, 2}, [&](float a, float t) {
+  k.grid(lin(0, PI, lv ? 5 : 22), {0, 1, 2}, [&](float a, float t) {
     const float r = ra + (t > .5f ? .045f : -.01f);
     return vec3{ax + cosf(a) * r, wy + sinf(a) * r, q_ * (z + (t > 1.5f ? .004f : .022f))};
   });
@@ -136,7 +136,8 @@ void ladders(MB &m, float z) {  // two of them on edge on the right flank, on th
     const float w = z + e * .075f, x0 = -4.52f + e * .5f, x1 = -.92f - e * .15f, y0 = 2.36f + e * .03f, y1 = 2.72f - e * .02f;
     m.st = bare_;
     for (float y : {y0, y1}) m.bbox({x0, y - .034f, w - .014f}, {x1, y + .034f, w + .014f});
-    for (float x = x0 + .16f; x < x1 - .1f; x += hi ? .31f : .8f) m.cyl({x, y0, w}, {x, y1, w}, .015f, .015f, hi ? 7 : 4, false);
+    if (hi)
+      for (float x = x0 + .16f; x < x1 - .1f; x += .31f) m.cyl({x, y0, w}, {x, y1, w}, .015f, .015f, 6, false);
     if (e) m.st = S(0xc01c18, M_PLAIN, .4f), m.bbox({x0 - .01f, y0 - .036f, w - .016f}, {x0 + .14f, y1 + .036f, w + .016f}, 0);
   }
   m.st = pumpSteel();
@@ -431,7 +432,7 @@ void pumper() {
     for (int i = 0; i < (hi ? 11 : 3); i++) m.box({4.322f, lerp(.95f, 1.47f, i / (hi ? 10.f : 2.f)), 0}, {.006f, hi ? .008f : .03f, .41f});
     if (hi)
       for (float z : {-.205f, 0.f, .205f}) m.box({4.324f, 1.21f, z}, {.006f, .285f, .010f});
-    word(o.body, "FIRE", {4.3365f, 1.555f, 0}, {0, 0, -1}, .60f, .062f, 0x8c1218);
+    if (hi) word(o.body, "FIRE", {4.3365f, 1.555f, 0}, {0, 0, -1}, .60f, .062f, 0x8c1218);
     m.st = pumpTread();  // steps under the doors
     for (float q_ : {-1.f, 1.f})
       for (vec2 x : {vec2{3.20f, 4.02f}, vec2{1.0f, 1.86f}}) m.bbox({x.x, .44f, std::min(q_ * .95f, q_ * 1.245f)}, {x.y, .50f, std::max(q_ * .95f, q_ * 1.245f)});

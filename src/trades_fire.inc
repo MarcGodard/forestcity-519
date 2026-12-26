@@ -131,8 +131,8 @@
     gDash.hint("H: siren, hold it: horn. Cars make way for you", 6);
   }
   void fireOut() {  // the end of it, one way or another
-    if (Fires::Blaze *b = fires.of(blaze)) b->his = false;
-    if (Vehicle *c = of(burning)) c->mission = false, traffic.stray.push_back({c->id, c->gen, gTime});
+    if (Fires::Blaze *b = fires.of(blaze)) b->his = false, b->met = b->cold > 0;  // burns on: then for those who come by themselves
+    if (Vehicle *c = of(burning)) c->mission = false, c->health = std::min(c->health, .2f), c->engine = false, traffic.stray.push_back({c->id, c->gen, gTime});
     burning = Missions::Slot(), blaze = 0;
     fires.letGo();
     if (dressed_) dressed_ = false, shopping.dress(shopping.outfit, shopping.hair);
@@ -172,13 +172,14 @@
     Fires::Blaze *b = fires.of(blaze);
     const vec3 f = b ? b->p : alarm.p;
     const float D = len(flat(hero.p - f));
-    if (!b && D < 135 && tileReady(alarm.p)) {
+    if (!b && D < 240 && tileReady(alarm.p)) {  // from far enough off that nobody sees it begin
       if (!ignite() && D < 60) {  // his own car stands there, or no such wall: the next one
         if (!ring_()) return failed("FALSE ALARM", "Somebody had burnt the toast", care[FIRE]);
         took = 0, clock = whole = alarm.near_ * 1.35f / 12.5f + 30;
         gDash.talk("FIRE DISPATCH", "Disregard, it was toast. But we have another one: " + alarm.street + ".");
+        return;
       }
-      return;
+      b = fires.of(blaze);
     }
     if (!st) {
       if (!truckLost(pumper(), dt, [](const Vehicle &q) { return q.kind == VK_PUMPER; })) return;

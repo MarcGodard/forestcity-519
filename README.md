@@ -156,7 +156,7 @@ The bar under your health is your name in town. Crime pulls it down. Sitting in 
 
 Shops keep their real hours where the map knows them, and the door says so: until when it is open, or when it opens, and **E** at a closed one reads the whole week. Alone, shops without known hours keep the usual ones of their kind; online they are always open.
 
-Places with a wrench on the map give work by the shift: stand at the green light and press **E**. Alone, four hours pass, as they do in church, in bed, in a cell and in hospital, and two shifts a day are the most. Online, date and hour are London's own and nobody can move them, so you are paid at once and can work again after 20 minutes.
+Places with a briefcase on the map give work by the shift (a truck there is one that waits for a driver): stand at the green light and press **E**. Alone, four hours pass, as they do in church, in bed, in a cell and in hospital, and two shifts a day are the most. Online, date and hour are London's own and nobody can move them, so you are paid at once and can work again after 20 minutes.
 
 A red pumper waits before every fire station. In its cab **E** takes the next call: a car, a dumpster, dry grass, smoke from a kitchen. Race there with the siren (tap **H**; held down it is the air horn), then hold the mouse button for the monitor on the roof, or take a hose at the pump panel. The tank holds 2,270 litres; near a hydrant or before a station it fills again. You are paid by what is left to save and how soon you were there. Without you an engine comes by itself to cars that burn near you.
 

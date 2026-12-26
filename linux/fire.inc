@@ -112,7 +112,7 @@ static void takeHose(int side) {
   if (Vehicle *c = nearestPumper()) {
     player.toFoot(onLand(c->at({-.1f, .6f, side < 0 ? -2.1f : 2.1f})), c->yaw());
     gHose = HoseHeld(), gHose.held = true, gHose.car = c->id, gHose.gen = c->gen, gHose.side = side < 0 ? -1.f : 1.f;
-    hero.weapon = WP_FISTS, c->engine = true;
+    fires.was_ = hero.weapon, hero.weapon = WP_FISTS, c->engine = true;
   }
 }
 static void firePlay(bool *want, Input &in) {
@@ -154,6 +154,13 @@ static void echo(float ahead, float right) {
   q.car = true, q.veh = game.cur.veh_[c->id], q.carP = c->p + d, q.carQ = c->q, q.carV = c->v;
   g.was.assign(1, q), g.off = 0, g.heard = Net::real();
 }
+//   enginefor=ahead,flames  somebody else calls an engine, see Fires::call()
+//   crewhit=k,hard  knocks man k of the crew down (hard 1: he does not get up by himself)
+static void crewHit(int k, bool hard) {
+  Fires::Engine::Man &m = fires.e.man[std::clamp(k, 0, 2)];
+  if (!fires.body(m)) return void(fprintf(stderr, "crewhit: nobody\n"));
+  life.hit(m.npc, life.npc[m.npc].p + vec3{0, 1, 0}, vec3{4, 1.5f, 1}, hard ? 2.f : .1f);
+}
 static void fireLog(float t) {
   std::string s = fmt("fire %.1f at %.0f %.0f", t, hero.p.x, hero.p.z);
   static const char *K[] = {"car", "bin", "grass", "house", "smash"};
@@ -182,6 +189,8 @@ static void fireLog(float t) {
   for (auto &c : cars.v)
     if (c.on && c.hitV > 5 && c.hitT < 60 && len(c.p - hero.p) < 230) s += fmt(" | hit %d %.0f m/s %.0f s ago hp %.2f up %.1f driver %d", c.kind, c.hitV, c.hitT, c.health, c.up().y, c.driver);
   s += fmt(" | stars %d rest %.0f", hero.stars(), fires.restT);
+  s += fmt(" | gun %d with %d", hero.weapon, hero.ammo[hero.weapon]);
+  s += fmt(" | route %.1f ms, hurt %.0f s", fires.slow.load(), e.hurtT);
   s += fmt(" | sent %d done %d lost %d parts %zu", fires.sent, fires.done_, fires.lost, fx.ps.size());
   if (trades.as == Trades::FIRE) s += fmt(" | call %d.%d %s clock %.0f '%s'", trades.alarm.kind, trades.st, trades.alarm.street.c_str(), trades.clock, gDash.task.c_str());
   if (!gDash.big.empty()) s += " BIG " + gDash.big.front().a + ", " + gDash.big.front().b;

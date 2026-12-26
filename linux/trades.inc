@@ -170,6 +170,9 @@ static void tradeLog(float t) {
   const std::string now[4] = {gDash.task, gDash.tipT > 0 ? gDash.tip : "", gDash.big.empty() ? "" : gDash.big.front().a + ", " + gDash.big.front().b, gDash.line.empty() ? "" : gDash.line.front().text};
   std::string s = fmt("trade %.1f as %d.%d at %.0f %.0f", t, trades.as, trades.st, hero.p.x, hero.p.z);
   if (c) s += fmt(" %s v %.1f hp %.2f up %.2f y %+.2f run %.2f", c->name(), c->speed(), c->health, c->up().y, c->p.y - gTown.lift(c->p.x, c->p.z), c->run[0]);
+  if (!c)
+    for (auto &q : cars.v)
+      if (q.on && q.kind == VK_WORK && len(q.p - hero.p) < 14) s += fmt(" | from a %s: %.2f ahead, %.2f to its right", q.name(), q.local(hero.p).x, q.local(hero.p).z);
   if (b && b->kind == VK_TRAILER) {
     s += fmt(" | trailer bend %.0f legs %.1f hp %.2f up %.2f", wrapPi(b->yaw() - c->yaw()) * 57.3f, b->run[0], b->health, b->up().y);
     if (const Trades::Lie l = trades.load.to >= 0 ? trades.lie(*b, Trades::docks()[trades.load.to]) : Trades::Lie{99, 99, 99}; fabsf(l.gap) < 60) s += fmt(" gap %.2f off %.2f askew %.1f", l.gap, l.off, l.bend * 57.3f);
@@ -185,6 +188,7 @@ static void tradeLog(float t) {
   }
   if (trades.paper.on) s += fmt(" | sheet %s, %s, turn %d, place %d, seen %.2f most %.2f wrong %d", trades.paper.what.c_str(), trades.paper.plate.c_str(), trades.paper.twist, trades.paper.where, trades.paper.seen, trades.paper.most, trades.paper.wrong);
   if (const Vehicle *q = Trades::of(trades.paper.tail)) s += fmt(" | tail %.0f m, v %.1f, ghost %d", len(q->p - hero.p), len(q->v), missions.drv[0].ghost);
+  if (player.led || trades.levers.on) s += fmt(" | led %d levers on %d there %d", player.led, trades.levers.on, trades.levers.there);
   if (trades.stage) s += fmt(" | bed %d along %.2f", trades.stage, trades.along);
   if (const Vehicle *k = Trades::of(trades.cargo)) s += fmt(" cargo %s at %.2f %+.2f %.2f up %.2f hp %.2f", k->name(), k->p.x, k->p.y - gTown.lift(k->p.x, k->p.z), k->p.z, k->up().y, k->health);
   int kept = 0, all = 0;
@@ -198,7 +202,7 @@ static void tradeLog(float t) {
   fprintf(stderr, "%s\n", s.c_str());
 }
 //   riglane  the truck of the job, with its trailer, onto the lane nearest to it, on the way to where it has to go
-//   towto=m,off,deg  the tow truck before the car of the call, m metres from the end of its deck to the car; towhook  him on foot where the cable goes on; towdrop  the truck to where the car goes
+//   towto=m,off,deg  the tow truck before the car of the call, m metres from the end of its deck to the car; towhook  him on foot where the cable goes on; towside=-1  he takes the levers on the street side; towman=x,z  somebody stands there, in axes of the truck; towdrop  the truck to where the car goes
 //   sweepall=v  takes the city's truck over its street, strip by strip from the middle outwards, at v m/s (give a span)
 //   tradeset=k,n  as if he had done n jobs of trade k; tradepick=k  takes the k-th of the page that is open
 static void rigLane() {
@@ -230,6 +234,24 @@ static void towTo(float m, float off, float deg) {
 }
 static void towHook() {
   if (Vehicle *t = Trades::of(trades.bed), *c = Trades::of(trades.cargo); t && c) player.toFoot(onLand(c->p + t->fwd() * (c->s().half.x + .3f) + vec3{0, .6f, 0}), t->yaw());
+}
+//   towkind=k  the calls on the page are all for a car of kind k; towcam=w,x,z,y,fov  looks at the hook (w 0), the drum (1), the middle of the car (2) or its wheel on the left (3) from x m nearer the cab, z to the right and y up (give a span)
+static void towCam(View &v, const float *n) {
+  const Vehicle *t = Trades::of(trades.bed), *c = Trades::of(trades.cargo);
+  if (!t || !c) return;
+  const int e = !trades.nose;
+  const vec3 h = c->at(carArt.info[c->kind].pull[e][0]), d = t->at(TowDeck::at(t->run[0], {TowDeck::DRUM, TowDeck::DRUM_Y, 0}));
+  v.at = n[0] > 2.5f ? c->at({c->s().axF, c->s().wheelR, -c->s().track}) : n[0] > 1.5f ? c->p + vec3{0, .5f, 0} : n[0] > .5f ? d : h;
+  v.eye = v.at + flat(t->fwd()) * n[1] + flat(t->right()) * n[2] + vec3{0, n[3], 0}, v.fov = n[4] > 0 ? n[4] : .8f;
+  static const Vehicle *told = nullptr;
+  if (told != c) {
+    told = c;
+    for (int k : {(int)VK_SEDAN, (int)VK_COMPACT, (int)VK_SPORT, (int)VK_MUSCLE, (int)VK_SUV, (int)VK_POLICE, (int)VK_VAN, (int)VK_CROSS, (int)VK_PICKUP, (int)VK_SALOON, (int)VK_HATCH, (int)VK_MINIVAN})
+      for (int q = 0; q < 2; q++) {
+        const vec3 a = carArt.info[k].pull[q][0], b = carArt.info[k].pull[q][1];
+        fprintf(stderr, "towfit %s %s: half %.2f, hook at %.2f %.2f, without bumper %.2f %.2f, nose %.2f m before the drum, hind wheels %.2f m on the deck\n", VEH[k].name, q ? "tail" : "nose", VEH[k].half.x, a.x, a.y, b.x, b.y, TowDeck::DRUM - Trades::restOf(k, !q) - VEH[k].half.x, Trades::restOf(k, !q) - (q ? VEH[k].axF : -VEH[k].axR) - TowDeck::TAIL);
+      }
+  }
 }
 static void sweepAll(float v, float dt) {
   Vehicle *c = Trades::plough();
@@ -291,6 +313,51 @@ static void repoSet(int t, int w, float seen) {  // seen: 1 everybody looks whil
   if (seen > 0 && trades.paper.on && (seen < 2 ? trades.stage == Trades::BED_WINCH : trades.stage == Trades::BED_FULL)) trades.paper.seen = seen;
   if (t >= 0) trades.paperNext.twist = t;
   if (w >= 0) trades.paperNext.where = w;
+}
+//   towgap  while anything moves: the smallest distance from his trunk, legs and head, and from his arms, to the deck and to the car on it, by stage of the work, told at the end of the span and at each new stage
+static float boxGap(vec3 l, vec3 lo, vec3 hi) { return len(l - vec3{clampf(l.x, lo.x, hi.x), clampf(l.y, lo.y, hi.y), clampf(l.z, lo.z, hi.z)}); }
+static void towGap(float t_, bool last_) {
+  static int stage = -1, joint = 0;
+  static vec3 at_;
+  static float run_ = 0, along_ = 0, deck = 99, car = 99, hands = 99, others = 99, y0 = 99, y1 = 0;
+  static const char *N[] = {"up", "down", "hook", "winch", "back", "full", "tip", "off", "home"};
+  const Vehicle *t = Trades::of(trades.bed), *c = Trades::of(trades.cargo);
+  if (stage >= 0 && (trades.stage != stage || last_)) {
+    fprintf(stderr, "towgap %.1f %s: body to deck %.2f, arms to deck %.2f, body to car %.2f, others %.2f, deck %.2f to %.2f out (joint %d at %.2f %.2f %.2f)\n", t_, N[stage], deck, hands, car, others, y0, y1, joint, at_.x, at_.y, at_.z);
+    deck = car = hands = others = y0 = 99, y1 = 0;
+  }
+  const bool fresh = stage != trades.stage;
+  stage = trades.stage;
+  if (!t) return;
+  const bool moves = t->run[0] != run_ || trades.along != along_;
+  run_ = t->run[0], along_ = trades.along;
+  if (!moves || fresh) return;
+  y0 = std::min(y0, t->run[0]), y1 = std::max(y1, t->run[0]);
+  const auto toDeck = [&](vec3 p) {  // in the axes of the deck as if it lay flat
+    const vec3 l = t->local(p);
+    const float a = TowDeck::tip(t->run[0]), x = l.x - TowDeck::PX, y = l.y - TowDeck::PY;
+    return boxGap({TowDeck::PX + TowDeck::slide(t->run[0]) + cosf(a) * x + sinf(a) * y, TowDeck::PY - sinf(a) * x + cosf(a) * y, l.z}, {TowDeck::TAIL - .16f, TowDeck::TOP - .2f, -1.202f}, {TowDeck::HEAD, TowDeck::TOP + .1f, 1.202f});
+  };
+  const auto toCar = [&](vec3 p) {
+    const vec3 h = c->s().half;
+    return boxGap(c->local(p), {-h.x, c->s().cy - h.y, -h.z}, {h.x, c->s().cy + h.y, h.z});
+  };
+  if (hero.mode == PM_FOOT)
+    for (int k = 0; k < J_N; k++) {
+      const vec3 p = player.sk.j[k];
+      const bool hand = k == J_SHL + 1 || k == J_SHR + 1 || k == J_SHL + 2 || k == J_SHR + 2;
+      if (k == J_PML || k == J_PMR) continue;
+      if (!hand && toDeck(p) - .11f < deck) joint = k, at_ = t->local(p);
+      (hand ? hands : deck) = std::min(hand ? hands : deck, toDeck(p) - (hand ? .04f : .11f));
+      if (c && !hand) car = std::min(car, toCar(p) - .11f);
+    }
+  const auto near_ = [&](vec3 p) {
+    for (float h : {.3f, .9f, 1.4f}) others = std::min(others, std::min(toDeck(p + vec3{0, h, 0}), c ? toCar(p + vec3{0, h, 0}) : 99.f) - .2f);
+  };
+  for (auto &n : life.npc)
+    if (n.on && n.rag < 0) near_(n.p);
+  for (auto &a : missions.act)
+    if (a.on) near_(a.p);
 }
 //   calls  how many calls and sheets there are to have, asked in thirty places of the town
 static void callsAll() {

@@ -10,7 +10,7 @@
 //     the last two hundred metres of it. Jobs: trades_fire.inc.
 // ============================================================================
 struct Fires {
-  enum Kind { CAR, BIN, GRASS, HOUSE, SMASH };  // SMASH: a wreck that only smokes
+  enum Kind { CAR, BIN, GRASS, HOUSE, SMASH, OPEN };  // SMASH: a wreck that only smokes; OPEN: whatever somebody else has set down there, nothing is drawn for it
   static constexpr float TANK = 2270, HAND = 9.5f, GUN = 55, LINE = 52;  // litres; litres a second of a hand line and of the monitor (about life's 570 and 3300 a minute); metres of hose
   struct Spot {
     vec3 p;
@@ -23,7 +23,7 @@ struct Fires {
     vec3 p, out{0, 0, 1};  // out: of a house, away from the wall
     std::vector<Spot> s;
     float t = 0, cold = 0, size = 1, rate = 1;  // cold: seconds since it went out; rate: how fast it eats
-    bool his = false, met = false;    // of his job; an engine has been sent
+    bool his = false, met = false, called = false;    // called: by call(), whoever is after the player; of his job; an engine has been sent
     int tries = 0;
     float heat() const {
       float h = 0;
@@ -46,8 +46,21 @@ struct Fires {
   }
   static bool dry() { return gTown.on && !Snow::lies() && gEnv.wet < .25f && gEnv.temp > 6; }  // grass burns only then
 
+  // For everybody else: an engine for this place, and what it finds there. flames 0: it only smokes. car: which vehicle, if it is one. Gives the number of the
+  // blaze (see of(); gone when it is out and forgotten), 0 if there is no room. One engine at a time: this one is next.
+  uint32_t call(vec3 p, float flames = .8f, int car = -1) {
+    const uint32_t id = light(flames > 0 ? car >= 0 ? CAR : OPEN : SMASH, p, flames > 0 ? flames : .3f, car);
+    if (Blaze *b = of(id)) b->called = true, restT = 0;
+    return id;
+  }
   uint32_t light(int kind, vec3 p, float heat, int car = -1, vec3 out = {0, 0, 1}) {
-    if (all.size() > 5) return 0;
+    if (all.size() > 7) {  // the one that has been out longest makes room
+      size_t k = all.size();
+      for (size_t i = 0; i < all.size(); i++)
+        if (all[i].cold > 0 && !all[i].his && (k == all.size() || all[i].cold > all[k].cold)) k = i;
+      if (k == all.size()) return 0;
+      all[k] = all.back(), all.pop_back();
+    }
     Blaze b;
     b.id = ++ids, b.kind = kind, b.p = p, b.out = out, b.car = car;
     if (car >= 0) b.gen = cars.v[car].gen;
@@ -97,7 +110,7 @@ struct Fires {
     for (size_t i = 0; i < all.size();) {
       Blaze &b = all[i];
       Vehicle *c = b.car >= 0 ? &cars.v[b.car] : nullptr;
-      if ((c && (!c->on || c->gen != b.gen)) || len(b.p - hero.p) > 420 || (b.cold > 25 && !b.his)) {
+      if ((c && (!c->on || c->gen != b.gen)) || len(b.p - hero.p) > 420 || (b.cold > 25 && !b.his && ((b.kind != BIN && b.kind != HOUSE) || (len(b.p - hero.p) > 60 && unseen(b.p, 150))))) {  // the dumpster and the black window stay while he can see them
         all[i] = all.back(), all.pop_back();
         continue;
       }
@@ -182,9 +195,10 @@ struct Fires {
   static Vehicle *hosed() { return gHose.held && gHose.car >= 0 && cars.v[gHose.car].on && cars.v[gHose.car].gen == gHose.gen ? &cars.v[gHose.car] : nullptr; }
   int was_ = 0;
   void letGo() {
+    const bool had = gHose.held;
     if (Vehicle *c = hosed()) c->jet[0] = c->jet[6] = 0;
     if (gHose.held) hero.weapon = hero.has[was_] ? was_ : WP_FISTS;
-    gHose = HoseHeld();
+    gHose = HoseHeld(), gHose.lift = had;
   }
   static void shut(Vehicle &c) {
     for (float &q : c.jet) q = 0;
@@ -198,14 +212,16 @@ struct Fires {
   static float press(const Vehicle &c) { return c.used >= 1 ? 0 : c.used > .93f ? .35f + .5f * fabsf(sinf(gTime * 7)) : 1; }
   void his(float dt) {
     sayT = std::max(0.f, sayT - dt);
+    const bool cab = hero.mode == PM_CAR && !hero.dead && !hero.busted;
+    if (!cab) gHose.gun = false;
     for (auto &c : cars.v) {  // every pumper: time at rest, for the sound of its siren, and the tap
       if (!c.on || c.kind != VK_PUMPER || c.guest) continue;
       c.loadT = len(c.v) < .5f ? std::min(9.f, c.loadT + dt) : 0;
-      if (c.wrecked || c.up().y < .5f) shut(c);
+      if (c.wrecked || c.up().y < .5f || (c.jet[0] > 1 && !(cab && hero.veh == c.id)) || (c.jet[6] != 0 && &c != hosed() && &c != truck())) shut(c);  // nobody at it: no water
       if (c.loadT > 1 && c.used > 0) fill(c, dt);  // while it sprays too: a hydrant nearly keeps up with the monitor
     }
     if (gHose.held && (!hosed() || !pumps(*hosed()) || hero.mode != PM_FOOT || hero.dead || hero.busted)) letGo();
-    if (Vehicle *c = hero.mode == PM_CAR && hero.veh >= 0 && pumps(cars.v[hero.veh]) ? &cars.v[hero.veh] : nullptr) {
+    if (Vehicle *c = cab && hero.veh >= 0 && pumps(cars.v[hero.veh]) ? &cars.v[hero.veh] : nullptr) {
       const bool on = gHose.gun && c->loadT > .3f && c->used < 1;
       if (on || c->jet[0] > 0) {
         const float open = damp(c->jet[0] > 1 ? c->jet[0] - 1 : 0, on ? press(*c) : 0, 6, dt);
@@ -284,45 +300,62 @@ struct Fires {
     Pilot pilot;
     struct Man {
       int npc = -1, id = 0;
-      float stuck = 0;
-      bool in = true;
+      float stuck = 0, away = 0;  // away: seconds since he was no longer doing as told: thrown down, or he had to jump
+      std::vector<vec3> trail;    // how he got there, and so how he gets back
     } man[3];
+    float hurtT = 0;              // for how long one of them has been on the ground
   } e;
   float seekT = 0, restT = 8;
   int sent = 0, done_ = 0, lost = 0;  // for tests
+  std::atomic<float> slow{0};  // the longest look for a way, in ms
   static float wayLen(const std::vector<vec3> &w) {
     float l = 0;
     for (size_t i = 1; i < w.size(); i++) l += len(w[i] - w[i - 1]);
     return l;
   }
-  bool send(Blaze &b) {  // one look for a way at a time, it goes over the whole map: another hall, then another lane near the fire
-    e = Engine();
+  std::future<std::vector<vec3>> job;  // the way there, looked for over the whole map: that is not for the thread of the game
+  uint32_t jobFor = 0;
+  vec3 jobHome, jobTo;
+  void send(Blaze &b) {  // one look at a time: another hall, then another lane near the fire
     b.met = ++b.tries > 6;
-    if (!nearestHall || !nearestHall(b.p, 200, e.home)) return false;  // the one next door is out already: nobody sees it pull out of a closed door
-    if (b.tries % 2 == 0 && !nearestHall(b.p, len(flat(e.home - b.p)) + 1, e.home)) return false;
+    vec3 home;
+    if (!nearestHall || !nearestHall(b.p, 200, home)) return;  // the one next door is out already: nobody sees it pull out of a closed door
+    if (b.tries % 2 == 0 && !nearestHall(b.p, len(flat(home - b.p)) + 1, home)) return;
     float s;
     int l = gMap.nearest(b.p, &s, {0, 0, 0}, false, 60);
     if (b.tries > 2) {
       static std::vector<int> ln;
       gMap.around(b.p, 40, ln);
-      if (ln.empty()) return false;
+      if (ln.empty()) return;
       l = ln[(size_t)r.i((int)ln.size())], s = 0;
       for (float d = 1e9f, k = 0; k < gMap.lane[l].len; k += 4)
         if (const float q = len(gMap.at(l, k) - b.p); q < d) d = q, s = k;
     }
-    if (l < 0) return false;
-    e.to = gMap.at(l, s);
-    if (len(e.to - b.p) > 70) return false;
-    e.way = gMap.route(e.home, e.to);
-    if (e.way.size() < 2) return false;
-    e.on = true, e.blaze = b.id, b.met = true;
+    if (l < 0) return;
+    jobFor = b.id, jobHome = home, jobTo = gMap.at(l, s);
+    if (len(jobTo - b.p) > 70) return;
+    job = std::async(std::launch::async, [this, a = jobHome, z = jobTo] {
+      const auto t0 = std::chrono::steady_clock::now();
+      auto w = gMap.route(a, z);
+      slow = std::max(slow.load(), std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count());
+      return w;
+    });
+  }
+  void found() {
+    if (!job.valid() || job.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    auto w = job.get();
+    Blaze *b = of(jobFor);
+    if (!b || e.on || b->cold > 0 || w.size() < 2) return;
+    e = Engine(), e.way = std::move(w), e.home = jobHome, e.to = jobTo;
+    e.on = true, e.blaze = b->id, b->met = true;
     e.eta = clampf(12 + (wayLen(e.way) - 220) / 17.f, 10, 38);  // turned out and most of the way: he has not got all day
     sent++;
-    return true;
   }
   void seek() {  // what near him needs one
-    if (!gTown.on || gEnv.rain > .8f || hero.stars() > 1) return;
+    if (!gTown.on) return;
+    const bool calm = gEnv.rain <= .8f && hero.stars() <= 1;
     for (auto &c : cars.v) {
+      if (!calm) break;
       if (!c.on || c.guest || c.s().cls != VC_CAR || armoured(c.kind) || flies(c.kind) || c.kind == VK_STOCK || len(c.p - hero.p) > 230) continue;
       const bool fire = c.wrecked && c.fireT < 14, smash = !c.wrecked && !c.mission && c.driver == DR_NONE && !c.his && c.health > 0 && len(c.v) < .3f && c.hitV > 6 && c.hitT < 60 && (c.hitV > 11 || c.health < .22f || c.up().y < .5f);
       if (!fire && !smash) continue;
@@ -330,9 +363,9 @@ struct Fires {
       for (auto &b : all) known |= b.car == c.id && b.gen == c.gen;
       if (!known) light(fire ? CAR : SMASH, c.p, .8f, c.id);
     }
-    if (e.on || restT > 0) return;
+    if (e.on || restT > 0 || job.valid()) return;
     for (auto &b : all)
-      if (!b.his && !b.met && b.cold <= 0 && len(b.p - hero.p) < 220 && b.t > 3) return void(send(b));
+      if ((calm || b.called) && !b.his && !b.met && b.cold <= 0 && len(b.p - hero.p) < 220 && b.t > 3) return send(b);
   }
   Vehicle *truck() { return e.on && e.car >= 0 && cars.v[e.car].on && cars.v[e.car].gen == e.gen ? &cars.v[e.car] : nullptr; }
   Life::Npc *body(const Engine::Man &m) const {
@@ -383,24 +416,75 @@ struct Fires {
       Engine::Man &m = e.man[i];
       m = Engine::Man();
       m.npc = life.hire(gear_(randomLook(q)), p, c.yaw() + (i == 2 ? PI / 2 : -PI / 2));
-      if (m.npc >= 0) m.id = life.npc[m.npc].id, m.in = false;
+      if (m.npc >= 0) m.id = life.npc[m.npc].id;
     }
     noiseAt(SX_DOOR, c.p, .6f);
   }
-  void crewIn(bool gone = false) {
-    for (auto &m : e.man) {
-      if (Life::Npc *n = body(m)) life.drop(m.npc), (void)n;
-      m = Engine::Man();
-    }
-    (void)gone;
+  static Life::Npc *whoever(const Engine::Man &m) {  // him, whatever state he is in
+    if (m.npc < 0) return nullptr;
+    Life::Npc &n = life.npc[m.npc];
+    return n.on && n.id == m.id ? &n : nullptr;
   }
+  // He is of the crew no longer: somebody of the street, on his feet or on the ground, whom street_life.h looks after.
+  static void leave(Engine::Man &m) {
+    if (Life::Npc *n = whoever(m); n && n->puppet) {
+      n->hold = HD_NONE, n->phone = n->a = n->b = 0;
+      if (n->rag >= 0) n->puppet = false;
+      else life.release(m.npc);
+    }
+    m = Engine::Man();
+  }
+  void crewIn() {  // nobody sees it
+    for (auto &m : e.man) {
+      if (body(m)) life.drop(m.npc);
+      leave(m);
+    }
+  }
+  // Who has been knocked down gets up by himself and comes back; until then the others leave the fire alone, one bends over him. True: that is what they are at.
+  bool tend(Vehicle &c, float dt) {
+    Life::Npc *down = nullptr;
+    bool any = false;
+    for (auto &m : e.man) {
+      Life::Npc *n = whoever(m);
+      if (!n) {
+        m = Engine::Man();
+        continue;
+      }
+      any = true;
+      if (n->puppet && n->rag < 0) {
+        m.away = 0;
+        continue;
+      }
+      if (n->puppet) n->hold = HD_NONE, n->phone = n->a = n->b = 0, n->puppet = false;
+      m.away += dt;
+      if (n->rag >= 0 || n->mode == Life::M_DOWN) down = n;
+      else if (len(n->p - c.p) > 70 || m.away > 90) leave(m);
+      else if (n->mode == Life::M_WALK && m.away > 2.5f) n->puppet = true, n->mode = Life::M_PUPPET, n->link = -1, m.away = m.stuck = 0;
+    }
+    if (!any) return false;
+    if (!body(e.man[1])) std::swap(e.man[1], e.man[body(e.man[2]) ? 2 : 0]);  // somebody has to hold the hose
+    e.hurtT = down ? e.hurtT + dt : 0;
+    if (!down || e.hurtT < .8f || e.hurtT > 45) return false;
+    shut(c);
+    bool first = true;
+    for (auto &m : e.man)
+      if (Life::Npc *n = body(m)) {
+        const vec3 to = down->p + norm(flat(n->p - down->p) + vec3{.001f, 0, 0}) * (first ? .75f : 2.2f);
+        const bool there = len(flat(n->p - to)) < .5f ? n->v = {0, 0, 0}, true : walk(m, *n, to, dt, 3.2f);
+        if (there) n->yaw += wrapPi(Life::toYaw(norm(flat(down->p - n->p) + vec3{.001f, 0, 0})) - n->yaw) * (1 - expf(-8 * dt));
+        if (first && there && n->a < .05f) life.speak(*n, L_DOWN, true);
+        n->hold = first && there ? HD_REACH : HD_NONE, n->phone = damp(n->phone, first && there ? 1 : 0, 6, dt), n->a = damp(n->a, first && there ? 1 : 0, 4, dt), n->b = 0;
+        first = false;
+      }
+    return true;
+  }
+  static const Lines L_DOWN;
   void over() {  // it is nobody's any more: the traffic has it
     if (Vehicle *c = truck()) {
       shut(*c), c->siren = false, c->mission = false;
       if (c->driver == DR_CIVIL && !traffic.adopt(c->id, true)) c->in = VehCtl(), c->in.brk = 1, traffic.stray.push_back({c->id, c->gen, gTime});
     }
-    for (auto &m : e.man)
-      if (Life::Npc *n = body(m)) n->hold = HD_NONE, n->phone = 0, life.release(m.npc);
+    for (auto &m : e.man) leave(m);
     e = Engine(), restT = 45;
   }
   bool hidden(vec3 p) const { return unseen(p, 90) || (e.t > e.eta + 12 && len(p - hero.p) > 190); }  // he stares down the only street: then small and far off
@@ -433,6 +517,7 @@ struct Fires {
       if (len(g - hero.p) < 90 || len(g - e.to) < 90 || !tileReady(g) || !hidden(g) || cars.nearest(g, 9) >= 0) continue;
       auto w = gMap.route(g, e.to, u);
       if (w.size() >= 2 && wayLen(w) < 600 && std::all_of(w.begin(), w.end(), [](vec3 p) { return tileReady(p) && len(p - hero.p) < 330; })) return e.way = std::move(w), true;
+      return false;  // one look a time: it is close by, but there may be no way
     }
     return false;
   }
@@ -461,6 +546,7 @@ struct Fires {
   }
   void engine(float dt) {
     restT -= dt;
+    found();
     if ((seekT -= dt) <= 0) seekT = .7f, seek();
     if (!e.on) return;
     e.t += dt;
@@ -475,8 +561,7 @@ struct Fires {
     if (!c || c->wrecked || c->driver == DR_PLAYER || c->health < .1f || c->up().y < .4f) {
       if (c) c->mission = c->siren = false, shut(*c);
       if (c && c->driver == DR_CIVIL) c->driver = DR_NONE, c->in = VehCtl(), c->in.brk = 1;
-      for (auto &m : e.man)
-        if (body(m)) life.npc[m.npc].hold = HD_NONE, life.npc[m.npc].phone = 0, life.release(m.npc);
+      for (auto &m : e.man) leave(m);
       e = Engine(), restT = 90;
       return;
     }
@@ -487,6 +572,20 @@ struct Fires {
       return;
     }
     c->fuel = std::max(c->fuel, .5f), c->health = std::max(c->health, .5f);
+    if (e.st == Engine::WORK || e.st == Engine::PACK) {
+      if (tend(*c, dt)) {
+        c->in = VehCtl(), c->in.hand = true, c->in.brk = 1;
+        return;
+      }
+      if (e.hurtT > 45 && e.st == Engine::WORK) shut(*c), e.st = Engine::PACK, e.t = 0, e.hurtT = 0, b ? void(b->met = b->tries > 3) : void();  // the next ones have to see to the fire
+      if (e.st == Engine::WORK && !whoever(e.man[0]) && !whoever(e.man[1]) && !whoever(e.man[2])) {  // nobody left: it stands there
+        shut(*c), c->siren = c->mission = c->engine = false, c->driver = DR_NONE, c->in = VehCtl(), c->in.hand = true;
+        traffic.stray.push_back({c->id, c->gen, gTime});
+        if (b) b->met = b->tries > 3;
+        e = Engine(), restT = 60;
+        return;
+      }
+    }
     switch (e.st) {
       case Engine::GO: {
         e.still = v < 1 ? e.still + dt : 0;
@@ -523,9 +622,19 @@ struct Fires {
         for (int i = 0; i < 3; i++) {
           Engine::Man &m = e.man[i];
           Life::Npc *n = body(m);
-          if (!n) continue;
-          n->hold = HD_NONE, n->phone = 0;
-          if (walk(m, *n, door(*c, i), dt, 1.9f) || e.t > 40) life.drop(m.npc), m = Engine::Man(), noiseAt(SX_DOOR, c->p, .4f, .9f);
+          if (!n) {
+            all_ &= !whoever(m) || e.t > 60;  // on his way back to them
+            continue;
+          }
+          n->hold = HD_NONE, n->phone = n->a = 0;
+          const vec3 in = door(*c, i);
+          if (!m.trail.empty() && len(flat(in - n->p)) < 12 && W.clear(n->p + vec3{0, .9f, 0}, in + vec3{0, .9f, 0})) m.trail.clear();
+          if (!m.trail.empty()) {  // back as he came, round every fence
+            if (walk(m, *n, m.trail.back(), dt, 2.2f) || len(flat(m.trail.back() - n->p)) < .6f) m.trail.pop_back(), m.stuck = 0;
+            all_ = false;
+          } else if (const bool there = walk(m, *n, in, dt, 1.9f) && len(flat(in - n->p)) < 2.5f; there || (e.t > 15 && unseen(n->p, 20)))
+            life.drop(m.npc), m = Engine::Man(), noiseAt(SX_DOOR, c->p, .4f, .9f);
+          else if (e.t > 90) leave(m);  // he walks home
           else all_ = false;
         }
         if (all_) e.st = Engine::HOME, e.t = 0, c->siren = false, e.pilot = Pilot(), e.pilot.care = Pilot::MINDS;
@@ -547,6 +656,8 @@ struct Fires {
   vec3 post{0, 0, 0};  // where the man with the nozzle stands
   void work(Vehicle &c, Blaze *b, float dt) {
     if (!b) return;
+    for (auto &m : e.man)
+      if (const Life::Npc *n = body(m); n && (m.trail.empty() || len(flat(n->p - m.trail.back())) > 1.2f)) m.trail.push_back(n->p);
     const vec3 f = b->p;
     const float side = c.local(f).z < 0 ? -1.f : 1.f;
     if (e.t <= dt * 1.5f || (fmodf(e.t, 16) < dt && b->cold <= 0)) {  // beside the truck, eight metres from what burns, with a free view of it; later round to where it still burns
@@ -596,13 +707,15 @@ struct Fires {
     }
   }
   void clear() {
-    if (Vehicle *c = truck(); c && !c->his) c->mission = false;
+    if (Vehicle *c = truck()) c->driver != DR_PLAYER ? cars.remove(c->id) : void(c->mission = false);
     crewIn();
     e = Engine(), all.clear(), restT = 8, gHot.clear();
     letGo();
   }
   void step(float dt) {
     if (!gTown.on) return;
+    for (auto &b : all)  // crash.h clears it every tick, burn() has only every other
+      if (b.kind == CAR && b.cold <= 0 && b.car >= 0 && cars.v[b.car].on && cars.v[b.car].gen == b.gen) cars.v[b.car].lights |= VL_FIRE;
     his(dt);
     water(dt);
     if ((tickT += dt) >= 1 / 30.f) burn(tickT), tickT = 0;
@@ -663,6 +776,8 @@ struct Fires {
     }
   }
 };
+static const char *const L_DOWN_v[] = {"Man down! Shut the line!", "Hey. Look at me. Don't get up yet.", "Easy. Easy. I've got you.", "Dispatch, one of ours is down."};
+const Lines Fires::L_DOWN{L_DOWN_v, 4};
 static Fires fires;
 const Vehicle *Fx::carPool = cars.v;
 float Fx::carHit(const Vehicle &c, vec3 o, vec3 d, float best) { return carRay(c, o, d, best); }
