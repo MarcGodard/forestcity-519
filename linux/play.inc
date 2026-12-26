@@ -2299,6 +2299,8 @@ struct Take {
           if (k++ % 30 == 0) fprintf(stderr, "rail: t %.1f on %d car %d at %.2f %.2f %.2f, train %.1f m/s, rode %.0f, mode %d hp %.2f cash %ld, he %.1f %.1f %.1f, hour %.2f rail %.2f, room %.2f, rails %.1f m off, says %s\n", gTime, gRail.on, gRail.car, rails.l.x, rails.l.y, rails.l.z, rails.t.v, rails.rode, (int)hero.mode, hero.hp, (long)hero.cash, hero.p.x, hero.p.y, hero.p.z, gEnv.hour, gEnv.railHour(), gRail.on ? rails.room() : 0.f, *std::min_element(trains.nearD, trains.nearD + trains.line.size()), gDash.tip.c_str());
         } else if (c.what == "taleplay") {
           if (!taleDrives()) tales(c, want);
+        } else if (c.what == "talemat") {
+          tales(c);
         } else if (c.what == "talelog") {
           if (i % 60 == 0) tales(c);
         } else if (c.what == "giglog") {

@@ -23,7 +23,7 @@ struct Task {
 };
 static vec3 land2(vec2 p) { return onLand({p.x, gTown.lift(p.x, p.y) + 1, p.y}); }
 
-// ---- cones along a street: up to 50, and stop with the nose at each ----
+// ---- cones along a street: up to 40, and stop with the nose at each ----
 struct Cones {
   vec2 a, u;  // the start, and which way it goes
   std::vector<float> at;
@@ -46,11 +46,11 @@ struct Cones {
     if (!v || !missions.atWheel(0, "Get back in the car")) return false;
     const float s = dot(vec2{v->p.x, v->p.z} - a, u) + v->s().half.x, left = at[i] - s, off = fabsf(dot(vec2{v->p.x, v->p.z} - a, {-u.y, u.x})), kmh = v->speed() * 3.6f;
     const vec2 c = cone(i);
-    gDash.goalOn = true, gDash.goal = land2(c), gDash.task = fmt("Cone %d of %d: get up to 50, then stop with the nose beside it", i + 1, (int)at.size());
+    gDash.goalOn = true, gDash.goal = land2(c), gDash.task = fmt("Cone %d of %d: get up to 40, then stop with the nose beside it", i + 1, (int)at.size());
     beacons.add(land2(c), .5f, 0xffc030);
     if (off > 14 || left > at[0] + 30) return fast = false, false;
-    if (kmh > 49 && left > 0) fast = true;
-    if (left > 0 && !fast && left < 30) gDash.hint("That was not 50. Turn round and come again", .3f);
+    if (kmh > 39 && left > 0) fast = true;
+    if (left > 0 && !fast && left < 30) gDash.hint("That was not 40. Turn round and come again", .3f);
     const auto next = [&](bool ok, const std::string &what) {
       gDash.say(ok ? "GOOD BRAKES" : "NOT QUITE", what, ok ? 0x7af08a : 0xf08a6a, 2);
       fast = false, miss += !ok;
@@ -98,11 +98,11 @@ struct Court {
       for (int i = 0, k; i < NX; i = k) {
         for (k = i; k < NX && done[j * NX + k] == done[j * NX + i]; k++) {}
         if (!done[j * NX + i]) continue;
-        b.X = mAt(world((i + k) * .5f - NX / 2, j + .5f - NZ / 2) + vec3{0, .012f, 0}, a);
+        b.X = mAt(world((i + k) * .5f - NX / 2, j + .5f - NZ / 2) + vec3{0, .05f, 0}, a);
         b.box({0, 0, 0}, {(k - i) * .5f, .004f, .5f});
       }
     const vec2 h = local(hero.p), d = h - trail;
-    b.X = mAt(world(trail.x, trail.y) + vec3{0, .03f, 0}, a + atan2f(d.y, d.x));
+    b.X = mAt(world(trail.x, trail.y) + vec3{0, .07f, 0}, a + atan2f(d.y, d.x));
     b.st = S(0x5a4630, M_CLOTH, .95f), b.box({0, 0, 0}, {.45f, .02f, 1.0f});
     b.st = S(0x8a6a44, M_WOOD, .8f), b.box({.47f, .03f, 0}, {.04f, .04f, 1.05f});
     b.X = mat4();
@@ -161,7 +161,7 @@ static float frame = 1;  // how well the picture car has been in the picture
 static const vec2 LOT{-2338, 1466};  // the paving beside the shop
 static const float LOTYAW = 62 * PI / 180;
 static Spot lot(float along, float out, float yaw) { return at(LOT.x + -.883f * along - .469f * out, LOT.y + .469f * along - .883f * out, yaw); }  // metres to the left as one comes out, and out
-// ---- the road of the film is closed while it runs: nobody new drives in, and who is far enough away not to be seen goes ----
+// ---- the road of the film is closed while it runs: nobody new drives in, and who is there goes while it is dark or out of sight ----
 struct Road {
   vec2 a{-6690, -7728}, u{-.9285f, .3714f};  // from the picture car, the way it goes
   std::vector<int> lane;
@@ -175,11 +175,11 @@ struct Road {
       return lane.clear();
     }
     for (auto &c : cars.v)
-      if (c.on && !c.mission && !c.his && c.id != hero.veh && on_(c.p, 6) && len(c.p - hero.p) > 70) cars.remove(c.id);
+      if (c.on && !c.mission && !c.his && c.id != hero.veh && on_(c.p, 6) && (len(c.p - hero.p) > 70 || places.busy())) cars.remove(c.id);
   }
 };
 static Road road;
-static const vec2 PIPE{-755.0f, 1763.2f};
+static const vec2 PIPE{-754.3f, 1763.2f};
 
 static const Task ALL[] = {
     {NOT_YET, "reverie", "THE COURSES", "Reverie on Piccadilly Street. The kitchen says every order once.",
@@ -297,7 +297,7 @@ static const Task ALL[] = {
       until([won = std::make_shared<int>(0)](Run &r, float dt) {
         if (r.t <= dt * 1.5f) *won = sports.won(Sport::TENNIS);
         sports.let = .5f;
-        missions.goal(land2({-915.3f, -1908.5f}), "Win a tie-break on one of these courts", 6);
+        if (!sports.now) missions.goal(land2({-915.3f, -1908.5f}), "Win a tie-break on one of these courts", 6);
         return sports.won(Sport::TENNIS) > *won;
       })},
      80, 1, "Won a tie-break", "She has heard about it already"},
@@ -311,7 +311,7 @@ static const Task ALL[] = {
     {NOT_YET, "fixright", "NEW BRAKES", "Fix Right Auto on Aldersbrook Road. New brakes want to be tried by somebody who is not in love with the car.",
      {{"TONY", one<787, 0, 50, 0x2a4a6a>, at(-4984.6f, -3721, 180), open(8, 17, 0x7e)}},
      open(8, 17, 0x7e),
-     {talk({{A, "New brakes, old cones. I would like to keep both."}, {A, "Medway Park Drive is nice and straight. Fifty, then stop with the nose at the cone. Three times."}}),
+     {talk({{A, "New brakes, old cones. I would like to keep both."}, {A, "Medway Park Drive is nice and straight. Forty, then stop with the nose at the cone. Three times."}}),
       drive(at(-5633, -4005), "Take the car to the west end of Medway Park Drive", 0).within(12), with(cones, ROW, ""),
       drive(at(-4984.6f, -3721, 180), "Bring the car back to Tony", 0).within(12), talk({{A, "No smoke, no screaming, all cones. She can go home."}})},
      110, 1, "Tried somebody's brakes", "They hold",
@@ -364,7 +364,7 @@ static const Task ALL[] = {
      open(8, 18).white(),
      {talk({{A, "It starts, it stops. It starts, it stops. I am wearing two hats."}, {A, "He is on the phone. He says he can hear what it is, but he needs somebody with boots."}}),
       say({{B, "The furnace is fine. A furnace that is fine and goes out can't breathe. Two white pipes, outside, low on a wall."}}),
-      find(at(PIPE.x, PIPE.y), 26, NOTHING, "Look round the outside of the house for two white pipes").help("Low down, at the side, where the snow lies deepest"),
+      find(at(PIPE.x, PIPE.y), 26, NOTHING, "Look round the outside of the house for two white pipes").help("Low down, beside the front steps, where the snow lies deepest"),
       hold(at(PIPE.x, PIPE.y + .7f), 5, "dig out the pipes", "Dig the snow away from the pipes").sound(SX_SCRAPE), say({{B, "Hear that? That is a furnace taking a breath. Keep them clear and call me in July."}}),
       talk({{A, "It is running. It is RUNNING. One hat, I think."}})},
      120, 3, "Got somebody's furnace going", "Twenty-one degrees and rising", {},
@@ -394,7 +394,7 @@ static const Task ALL[] = {
      {{"ROBIN", one<886, 1, 40, 0x24262c>, kerb(-6720, -7718), open(19, 23)}, {"THE CAMERA TRUCK", one<887, 0, 30, 0x3a3a3a>, kerb(-6726, -7716), When().if_({[](const Memory &) { return false; }})}},
      open(19, 23).dry(),
      {talk({{A, "The road is ours till ten. The camera is on the truck and looks back at you. Ten metres behind it, all the way."}, {A, "Closer and we see the plate, farther and we see nothing. And stop on the tape, or we do it again. We have no money for again."}}),
-      go(at(-6690, -7728), "Get into the picture car", 14).in(0),
+      pass(3, "The road is closed"), go(at(-6690, -7728), "Get into the picture car", 14).in(0),
       until([](Run &r, float) { return frame = 1, missions.atWheel(0, "Get into the picture car") && r.car(0); }),
       followCar(1, B, {at(-7000, -7604), at(-7300, -7484), at(-7600, -7364)}, "Stay ten metres behind the camera", 0, 60, 11).also([](Run &r, float dt) {
         const Vehicle *a = r.car(0), *t = r.car(1);
@@ -408,7 +408,7 @@ static const Task ALL[] = {
      180, 1, "Drove in one take", "Your bumper is in a film",
      {{0, VK_MUSCLE, at(-6690, -7728, 158), 0x7a1418}, {1, VK_PICKUP, at(-6706, -7721.5f, 158), 0x24262a}},
      [](Run *r, const Memory &, MB &b, const Snap &, const View &) {
-       if (!r || r->at < 3) return;
+       if (!r || r->at < 4) return;
        b.X = mAt(land2({-7650, -7344}) + vec3{0, .02f, 0}, 158 * PI / 180), b.st = S(0xf0d020, M_PLAIN, .6f);
        b.box({3.2f, 0, 0}, {.05f, .004f, 1.2f}), b.box({2.9f, 0, 0}, {.3f, .004f, .05f});
        b.X = mat4();

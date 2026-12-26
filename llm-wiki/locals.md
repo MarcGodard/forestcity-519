@@ -46,7 +46,7 @@ another day. Failing never costs money: he may try again at once.
 | German Canadian Club, Cove Road | May to October, 8 to 20, dry | Drags the mat over a clay court before the first players come, line beside line, nothing left out | covering ground on foot | ten minutes are over | $100 |
 | Laser Quest, Carling Street | Wed to Sat, 18 to 22 | He chooses: the follow spot at a sound check, or a round of laser tag for the blue team, all of them grown up | tracking, or cover and fire | too long in the dark, or hit three times | $110 |
 | Cover Girls Auto Detailing, Springbank Drive | 9 to 16 | Moves a customer's freshly polished car from the wash to its place, between two others | parking to the hand | one scratch | $100 |
-| Fix Right Auto, Aldersbrook Road | 8 to 17 | Tries new brakes on Medway Park Drive: up to 50, then stop with the nose at a cone, three cones | braking to a point | past two cones | $110 |
+| Fix Right Auto, Aldersbrook Road | 8 to 17 | Tries new brakes on Medway Park Drive: up to 40, then stop with the nose at a cone, three cones | braking to a point | past two cones | $110 |
 | Noulty Financial, North Routledge Park | Mon to Fri, 9 to 16 | A shoebox of receipts and four sums on paper. One line in each is wrong | finding the mistake | two sums wrong | $90 |
 | University Tennis Centre, Lambton Drive | 8 to 19, spring to autumn, dry | Both domes are full, so he plays in Gibbons Park: takes a tie-break off somebody of the ladder there, with the tennis of `src/sport_tennis.h` | tennis | he loses: he may ask for another | $80 |
 | A&B Event and Tent Rental, Hyde Park Road | Mon to Fri, 9 to 16 | Four ropes hold a tent. One tightened loosens the next: all four between the marks, then a gust | balance of four | the tent lies down | $120 |
@@ -63,10 +63,10 @@ not theirs. No address of theirs is in the game.
 | Jack Pine Meadows | 10 to 17 | Lamb and eggs from far away, and their truck wants a tow. Three doors in the city while the ice lasts, the eggs last | delivery against the clock | never: late is soft lamb, knocks are omelette | $160, karma 2 |
 | Sikorski Meats | June to September, 11 to 18 | A grill in the park with twelve sausages, hot in the middle and cool at the edge. Moves them about | busy kitchen: heat | four are black | $90 |
 | Forest City Microgreens | 7 to 12 | Fills six trays to the line. The water comes on slowly and stops late | letting go in time | three flooded | $75 |
-| Dave Heating & Cooling | November to March, 8 to 18 | A furnace that keeps going out. The reason is outside at the house: a pipe under snow | looking | does not find it | $120, karma 3 |
-| Skinner & Skinner Architects | 9 to 17 | No tape at hand: walks along an old wall and says stop at 10, 25 and 40 metres | judging a distance | more than a fifth off twice | $100 |
+| Dave Heating & Cooling | 8 to 18, when snow lies | A furnace that keeps going out. The reason is outside at the house: a pipe under snow | looking | does not find it | $120, karma 3 |
+| Skinner & Skinner Architects | 9 to 17 | No tape at hand: walks away from the corner of an old wall and says stop at 10, 25 and 40 metres | judging a distance | more than a fifth off twice | $100 |
 | ddd.ca | Mon to Fri, 9 to 17 | Two prints of the same plan. Five things are not the same | spot the difference | five wrong guesses | $90 |
-| FreshMeat / Pageman Productions | 19 to 23 | Drives the picture car in one take: at the camera's speed, beside the camera truck, stops on the tape | holding speed and place | fourth take | $180 |
+| FreshMeat / Pageman Productions | 19 to 23 | Drives the picture car in one take: ten metres behind the camera truck, on a closed road, and stops on the tape | holding speed and place | out of the picture for too long | $180 |
 
 Brydges Design has no task: nothing public was found on what it does. A second
 Balboni's stands in the plaza at Fanshawe Park Road and Wonderland Road, which
@@ -129,34 +129,29 @@ balbonis jills endo baracoa willies german laser covergirls noulty utc abtents
 fixright daughters arnolds jackpine sikorski greens daveheat skinner ddd
 freshmeat`, and `cronyn`.
 
-### Open, 25 December 2026
+Words for the outdoor ones: `talemat=v` draws the mat over the court (give a
+span), `talecar=x,z,yaw` puts the car he sits in there, `taleplay=1,0,14` follows
+the camera truck at 14 m. `load=1` opens the page of a new game: whatever stands
+after it in the same list does not begin.
 
-Played to the end by `taleplay` and paid, in a build before the last merges:
-reverie, coins, abruzzi, taverna, coakleys, singing, jills, endo, baracoa,
-willies, laser (behind the light), noulty, abtents, daughters, sikorski, ddd.
+### State, 25 December 2026, evening
 
-Not yet played, or not to the end:
+On the build with `final` of that evening:
 
-- greens (the script pressed too seldom, since changed), arnolds (another task
-  began in its place, since moved), laser on the blue team.
-- Everything outdoors: balbonis, jackpine, daveheat, german, covergirls, skinner,
-  fixright, freshmeat, utc. The tie-break of utc once from start to end:
-  `sport=6,1` plays it.
-- cronyn: dome, finder and first targets worked, the end was not reached. The
-  view without the panels, the blurred ring, the two clumps of the double cluster
-  and the light inside were changed and not looked at since.
-- For any of them: by hand on keys and pad, F in the middle, a second time, death,
-  arrest and loading while a panel is open.
-- Compiles on Windows and macOS. On Linux the last merges passed only a syntax
-  check, no build has run since.
-- Pictures of the second trial bake: observatory, Willie's, Fix Right, the second
-  Balboni's.
+- TODO
+
+Open:
+
+- The ground of a task may shift with a new pack. After the full bake: `tales=-1`,
+  and look at Fix Right, Cover Girls, the German club and the pipes of daveheat.
+- macOS is not tried.
 
 Waits for others:
 
 - A full bake: six shops, the front of Endo, the observatory and three things on
-  it are in `tools/cities/london-on.json`, not in the pack. Tasks work without.
+  it are in `tools/cities/london-on.json`. A trial bake of them went through with
+  every front on a wall, and pictures of all of them were looked at.
 - Each switch waits for the yes of that business.
-- **The second Balboni's stands in a guessed unit.** Known is only the plaza at
-  Fanshawe Park Road and Wonderland Road, on the Fanshawe side. Which door it is
-  has to be looked up before the bake.
+- **The second Balboni's stands in a guessed unit** of the plaza at Fanshawe Park
+  Road and Wonderland Road, on the Fanshawe side. Which door it is has to be
+  looked up.

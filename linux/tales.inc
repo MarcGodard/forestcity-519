@@ -306,7 +306,7 @@
       was = gTime - was > 1 ? s = 0, gTime : gTime, s += c.n[0] / 60;
       const float L = q.NX + 2.f, along = fmodf(s, L);
       const int lane = (int)(s / L);
-      hero.p = q.world((lane & 1 ? L - along : along) - L / 2, std::min(q.NZ / 2 - .5f, .5f - q.NZ / 2 + lane * 1.5f)), hero.v = {0, 0, 0};
+      player.toFoot(q.world((lane & 1 ? L - along : along) - L / 2, std::min(q.NZ / 2 - .5f, .5f - q.NZ / 2 + lane * 1.5f)), 0);
       return true;
     }
     if (c.what == "talecar") {  // the car he sits in stands at x, z, facing that yaw
