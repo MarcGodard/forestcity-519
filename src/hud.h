@@ -1682,6 +1682,7 @@ struct Hud {
       if (s.mode == PM_RIDE && gRail.on == 1) row = {{"E", "Sleep until there"}, {"F", "Get off"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE && gRail.on == 9) row = {{"E", "Let me out"}, {"MOUSE", "Look around"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE && gRail.on) row = {{"W S", "Up, down, walk"}, {"SPACE", "Jump"}, {"X", "Get down"}, {"F", "Off"}, {"C", "Camera"}, {"M", "Map"}};
+      else if (s.mode == PM_RIDE && gRideList) row = {{"E", "Go there"}, {"T", "Next"}, {"W S", "Up, down"}, {"F", "Close the list"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE && gRideOut) row = {{"E", "Get off"}, {"F", "By the other door"}, {"T", "Ride on to a stop"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE) row = {{"E", "Ring the bell"}, {"F", "Stand up, sit down"}, {"W S", "Along the aisle"}, {"T", "Ride on to a stop"}, {"C", "Camera"}, {"M", "Map"}};
       if (s.mode == PM_SPORT) row = sportRow();
@@ -1709,12 +1710,13 @@ struct Hud {
       }
       rideA = damp(rideA, ride ? 1.f : 0.f, 12, dt);
       if (rideA > .02f) {
-        Ink::Dim d(ink, rideA);
+        const bool second = stealing && gBusOffer && rideName == "City Bus";  // E gets him on, and comes first
+        Ink::Dim d(ink, second ? rideA * .55f : rideA);
         std::string m = std::string(stealing ? "Steal the " : "Take the ") + rideName;
         const float kw = ink.keyW("F", 15.5f);
         float w = ink.width(FN_BODY, 19, m) + kw + 31;
         ink.plate(X - w * .5f, yb - 36, w, 34, .82f, 8);
-        ink.key(X - w * .5f + 12, yb - 19, "F", 15.5f, Ink::CAB);
+        ink.key(X - w * .5f + 12, yb - 19, "F", 15.5f, second ? Ink::PAPER : Ink::CAB);
         ink.text(FN_BODY, 19, X - w * .5f + kw + 19.5f, yb - 18.5f, C(0xffffff), m);
         take(X - w * .5f, yb - 36, w, 34);
         yb -= 42 * rideA;

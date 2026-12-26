@@ -4006,6 +4006,11 @@ struct CarBuild {
         Cuts U{a, a + .05f, b - .05f, b}, V{.36f, .50f, 1.10f, 1.18f, 2.22f, 2.38f};
         auto hole = [this](int i, int j) { return i == 1 && (j == 3 || (j == 1 && !town)); };
         k.grid(U, V, [&](float x, float y) { return P(x, y, .02f); }, 0, hi ? std::function<bool(int, int)>(hole) : nullptr);
+        if (hi && town) {  // and from inside
+          k.in = true;
+          k.grid(U, V, [&](float x, float y) { return P(x, y, .045f); }, 0, hole);
+          k.in = false;
+        }
         if (hi) {
           Pen w(&o.dpane[gi]);
           w.hy = 1;
@@ -4034,6 +4039,15 @@ struct CarBuild {
     o.floorY = .78f;
     o.roofY = 2.9f;
   }
+  void lining(Pen &h, float x0, float x1) {
+    h.m.st = S(0xb8bcbc, M_PLAIN, .8f);
+    h.grid(cols(x0, x1), {0, 1}, [&](float x, float v) {
+      vec3 p = sh.side(x, lerp(std::max(.45f, low(x) + .03f), 1.28f, v));
+      p.z -= .07f;
+      if (!town && (x > 4.2f || fabsf(x) < .7f)) p.z += .055f;
+      return p;
+    });
+  }
   void busCabin() {
     if (!hi) return;
     MB m(&o.body);
@@ -4059,15 +4073,39 @@ struct CarBuild {
     both(o.body, [&](Pen &h) {
       h.in = true;
       h.m.st = S(0xb8bcbc, M_PLAIN, .8f);
-      h.grid(cols(-5.4f - N, (town ? 5.5f : 5.2f) + N), {0, 1}, [&](float x, float v) {
-        vec3 p = sh.side(x, lerp(std::max(.45f, low(x) + .03f), 1.28f, v));
-        p.z -= .07f;
-        if (!town && (x > 4.2f || fabsf(x) < .7f)) p.z += .055f;
-        return p;
-      });
+      if (!town) lining(h, -5.4f - N, 5.2f + N);
       h.m.st = S(0xe4e8e4, M_PLAIN, .4f);
       h.m.box({-.2f, 2.66f, .80f}, {4.9f + N, .02f, .06f});
     });
+    if (town)
+      for (bool left : {true, false}) {
+        Mesh t;
+        Pen h(&t);
+        h.in = true;
+        const std::vector<float> e = left ? std::vector<float>{-5.4f - N, 5.5f + N} : std::vector<float>{-5.4f - N, -2.46f, -1.20f, 4.70f, 5.74f, 5.5f + N};  // open where the doors are
+        for (size_t i = 0; i + 1 < e.size(); i += 2) lining(h, e[i], e[i + 1]);
+        addMesh(o.body, t, left);
+      }
+    if (town)
+      for (vec2 g : {vec2{-2.46f, -1.20f}, vec2{4.70f, 5.74f}}) {  // a doorway: the edges of the wall, the sill, a bar to hold on to at either side
+        const float z = sh.side((g.x + g.y) * .5f, .9f).z;
+        for (float x : {g.x, g.y}) {
+          const float in_ = x == g.x ? 1.f : -1.f;
+          Pen j(&o.body);
+          j.m.st = S(0x25282c, M_PLAIN, .6f);
+          for (float y = .40f; y < 2.36f; y += .14f) {
+            const auto out = [&](float w) { return w < 1.30f ? sh.side(x, w).z : sh.G(sh.sX(x, x, (w - 1.30f) / 1.62f), (w - 1.30f) / 1.62f).z; };
+            const float z1 = std::min(out(y), out(y + .14f)) - .025f;
+            j.m.bbox({x - .012f, y, z1 - .075f}, {x + .012f, y + .14f, z1});
+          }
+          m.st = S(0xd8a81a, M_METAL, .3f, 0, .3f);
+          m.cyl({x + in_ * .13f, fy, z - .20f}, {x + in_ * .13f, 2.45f, z - .26f}, .017f, .017f, 8, false);
+        }
+        m.st = S(0x2c2f33, M_PLAIN, .85f);
+        m.bbox({g.x, .37f, 1.15f}, {g.y, fy, z - .03f});
+        m.st = S(0xd8b01a, M_PLAIN, .6f);
+        m.bbox({g.x + .02f, fy - .015f, z - .085f}, {g.y - .02f, fy + .004f, z - .027f});
+      }
     both(o.lit[LT_ROOF], [&](Pen &h) {
       h.m.st = S(0xf0f6ee, M_GLOW, .4f, .25f);
       h.m.box({-.2f, 2.655f, .80f}, {4.9f + N, .02f, .062f});
@@ -4356,6 +4394,8 @@ struct BusLook {  // of a bus that runs by the timetable, by its number: kept a 
 static std::unordered_map<uint32_t, BusLook> gBusLook;
 static uint32_t gRideGen = 0;  // the bus he rides
 static bool gRideOut = false;  // its doors are open for him
+static bool gRideList = false;  // on board: the list of stops has the keys
+static bool gBusOffer = false;  // a bus stands there with open doors and he can get on
 static vec3 riderAt(int s) {  // hips of who sits on seat s of a town's bus: the front ones two by two on either side, then the rear ones two steps up
   const float side = s & 1 ? 1.f : -1.f, in = s >> 1 & 1 ? .20f : -.20f;
   return s < 24 ? vec3{3.0f - .80f * (s / 4), 1.0f, side * (.74f + in)} : vec3{-3.95f - BUS_MORE - .75f * ((s - 24) / 4), 1.38f, side * (.74f + in)};

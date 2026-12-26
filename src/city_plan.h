@@ -923,10 +923,17 @@ struct Chart {
     if (keep) used.push_back({x, y, w, h});
     return true;
   }
+  bool flies = false;
+  vec2 flyTo{0, 0};
+  void fit(vec2 lo, vec2 hi, float x0, float y0, float x1, float y1) {  // that part of the land glides into that part of the screen
+    magTo = clampf(std::min((x1 - x0) / (hi.x - lo.x + 1), (y1 - y0) / (hi.y - lo.y + 1)), least(), .9f);
+    flyTo = (lo + hi) * .5f - vec2{(x0 + x1 - ink.W) * .5f, (y0 + y1 - ink.H) * .5f} * (1 / magTo);
+    flies = true;
+  }
   float least() const { return std::max(ink.H / (MAP_Z1 - MAP_Z0 + 60), ink.W / (MAP_X1 - MAP_X0 + 260)); }
   void open(vec3 p) {
     openT = 0;
-    armed = beamed = false;
+    armed = beamed = flies = false;
     look = {p.x, p.z};
     magTo = .62f;
     mag = .9f;
@@ -951,7 +958,9 @@ struct Chart {
     vec2 before = view().back(cur);
     mag = damp(mag, magTo, 12, dt);
     vec2 after = view().back(cur);
-    if (openT > .4f) look = look + (before - after);  // zooms about the cursor
+    if (zm != 0 || wheel != 0 || len(mv) > 0 || drag) flies = false;
+    if (flies) look = {damp(look.x, flyTo.x, 12, dt), damp(look.y, flyTo.y, 12, dt)}, flies = len(look - flyTo) * mag > .5f;
+    else if (openT > .4f) look = look + (before - after);  // zooms about the cursor
     if (len(mv) > 0) {
       look = look + mv * (dt * 620 / mag);
     }

@@ -846,7 +846,9 @@ struct Game {
     if (mode == PLAY && in.hit[K_METHOD] && !stunt && !hero.dead && !hero.busted) {
       in.hit[K_METHOD] = false;
       mode = PAUSE;
+      const bool stop = Riding::afoot() && !riding.on && riding.stop >= 0 && riding.stood > .4f;  // its panel says so
       front.openMap(true);
+      if (stop && !busPage.on) busPage.toggle();
       return;
     }  // M is a grab in the air and the map everywhere else
     if (mode == PLAY && in.hit[K_HARD] && hero.mode == PM_FOOT && !hero.dead && !hero.busted && !missions.talking() && !places.busy()) {
