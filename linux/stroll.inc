@@ -70,7 +70,7 @@ static void stroll(int part, int parts) {
       n++;
       const bool on = was.way == p.way && fabsf(p.x - was.x) + fabsf(p.z - was.z) < 1.8f;
       const float land = gTown.lift(p.x, p.z);
-      if (!on) y = ::W.ground(p.x, p.z, land + 1.2f).y;
+      if (!on) y = ::W.ground(p.x, p.z, land + (p.half < 0 ? 12 : 1.2f)).y;  // the sidewalk of a street lies on the ramp up to its bridge
       else
         for (int i = 1; i <= 4; i++) {
           const float x = lerp(was.x, p.x, i / 4.f), z = lerp(was.z, p.z, i / 4.f), g = ::W.ground(x, z, y + STEP).y;
@@ -80,7 +80,7 @@ static void stroll(int part, int parts) {
         }
       was = p;
       const vec2 o{-p.uz, p.ux};
-      const float w = std::max(.3f, p.half);
+      const float w = std::max(.3f, fabsf(p.half));
       std::vector<std::pair<const Solid *, long>> by;
       ::W.near(p.x, p.z, w + .4f, [&](int, const Solid &s) {
         if (std::max(s.ya, s.yb) > y + STEP && s.y0 < y + 1.75f && !::W.cone(s) && !(s.prop >= 0 && !PROPS[::W.props[s.prop].kind].solid)) by.push_back({&s, s.prop >= 0 ? s.prop : -1 - (long)(&s - ::W.sol.data())});
@@ -151,5 +151,45 @@ static void stroll(int part, int parts) {
     }
   }
   printf("stroll: part %d of %d, %zu points, %.0f s\n", part, parts, n, now() - t0);
+  fflush(stdout);
+}
+// walknet: what lies under the ways of people on foot, how many of them hang together, how many end in nothing. Every town street of the city.
+static void walkNet() {
+  const WalkNet &net = life.net;
+  static const char *const C[] = {"road", "sidewalk", "grass", "lot", "water", "wood", "farm", "sand", "yard", "pitch", "deck", "path", "paving", "drive", "gravel", "bank", "sett", "soffit", "shoulder", "nothing"};
+  double m[2][TC_N + 1] = {}, all[2] = {};
+  std::vector<int> up(net.node.size()), out(net.node.size());
+  for (size_t i = 0; i < up.size(); i++) up[i] = (int)i;
+  const std::function<int(int)> top = [&](int i) { return up[i] == i ? i : up[i] = top(up[i]); };
+  int shown = 0;
+  for (auto &l : net.link) {
+    out[l.a]++, up[top(l.a)] = top(l.b);
+    const bool cross = l.kind == WalkNet::CROSS;
+    const vec3 a = net.node[l.a].p, e = net.node[l.b].p - a;
+    float road = 0;
+    for (float s = .5f; s < l.len; s += 1) {
+      const vec3 p = a + e * (s / l.len);
+      const TownClass k = gTown.at(p.x, p.z);
+      m[cross][std::min((int)k, (int)TC_N)]++, all[cross]++;
+      road += !cross && (k == TC_ROAD || k == TC_SETT);
+    }
+    if (road > 8 && l.a < l.b && shown++ < 25) printf("walknet: %.0f m in the road at %.0f %.0f\n", road, a.x + e.x * .5f, a.z + e.z * .5f);
+  }
+  std::map<int, int> size;
+  int ends = 0;
+  for (size_t i = 0; i < up.size(); i++)
+    if (out[i]) size[top((int)i)]++, ends += out[i] == 1;
+  std::vector<int> v;
+  for (auto &q : size) v.push_back(q.second);
+  std::sort(v.rbegin(), v.rend());
+  int small = 0;
+  for (int q : v) small += q < 6;
+  printf("walknet: %.0f km along streets, %.0f km across; %zu nodes, %d of them ends, %zu pieces that hang together, the largest %d nodes, %d under six\n", all[0] / 2000, all[1] / 2000, net.node.size(), ends, v.size(), v.empty() ? 0 : v[0], small);
+  for (int c = 0; c < 2; c++) {
+    printf("walknet: %s:", c ? "across" : "along");
+    for (int k = 0; k <= TC_N; k++)
+      if (m[c][k] > .002 * all[c]) printf(" %s %.1f%%", C[k], 100 * m[c][k] / all[c]);
+    printf("\n");
+  }
   fflush(stdout);
 }

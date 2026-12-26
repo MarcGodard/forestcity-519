@@ -151,7 +151,7 @@ def work(ab):
         K = bl.at(np.stack([X[ok], Z[ok]], 1)); s = CAR[K].mean()
         if s > .6: F.append(("median missing", p.x, p.y, float(g.area), f"{s:.0%} of it is road"))
         elif s > .3: F.append(("median cut short", p.x, p.y, float(g.area * s), f"{s:.0%} of it is road"))
-    F += kerbs(bl)
+    F += kerbs(bl) + bare(bl)
     return F, walks, way
 
 
@@ -182,6 +182,24 @@ def kerbs(bl):
             if l[i + 1] < .8 and t[i] * t[i + 1] < 0 and min(abs(t[i]), abs(t[i + 1])) > 55 and l[i] > .4 and l[i + 2] > .4 and l[i + 1] > .25:
                 p = r[i + 1]; K = bl.at(p + np.array([(x, z) for x in np.arange(-1, 1.1, .5) for z in np.arange(-1, 1.1, .5)]))
                 if (np.isin(K, (ROAD, SETT))).mean() > .25: o.append(("kerb with a jog", *p, float(l[i + 1]), f"{l[i + 1]:.1f} m aside"))
+    return o
+
+
+def bare(bl):
+    """Where the ground stands a curb above the road and nothing closes the gap."""
+    K = bl.K; n = N; I = slice(n, n + B * n); up = np.isin(K, (WALK, GRASS, YARD, PATH, PAVED)); low = np.isin(K, (ROAD, SETT)); M = np.zeros(K.shape, bool)
+    for ax in (0, 1):
+        a, b = (low[:-1], up[1:]) if ax == 0 else (low[:, :-1], up[:, 1:]); c, d = (up[:-1], low[1:]) if ax == 0 else (up[:, :-1], low[:, 1:]); h = (a & b) | (c & d)
+        if ax == 0: M[:-1] |= h
+        else: M[:, :-1] |= h
+    M = M[I, I]; J, X = np.nonzero(M)
+    if not len(J): return []
+    P = np.stack([bl.lo[0] + (X + .5) * RES, bl.lo[1] + (J + .5) * RES], 1); E = np.concatenate(bl.edge) if bl.edge else np.zeros((0, 4)); far = np.ones(len(P), bool)
+    if len(E): far[STRtree(shapely.linestrings(E.reshape(-1, 2, 2))).query(shapely.points(P), predicate="dwithin", distance=.45)[0]] = False
+    Q = np.zeros(M.shape, bool); Q[J[far], X[far]] = True; l, k = nd.label(nd.binary_dilation(Q, np.ones((3, 3)), 2)); o = []
+    for i, s_ in enumerate(nd.find_objects(l)):
+        g = max(s_[0].stop - s_[0].start, s_[1].stop - s_[1].start) * RES - 1
+        if g >= 1: y, x = np.argwhere(l[s_] == i + 1)[0]; o.append(("no curb face", bl.lo[0] + (s_[1].start + x) * RES, bl.lo[1] + (s_[0].start + y) * RES, float(g), f"{g:.0f} m open"))
     return o
 
 
@@ -239,10 +257,11 @@ def look(path, out):
                 far = np.zeros(len(on), bool); far[on] = G["real"].query(Q[on])[0] > 6; total["of it not on the city's map"] += int(far.sum())
                 for a, b in runs(nd.binary_closing(far, np.ones(9)) & on):
                     if b - a > 30: x, z = Q[(a + b) // 2]; F.append(("sidewalk that London does not have", x, z, float(b - a), nm))
-            ID.append(("sidewalk", nm)); put(len(ID) - 1, Q[on], U[s][on], wd[on] / 2)
+            ID.append(("sidewalk", nm)); put(len(ID) - 1, Q[on], U[s][on], -wd[on] / 2)  # below 0: goes up with its street
             for a, b in runs(~on & ~car):  # ends though the street goes on
                 if b - a < 3: continue
                 x, z = (P[s] + n * (r["hw"] + 3))[(a + b) // 2]; end = min(a, len(on) - b)
+                if G["real"] and not (G["real"].query((P[s] + n * (r["hw"] + 3))[a:b])[0] < 5).mean() > .5: continue  # London has none there either
                 if on.any() and not (a == 0 and b == len(on)):
                     if end > 14 or not len(et.query(Point(x, z), predicate="dwithin", distance=r["hw"] + 16)): F.append(("sidewalk with a gap", x, z, float(b - a), f"{nm}, {CLASS[what[(a + b) // 2]]} there"))
                 elif b - a > 25: F.append(("street without its sidewalk", x, z, float(b - a), f"{nm}, {CLASS[what[(a + b) // 2]]} there"))
@@ -250,7 +269,7 @@ def look(path, out):
     for i, w in enumerate(W):
         P, U = points(w["p"]); l = sorted(there.get(i, ()))
         if not l: continue
-        s = np.array([q[0] for q in l]); ok = np.array([q[1] for q in l]); cl = np.array([q[2] for q in l]); total[w["kind"]] += len(l)
+        s = np.array([q[0] for q in l]); ok = np.array([q[1] for q in l]); cl = np.array([q[2] for q in l]); total["mapped sidewalk" if w["kind"] == "sidewalk" else w["kind"]] += len(l)
         if w["kind"] == "tunnel": F.append(("tunnel of a path left out", *P[s[len(s) // 2]], float(len(l)), w["name"] or "without a name")); continue
         if w["kind"] in ("footpath", "cycleway", "path", "steps", "track", "island"): ID.append((w["kind"], w["name"])); put(len(ID) - 1, P[s], U[s], {"cycleway": 1.5, "path": 1.5, "track": 1.5}.get(w["kind"], .95) * np.ones(len(s)))
         for a, b in runs(~ok):

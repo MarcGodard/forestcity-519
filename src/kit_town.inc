@@ -788,15 +788,20 @@
   static void townCrosswalk(MB &m, vec2 mid, vec2 along, float reach, int flags, bool lines = false) {
     const vec2 side{-along.y, along.x};
     const auto at = [](vec2 p) { return gTown.at(p.x, p.y); };
+    const auto kerb = [&](vec2 p, vec2 n, float limit) {
+      float d = 0;
+      for (float s = 0; s < limit; s += .1f) {
+        const TownClass k = at(p + n * s);
+        if (k == TC_WALK && d > 0) break;
+        if (k == TC_ROAD || k == TC_SETT || k == TC_DECK) d = s + .05f;
+        if (s > d + 5) break;
+      }
+      return d;
+    };
     float end[2] = {};
     for (int e = 0; e < 2; e++) {
       const vec2 n = along * (e ? 1.f : -1.f);
-      for (float s = 0; s < reach; s += .1f) {
-        const TownClass k = at(mid + n * s);
-        if (k == TC_WALK && end[e] > 0) break;
-        if (k == TC_ROAD || k == TC_SETT || k == TC_DECK) end[e] = s + .05f;
-        if (s > end[e] + 5) break;
-      }
+      end[e] = kerb(mid, n, reach);
       if (!(flags & 2) || !end[e]) continue;
       const vec2 edge = mid + n * end[e];
       for (float off = .04f; off < .85f; off += .05f) {
@@ -818,20 +823,50 @@
         break;
       }
     }
-    const float L = end[0] + end[1];
-    if (!(flags & 1) || L < 2) return;
+    const float span = end[0] + end[1];
+    if (!(flags & 1) || span < 2) return;
     m.st = S(0xd8d8d2, M_PAINT, .7f);
-    const auto P = [&](float x, float z) { const vec2 p = mid + along * (x - end[0]) + side * z; return vec3{p.x, .01f, p.y}; };
-    const auto stripe = [&](float a, float b, float z, float w) { townPaint(m, P(a, z + w), P(b, z + w), P(b, z - w), P(a, z - w)); };
-    if (lines) {
-      for (float s : {-1.35f, 1.35f}) stripe(-.1f, L + .1f, s, .1f);
-    } else {
+    const auto paint = [&](float offset, float w) {
+      float back = end[0], ahead = end[1];
+      // The shorter crossing keeps its band. Compare uncut lengths and break ties by position.
+      for (const auto &q : gTown.rampsAt(mid.x, mid.y)) {
+        if (!(q.flags & 1)) continue;
+        const vec2 p = (q.a + q.b) * .5f, x = norm(q.b - q.a), y{-x.y, x.x};
+        const float limit = len(q.b - q.a) * .5f + 4;
+        if (fabsf(dot(along, x)) > .8f || len(p - mid) > reach + limit + 3) continue;
+        const float a = kerb(p, x * -1, limit), b = kerb(p, x, limit);
+        if (a + b < 2 || std::array{a + b, p.x, p.y} >= std::array{span, mid.x, mid.y}) continue;
+        // Project both bands onto their four axes to find the first touch of a whole stripe.
+        const vec2 d = p + x * ((b - a) * .5f) - mid - side * offset;
+        const float half = (a + b) * .5f + .1f, width = q.flags & 4 ? 1.45f : 1.2f;
+        float lo = -back - .1f, hi = ahead + .1f;
+        for (vec2 u : {along, side, x, y}) {
+          const float r = w * fabsf(dot(side, u)) + half * fabsf(dot(x, u)) + width * fabsf(dot(y, u));
+          const float t = dot(d, u), s = dot(along, u);
+          if (fabsf(s) < .0001f) {
+            if (fabsf(t) > r) lo = hi;
+          } else {
+            lo = std::max(lo, t / s - r / fabsf(s));
+            hi = std::min(hi, t / s + r / fabsf(s));
+          }
+        }
+        if (lo >= hi) continue;
+        if (lo > 0) ahead = lo - .1f;
+        if (hi < 0) back = -hi - .1f;
+      }
+      const float L = back + ahead;
+      const auto P = [&](float x, float z) { const vec2 p = mid + along * (x - back) + side * z; return vec3{p.x, .01f, p.y}; };
+      const auto stripe = [&](float a, float b) { townPaint(m, P(a, offset + w), P(b, offset + w), P(b, offset - w), P(a, offset - w)); };
+      if (lines || L < 1) return stripe(-.1f, L + .1f);
       const int n = std::max(1, (int)roundf((L - .5f) / 1.1f));
       for (int i = 0; i <= n; i++) {
         const float a = (L - .5f) * i / n;
-        stripe(a - (i ? 0 : .1f), a + .5f + (i == n ? .1f : 0), 0, 1.2f);
+        stripe(a - (i ? 0 : .1f), a + .5f + (i == n ? .1f : 0));
       }
-    }
+    };
+    if (lines) {
+      for (float s : {-1.35f, 1.35f}) paint(s, .1f);
+    } else paint(0, 1.2f);
   }
   void townCrossings(const TownTile &t) {
     MB m = mb();
@@ -1668,7 +1703,7 @@
     const float dx = g.y;
     if (h.era == TA_NEW) {
       const float a = std::max(g.x > 0 ? g.x + .95f : 0.f, dx - 1.6f), b = std::min(w, dx + 1.6f), y = std::min(F, 2.8f);
-      if (b - a < 1.5f) return;
+      if (b - a < 1.5f || !stepRoom(m.X, a, b, 1.6f)) return;
       m.st = S(0xa8a49a, M_STONE, .85f, 0, .5f);
       m.bbox({a, -1.2f, 0}, {b, .4f, 1.6f}, 16);
       hold(m, {a, 0, 0}, {b, .4f, 1.6f}, SF_CONCRETE, false);
@@ -1735,7 +1770,7 @@
         m.bbox({dx - .66f, .4f, 0}, {dx + .66f, 2.66f, .16f}, 20);  // stands out further than the coarse meshes round off (LOD_SIZE), else it sinks into the wall
         m.st = S(late_ ? dl[r.i(3)] : dc[r.i(5)], M_PLAIN, .45f);
         m.bbox({dx - dw * .5f, .4f, .16f}, {dx + dw * .5f, 2.5f, fine ? .21f : .33f}, 20);
-        if (fine) {
+        if (fine && stepRoom(m.X, dx - .9f, dx + .9f, 1.55f)) {
           m.st = S(0xa09c92, M_STONE, .85f, 0, .5f);
           m.bbox({dx - .9f, -1.2f, 0}, {dx + .9f, .4f, 1.2f}, 16);  // stands deeper than it need: the ground may fall
           m.bbox({dx - .9f, -1.2f, 1.2f}, {dx + .9f, .2f, 1.55f}, 16);

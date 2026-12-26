@@ -326,6 +326,18 @@ struct WalkNet {
   void buildTown() {
     CX = (int)((MAP_X1 - MAP_X0) / CELL) + 1;
     CZ = (int)((MAP_Z1 - MAP_Z0) / CELL) + 1;
+    const auto asphalt = [](vec3 p) {
+      const TownClass k = gTown.at(p.x, p.z);
+      return k == TC_ROAD || k == TC_SETT;
+    };
+    const auto cross = [&](int a, int b) {
+      for (int i : {a, b}) {
+        const vec3 p = node[i].p;
+        const TownClass k = gTown.at(p.x, p.z);
+        if (k != TC_WALK && k != TC_PATH) return -1;
+      }
+      return join(a, b, CROSS, -1.1f, 1.1f);
+    };
     struct End {
       float a;
       int n[2] = {-1, -1}, road, ph;
@@ -358,7 +370,19 @@ struct WalkNet {
         const auto &steps = r.walks[s];
         auto point = [&](float q, float o) {
           vec3 d, c = way.at(q, &d);
-          vec3 at = flat(c) + vec3{-d.z, 0, d.x} * (s ? -o : o) + vec3{0, CURB, 0};
+          const vec3 out = vec3{-d.z, 0, d.x} * (s ? -1.f : 1.f);
+          vec3 at = flat(c) + out * o + vec3{0, CURB, 0};
+          // Where the centre line is off, find the walk beyond the asphalt.
+          if (steps.empty() && !r.dips && asphalt(at)) {
+            auto walk = [&](float u) { const vec3 p = at + out * u; return gTown.at(p.x, p.z) == TC_WALK; };
+            float u = .25f;
+            while (u <= 9 && !walk(u)) u += .25f;
+            if (u <= 9) {
+              float v = u;
+              while (v < u + 3 && walk(v + .25f)) v += .25f;
+              at = at + out * ((u + v) * .5f);
+            }
+          }
           if (float u, v; const Underpass *k = r.dips ? gTown.cutAt(at.x, at.z) : nullptr)  // behind the low wall
             if (k->find(at.x, at.z, u, v) && fabsf(v) < k->W && k->zone(v) != Underpass::OUT) {
               const vec2 m = k->at(u, (v < 0 ? -1 : 1) * (k->R + k->W) * .5f);
@@ -397,9 +421,16 @@ struct WalkNet {
           while (p.size() > 1 && len(last - p.back()) < 3) p.pop_back();
           if (p.size() == 1 && len(last - p.back()) < 3.6f) return;
           p.push_back(last);
-          const auto n = strip(p, r.core() ? SIDE : TOWN, -w, w);
-          if (first) e[0].n[s] = n.front();
-          if (final) e[1].n[1 - s] = n.back();
+          int prev = -1;
+          for (size_t j = 1; j < p.size(); j++) {
+            if (asphalt((p[j - 1] + p[j]) * .5f)) { prev = -1; continue; }
+            if (prev < 0) prev = add(p[j - 1]);
+            if (first && j == 1) e[0].n[s] = prev;
+            const int next = add(p[j]);
+            join(prev, next, r.core() ? SIDE : TOWN, -w, w);
+            prev = next;
+          }
+          if (final) e[1].n[1 - s] = prev;
         };
         // Clip runs to the corners. A loose end has only the link back.
         if (steps.empty()) run(a, b);
@@ -437,7 +468,8 @@ struct WalkNet {
             if (turn(q.x) < turn(f.a)) g = &q;
           bool amid = false;  // from one median to the other: right through the middle of the crossing
           for (float q : inside[k]) amid |= turn(q) > .01f && turn(q) < turn(f.a);
-          const int l = amid ? -1 : g ? join(e.n[0], f.n[1], CROSS, -1.1f, 1.1f) : join(e.n[0], f.n[1], TOWN, -.4f, .4f);
+          if (!g && asphalt((node[e.n[0]].p + node[f.n[1]].p) * .5f)) amid = true;
+          const int l = amid ? -1 : g ? cross(e.n[0], f.n[1]) : join(e.n[0], f.n[1], TOWN, -.4f, .4f);
           if (g && l >= 0)
             for (int q : {l, l + 1}) link[q].nd = (int)k, link[q].ph = (int)g->y;
         }
@@ -460,7 +492,7 @@ struct WalkNet {
           if (right < 0 || left < 0) continue;
         }
         if (lit && gTown.uncrossed(r, Kit::Way(r.p).len_)) continue;  // nothing is painted there either
-        const int l = join(right, left, CROSS, -1.1f, 1.1f);
+        const int l = cross(right, left);
         if (l >= 0 && lit)
           for (int q : {l, l + 1}) link[q].nd = (int)k, link[q].ph = e.ph;
       }
