@@ -120,8 +120,10 @@ static void lastBite(Run &r, float dt) {  // he does not drive off before there 
   Vehicle *v = r.car(1);
   const Vehicle *his = r.his();
   if (v && len(v->v) < 5) r.still = std::max(0.f, r.still - dt / 6);  // everybody stands behind him at a stop sign
-  if (!v || r.k || len(flat(v->p - at(6634.7f, -636).at())) > 1.5f || (his && his->s().cls != VC_BICYCLE && len(his->v) > 2 && len(flat(his->p - v->p)) < 30)) return;
-  v->v = v->w = {0, 0, 0}, r.awayT = 0;
+  if (!v || r.m.get("off")) return;
+  if (his && his->s().cls != VC_BICYCLE && len(his->v) > 2 && len(flat(his->p - v->p)) < 30) return r.m.set("off", 1);
+  const vec3 p = at(6634.7f, -636).at();
+  v->p.x = p.x, v->p.z = p.z, v->v = v->w = {0, 0, 0}, r.awayT = 0;
   gDash.hint(his ? "He is on his last bite. Get behind him" : "Get a car first. He is on his last bite", .2f);
 }
 static bool thumps(Run &r, float) {  // number nine, through the wall
