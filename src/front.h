@@ -1306,7 +1306,8 @@ struct Front {
       ink.text(FN_BODY, 21, x + 74, yy, C(Ink::PAPER), N[i]);
       ink.box(vx, yy - std::min(15.f, optRow * .5f - 1), vw, std::min(30.f, optRow - 2), 6, C(on ? Ink::CAB : 0x24222a));
       ink.text(FN_CAPS, 17, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
-      for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
+      if (i != 8 || sim.on)  // ARCADE has no gearbox to choose
+        for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
       spots.push_back({x + 18, yy - optRow * .5f, w - 36, optRow, 200 + i});
     }
     ink.fit(FN_BODY, 15, x + 74, y + 94 + (OPT_N - 1) * optRow + optRow * .5f + 8, C(Ink::DUST), "How fast it ran, and where in the program and the city it broke, with version and machine. Never your name, account or files.", w - 104);
