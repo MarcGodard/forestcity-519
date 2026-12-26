@@ -1179,7 +1179,7 @@ struct Player {
         if (life.npc[i].on && life.npc[i].rag < 0) {
           const vec3 e = life.npc[i].p + vec3{0, 1.1f, 0} - o;
           const float s = dot(e, f), off = len(e - f * s) / (.35f + help * s);
-          if (s > 3 && s < far_ && off < best && W.clear(o + e * .02f, o + e)) best = off, who = i;
+          if (s > 3 && s < far_ && off < best && W.clear(o + e * .02f, o + e) && std::min(carsRay(o, norm(e), len(e), nullptr, skip), landRay(o, norm(e), len(e))) > len(e) - 1) best = off, who = i;
         }
     if (who < 0) return o + f * t;
     const vec3 p = life.npc[who].p;
@@ -1202,12 +1202,12 @@ struct Player {
 
   // One bullet from anybody's gun. by is a DriverKind (0 the player), self the pedestrian who fired it, or -1. Returns how far it went.
   // Goes past people on the shooter's own side, who know to keep out of the line of fire.
-  float bullet(vec3 o, vec3 d, float range, float dmg, int by, int self, int *struck = nullptr, int *felled = nullptr) {  // struck: the vehicle it went into, or -1; felled: the person
+  float bullet(vec3 o, vec3 d, float range, float dmg, int by, int self, int *struck = nullptr, int *felled = nullptr, int own = -1) {  // struck: the vehicle it went into, or -1; felled: the person; own: the vehicle it is fired from
     int sol = -1, car = -1, npc = -1;
     float t = W.ray(o, d, range, true, &sol);  // before the land: asked for no more than sight() found, it names no solid
     if (const float land = W.sight(o, d, t, true); land < t) t = land, sol = -1;
     int c = -1;
-    float u = carsRay(o, d, t, &c);
+    float u = carsRay(o, d, t, &c, own);
     if (c >= 0) {
       t = u;
       car = c;
@@ -1854,7 +1854,7 @@ struct Player {
       shake = std::max(shake, .07f);
       const vec3 way = norm(d + r.dir() * .0018f);
       int hit = -1, who = -1;
-      const float got = bullet(m, way, std::min(300.f, t + 1), 1.3f, DR_PLAYER, -1, &hit, &who);
+      const float got = bullet(m, way, std::min(300.f, t + 1), 1.3f, DR_PLAYER, -1, &hit, &who, c.id);  // c.id: with the gun aft and low its end is within the box of the hull
       const vec3 p = m + way * got;
       if (bird) {
         air.hp -= .12f, fx.sparks(air.p, way * -3.f, 10);

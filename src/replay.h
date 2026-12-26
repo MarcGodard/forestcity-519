@@ -1515,7 +1515,7 @@ struct ModeCam {
     bool hood = false;
     if (vs) {
       seat += dt;
-      if (seat < 4 && freeT < 0 && sp <= 1.2f && !ended)
+      if (seat < 4 && freeT < 0 && sp <= 1.2f && !ended && !scope)
         yaw = wrapPi(yaw + clampf(wrapPi(s.heading - yaw) * (1 - expf(-2.6f * dt)), -2.4f * dt, 2.4f * dt) *
                                smooth(0, .5f, seat));  // just got in: round to the back of it
       const float up = qrot(vs->q, {0, 1, 0}).y, fw = dot(s.vel, F);
@@ -1524,8 +1524,8 @@ struct ModeCam {
       const bool tumble = up < .55f || spin > 3.2f;
       revT = fw < -2.2f && !tumble ? revT + dt : fw > .5f || sp < .3f ? 0 : revT;
       back = damp(back, revT > .8f ? 1 : 0, 5, dt);
-      if (freeT < 0 && sp > (tumble ? 4.f : 1.2f) && !ended) {
-        float a = revT > .8f && !scope ? s.heading + PI
+      if (freeT < 0 && sp > (tumble ? 4.f : 1.2f) && !ended && !scope) {  // a sight stays where he has put it
+        float a = revT > .8f ? s.heading + PI
                              : lerpAng(s.heading, atan2f(s.vel.z, s.vel.x),
                                        tumble   ? 1.f
                                        : sp > 4 ? .5f
