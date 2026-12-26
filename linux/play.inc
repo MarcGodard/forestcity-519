@@ -33,6 +33,7 @@
 //   deeds  what the good deeds are doing, twice a second (give a span)
 //   inroad=k,n  part k of n: drives every lane and tells of anything solid but a prop on it, or a wall of a building over it
 //   plays  rolls round every playground on its concrete and up its slide, and tells what would stop a board
+//   letters, letters=1  the shops whose name is not on the building, hidden, cut or larger than its board, see letters.inc
 //   churches  walks in at every door of every church and up to the altar
 //   resume  goes on with the game saved in $GRIDLOCK_SAVES    games  the page of the saved games    game=i  plays the one in place i; game=i,1 a new one there    dump=n  all that one game could inherit from another, into $GRIDLOCK_SAVES/dumpn.txt
 //   rink=1  ice on every road    stop  how far his vehicle goes from here on until it stands (give a span)    icy=n  to the n-th place near here where ice lies, facing along the road; -1 how much of the roads round here can freeze
@@ -151,6 +152,8 @@
 //   story=m  job m of the story begins where he stands
 //   without=k  leaves parts out from then on, k: the sum of Cost::Off    glide=x,z,up,v  takes his vehicle in a straight line to x, z at v m/s, there up m above the ground (give a span)    textures  what lies on the card
 //   drivejob, yards  the same jobs from the seat, by the keys, see pilot.inc
+//   trackside, trainlog  a place beside a railway line, and how the train there does, see army.inc
+//   range  how many rounds police take, see army.inc    view=k,a,p  camera k, as with C, looks a degrees to the right of his nose and p up (give a span)
 //   docks, tradeto, riglane, backup, towto, towhook, towside, towman, towdrop, towgap, sweepall, binrun, tradeset, tradepick, tradelog, tradehurt  the work of trades.h, see trades.inc
 //   rider  what is heard as if he sat in the last thing put, a bus
 //   voice=k,x  one sound now: 0 somebody mows (x: dBA here), 1 the nearest church rings x times, 2 that share of the newer cars is electric, 3 that share of the cars has the radio on for the whole street, 4 he turns to the station heard last, 7 real lines of station x in real time, and what is open when, 8 real lines from here on (with the word real), 9 the option music on or off, 100 + a Run (over a span) or 200 + an Sfx eight metres ahead
@@ -163,6 +166,7 @@
 #include "listen.inc"
 #include "buses.inc"
 #include "speedway.inc"
+#include "letters.inc"
 struct Take {
   static inline int woundOf = -1;
   static inline int clean = 0;  // from the line "clean k": nothing written over the picture; k: so many times the points in either direction, averaged down
@@ -225,7 +229,7 @@ struct Take {
         {"u", K_TRE},  {"i", K_HARD},  {"o", K_IMP},  {"n", K_INDY},      {"m", K_METHOD},    {"z", K_REPLAY}, {"c", K_CAM}, {"r", K_RESET},
         {"f", K_ENTER}, {"g", K_BOARD}, {"h", K_HORN}, {"e", K_ACT},      {"q", K_Q},         {"x", K_X},    {"v", K_V},    {"t", K_T},
         {"1", K_1},    {"2", K_2},     {"3", K_3},    {"4", K_4},         {"5", K_5},         {"ok", K_OK},  {"shift", K_MANUAL},
-        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}, {"b", K_MUSIC}};
+        {"fire", K_FIRE}, {"aim", K_AIM}, {"esc", K_PAUSE}, {"tab", K_HELP}, {"y", K_CLIP}, {"0", K_WRONG}, {"b", K_MUSIC}};
     for (auto &q : k)
       if (s == q.first) return q.second;
     return -1;
@@ -258,6 +262,7 @@ struct Take {
   }
   std::string wire0;
   Listen heard;
+  double tellMs = 0;
   bool real = false;
   // Everything one game could inherit from another: its save, and what no save holds.
   void dump(int k) {
@@ -436,6 +441,7 @@ struct Take {
 #include "beam.inc"
 #include "trades.inc"
 #include "pilot.inc"
+#include "army.inc"
   static void nudge(int id, float v) {
     cars.v[id].v = cars.v[id].fwd() * v;
     if (Bike &b = gBikes[id]; cars.v[id].s().cls != VC_CAR && b.gen == cars.v[id].gen) b.s = v, b.lastV = cars.v[id].v;  // or it is taken for a blow
@@ -797,6 +803,8 @@ struct Take {
         }
       }
       fprintf(stderr, "plays: %d pits, %.0f m round them, %.0f m of it concrete, %d with next to none, %d where something stops a board; %d slides, %d not to be ridden\n", pits, run, hard, bare, bad, slides, steep);
+    } else if (c.what == "letters") {
+      Letters::run(n[0] > 0);
     } else if (c.what == "churches") {
       int n_ = 0, built = 0, open = 0, doors = 0, bad = 0;
       for (auto &q : gTown.poi) {
@@ -836,6 +844,8 @@ struct Take {
         }
       }
       fprintf(stderr, "churches: %d, %d built as such, %d to walk into by %d doors, %d of them no good\n", n_, built, open, doors, bad);
+    } else if (c.what == "trackside") {
+      trackside(n);
     } else if (c.what == "train") {
       if (!trains.built) trains.build();
       const float h0 = gEnv.hour, lead = n[3] * Env::FAST / 60;
@@ -2314,6 +2324,8 @@ struct Take {
           if (k++ % 30 == 0) fprintf(stderr, "rail: t %.1f on %d car %d at %.2f %.2f %.2f, train %.1f m/s, rode %.0f, mode %d hp %.2f cash %ld, he %.1f %.1f %.1f, hour %.2f rail %.2f, room %.2f, rails %.1f m off, says %s\n", gTime, gRail.on, gRail.car, rails.l.x, rails.l.y, rails.l.z, rails.t.v, rails.rode, (int)hero.mode, hero.hp, (long)hero.cash, hero.p.x, hero.p.y, hero.p.z, gEnv.hour, gEnv.railHour(), gRail.on ? rails.room() : 0.f, *std::min_element(trains.nearD, trains.nearD + trains.line.size()), gDash.tip.c_str());
         } else if (c.what == "taleplay") {
           if (!taleDrives()) tales(c, want);
+        } else if (c.what == "talemat") {
+          tales(c);
         } else if (c.what == "talelog") {
           if (i % 60 == 0) tales(c);
         } else if (c.what == "giglog") {
@@ -2345,6 +2357,13 @@ struct Take {
           binRun(i);
         } else if (c.what == "sweepall") {
           sweepAll(c.n[0], 1 / 60.f);
+        } else if (c.what == "view") {
+          const float a = (hero.veh >= 0 ? cars.v[hero.veh].yaw() : hero.yaw) + c.n[1] * PI / 180;
+          mcam.mode = (int)c.n[0], mcam.yaw = a, mcam.pitch = c.n[2] * -PI / 180, mcam.freeT = 2;
+        } else if (c.what == "trainlog") {
+          if (i % std::max(1, (int)(c.n[0] * 60)) == 0) trainLog(t);
+        } else if (c.what == "range") {
+          range.step(c, t, want);
         } else if (c.what == "towgap") {
           towGap(t, t + 1 / 60.f >= std::min(secs, c.b) - 1e-4f);
         } else if (c.what == "tradelog") {
@@ -3658,7 +3677,9 @@ struct Take {
       else
         began = now() - i / 60.;
       const double t0 = now();
+      if (report.able()) speed.picture(t0, tellMs, R.gpuMs, game.mode == Game::PLAY, w, h, 60);  // else no script could try the reports
       View v = game.advance(dt, !test);
+      tellMs = (now() - t0) * 1000;
       if (hears) heard.hear(dt);
       if (strolls && !gShown.empty()) {
         vec3 mid{};
@@ -3688,7 +3709,7 @@ struct Take {
         v = View();
         v.eye = {n[0], n[1] + (gTown.on ? gTown.lift(n[0], n[2]) : 0), n[2]};
         v.at = v.eye + vec3{cosf(a) * cosf(p), sinf(p), sinf(a) * cosf(p)} * 10.f;
-        player.camEye = mcam.eye = cam.eye = v.eye, mcam.yaw = cam.yaw = a, hero.look = norm(v.at - v.eye);
+        player.camEye = mcam.eye = cam.eye = v.eye, mcam.yaw = cam.yaw = a, hero.look = player.camLook = norm(v.at - v.eye);
       }
       if (aboard) {
         const auto &a = traffic.ag[with];
@@ -3707,7 +3728,7 @@ struct Take {
         }
       }
       if (lens > 0) v.fov = lens;
-      if (from || eye) sim.glass = false;  // no mirror of the car he sits in
+      if (from || eye) sim.glass = sim.scope = false;  // no mirror of the car he sits in
       if (hide) game.shown.flags = (game.shown.flags | SNF_HIDE) & ~SNF_BOARD;
       if (test) {
         bench.picture(v, w, h);
