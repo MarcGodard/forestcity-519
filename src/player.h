@@ -38,6 +38,10 @@ struct Player {
   const Clip *clip = nullptr;
   float clock = 0, actT = 0, actD = 0, sinceMode = 0, deckBuf = 0, shake = 0, phase = 0, vy = 0, visY = 0, lean = 0, acc = 0, idleT = 0, footL = 0, footR = 0,
         airT = 0, airTop = 0, windedT = 0, aimW = 0, kick = 0, fireT = 0, holdT = 0, flashT = 0, fadeT = 0, dip = 0, heldT = 0, poleT = 0, poleS = 0;
+  vec3 lever[2];  // where his hands are when he works something that stands beside him: set leverOn each tick, see trades_tow.inc
+  vec3 leverEye;
+  bool leverOn = false;
+  float leverW = 0;
   vec3 hv, heldP;
   bool ground = true, queued = false, struck = false, board = true, sneaking = false;
   int combo = 0, idleClip = -1, plat = -1;
@@ -648,7 +652,11 @@ struct Player {
   static bool iced() { return gTown.on && gEnv.temp < 3 && W.ground(hero.p.x, hero.p.z, hero.p.y + .1f).surf == SF_ASPHALT; }
   // How fast his breath comes back: slower in the cold, unless he is dressed for it.
   static float breath() { return gTown.on && !gear.on(Gear::COAT) ? lerp(1.f, .5f, smooth(0, -8, gEnv.temp)) : 1.f; }
-  vec3 guide{0, 0, 0};  // he walks by himself, this way, see deeds.h. Any key of his own ends it
+  vec3 guide{0, 0, 0};  // he walks by himself, this way
+  bool led = false, more = false;
+  // For one tick: whoever wants him to go on says so in every one, as deeds.h and trades_tow.inc do, and all else ends it by itself. `led` tells them
+  // whether he did, or a key of his own has stopped him.
+  void lead(vec3 way) { guide = way, more = true; }
   vec3 wish(const Input &in) const {
     if (dot(guide, guide) > 0) return guide;
     vec3 c = norm(flat(hero.look)), w = c * in.along() + vec3{-c.z, 0, c.x} * in.across();
@@ -657,6 +665,7 @@ struct Player {
   }
   void onFoot(const Input &in, float dt) {
     if (in.hit[K_UP] || in.hit[K_DOWN] || in.hit[K_LEFT] || in.hit[K_RIGHT] || in.hit[K_OLLIE] || in.hit[K_ENTER] || in.hit[K_BOARD]) guide = {0, 0, 0};
+    led = dot(guide, guide) > 0;
     if (in.hit[K_RESET] && ground && act == A_MOVE && len(hv) < .6f && sinceMode > 1) {
       vec3 p = hero.p;
       float y = hero.yaw;
@@ -2274,6 +2283,8 @@ struct Player {
   }
 
   void step(const Input &in, float dt) {
+    if (!more) guide = {0, 0, 0};
+    more = led = false;
     clock += dt;
     sinceMode += dt;
     shake = damp(shake, 0, 5, dt);
@@ -2409,7 +2420,7 @@ struct Player {
       if (aimW > .02f) aimPose(o, aimDir, hero.weapon == WP_SMG, aimW, kick);
       return o;
     }
-    if (idleClip >= 0 && act == A_MOVE) return poseBody(b, hero.yaw, keyAt(idler(), actT), look, grip);
+    if (idleClip >= 0 && act == A_MOVE && leverW < .02f) return poseBody(b, hero.yaw, keyAt(idler(), actT), look, grip);
     BodyIn o = moveBody(b, hero.yaw, m, look, clock);
     float gl = 0, gr = 0;
     if (ground && plat < 0) {
@@ -2431,7 +2442,9 @@ struct Player {
       o.spine = norm(o.spine - flat(slope) * .35f);
       for (int q = 0; q < 2; q++) (q ? o.haR : o.haL) += U * .28f + cross(F, U) * (q ? .24f : -.24f);
     }
-    if (grip > 0 && aimW < .5f)
+    if (leverW > .02f)
+      for (int q = 0; q < 2; q++) reachTo(o, q, lever[q], -U + cross(F, U) * (q ? .5f : -.5f), leverW, U * -.11f * leverW), o.look = norm(lerp(o.look, norm(leverEye - b - U * 1.6f), .7f * leverW));
+    if (grip > 0 && aimW < .5f && leverW < .5f)
       for (int q = 0; q < 2; q++)
         if (q || hero.weapon == WP_SMG) {
           if (hero.weapon == WP_SMG) {
@@ -2498,8 +2511,9 @@ struct Player {
     return poseBody(b, hero.yaw, k, look);
   }
   void pose(float dt) {
+    leverW = damp(leverW, leverOn && hero.mode == PM_FOOT && act == A_MOVE ? 1.f : 0.f, 7, dt), leverOn = false;
     const bool busy =
-        hero.mode != PM_FOOT || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || hero.weapon == WP_SMG || hero.busted || aimW > .2f;
+        hero.mode != PM_FOOT || leverW > .2f || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || hero.weapon == WP_SMG || hero.busted || aimW > .2f;
     stowT = busy && !(hero.mode == PM_ENTER && stage == S_WALK) ? .8f : stowT - dt;
     stow = damp(stow, stowT > 0 ? 1 : 0, 11, dt);
     if (hero.mode == PM_RAGDOLL) {
@@ -2597,7 +2611,10 @@ struct Player {
     quat q0 = qbasis(a, n);
     a = norm(up + rt * .35f);
     n = norm(projPlane(-f, a));
-    vec3 p1 = j[J_CHEST] - f * (pack ? .30f : .155f) - up * (hero.mode == PM_SWIM ? .20f : .05f);
+    // Without a pack it leans on his back with all four wheels. They are a hand apart on each side of the spine, where the back is already rounder, and so
+    // low that the upper pair is below the neck, where it falls away.
+    const float back = (torso(.36f, look.fem).z * (look.topT == 5 ? 1.12f : 1.08f) * look.bulk * .82f + (look.topT == 5 ? .018f : .006f)) * look.scale;
+    vec3 p1 = j[J_CHEST] - f * (pack ? .30f : back) - up * (hero.mode == PM_SWIM ? .20f : pack ? .05f : .13f * look.scale);
     float w = pack ? 1 : smooth(0, 1, stow);
     p = lerp(p0, p1, w) - (rt + f * .5f) * (.20f * sinf(PI * w));
     q = qlerp(q0, qbasis(a, n), w);

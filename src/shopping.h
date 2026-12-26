@@ -84,7 +84,7 @@ struct Shopping {
   }
   static bool bank(const TownHouse::Shop &s) { return s.trade == 'O' && isBank(gTown.text(s.name)); }  // the pack has them as offices that sell nothing. A capital: a chain, and so an invented name
   static bool doorOf(const TownHouse &h, const Town::Shop &s, Door &o) {
-    const char k = s.sells ? s.sells : bank(s) ? 'm' : 0;
+    const char k = s.sells == 'k' ? 0 : s.sells ? s.sells : bank(s) ? 'm' : 0;  // 'k', jewels and loans: these are real shops with their real names, only invented ones sell arms
     if ((!k && s.week < 0) || s.wall >= (int)h.p.size()) return false;
     const vec2 a = h.p[(s.wall + 1) % h.p.size()], b = h.p[s.wall], d = norm(b - a), q = a + (b - a) * s.x + d * Kit::doorOff(s, len(b - a));
     o = {{q.x - d.y * .9f, gTown.lift(q.x - d.y * .9f, q.y + d.x * .9f) + 1, q.y + d.x * .9f}, k, s.name, (uint32_t)(s.name * 2654435761u + (uint32_t)(q.x * 3)), atan2f(d.x, -d.y), s.week < 0 ? nullptr : &gTown.weeks[s.week]};
@@ -144,7 +144,7 @@ struct Shopping {
     for (auto &d : door) {
       const float l = len(flat(d.p - hero.p));
       if (d.sells == 'm' && l < 60) beacons.add(d.p, .7f, GOLD, false);
-      if (d.sells && strchr("xaswhpk", d.sells) && l < 90) gDash.blip(d.p, d.sells == 'x' ? 0xf5c22a : d.sells == 'a' ? 0x6ab0ff : d.sells == 'p' ? 0x6ae08a : 0xe8e4da, d.sells == 'x' ? BI_CAR : d.sells == 'k' || d.sells == 's' ? BI_GUN : BI_DOT);
+      if (d.sells && strchr("xaswhp", d.sells) && l < 90) gDash.blip(d.p, d.sells == 'x' ? 0xf5c22a : d.sells == 'a' ? 0x6ab0ff : d.sells == 'p' ? 0x6ae08a : 0xe8e4da, d.sells == 'x' ? BI_CAR : BI_DOT);
       const bool drive = d.sells == 'a' && missions.cur != Missions::TRADE && c && c->s().cls != VC_BICYCLE;
       if (!foot && !drive) continue;
       const float r = drive ? l - 9 : l;
@@ -244,12 +244,6 @@ struct Shopping {
         else handed(q.k);
         break;
       }
-      case 'k':
-        if (s & 1) {
-          if (offer("a pistol, no papers", 300)) places.take(PU_PISTOL), sold("YOU WERE NEVER HERE", name);
-        } else if (offer("a vest", 250, hero.armor < .99f, "you are wearing one"))
-          places.take(PU_ARMOR), sold("SNUG", name);
-        break;
       case 'a':
         if (!c) {
           gDash.hint(label + ": drive up in a car and it gets fixed", .2f);
