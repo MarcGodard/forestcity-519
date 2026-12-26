@@ -44,12 +44,19 @@ def waves(g, still, far, high):
     return unary_union([q if q.is_valid else q.buffer(0) for q in o])
 
 
-def wobble(g, far):
+def wobble(g, far, tile=None):
     """No side of an outline longer than that. The new corners stand two centimetres off the line, by turns: the triangulation throws away what lies on it. The same ones whichever way
-    round it is told: two areas share a border."""
+    round it is told: two areas share a border. Along the edge of a tile a corner every two metres: the tile beside it may have other rings."""
+    def seam(a, b):
+        for k in (0, 1):
+            if a[k] == b[k] and min(abs(a[k] - tile[k]), abs(a[k] - tile[k] - tile[2])) < 1e-6:
+                t = np.arange(math.floor(min(a[1 - k], b[1 - k]) / 2) * 2 + 2, max(a[1 - k], b[1 - k]) - .02, 2); t = t[t > min(a[1 - k], b[1 - k]) + .02]
+                if b[1 - k] < a[1 - k]: t = t[::-1]
+                return [a] + [np.array((a[0], v) if k == 0 else (v, a[1])) for v in t]
     def ring(r):
         C = np.array(r.coords); o = []
         for a, b in zip(C, C[1:]):
+            if tile and (e := seam(a, b)): o += e; continue
             n = max(1, int(math.ceil(math.dist(a, b) / far))); d = (b - a) / max(math.dist(a, b), 1e-9); w = np.array([-d[1], d[0]]); back = tuple(b) < tuple(a); w = -w if back else w
             o += [a + (b - a) * i / n + w * (.022 * ((n - i if back else i) % 2 * 2 - 1) if i else 0) for i in range(n)]
         return o
@@ -59,19 +66,25 @@ def wobble(g, far):
 class Quays:
     """Walls the city built along a river, on the line where they stand: before them low ground down to the water, behind them the land as it is."""
     def __init__(s, lines, water):
-        s.lines = []; s.front = s.back = Polygon(); s.faces = []
+        s.lines = []; s.front = s.back = Polygon(); s.open = LineString()
         if water.is_empty or not lines: return
-        reach = [max(water.distance(Point(p)) for p in l.segmentize(6).coords) + .6 for l in lines]
-        area = unary_union([l.buffer(r, cap_style=2) for l, r in zip(lines, reach)]).difference(water)
-        part = list(areas(area.difference(unary_union([l.buffer(.012, cap_style=3) for l in lines]))))
-        low = [p for p in part if p.distance(water) < .05 and p.area > 1.5]; ids = {id(p) for p in low}
-        s.front = unary_union([p.buffer(.013, join_style=2) for p in low]).difference(water) if low else Polygon(); s.back = unary_union([p for p in part if id(p) not in ids] or [Polygon()]); s.lines = lines; shapely.prepare(s.front)
+        s.lines = lines; all_ = unary_union(lines); shapely.prepare(all_); F = []; B = []
+        for l in lines:  # strip by strip from the wall to the nearest water, never past another wall; and as far back as a bank could reach
+            P = np.array(l.segmentize(2).coords); q = np.array([x.coords[1] for x in shapely.shortest_line(shapely.points(P), water)]); d = np.hypot(*(q - P).T)
+            t = np.gradient(P, axis=0); n = np.column_stack([-t[:, 1], t[:, 0]]) / np.maximum(np.hypot(*t.T), 1e-6)[:, None]
+            n *= np.where(shapely.distance(shapely.points(P + n), water) < shapely.distance(shapely.points(P - n), water), 1, -1)[:, None]  # to the water
+            see = (d < .1) | ~shapely.intersects(shapely.linestrings(np.stack([P + (q - P) * np.minimum(.06 / np.maximum(d, .06), 1)[:, None], q], 1)), all_)
+            see &= d < 30; u = np.where((see & (d > .3))[:, None], (q - P) / np.maximum(d, .3)[:, None], n); far = P - u * 28
+            for k in range(len(P) - 1):
+                if see[k] and see[k + 1] and max(d[k], d[k + 1]) > .1: F.append(MultiPoint([P[k], P[k + 1], q[k + 1], q[k]]).convex_hull if d[k] + d[k + 1] > .3 and math.dist(q[k], q[k + 1]) < 6 else Polygon([P[k], P[k + 1], q[k + 1], q[k]]).buffer(0))
+                B.append(Polygon([P[k], P[k + 1], far[k + 1], far[k]]).buffer(0))
+        f = unary_union([g.buffer(.002) for g in F if g.area > 0]) if F else Polygon()
+        s.front = unary_union([g for g in areas(f.difference(water)) if g.area > .5] or [Polygon()]); s.back = unary_union([b for b in B if not b.is_empty] or [Polygon()]).difference(unary_union([s.front, water]))
+        s.open = s.front.boundary.difference(unary_union([all_, water]).buffer(.15)) if not s.front.is_empty else LineString(); shapely.prepare(s.front)
 
     def share(s, P):
-        """0 at the ends of a wall, 1 from some metres on: how much of the low ground before it there is."""
-        o = np.zeros(len(P))
-        for l in s.lines: t = shapely.line_locate_point(l, P); o = np.where(shapely.distance(l, P) < 40, np.maximum(o, np.clip(np.minimum(t, l.length - t) / min(5, l.length / 3), 0, 1)), o)
-        return o
+        """How much of the low ground there is: all of it before the wall, and less and less towards where its strip ends in a lawn, or there would be a step."""
+        return np.ones(len(P)) if s.open.is_empty else np.clip(shapely.distance(P, s.open) / 5, 0, 1)
 
 
 class Shore:
@@ -92,6 +105,9 @@ class Shore:
             rest = quays.front.difference(unary_union(s.zone)) if s.zone else quays.front
             s.zone += [wobble(p, s.long) for p in areas(rest)]
         s.all = unary_union(s.zone) if s.zone else Polygon()
+        cut = [g for g in areas(safe(shapely.difference, s.all, hard.buffer(.02))) if g.distance(water) > .1]  # beyond a path along the water no bank goes on: that would be a pit behind it
+        if cut:
+            cut = unary_union(cut); s.hard = unary_union([hard, cut]); shapely.prepare(s.hard); s.zone = [safe(shapely.difference, z, cut) for z in s.zone]; s.all = safe(shapely.difference, s.all, cut)
 
     def deep(s, q): return np.maximum(s.land.at(q[:, 0], q[:, 1], s.land.depth), 0)
 

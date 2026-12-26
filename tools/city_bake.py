@@ -1,7 +1,7 @@
 #!/usr/bin/env -S uv run --script
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["shapely>=2.1", "numpy", "mapbox-earcut", "scipy", "pillow", "rasterio"]
+# dependencies = ["shapely>=2.1", "numpy", "mapbox-earcut", "scipy", "pillow", "rasterio", "zopfli"]
 # ///
 """Turn citydata/<name>/*.json (tools/city_fetch.py) into cities/<name>.city, the file the game reads.
 
@@ -583,6 +583,7 @@ def grounds(c, A, B, roads):
     gone = [k for k in ("lotedge", "lotmark", "wild") if k in c.cfg.get("open", {}) and not os.path.exists(f"{ROOT}/citydata/{c.name}/open/{k}.json")]
     if gone: sys.exit(f"citydata/{c.name}/open lacks {', '.join(gone)}: industrial land would lose its yards or trees. First: python3 -I tools/city_open.py {c.name} {' '.join(gone)}")
     if edge: yard, lane = yards.lay(plant + shop + c.waste, {"edge": edge, "drive": line("drive"), "mark": [Point(c.xy(*l[0])) for _, l in opened(c.name, "lotmark")], "house": halls, "street": c.asphalt, "rail": [LineString(c.rail.xy[w["n"]]) for w in c.rail.way if not w["tunnel"]]}, lambda: Pool(CORES))
+    works = [g for g in lane if not len(ht.query(g, predicate="dwithin", distance=25))]; A["earth"] += works; lane = [g for g in lane if not any(g is w for w in works)]  # a drive to no building: a track for diggers, as round the new channel of Mud Creek
     had = STRtree(A["lot"]); share = lambda g: sum(A["lot"][i].intersection(g).area for i in had.query(g, predicate="intersects")) / g.area
     park = [g for g in yard if 300 < g.area < 9000 and share(g) < .3 and len(ht.query(g, predicate="dwithin", distance=25))]; yt = STRtree(yard + lane + A["lot"])
     def close(g, bare, drawn): on = [halls[i] for i in ht.query(g, predicate="intersects")]; return list(polys(cut(yards.apron(on, [drawn if len(yt.query(h, predicate="dwithin", distance=6)) else bare for h in on]), g)))
@@ -1026,8 +1027,8 @@ def tile(ij):
     banks = None
     if not water.is_empty and G.land.on:
         firm = U([shapely.make_valid(g) for g in pick("firm", M)]); rails = [l.buffer(3.2, cap_style=2) for l in pick("rail", M)]
-        quays = shore.Quays([l for l, _ in pick("quay", M) if l.length > 3], water)
-        level = [q for q in (road, serv, walk, gravel, bank, lot, pit, slab, pave, less(dirt, span), blds.buffer(1), dip.buffer(.8), held, less(less(path, span).buffer(.5), quays.front), firm, quays.back, *[g for g, _ in heads], *rails, *[survey.strip(r, 6) for r in low if r["rank"] == 0]) if not q.is_empty]
+        quays = shore.Quays([l for l, _ in pick("quay", M) if l.length > 3 and (l.length > 40 or path.is_empty or not shore.Quays([l], water).front.intersects(path))], water)  # a short one behind a path would press a dent into it
+        level = [q for q in (road, serv, walk, gravel, U(pick("earth", M)), bank, lot, pit, slab, pave, less(dirt, span), blds.buffer(1), dip.buffer(.8), held, less(less(path, span).buffer(.5), quays.front), firm, quays.back, *[g for g, _ in heads], *rails, *[survey.strip(r, 6) for r in low if r["rank"] == 0]) if not q.is_empty]
         thin = U([l.buffer(w / 2 + .3) for l, w in lines]); shapely.prepare(thin)
         small = not pick("water", M) and all(w < 3 for _, w in lines); banks = shore.Shore(G.land, water, unary_union(level) if level else Polygon(), G.land.bank_slope, small, lambda q: np.where(shapely.dwithin(shapely.points(q), thin, 12) if lines else False, 9.0, 18.0), quays)
         if banks.all.is_empty: banks = None
@@ -1035,7 +1036,7 @@ def tile(ij):
     def corners(k, g, low_=False):
         v, ix = V[k, low_]; R = [np.array(g.exterior.coords)[:-1]] + [np.array(h.coords)[:-1] for h in g.interiors]; P = np.concatenate(R); e = np.cumsum([len(r) for r in R]).astype(np.uint32)
         if low_:  # from one side of a ring to the other, not along it: a triangle with all its corners on one line of a slope is a terrace. A long border is cut up, or a splinter beside it carries the depth of its far end along it: a crack
-            t = shapely.get_coordinates(shapely.get_parts(shapely.constrained_delaunay_triangles(shore.wobble(g, banks.long * 1.1)))).reshape(-1, 4, 2)[:, :3].reshape(-1, 2); P = t; t = np.arange(len(t))
+            t = shapely.get_coordinates(shapely.get_parts(shapely.constrained_delaunay_triangles(shore.wobble(g, banks.long * 1.1, (x0, z0, T))))).reshape(-1, 4, 2)[:, :3].reshape(-1, 2); P = t; t = np.arange(len(t))
         else:
             try: t = earcut.triangulate_float64(P, e)
             except Exception: return
@@ -1060,10 +1061,10 @@ def tile(ij):
             continue
         trail = banks and k == PATH and not quays.front.is_empty and g.intersects(quays.front)  # one that runs on the low ground before a wall
         if banks and (k in SOFT or trail) and not under:
-            if trail: h = less(cut(g, quays.front), span); parts, g = banks.split(h)[0], less(g, h)
+            if trail: h = less(cut(g, quays.front), span); parts, r_ = banks.split(h); g = unary_union([less(g, h), r_])
             else: parts, g = banks.split(g)
             for p, f in parts:
-                if (banks.low if f else banks.drop)(shapely.get_coordinates(p)).max() < .03: corners(k, p); continue
+                if (banks.low if f else banks.drop)(shapely.get_coordinates(p.boundary.segmentize(6))).max() < .03: corners(k, p); continue
                 corners(GRASS if k == PAVED else k, p, 1 + f); sunk.append(p)  # a yard as the map has it ends where the bank begins
         for p in polys(g.simplify(.06, preserve_topology=True)): corners(k, p)
     if sunk:
@@ -1463,6 +1464,22 @@ def stalls(g):  # of one parking lot
     except shapely.errors.GEOSException: return []
 
 
+def tighter(d):
+    if not d: return d
+    import zopfli.zlib
+    u = zlib.decompress(d); return min(zopfli.zlib.compress(u, numiterations=5), d, key=len)
+
+
+def squeeze(path):
+    """The same tiles in 4 % fewer bytes, any zlib reads them: takes minutes, so once, at the very end. GitHub refuses a file of 100 MB."""
+    with open(path, "rb") as f: a = f.read()
+    at = 16 + struct.unpack_from("<I", a, 12)[0]; n = (struct.unpack_from("<I", a, at)[0] - at) // 12; D = np.frombuffer(a, "<u4", 3 * n, at).reshape(-1, 3).copy()
+    with Pool(CORES) as p: body = p.map(tighter, [a[q:q + l] for q, l, _ in D.tolist()], 16)
+    D[:, 1] = [len(d) for d in body]; D[:, 0] = at + 12 * n + np.concatenate([[0], np.cumsum(D[:-1, 1].astype(np.int64))])
+    with open(path + ".tmp", "wb") as f: f.write(a[:at] + D.astype("<u4").tobytes()); f.writelines(body)
+    os.replace(path + ".tmp", path); print(f"{path} {len(a) / 1e6:.1f} MB, squeezed {os.path.getsize(path) / 1e6:.1f} MB")
+
+
 def by_town(c, p):
     """A street or a lot is about, and no water but the creek's own: where such a creek ends there is a pipe."""
     near = lambda k, d: (t := c.tree[k][0]) is not None and len(t.query(Point(p), predicate="dwithin", distance=d)) > 0
@@ -1805,6 +1822,7 @@ def main():
         f.write(dirb); f.writelines(body)
     os.rename(p + ".tmp", p)
     signs.put(name); overhead.put(name); barred.put(name); transit.bake(name)  # into the pack as it is now, the last one beside it; each also works alone
+    squeeze(f"{ROOT}/cities/{name}.city"); say("squeezed")
     say(p, f"{os.path.getsize(p) / 1e6:.1f} MB, header {len(z) / 1e6:.1f} MB")
 
 
