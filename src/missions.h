@@ -220,6 +220,13 @@ struct CastMember {
       }
     } else if (vanish)
       on = false;
+    if (hero.mode == PM_FOOT)  // he has a body: whoever walks into him goes round
+      if (const vec3 e = flat(hero.p - p); fabsf(hero.p.y - p.y) < 1.2f && len2(e) < .5f * .5f) {
+        vec3 q = p + (len(e) > .01f ? norm(e) : yawDir(yaw)) * .5f, n;
+        q.y = hero.p.y;
+        W.collide(q, .29f, .43f, 1.62f, n);
+        hero.p.x = q.x, hero.p.z = q.z;
+      }
     yaw = lerpAng(yaw, face, 1 - expf(-9 * dt));
     ph += sp * dt * TAU / cycleOf(look, sp);
     if (tick++ % 6 == 0) {
