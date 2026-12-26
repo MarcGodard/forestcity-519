@@ -1325,6 +1325,7 @@ struct Hud {
     }
     return y;
   }
+  float bigHi = 0;      // how far to the right it may reach
   bool bigLow = false;  // the front one came up while he drove: it stays in the left column even if he stops
   const Dash::Big *big(float dt, float &q, float &a) {
     if (gDash.big.empty()) {
@@ -1359,7 +1360,12 @@ struct Hud {
     const auto *front = big(dt, q, a);
     if (!front) return;
     const auto &b = *front;
-    const float X = ink.W * .5f, y = ink.H * .37f, room = ink.W * .82f;
+    const float y = ink.H * .37f;
+    float hi = ink.W * .91f;
+    for (auto &o : was)  // phone or timetable on the right: beside it
+      if (o.x > ink.W * .5f && o.y < y + 110 && o.y + o.h > y - 60) hi = std::min(hi, o.x - 52);  // the brush goes 44 past its words
+    bigHi = q > dt ? damp(bigHi, hi, 12, dt) : hi;
+    const float lo = ink.W * .09f, X = (lo + bigHi) * .5f, room = bigHi - lo;
     float z = 86, w = ink.width(FN_STEN, z, b.a);
     if (w > room) {
       z *= room / w;
