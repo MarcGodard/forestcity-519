@@ -2826,7 +2826,7 @@ struct Targets {
 
 struct Renderer : Targets {
   Night night;
-  static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 80, KITS = 40 /* customized cars in one picture */, KITROWS = 5;
+  static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 160, KITS = 40 /* customized cars in one picture */, KITROWS = 5;
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
   bool pack = false;
   float hor[32] = {};  // how high the buildings stand round the camera, see World::horizon

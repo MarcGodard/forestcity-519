@@ -469,7 +469,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   float speed() const { return dot(v, fwd()); }
   vec3 cg() const { return at({0, s().cgY, 0}); }
 };
-static const int VEH_MAX = 72, PED_HERO = 1000;  // PED_HERO: `who` of an EV_PED_HIT that struck the player; anyone else is an index into Snap::npc
+static const int VEH_MAX = 200, PED_HERO = 1000;  // PED_HERO: `who` of an EV_PED_HIT that struck the player; anyone else is an index into Snap::npc
 
 // What the replay needs to redraw a vehicle.
 struct VehS {
@@ -8534,11 +8534,14 @@ static float carRay(const Vehicle &c, vec3 o, vec3 d, float best) {  // distance
     return best;
   }
   box({-h.x, bot, car ? -h.z : -h.z * .6f}, {h.x, car ? belt : hi, car ? h.z : h.z * .6f});
-  if (car && hi - belt > .1f) {
-    float f = h.x, b = -h.x;
-    while (f > 0 && bodyTop(c.kind, f) < hi - .15f) f -= .08f;
-    while (b < 0 && bodyTop(c.kind, b) < hi - .15f) b += .08f;
-    box({b, belt - .05f, -h.z * .86f}, {f, hi, h.z * .86f});
+  if (car && hi - belt > .1f) {  // cabin in slices that follow the outline: a single box under the full roof let shots through both sloping screens. Not behind the cab of a work truck: it may be a bare deck
+    const int n = (int)ceilf(h.x * 2 / .16f);
+    const float w = h.x * 2 / n;
+    for (int i = 0, k; i < n; i = k) {
+      const float y = bodyTop(c.kind, -h.x + w * (i + .5f));
+      for (k = i + 1; k < n && fabsf(bodyTop(c.kind, -h.x + w * (k + .5f)) - y) < .01f;) k++;
+      if (y > belt && (c.kind != VK_WORK || w * i >= h.x)) box({-h.x + w * i, belt - .05f, -h.z * .86f}, {-h.x + w * k, y, h.z * .86f});
+    }
   }
   return best;
 }
