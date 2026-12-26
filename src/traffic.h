@@ -2551,10 +2551,11 @@ inline void Traffic::move(int i, float dt) {
   if (gTown.on && a.knot > 4 && a.squeeze <= 0 && a.bus < 0 && !a.rig) {  // two face to face: who came last goes back and lets the other one by, or he who has the room, and who is still at the line does so for a truck that needs his room to turn. A bus or a rig does not go back, so the other one does
     int f = a.foe >= 0 && a.foe < 1000 && ag[a.foe].foe == i ? a.foe : -1;
     for (int k = 0; k < (int)ag.size() && f < 0; k++)  // or somebody comes the other way whom he holds up while he stands behind another one, who cannot go back before he does
-      if (const Agent &o = ag[k]; o.on && o.foe == i && o.v < .3f && dot(a.dir, o.dir) < -.3f && len(o.p - a.p) < 20) f = k;
+      if (const Agent &o = ag[k]; o.on && o.foe == i && o.v < .3f && dot(a.dir, o.dir) < (a.knot > 5 ? .5f : -.3f) && len(o.p - a.p) < 20) f = k;  // after another second also one from the side: four who turn left lock the middle of a wide crossing in a ring
     const auto back = [&](int k) {  // metres that one can go back
       const Agent &o = ag[k];
-      return std::min({o.s + 1, space(o, k, -1) - .6f, trains.behind(o.plan[0], o.s - rearOf(o)), trains.behind(o.back[0], o.back[0] < 0 ? 0 : gMap.lane[o.back[0]].len + o.s - rearOf(o))});
+      const int q = o.back[0];  // from a short piece in the middle also over the one before
+      return std::min({o.s + (q < 0 ? 0 : gMap.lane[q].link || geo[q].tight ? gMap.lane[q].len : 1), space(o, k, -1) - .6f, trains.behind(o.plan[0], o.s - rearOf(o)), trains.behind(o.back[0], o.back[0] < 0 ? 0 : gMap.lane[o.back[0]].len + o.s - rearOf(o))});
     };
     if (f >= 0 && (gMap.lane[ag[f].plan[0]].link || geo[ag[f].plan[0]].tight) &&
         (l->link || geo[a.plan[0]].tight ? ag[f].ticket < a.ticket || ag[f].bus >= 0 || ag[f].rig || back(f) <= 1 : l->len - a.s < 12 && dot(a.dir, ag[f].dir) < .5f))
@@ -2563,28 +2564,33 @@ inline void Traffic::move(int i, float dt) {
   }
   if (a.knot > 6 && a.squeeze <= 0) a.squeeze = 6, a.knot = -4;  // he takes his turn whatever the rules say, slowly, and only where there is room
   a.slow = a.v < 1.5f ? a.slow + dt : std::max(0.f, a.slow - dt * (a.v > 5 ? 9 : 2));
-  if (a.back_ > 0) {  // a few steps straight back, to get out from behind something
+  if (a.back_ > 0) {  // a few steps back the way he came, to get out from behind something. Straight back out of a turn he would end up crosswise in the lanes of the others
     if (space(a, i, -1) < .5f) a.back_ = 0;  // somebody has come up behind him meanwhile
-    const float go = std::min(a.back_, 1.3f * dt), k = a.s;
+    const float go = std::min(a.back_, 1.3f * dt), wb = sp.axF - sp.axR;
     a.back_ -= go;
-    a.v = a.acc = 0;
-    a.F = a.F - a.dir * go;
-    a.T = a.T - a.dir * go;
-    a.p = a.p - a.dir * go;
-    vec3 p, d;
-    eval(a.plan[0], k, p, d);
-    if (k < .15f && a.back[0] >= 0) {
+    a.v = a.acc = a.latV = 0;
+    if (a.s < go + .1f && a.back[0] >= 0) {
       for (int q = WAY - 1; q > 0; q--) a.plan[q] = !gTown.on && q > 3 ? -1 : a.plan[q - 1];
       a.plan[0] = a.back[0];
       a.back[0] = a.back[1];
       a.back[1] = -1;
-      a.s = gMap.lane[a.plan[0]].len + k - go;
+      a.s += gMap.lane[a.plan[0]].len;
+    } else if (a.s < go + .1f) {
+      a.back_ = 0;
       return;
     }
-    a.s = std::max(.1f, k + dot(a.F - p, d));
-    eval(a.plan[0], a.s, p, d);
-    a.lat = dot(a.F - p, vec3{-d.z, 0, d.x});
-    a.latV = 0;
+    a.s -= go;
+    vec3 t, b, e;
+    along(a, 0, a.F, t);
+    a.F += vec3{-t.z, 0, t.x} * a.lat;
+    along(a, -wb, b, e);
+    b += vec3{-e.z, 0, e.x} * a.lat;
+    a.T = a.T - a.dir * go;
+    const vec3 w = b - a.T;
+    a.T += w * std::min(1.f, go * .6f / std::max(.01f, len(w)));  // the back wheels find the path again little by little
+    a.dir = norm(a.F - a.T);
+    a.T = a.F - a.dir * wb;
+    a.p = a.T - a.dir * sp.axR;
     a.odo -= go;
     a.lights = (a.lights & ~VL_BRAKE) | VL_REVERSE;
     return;
