@@ -277,8 +277,142 @@ struct Trains {
     t -= dw;
     return t < td ? .5f * a * t * t : half + v * (t - td);
   }
+  // ---- a train that has been shot at ----
+  // The table stays what it is for everybody. A train that brakes only loses time on it, as long as he plays alone: all of it follows from the moment it was hit, so a replay shows the same.
+  static constexpr float BRAKE = 1.1f, STAND = 75, START = 34;  // m/s2 of an emergency stop; seconds it stands and takes to get going again
+  struct Mark {
+    int car;
+    vec3 p, n;  // in the frame of that car
+    float r;
+  };
+  struct Hurt {
+    int id = -1, line = 0;
+    std::vector<double> stop;               // when the brakes went on, in hours of the rail clock
+    std::vector<Mark> mark;
+    std::vector<std::pair<int, float>> burn;  // car, seconds of smoke left: over 25 there are flames
+    bool rung = false;                        // the fire engine has been sent for
+  };
+  std::vector<Hurt> hurt;
+  static inline uint32_t (*engine)(vec3 p, float flames) = nullptr;  // sends one there: set to Fires::call() where fire.h is known
+  struct Struck {
+    int run = -1, car = 0;
+    vec3 p, n;
+  };
+  const Hurt *woundOf(int id) const {
+    for (auto &h : hurt)
+      if (h.id == id) return &h;
+    return nullptr;
+  }
+  static float lost(float t, float v, float &rate) {  // seconds behind the table, t after the brakes went on
+    rate = 1;
+    if (t <= 0) return 0;
+    const float T = std::max(1.f, v / BRAKE);
+    if (t < T) return rate = 1 - t / T, t * t / (2 * T);
+    if (t < T + STAND) return rate = 0, t - T * .5f;
+    const float u = t - T - STAND, was = T * .5f + STAND;
+    if (u < START) return rate = u / START, was + u - u * u / (2 * START);
+    return was + START * .5f;
+  }
+  // How far a round gets before it goes into a train, or best.
+  float ray(vec3 o, vec3 d, float best, Struck *hit = nullptr) const {
+    for (int i = 0; i < runs; i++) {
+      const Train &t = run[i];
+      const float s = nearS[t.line];
+      if (nearD[t.line] > 460 || t.head < s - 480 || t.tail() > s + 480) continue;
+      for (int j = std::max(0, nearest(t, s + 480)); j <= std::min(t.n() - 1, nearest(t, s - 480)); j++) {
+        if (const float m = t.mid(j); m < 10 || m > line[t.line].len() - 10) continue;
+        const Pose q = pose(t, j);
+        const vec3 e = q.c - o;
+        const float along = dot(e, d);
+        if (along < -12 || along > best + 12 || dot(e, e) - along * along > 150) continue;
+        const quat Q = qbasis(q.f, {0, 1, 0});
+        const vec3 a = qrot(qconj(Q), e * -1.f), v = qrot(qconj(Q), d);
+        const auto box = [&](vec3 lo, vec3 up) {
+          const float A[] = {a.x, a.y, a.z}, V[] = {v.x, v.y, v.z}, L[] = {lo.x, lo.y, lo.z}, U[] = {up.x, up.y, up.z};
+          float t0 = 0, t1 = best;
+          int k = -1;
+          for (int c = 0; c < 3; c++) {
+            if (fabsf(V[c]) < 1e-6f) {
+              if (A[c] < L[c] || A[c] > U[c]) return;
+              continue;
+            }
+            float x = (L[c] - A[c]) / V[c], y = (U[c] - A[c]) / V[c];
+            if (x > y) std::swap(x, y);
+            if (x > t0) t0 = x, k = c;
+            t1 = std::min(t1, y);
+          }
+          if (t0 > t1 || t0 >= best) return;
+          best = t0;
+          if (hit) *hit = {i, j, a + v * t0, k == 0 ? vec3{-sgn(v.x), 0, 0} : k == 1 ? vec3{0, -sgn(v.y), 0} : vec3{0, 0, -sgn(v.z)}};
+        };
+        if (j < t.locos) {
+          const float w = j ? -1.f : 1.f;  // the second one faces back
+          box({-10.3f, .9f, -1.5f}, {10.3f, 1.75f, 1.5f}), box({-9.6f, 1.7f, -.95f}, {9.6f, 4.15f, .95f});
+          box({std::min(w * 5.2f, w * 7.6f), 1.7f, -1.5f}, {std::max(w * 5.2f, w * 7.6f), 4.5f, 1.5f});
+        } else {
+          const int look = t.kind == COACHES ? (int)M_COACH : lookOf(t, j);
+          box({-8.6f, .95f, -1.3f}, {8.6f, 1.22f, 1.3f});
+          if (look == M_TANK)  // round
+            box({-8, 2.05f, -1.36f}, {8, 3.45f, 1.36f}), box({-7.8f, 1.4f, -1.f}, {7.8f, 4.1f, 1.f});
+          else if (look == M_HOPPER) {  // its ends slope
+            box({-8.4f, 2.85f, -1.5f}, {8.4f, 4.2f, 1.5f}), box({-6.2f, 1.2f, -1.5f}, {6.2f, 2.9f, 1.5f});
+            for (int i = 0; i < 3; i++) box({-6.9f - .7f * i, 1.55f + .55f * i, -1.5f}, {6.9f + .7f * i, 2.9f, 1.5f});
+          } else {
+            const float z = look == M_FLAT ? 1.24f : 1.5f;
+            box({-8.6f, 1.2f, -z}, {8.6f, look == M_FLAT ? 3.65f : look == M_COACH ? 4.6f : 4.25f, z});
+          }
+        }
+      }
+    }
+    return best;
+  }
+  // A round has gone into a car. size 0 a bullet, .3 one of 25 mm, 1 a shell.
+  void struck(const Struck &s, float size) {
+    if (s.run < 0) return;
+    const Train &t = run[s.run];
+    Hurt *h = const_cast<Hurt *>(woundOf(t.id));
+    if (!h) {
+      if (hurt.size() > 11) hurt.erase(hurt.begin());
+      hurt.push_back({}), h = &hurt.back();
+      h->id = t.id, h->line = t.line;
+    }
+    if (h->mark.size() > 79) h->mark.erase(h->mark.begin());
+    h->mark.push_back({s.car, s.p, s.n, size > .9f ? .34f : size > 0 ? .10f : .022f});
+    if (size <= 0) return;
+    auto b = std::find_if(h->burn.begin(), h->burn.end(), [&](const std::pair<int, float> &q) { return q.first == s.car; });
+    if (b == h->burn.end()) h->burn.push_back({s.car, 0.f}), b = h->burn.end() - 1;
+    b->second = std::min(120.f, b->second + (size > .9f ? 80.f : 7.f));
+    if (gEnv.live) return;  // among others the train is the same for everybody, and it does not know him
+    const double now = gEnv.railDate() * 24.0 + gEnv.railHour();
+    while (!h->stop.empty() && h->stop.back() > now) h->stop.pop_back();  // the clock has been set back
+    const float past = h->stop.empty() ? NEVER : (float)(now - h->stop.back()) * 60 / Env::FAST;
+    if (past > line[t.line].v / BRAKE + STAND + START) h->stop.push_back(now), h->rung = false, noiseAt(SX_SCRAPE, pose(t, s.car).c, 1, .45f);
+  }
+  void smoulder(float dt) {
+    Rng &r = debris.r;
+    for (auto &h : hurt)
+      for (int i = 0; i < runs; i++)
+        if (run[i].id == h.id && nearD[h.line] < 420)
+          for (auto &b : h.burn) {
+            if (b.second <= 0) continue;
+            b.second -= dt;
+            const Train &t = run[i];
+            const Pose q = pose(t, b.first);
+            if (gap(q.c, hero.p) > 420) continue;
+            vec3 at = q.c + vec3{0, 3.2f, 0};
+            for (auto &m : h.mark)
+              if (m.car == b.first && m.r > .05f) at = q.c + qrot(qbasis(q.f, {0, 1, 0}), m.p);  // out of the last hole
+            if (engine && !h.rung && fabsf(t.v) < .1f && !h.stop.empty() && b.second > 25) h.rung = true, engine(gTown.up({at.x, 0, at.z}), .6f);  // once it stands, or the engine would drive to where it was
+            const vec3 v = norm(flat(q.f)) * t.v;
+            if (b.second > 25 && r.chance(.5f)) fx.fire(at + vec3{r.r(-.5f, .5f), r.r(0, .5f), r.r(-.5f, .5f)}, v + vec3{0, r.r(1.5f, 3.f), 0}, r.r(.6f, 1.2f), .6f);
+            if (r.chance(b.second > 25 ? .40f : .10f)) fx.smoke(at + vec3{0, .8f, 0}, v * .7f + vec3{r.r(-.4f, .4f), 2.4f, r.r(-.4f, .4f)}, b.second > 25 ? 2.6f : 1.f, .9f, 5);
+          }
+  }
+
   void table(float hour) {
     const int day = gEnv.railDate();
+    float slot[MOST];  // where each would be had nobody been hit
+    bool held = false;
     runs = 0;
     int n;
     const Entry *e = plan(n);
@@ -287,9 +421,18 @@ struct Trains {
       for (int k = -1; k < 2 && runs < MOST; k++) {  // no journey takes longer than a day
         const Line &l = line[e[i].way];
         const bool feast = e[i].way == CP && e[i].at == 20.3f && feastDay(gEnv.live ? gEnv.day : day + k);
-        const float t = (hour - k * 24 - (feast ? FEAST : e[i].at)) * sec, dw = feast ? 70 : e[i].off < 0 ? -e[i].off : (e[i].off - e[i].at) * sec;
+        const int id = (day + k) * n + i;
+        float t = (hour - k * 24 - (feast ? FEAST : e[i].at)) * sec;
+        const float due = t;
+        float slow = 1;
+        if (const Hurt *h = gEnv.live ? nullptr : woundOf(id))
+          for (double at : h->stop) {
+            float rate;
+            t -= lost((float)(day * 24.0 + hour - at) * sec, l.v, rate), slow *= rate, held = true;
+          }
+        const float dw = feast ? 70 : e[i].off < 0 ? -e[i].off : (e[i].off - e[i].at) * sec;
         Train q;
-        q.line = e[i].way, q.id = (day + k) * n + i, q.entry = i;
+        q.line = e[i].way, q.id = id, q.entry = i;
         q.kind = feast ? HOLIDAY : e[i].no ? COACHES : FREIGHT;
         q.locos = q.kind == FREIGHT ? 2 : 1, q.cars = feast ? 14 : e[i].cars;
         q.head = 0;
@@ -297,8 +440,13 @@ struct Trains {
         const float at = l.ref + (!stands ? 0 : feast ? -q.mid(STAGE) : q.tail() * (e[i].no ? -.5f : -.4f)) - (e[i].no == 79 ? 90 : 0);  // 79 comes in close behind 87
         q.head = at + (stands ? halting(t, l.v, dw, e[i].off < 0) : l.v * t);
         q.v = stands ? (halting(t + .1f, l.v, dw, e[i].off < 0) - halting(t - .1f, l.v, dw, e[i].off < 0)) * 5 : l.v;
-        if (q.head > 0 && q.tail() < l.len()) run[runs++] = q;
+        q.v *= slow;
+        if (q.head > 0 && q.tail() < l.len()) slot[runs] = q.head + (due - t) * l.v, run[runs++] = q;
       }
+    for (int pass = 0; held && pass < 3; pass++)  // who comes behind a train that stands waits behind it
+      for (int i = 0; i < runs; i++)
+        for (int k = 0; k < runs; k++)
+          if (Train &b = run[i]; b.line == run[k].line && slot[i] < slot[k] && b.head > run[k].tail() - 60) b.head = run[k].tail() - 60, b.v = std::min(b.v, run[k].v);
   }
   vec3 on(const Line &l, float s) const {
     s = clampf(s, 0, l.len());
@@ -435,6 +583,7 @@ struct Trains {
     }
     rattle(me);
     sounds(me, dt);
+    if (!hurt.empty()) smoulder(dt);
     const int was = beneath;
     if (beneath) beneath--;
     for (int i = 0; i < runs; i++)
@@ -848,6 +997,14 @@ struct Trains {
             const vec3 c = t.kind == HOLIDAY ? rgb(j & 1 ? 0x7a1c20 : 0x1c4a30) : paint[col];
             R.inst(&mesh[look], X, {c.x, c.y, c.z, 1});
           }
+          if (const Hurt *h = d < 260 ? woundOf(t.id) : nullptr)
+            for (auto &m : h->mark)
+              if (m.car == j) {
+                b.X = mTrans(q.c) * mQuat(qbasis(q.f, {0, 1, 0}));
+                if (m.r > .05f) b.st = S(0x6a6662, M_METAL, .6f, 0, .5f), b.cyl(m.p - m.n * .05f, m.p + m.n * .035f, m.r * 1.35f, m.r * 1.12f, 11);
+                b.st = S(0x060505, M_PLAIN, .95f), b.cyl(m.p - m.n * .05f, m.p + m.n * .045f, m.r, m.r * .96f, 11);
+                b.X = mat4();
+              }
           if (t.kind == HOLIDAY && dark) {
             R.inst(&mesh[d < 45 ? M_LAMPS : M_LAMPS2], X);
             if (d < 70) R.light(q.c + vec3{0, 3, 0}, j == STAGE ? vec3{2.6f, 2.1f, 1.3f} : rgb(j % 3 == 0 ? 0xe83038 : j % 3 == 1 ? 0x30c050 : 0x4060ff) * 1.6f, j == STAGE ? 16 : 10);

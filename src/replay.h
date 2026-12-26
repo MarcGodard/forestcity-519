@@ -1420,7 +1420,7 @@ struct ModeCam {
                            // dodge: a step sideways when something slim hides him. over: seconds since it all ended
   void look(float mx, float my) {
     if (mx == 0 && my == 0) return;
-    float k = player.aimW > .5f ? .6f : 1;
+    float k = player.aimW > .5f ? .6f : sim.scope && mode == 3 ? .4f : 1;
     yaw = wrapPi(yaw + mx * .0032f * k);
     pitch = clampf(pitch + my * .0028f * k, player.aimW > .5f ? -1.15f : std::min(-.75f, pitch), 1.25f);
     freeT = 1.6f;
@@ -1455,7 +1455,7 @@ struct ModeCam {
     const VehS *vs = (s.mode == PM_CAR || s.mode == PM_BIKE) && s.veh >= 0 && s.veh_[s.veh].kind >= 0 ? &s.veh_[s.veh] : nullptr;
     const bool ended = hero.dead || hero.busted;
     if (View r; !ended && ((s.mode == PM_RIDE && rideView(r, yaw, pitch, mode % 3, s)) || (s.mode == PM_SPORT && hero.mode == PM_SPORT && sportView(r, yaw, pitch, mode % 3, s)))) {
-      sim.seat = sim.glass = false;
+      sim.seat = sim.glass = sim.scope = false;
       seen = gTime, piv = s.pos, init = true, blend = 1, was = -1;
       oldEye = r.eye, oldAt = r.at;
       player.camEye = r.eye;
@@ -1466,9 +1466,10 @@ struct ModeCam {
     over = ended ? over + dt : 0;
     const float sp = len(flat(s.vel)), big = vs ? VEH[vs->kind].half.x : 0, tall = vs ? VEH[vs->kind].half.y : 0;
     const bool bike = vs && VEH[vs->kind].cls != VC_CAR;
+    const bool scope = vs && armoured(vs->kind) && mode >= 2 && !ended;
     const bool cycle = vs && VEH[vs->kind].cls == VC_BICYCLE && sim.on;
     const bool fitted = vs && gFit[vs->kind].x != 1;  // a car brought to its true size is seen from where the drawn one was and a step back, or it would fill as much of the road as ever
-    vec3 o = vs                     ? vs->p + vec3{0, VEH[vs->kind].cy + tall * .55f + (cycle ? .44f : bike ? .55f : .25f), 0}
+    vec3 o = vs                     ? vs->p + vec3{0, VEH[vs->kind].cy + tall * .55f + (cycle ? .44f : bike ? .55f : armoured(vs->kind) ? 1.25f : .25f), 0}  // armour: over the turret, or that would hide what the gun points at
              : s.mode == PM_RAGDOLL ? lerp(s.sk.j[J_PELVIS] + vec3{0, .55f, 0}, s.sk.j[J_HEAD] + vec3{0, .1f, 0}, .5f)
              : s.mode == PM_SWIM    ? s.pos + vec3{0, 1.75f, 0}
                                     : s.pos + vec3{0, 1.52f, 0};
@@ -1514,7 +1515,7 @@ struct ModeCam {
     bool hood = false;
     if (vs) {
       seat += dt;
-      if (seat < 4 && freeT < 0 && sp <= 1.2f && !ended)
+      if (seat < 4 && freeT < 0 && sp <= 1.2f && !ended && !scope)
         yaw = wrapPi(yaw + clampf(wrapPi(s.heading - yaw) * (1 - expf(-2.6f * dt)), -2.4f * dt, 2.4f * dt) *
                                smooth(0, .5f, seat));  // just got in: round to the back of it
       const float up = qrot(vs->q, {0, 1, 0}).y, fw = dot(s.vel, F);
@@ -1523,7 +1524,7 @@ struct ModeCam {
       const bool tumble = up < .55f || spin > 3.2f;
       revT = fw < -2.2f && !tumble ? revT + dt : fw > .5f || sp < .3f ? 0 : revT;
       back = damp(back, revT > .8f ? 1 : 0, 5, dt);
-      if (freeT < 0 && sp > (tumble ? 4.f : 1.2f) && !ended) {
+      if (freeT < 0 && sp > (tumble ? 4.f : 1.2f) && !ended && !scope) {  // a sight stays where he has put it
         float a = revT > .8f ? s.heading + PI
                              : lerpAng(s.heading, atan2f(s.vel.z, s.vel.x),
                                        tumble   ? 1.f
@@ -1616,8 +1617,9 @@ struct ModeCam {
     vec3 at;
     const bool sat_ = sim.seat;
     sim.seat = hood && mode == 3 && !bike && !noCabin(vs->kind);
-    if (sat_ != sim.seat) blend = 1;  // a cut: the way there leads through the roof and his own head
-    sim.glass = hood && !bike && !player.lookBack;
+    if (sat_ != sim.seat || scope != sim.scope) blend = 1;  // a cut: the way there leads through the roof and his own head
+    sim.scope = scope;
+    sim.glass = hood && !bike && !player.lookBack && !scope;  // no mirrors on a turret: V looks behind
     if (sim.seat) {
       if (headIn != vs->kind) headIn = vs->kind, headAt = qrot(qconj(vs->q), s.sk.j[J_HEAD] - vs->p) + vec3{-.05f, .055f, 0} - seatPush(*vs), was_ = s.vel, nod = {};
       const vec3 acc = qrot(qconj(vs->q), (s.vel - was_) / std::max(dt, 1e-3f));
@@ -1630,6 +1632,13 @@ struct ModeCam {
       v.up = norm(lerp(vec3{0, 1, 0}, qrot(vs->q, {0, 1, 0}), .92f));
       if (freeT < 0) yaw = s.heading, pitch = .075f;
       fov = damp(fov, 1.06f + .10f * smooth(4, 24, sp), 4, dt);
+      dist = 2;
+    } else if (scope) {  // the head of the sight on the roof of the turret, held level by its gyros
+      const vec3 ring = vs->kind == VK_LAV ? LAV_RING : TANK_RING;
+      eye = vs->p + qrot(vs->q, ring + vec3{0, .95f, 0});
+      const float a = player.lookBack ? s.heading + PI : yaw;
+      at = eye + norm(vec3{cosf(a), player.lookBack ? -.16f : -sinf(pitch), sinf(a)}) * 6.f;  // as hero.look
+      fov = damp(fov, mode == 3 ? .38f : .95f, 12, dt);
       dist = 2;
     } else if (hood) {  // on the bonnet, or over the bars; looks out of the back with V
       const VehSpec &q = VEH[vs->kind];
@@ -1742,6 +1751,7 @@ struct ModeCam {
     }
     oldEye = eye;
     oldAt = at;
+    if (!player.lookBack) player.camLook = norm(at - eye);
     v.eye = eye;
     v.at = at;
     v.fov = fov;
@@ -2020,7 +2030,7 @@ struct Moments {
     }
     if (!title.empty() && now.title.find(title) == std::string::npos) {
       std::string &n = now.title;
-      for (const char *dull : {"HARD STOP", "SIDE ON", "BACKED INTO IT", "THROWN OFF"})
+      for (const char *dull : {"HARD STOP", "SCRAPED BY", "SIDE ON", "BACKED INTO IT", "THROWN OFF"})
         if (size_t k = n.find(dull); k != std::string::npos && title != "ROLLOVER")
           n.erase(k ? k - 3 : 0, strlen(dull) + (k ? 3 : n.size() > strlen(dull) ? 3 : 0));
       bool jump = n.find("JUMP") != std::string::npos || n.find("ROLL") != std::string::npos;
@@ -2121,7 +2131,7 @@ struct Moments {
               : tail                              ? "REAR-ENDED"
                                                   : "HIT BY " + a_(o.kind);
         } else
-          n = nose ? "HARD STOP" : tail ? "BACKED INTO IT" : "SIDE ON";
+          n = nose ? dot(c.v, c.fwd()) > 8 ? "SCRAPED BY" : "HARD STOP" : tail ? "BACKED INTO IT" : "SIDE ON";
         float w = .30f + .62f * sat((e.mag - 7) / 20) + (cop ? .2f : 0) + (nhit > 2 ? .1f : 0);
         if (Beat *q = lastOf(BT_HIT, t - 90)) {
           if (e.mag > q->mag * 1.25f) {

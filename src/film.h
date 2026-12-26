@@ -150,7 +150,7 @@ struct Film {
     gStory = false;
     game.mode = Game::REPLAY;
     W.hold = true;
-    sim.seat = sim.glass = false;
+    sim.seat = sim.glass = sim.scope = false;
     Snap &s = game.shown;
     Replay &r = replay;
     const bool cut = tape.edited;

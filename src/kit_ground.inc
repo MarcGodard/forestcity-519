@@ -110,6 +110,7 @@
   }
   Dress worn{};  // of the shop front being built
   bool wornSide = false, wornBrick = false;
+  float signTop = 1e9f;  // foot of the ledge over the ground floor, from the foot of the shop
   const Town::Shop *wornOf = nullptr;  // on such a side: whose shop is behind it
   unsigned wornWall = 0;  // of the house
   static Finish boardMat(vec3 c) { return S(c, M_STONE, .85f, 0, .033f); }  // painted wood or sheet out in the weather
@@ -127,19 +128,33 @@
   }
   void groundFloor(MB &m, float x0, float w, float G, const Fascia &s, bool blank, unsigned trim, int seed, float u, int neon, const Dress &k, bool side) {
     Rng r(seed * 31 + 7);
-    const std::string sign = blank ? k.part("sign", "none") || k.part("sign", "letters") ? "none" : "board" : side && !k.has("sidesign") ? "none" : side ? k.part("sign", "letters") ? "letters" : "board" : k.get("sign", "board");
+    std::string sign = blank ? k.part("sign", "none") || k.part("sign", "letters") ? "none" : "board" : side && !k.has("sidesign") ? "none" : side ? k.part("sign", "letters") ? "letters" : "board" : k.get("sign", "board");
+    if (sign == "none" && !blank && !side && !k.own) sign = "board";  // whoever is in there has a name to show
     const auto has = [&](const char *q) { return ("," + sign + ",").find("," + std::string(q) + ",") != std::string::npos; };
     const bool house = k.get("base") == "wall";
     const unsigned base = house ? wornWall : k.ink("base", trim);
     const std::string mat = house ? wornBrick ? "brick" : "stone" : k.get("gmat", !k.own || strcmp(k.own->get("base"), k.own->get("wall")) ? "stone" : k.own->get("mat", "brick"));  // a front in one colour has one wall
     const Finish wall = groundMat(mat, base), frame = S(k.ink("gframe", 0x1c1f20), M_PLAIN, .45f);
-    const float pier = std::min(k.num("pier", .28f), w * .2f), H = clampf(k.num("open", 2.85f), 2.1f, G - .15f), foot = clampf(k.num("foot", .5f), 0, H - 1), deep = clampf(k.num("deep", .7f), .1f, 2.4f);
+    const float pier = std::min(k.num("pier", .28f), w * .2f), foot = clampf(k.num("foot", .5f), 0, clampf(k.num("open", 2.85f), 2.1f, G - .15f) - 1), deep = clampf(k.num("deep", .7f), .1f, 2.4f);
+    const bool named = !blank && !side && !k.own;
+    const float raised = side || blank ? 0 : k.num("raise", 0), roof = std::min(G + raised, signTop);  // up to there one sees a sign: a ledge stands out over a raised wall too
+    const float row = signTop < 1e8f ? G - .08f : G, H = clampf(k.own ? k.num("open", 2.85f) : std::min(k.num("open", 2.85f), row - (k.get("fascia").empty() ? .54f : .80f)), 2.1f, G - .15f);  // row: the same for all shops beside each other, let or not
     const bool board = has("board") || has("box");
     const std::string band = k.get("fascia");
     const float bandy = band.empty() ? G : std::min(G, H + 2.6f);  // its top
     const unsigned bandc = band == "sign" ? s.bg : k.ink("fascia", 0);
     const float share = k.num("sw", 99);
-    const float sh = std::min(k.num("sh", board ? .84f : .55f), 3.f), sy = k.num("sy", !band.empty() ? std::max((H + .34f + bandy - sh) * .5f, k.num("eave", 0) > .3f ? H + .42f : 0.f) : k.num("eave", 0) > .3f ? H + .42f : board ? std::min(H + .14f, G - sh - .05f) : H + (G - H - sh) * .5f), sw = std::min(w - .1f, share <= 1 ? share * w : share), sx = x0 + clampf(k.num("sx", .5f) * w, sw * .5f + .05f, w - sw * .5f - .05f);
+    const float eave = side || (!k.own && row - H - .36f - .22f * k.num("eave", 0) < .4f) ? 0 : k.num("eave", 0);  // none along the whole row where signs over it would find no room
+    float sh = std::min(k.num("sh", board ? .84f : .55f), 3.f), sy = k.num("sy", !band.empty() ? (H + .34f + bandy - sh) * .5f : eave > .3f ? H + .42f : board ? std::min(H + .14f, G - sh - .05f) : H + (G - H - sh) * .5f);
+    if (named) {  // the look asks for a size, the wall has room for so much: clear of band, canopy, awning and ledge, also for eyes 9 m away on the pavement
+      const float cloth = !board && k.get("awn", s.awn > 0 ? "" : "none") != "none" ? k.num("awny", H + .3f) + .03f : 0;
+      const float low = std::max({!band.empty() ? H + .36f : board ? 0.f : H + .06f, eave > .3f ? H + .36f + .22f * eave : 0.f, cloth}), ink = board ? 1.f : .8f, high = roof - (board ? 0.f : .04f);
+      if (const float c = sy + sh * .5f; c - ink * sh * .5f < low - .01f || c + ink * sh * .5f > high + (board ? .06f : .02f)) {
+        sh = std::min(sh, std::max(.34f, high - low) / ink);
+        sy = clampf(c, low + ink * sh * .5f, std::max(low + ink * sh * .5f, high - ink * sh * .5f)) - sh * .5f;
+      }
+    }
+    const float sw = std::min(w - .1f, share <= 1 ? share * w : share), sx = x0 + clampf(k.num("sx", .5f) * w, sw * .5f + .05f, w - sw * .5f - .05f);
     std::vector<Bay_> bay = groundPlan(side && k.has("side") ? k.get("side") : k.get("plan", (seed & 3) == 1 ? "win:2,door,win:2" : "win:4,door,win:.8"), x0 + pier, x0 + w - pier, !(k.own && k.own->has(side ? "side" : "plan")) && (seed >> 3 & 1), !side);
     const Finish pane_ = shopGlass(side ? wornOf : shopNow, side && wornOf ? wornOf->trade : shopNow ? shopNow->trade : 'o', side && wornOf ? wornOf->name * 31u : k.seed);
     const auto glass = [&](float p, float q, float y0, float y1, float z) {
@@ -352,7 +367,7 @@
         else if (bill) bill = false, decal(m, {q.b - .72f, r.r(f + .15f, 1.45f), -.15f}, {.45f, 0, 0}, {0, .62f, 0}, tPosters[r.i(12)]);
       }
     }
-    const float eave = side ? 0 : k.num("eave", 0), raise = side || blank ? 0 : k.num("raise", 0);
+    const float raise = raised;
     if (eave > .3f) {
       m.st = S(k.ink("eavec", 0x8a8c8c), M_PLAIN, .6f);
       m.bbox({x0, H + .12f, 0}, {x0 + w, H + .34f, eave}, 16);
@@ -521,6 +536,7 @@
       const bool each = k.part("awnings", "each"), only = k.part("awnings", "door");
       const std::string kind = k.get("awnk");
       const auto roof = [&](float p, float q) {
+        hold(m, {p, y0, .02f}, {q, (y0 + y1) * .5f, d}, SF_WOOD);  // thin: only cameras and bullets mind it, a lens beside a kerbside car went in under the cloth
         if (kind == "flat") {  // a slab on two rods
           m.st = S(c, M_PLAIN, .55f);
           m.bbox({p, y1 - .3f, 0}, {q, y1 - .08f, d}, 16);
