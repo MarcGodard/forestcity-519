@@ -1031,10 +1031,29 @@ struct Town {
     const int a = (int)floorf((x - x0) / 8), b = (int)floorf((z - z0) / 8);
     return a < 0 || b < 0 || a >= nx * 32 || b >= nz * 32 ? TC_GRASS : (TownClass)over[(size_t)b * nx * 32 + a];
   }
-  // A tile is unpacked when first asked for and stays: all of a large city is some 100 MB. Any thread.
+  // At the start the whole city is asked about its ground: 600 MB if every tile stayed. While one of these lives, this thread keeps only the last tiles nobody had. A tile is good until the next is asked for.
+  struct Glance {
+    std::map<size_t, std::unique_ptr<TownTile>> own;
+    Glance *was = now();
+    Glance() { now() = this; }
+    ~Glance() { now() = was; }
+    Glance(const Glance &) = delete;
+    Glance &operator=(const Glance &) = delete;
+    static Glance *&now() {
+      static thread_local Glance *g = nullptr;
+      return g;
+    }
+  };
+  // A tile is unpacked when first asked for and stays: all of London is 1.4 GB. Any thread.
   const TownTile &get(int a, int b) const {
-    std::atomic<TownTile *> &s = tile[(size_t)b * nx + a];
+    const size_t id = (size_t)b * nx + a;
+    std::atomic<TownTile *> &s = tile[id];
     if (TownTile *t = s.load(std::memory_order_acquire)) return *t;
+    if (Glance *g = Glance::now()) {
+      if (auto q = g->own.find(id); q != g->own.end()) return *q->second;
+      if (g->own.size() >= 256) g->own.clear();
+      return *(g->own[id] = std::unique_ptr<TownTile>(parse(a, b)));
+    }
     std::lock_guard<std::mutex> l(lock[(a + b * 5) & 15]);
     if (TownTile *t = s.load(std::memory_order_acquire)) return *t;
     TownTile *t = parse(a, b);

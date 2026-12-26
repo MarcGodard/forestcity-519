@@ -1101,12 +1101,13 @@ def tile(ij):
     if race: keep_ = unary_union([road, serv, foot, verge, water, blds, track]); gravel = unary_union([less(gravel, track), less(cut(G.oval["gravel"], M), keep_)])
     bank = less(less(unary_union([gravel, track]).buffer(RISE, join_style=2, mitre_limit=2), keep_), gravel) if bare_ or race else Polygon()
     dirt = U([l.buffer(w, quad_segs=2) for l, w in pick("dirt", M)])
-    lot = U(pick("lot", M)); pave = U(pick("paved", M)); isle_ = []; walled = blds; slabs = [q[0] for q in pick("bld", M) if q[1] & 63 == CANOPY and q[10] <= 0]
+    lot = U(pick("lot", M)); pave = U(pick("paved", M)); isle_ = []; walled = blds; fore = Polygon(); slabs = [q[0] for q in pick("bld", M) if q[1] & 63 == CANOPY and q[10] <= 0]
     if slabs:  # a lot leaves out every building, and a roof without walls stood over a lawn: by a lot or a drive the lot goes on below it and round it, elsewhere it has a slab
         ground = unary_union([q for q in (lot, serv) if not q.is_empty]); by = [g for g in slabs if not ground.is_empty and g.distance(ground) < 9]; slabs = [g for g in slabs if not any(g is q for q in by)]
         if by:
             walled = U([q[0] for q in pick("bld", M) if not any(q[0] is g for g in by)]); near = unary_union([g.buffer(12) for g in by])
-            lot = unary_union([lot, less(less(unary_union([*[g.buffer(4, join_style=2) for g in by], cut(unary_union([ground, *by]).buffer(4.5, join_style=2).buffer(-4.5, join_style=2), near)]), walled), unary_union([q for q in (road, walk, verge, water) if not q.is_empty]))])
+            fore = less(less(unary_union([*[g.buffer(4, join_style=2) for g in by], cut(unary_union([ground, *by]).buffer(4.5, join_style=2).buffer(-4.5, join_style=2), near)]), walled), unary_union([q for q in (road, walk, verge, water) if not q.is_empty]))
+            lot = unary_union([lot, fore])
     if not lot.is_empty:  # a tree on a parking lot has an island, and one that is green all the way down a wide one: the game cuts leaves away that hang over asphalt
         shapely.prepare(lot); isle_ = [p.buffer(3 if G.kin.get((p.x, p.y), (0, 0))[0] > 0 else 1.7, quad_segs=1) for p in pick("tree", M) if lot.contains(p)]
         if isle_: lot = less(lot, unary_union(isle_))
@@ -1114,6 +1115,8 @@ def tile(ij):
     # The walk runs through. Only the strip from the street up to it slopes.
     drives = unary_union([serv, less(lot, walled)])
     high = U(pick("raised", M))
+    # The ground round petrol pumps is made here. It lies as high as the lot or drive beside it.
+    if not high.is_empty and not fore.is_empty: high = unary_union([high, *[g for g in polys(fore) if g.distance(high) < .01]])
     apron = wide = Polygon()
     trim = mapped and not verge.is_empty and not walk.is_empty
     if trim or not high.is_empty: near = rim.buffer(6, quad_segs=4)

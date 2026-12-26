@@ -324,6 +324,7 @@ struct WalkNet {
   }
   // City packs: follow the pavements, then join their ends at junctions.
   void buildTown() {
+    const Town::Glance few;
     CX = (int)((MAP_X1 - MAP_X0) / CELL) + 1;
     CZ = (int)((MAP_Z1 - MAP_Z0) / CELL) + 1;
     const auto asphalt = [](vec3 p) {

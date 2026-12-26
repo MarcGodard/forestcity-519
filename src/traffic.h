@@ -432,6 +432,7 @@ inline int8_t Traffic::anyCar(Rng &q, int where) {
 }
 // City packs: cars at the kerbs of quiet streets and in rows on every parking lot, always the same ones.
 inline void Traffic::townSpots() {
+  const Town::Glance few;
   Rng q(4711);
   auto put = [&](vec3 p, float yaw) {
     Spot o;

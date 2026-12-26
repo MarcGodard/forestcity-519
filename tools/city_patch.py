@@ -10,6 +10,7 @@
 
 Good for changes in tile() and what it calls. What changes streets, houses, heights or names is in the head of the pack: that needs city_bake.py.
 A tile takes its shapes from the same lines as its neighbours, so old and new ones meet as long as the change does nothing at their common edge: seams() tells of kerbs that end there.
+A pack from before driveways rose to the sidewalk (no line walk=) has its lots 14 cm lower: bake all of it, seams() does not see that step.
 """
 import gc, os, struct, sys, zlib; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from multiprocessing import Pool
