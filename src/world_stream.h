@@ -368,8 +368,10 @@ struct World {
             for (vec2 v : h.p) p = {std::min(p.x, v.x), std::min(p.y, v.y)}, q = {std::max(q.x, v.x), std::max(q.y, v.y)};
             if (!off(p, q)) house.push_back(&h);
           }
-          for (auto &w : o.wire)
-            if (!off({std::min(w.x, w.z), std::min(w.y, w.w)}, {std::max(w.x, w.z), std::max(w.y, w.w)})) wire.push_back({{w.x, w.y}, {w.z, w.w}, Kit::mainPole({w.x, w.y}) ? 13.f : 11.3f});
+          for (auto &w : o.wire) {
+            const vec2 a = gTown.wireEnd({w.x, w.y}), b = gTown.wireEnd({w.z, w.w});
+            if (!off({std::min(a.x, b.x), std::min(a.y, b.y)}, {std::max(a.x, b.x), std::max(a.y, b.y)})) wire.push_back({a, b, Kit::mainPole(a) ? 13.f : 11.3f});
+          }
         }
     }
     static float off(vec2 p, vec2 a, vec2 b) {

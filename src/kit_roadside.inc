@@ -12,16 +12,7 @@
     return true;
   }
   static bool clearOfHouses(vec2 q, float room) {
-    for (auto &h : gTown.get(gTown.ix(q.x), gTown.iz(q.y)).house) {
-      bool in = false;
-      for (size_t i = 0, n = h.p.size(); i < n; i++) {
-        const vec2 a = h.p[i], b = h.p[(i + 1) % n], e = b - a;
-        if ((a.y > q.y) != (b.y > q.y) && q.x < a.x + (q.y - a.y) * e.x / e.y) in = !in;
-        if (len(q - a - e * clampf(dot(q - a, e) / std::max(.01f, dot(e, e)), 0, 1)) < room) return false;
-      }
-      if (in) return false;
-    }
-    return true;
+    return gTown.get(gTown.ix(q.x), gTown.iz(q.y)).clearOfHouses(q, room);
   }
   static bool named(const TownRoad &r, const char *s) { return !strncmp(gTown.text(r.name), s, strlen(s)); }
   static bool hereIn(const TownTile &t, vec3 q) { return q.x >= t.x0 && q.z >= t.z0 && q.x < t.x0 + Town::T && q.z < t.z0 + Town::T; }

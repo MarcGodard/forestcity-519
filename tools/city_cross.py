@@ -333,6 +333,18 @@ def between(nodes, roads, data):
             wide = sorted(v[5] for v in vs)[len(vs) // 2] / 2 - q["hw"] if vs and c[1] else 0
             if .5 < wide: q["edge"] = min(wide, 3.0); tell["with paved shoulders"] += 1  # which the city's map leaves out: asphalt beyond hw, where the white line stays
         tell["cut"] += len(parts) - 1
+    # At a shallow fork the two readings can both include the other road.
+    # Keep the junctions fixed and follow the two sides of the island.
+    for q in data.get("forks", []):
+        for i in by[q["road"]]:
+            r = roads[i]
+            if max(math.dist(q["from"], r["p"][0]), math.dist(q["to"], r["p"][-1])) > 6: continue
+            if "lanes" in q and not r["b"]:
+                r.update(f=q["lanes"], mid=0, turn=(q["lanes"], 0, 0, 0, 0, 0))
+            r.update(p=[r["p"][0], *map(tuple, q["via"]), r["p"][-1]], hw=q["width"] / 2, rows=[], fork=True)
+            tell["forks"] += 1
+            break
+        else: print("  no such fork:", q["road"], q["from"])
     print("  between the crossings:", dict(tell))
 
 

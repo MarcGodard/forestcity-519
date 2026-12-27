@@ -96,9 +96,12 @@ class Pack:
         self.lat, self.lon, self.x0, self.z0, self.nx, self.nz, _, _ = g("ddffIIff"); self.at = 16 + z
         self.str = [st() for _ in range(g("I")[0])]
         k = g("I")[0]; self.nodes = [g("fffBff")[:3:2] for _ in range(k)]; self.roads = []
+        self.road_at = []
         for _ in range(g("I")[0]):
+            self.road_at.append(p)
             nm, rank, f, b, fl, hw, _, _, n0, n1, k = g("HBBBBfffIIH"); q = g(f"{3 * k}f")
             self.roads.append(dict(ends=(n0, n1), p=list(zip(q[::3], q[2::3])), hw=hw, f=f, b=b, rank=rank, tunnel=fl & 2, bridge=fl & 1, town=fl & 4, core=fl & 8, name=nm))
+        self.road_at.append(p)
         k = g("I")[0]; p += 10 * k; k = g("I")[0]; p += 11 * k; self.rails = []  # past districts and points of interest
         for _ in range(g("I")[0]): _, _, _, k = g("BfHH"); q = g(f"{3 * k}f"); self.rails.append(list(zip(q[::3], q[2::3])))
     def xy(self, a, b):  # as c.xy of the baker
