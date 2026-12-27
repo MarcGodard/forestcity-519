@@ -146,7 +146,8 @@ def load(name):
     c.banked = json.load(open(f"{ROOT}/tools/cities/{name}.banks.json"))  # tools/city_banks.py
     p = f"{ROOT}/tools/cities/{name}.courts.json"  # tennis and pickleball as measured on the city's aerial
     d = json.load(open(p)) if os.path.exists(p) else {}
-    c.courts, gone = [q for q in d.get("courts", []) if not q.get("indoor") and q.get("pad")], {*d.get("no_courts", []), *c.cfg.get("gone", [])}  # gone: mapped, but pulled down since
+    c.courts, gone = [q for q in d.get("courts", []) if not q.get("indoor") and q.get("pad")], {*d.get("no_courts", []), *c.cfg.get("gone", [])}  # gone: pulled down or replaced by a better outline
+    c.removed = [g for q in c.el if q["type"] == "way" and q["id"] in gone for g in [geom(c, q)] if g]
     c.el = [q for q in c.el if q["id"] not in gone or q["type"] != "way"]
     as_known = {i: t for _, ids, t in c.cfg.get("opened", []) for i in ids}  # closed for works, which the map tells as of today: tags as people know the street, null takes one away
     for q in c.el:
@@ -174,7 +175,7 @@ def fill(c, p, ll):
         else: t["height"] = max(2.2, h - (1.6 if k == 2 else .3))
         if k == 2:
             s = sorted(math.dist(P[a], P[a + 1]) for a in range(2))[0] / 10; q = {**F["barns"][int(u * len(F["barns"]))], "gable": round(min(3.2, .22 * s), 1)}
-        g = [ll(a / 10, b / 10) for a, b in [*P, P[0]]]; c.el.append({"type": "way", "id": i, "nodes": [*range(len(P)), 0], "geometry": g, "tags": t, "look": q})
+        g = [ll(a / 10, b / 10) for a, b in [*P, P[0]]]; c.el.append({"type": "way", "id": i, "nodes": [*range(len(P)), 0], "geometry": g, "tags": t, "look": q, "fill": True})
     for x, z, h in np.load(p + ".npz")["tree"] / 10:
         x, z = float(x), float(z); q = ll(x, z); x, z = c.xy(q["lat"], q["lon"]); c.high[round(x, 1), round(z, 1)] = float(h); c.el.append({"type": "node", "id": -int(abs(x) * 10) * 1000000 - int(abs(z) * 10) - 5 * 10**13, **q, "tags": {"natural": "tree"}})
     for _, s, w, n, e in F["frames"]:  # tiles that lie in there as a whole: their trees are known
@@ -666,7 +667,45 @@ ONE = None  # set before the workers fork
 def work(part): return ONE(part)
 
 
-def buildings(c, roads):
+def missing_houses(c, A, built, use, streets, kerb, walks_):
+    """Recent closed outlines from the city on empty residential frontages. Open lines may belong to several houses."""
+    if use is None or not len(streets): return
+    bounds = box(c.x0, c.z0, c.x0 + c.nx * T, c.z0 + c.nz * T)
+    keep = [Point(p).buffer(3) for p in c.cfg.get("fill", {}).get("drop", [])] + c.removed
+    keep += [g for k in ("green", "lot", "rough", "paved", "pitch", "water", "wood") for g in A[k]]
+    keep += [l for l, *_ in A["service"] + A["path"]] + c.asphalt
+    keep += [l for l, w in walks_]
+    occupied = STRtree(keep); added = []
+    for t, line in opened(c.name, "built"):
+        if (t.get("Year") or 0) < 2020 or len(line) < 4 or line[0] != line[-1]: continue
+        g = Polygon([c.xy(*p) for p in line])
+        if not 85 <= g.area <= 400 or not g.is_valid or not bounds.contains(g): continue
+        if len(built.query(g, predicate="dwithin", distance=.3)): continue
+        land = {c.lu[i][1] for i in use.query(g.centroid, predicate="within")}
+        if land != {"residential"} or g.area < .6 * g.minimum_rotated_rectangle.area: continue
+        if not len(streets.query(g, predicate="dwithin", distance=23)) or len(kerb.query(g, predicate="intersects")): continue
+        if len(occupied.query(g, predicate="dwithin", distance=1)) or any(g.distance(p) < .3 for p in added): continue
+        added.append(g)
+        x, z = g.centroid.coords[0]
+        # A stable seed by position, separate from the map and the houses from fill().
+        i = -10**14 - round(x * 10) * 1000000 - round(z * 10)
+        yield {"type": "way", "id": i, "tags": {"building": "house"}, "nodes": [*range(len(line) - 1), 0],
+               "geometry": [{"lat": a, "lon": b} for a, b in line]}
+
+
+def setback(g, walks_):
+    """Take the surveyed sidewalk out of a ground floor only where it skirts the building."""
+    hit = walks_.query(g, predicate="intersects")
+    if not len(hit): return g
+    keep = max(polys(less(g, unary_union(walks_.geometries[hit]))), key=lambda p: p.area, default=None)
+    if keep is None or keep.area < .8 * g.area or g.area - keep.area < .1 or keep.interiors: return g
+    # A slight bend in the survey can divide a straight shop wall into bays too short for the front.
+    p = keep.simplify(.3)
+    if not keep.buffer(.12).covers(p): p = keep.simplify(.12)
+    return orient(p, 1) if len(p.exterior.coords) <= 256 else g
+
+
+def buildings(c, roads, A):
     B = []
     spec = {q["id"]: q for q in c.cfg.get("buildings", []) if "id" in q}
     placed = [(Point(c.xy(*q["at"])), q) for q in c.cfg.get("buildings", []) if "at" in q]
@@ -677,7 +716,7 @@ def buildings(c, roads):
     core = 1000 * c.cfg.get("core_km", .8)
     # Nothing stands in the street: outlines and road widths are both a little off, and some buildings bridge a road. What lies on it is cut away.
     street = [r for r in c.low if not r["tunnel"] and not r["bridge"]]
-    kerb = [LineString(r["p"]).buffer(r["hw"] + 1, cap_style=2, quad_segs=3) for r in street]
+    kerb = [survey.strip(r, 1, cap_style=2, quad_segs=3) for r in street]
     legs = defaultdict(list)  # over a junction traffic takes the short way from street to street
     for r in street:
         for n, p in ((r["n0"], r["p"]), (r["n1"], r["p"][::-1])): legs[n].append((LineString(p), r["hw"]))
@@ -685,9 +724,14 @@ def buildings(c, roads):
         if len(v) < 2: kerb.append(Point(v[0][0].coords[0]).buffer(v[0][1] + 3.5)); continue  # they turn round there
         reach = max(w for _, w in v) + 4
         bit = [shapely.ops.substring(l, 0, min(l.length, reach)).buffer(w, cap_style=2, quad_segs=2) for l, w in v]
-        kerb.append(unary_union([bit[i].union(bit[j]).convex_hull for i in range(len(bit)) for j in range(i)]))
+        # The ground runs of a raised road inherit both node numbers. An end halfway along it is no part of the junction.
+        kerb.append(unary_union([bit[i].union(bit[j]).convex_hull for i in range(len(bit)) for j in range(i)
+                                 if math.dist(v[i][0].coords[0], v[j][0].coords[0]) <= reach]))
     kerb.extend(b.ground for b in c.bulbs.values() if b.ground is not None)
+    kerb.extend(Point(c.xy(q["lat"], q["lon"])).buffer(9) for q in c.el if q["type"] == "node" and q.get("tags", {}).get("highway") == "turning_circle")
     kt = STRtree(kerb)
+    walks_ = [(LineString(p), .65 if t.get("Width") == "< 1.5m" else .85) for t, p in walks.layer(c, c.name, "sidewalk")]
+    paving = STRtree([l.buffer(w + .15, quad_segs=3) for l, w in walks_])
     mid = [LineString(r["p"]) for r in street]; mt = STRtree(mid); wide = STRtree(c.asphalt)
     lane = [(l, w) for l, w in c.lanes if l.length > 12]
     lt = STRtree([l for l, _ in lane])
@@ -700,8 +744,12 @@ def buildings(c, roads):
         if not garage:  # a lane that comes out again on the other side; one that ends inside is a loading dock or the way down to the cars
             for i in lt.query(g.buffer(3.2), predicate="intersects"):
                 l, w = lane[i]
-                q = l.buffer(w + .3, cap_style=2, quad_segs=2)
-                if not any(g.contains(Point(e)) for e in (l.coords[0], l.coords[-1])) and q.intersection(g).area < .3 * g.area: z.append(q)
+                if any(g.contains(Point(e)) for e in (l.coords[0], l.coords[-1])): continue
+                # A drive beside the wall needs room for a car. Its guessed full width can take half a house.
+                width = w + .3 if l.intersects(g) else 1.5
+                if l.distance(g) >= width: continue
+                q = l.buffer(width, cap_style=2, quad_segs=2)
+                if q.intersection(g).area < .3 * g.area: z.append(q)
         if not z: return list(getattr(g, "geoms", [g])), 0
         o = less(g, unary_union(z)); a = g.area
         o = [p for p in getattr(o, "geoms", [o]) if p.geom_type == "Polygon" and p.area > max(9, .08 * a) and p.buffer(-1).area > 0]
@@ -716,10 +764,21 @@ def buildings(c, roads):
     law = {}
     solid = [(q, g) for q in c.el if q["type"] != "node" and q.get("tags", {}).get("building", "no") != "no" for g in [geom(c, q)] if g]
     st = STRtree([g for _, g in solid])
+    # The lidar fill can include a second copy of a mapped building or of a wing drawn by hand.
+    wings = STRtree([Polygon(p["poly"]).buffer(0) for v in spec.values() for p in v.get("parts", []) if p.get("y") == 0 and "poly" in p])
     for q in c.el:
-        if q.get("tags", {}).get("amenity") != "police": continue
+        amenity = q.get("tags", {}).get("amenity")
+        if amenity not in ("police", "fuel"): continue
         m = Point(c.xy(q["lat"], q["lon"])) if q["type"] == "node" else geom(c, q)
         if m is None: continue
+        if amenity == "fuel":
+            # A plain rectangle centred on the pumps is their roof. A shop attached to it changes the shape.
+            for i in st.query(m.centroid, predicate="within"):
+                b, g = solid[i]
+                if b["tags"] != {"building": "yes"} or not 70 <= g.area <= 320: continue
+                if g.centroid.distance(m.centroid) < 2.5 and g.area > .94 * g.minimum_rotated_rectangle.area:
+                    spec.setdefault(b["id"], {"kind": "canopy", "h": 6, "floors": 1})
+            continue
         near = [k for k in st.query(m.buffer(60)) if solid[k][1].area > 180]
         if near:
             k = min(near, key=lambda k: solid[k][1].distance(m) - min(solid[k][1].area, 3000) * .004)
@@ -732,20 +791,46 @@ def buildings(c, roads):
             if q["type"] == "node" or t.get("building", "no") in ("no", "bridge"): continue
             g = geom(c, q)
             if g is None: continue
-            if "outline" in spec.get(q["id"], {}): g = Polygon(spec[q["id"]]["outline"])
+            known = spec.get(q["id"], {})
+            # A shop unit drawn inside a larger building still needs its sign on the outside wall.
+            unit = t.get("indoor") or t.get("shop") or t.get("amenity") in ("restaurant", "fast_food", "cafe", "bar", "pub")
+            if unit and not known and t["building"] == "yes" and not any(k in t for k in ("height", "building:levels", "building:part")):
+                if any(h.area > 1.5 * g.area and cut(g, h).area > .96 * g.area
+                       for i in st.query(g) for parent, h in [solid[i]] if not parent.get("fill")): continue
+            if "outline" in known: g = Polygon(known["outline"])
             g = unary_union([Polygon(p.exterior) for p in getattr(g, "geoms", [g]) if p.geom_type == "Polygon"])
-            free, lost = off(g, t.get("amenity") == "parking" or t["building"] in ("parking", "roof", "carport") or t.get("amenity") == "fuel")
+            if q.get("fill"):
+                other = [solid[i][1] for i in st.query(g, predicate="intersects") if not solid[i][0].get("fill")]
+                other.extend(wings.geometries[wings.query(g, predicate="intersects")])
+                if other:
+                    left = less(g, unary_union(other).buffer(.15, join_style=2))
+                    piece = max(polys(left), key=lambda p: p.area, default=None)
+                    if piece is None or piece.area < .35 * g.area or piece.buffer(-1).is_empty: continue
+                    if not piece.interiors: g = piece
+            # A parking aisle can run on a deck or belong to a previous lot. A fire engine goes through the hall.
+            free, lost = off(g, "outline" in known or known.get("kind") in ("parkade", "canopy") or
+                             t.get("amenity") in ("parking", "fuel", "fire_station") or t["building"] in ("parking", "roof", "carport", "fire_station"))
             if lost > 1: B.append((None, lost, g.area, bool(free), q["id"]))
             if q["id"] in spec: free = sorted(free, key=lambda p: -p.area)[:1]  # its towers and wings are placed once
             for g in free:
                 if g.area < 9: continue
                 s = g.simplify(.35)
-                if len(s.exterior.coords) > 41: s = g.simplify(1.0)
-                for e in (2.5, 4, 6, 9, 13):  # a mall: coarser, then clear of the street again
-                    if len(s.exterior.coords) > 61: s = max(off(g.simplify(e), True)[0] or [g.minimum_rotated_rectangle], key=lambda p: p.area)
-                if len(s.exterior.coords) > 61: s = g.minimum_rotated_rectangle
+                # Keep the recesses of a school or mall. Leave room in the byte for corners added back at the street.
+                for e in (.7, 1, 1.5, 2, 3, 4, 6, 9, 13):
+                    if len(s.exterior.coords) <= 161: break
+                    s = max(off(g.simplify(e), True)[0], key=lambda v: v.area, default=s).simplify(.1)
+                if len(s.exterior.coords) > 256:
+                    print("  too many corners on building", q["id"]); continue
                 if not s.is_valid or s.geom_type != "Polygon": continue
                 s = orient(s, 1)
+                # A sign can be mapped on the pavement in front of the shop.
+                shops = len(pt.query(s.buffer(4), predicate="intersects")) if pt else 0
+                if t["building"] != "roof" and t.get("amenity") != "fuel" and known.get("kind") != "canopy":
+                    s = setback(s, paving)
+                # A narrow fold can cross itself when the tile rounds its corners to 1/64 metre.
+                if s.minimum_clearance < .025:
+                    fixed = shapely.set_precision(s, 1 / 64)
+                    if fixed.geom_type == "Polygon" and fixed.area >= 9: s = orient(shapely.set_precision(fixed, 0), 1)
                 m = s.representative_point(); A = s.area; x, z = m.x, m.y
                 u = None
                 if use:
@@ -753,7 +838,6 @@ def buildings(c, roads):
                     if len(k): u = c.lu[min(k, key=lambda i: c.lu[i][0].area)][1]
                 b = t["building"]; r = rnd(q["id"])
                 D = math.hypot(x, z)
-                shops = len(pt.query(s.buffer(4), predicate="intersects")) if pt else 0
                 fl = num(t.get("building:levels")); H = num(t.get("height"))
                 sh = t.get("shop") or t.get("amenity")
                 if q["id"] in law: k = POLICE
@@ -815,11 +899,13 @@ def buildings(c, roads):
                     g2 = part(c, s, sp, p)
                     if g2.geom_type != "Polygon" or g2.area < 1: print("  no such part:", sp.get("name"), p); continue
                     h2 = p["h"]; y2 = p.get("y", H)
+                    if y2 == 0 and KINDS.get(p.get("kind"), k) != CANOPY: g2 = setback(g2, paving)
                     l2 = {a: b for a, b in lk.items() if a not in ("type", "sign", "G", "base", "lawn", "cyl", "crenel", "open")}; l2.update(p)
                     B.append((g2, KINDS.get(p.get("kind"), k), h2, min(255, int(p.get("floors", max(1, (h2 - y2) / max(2.5, H / max(1, fl)))))), int(r * 65535), 0, 0, "", x, z, y2, look(l2)))
         return B
     ONE = one
     el = [q for q in c.el if q["type"] != "node" and "building" in q.get("tags", {})]
+    el.extend(missing_houses(c, A, st, use, rt, kt, walks_))
     with Pool(CORES) as pool:
         for r in pool.imap(work, [el[i:i + 1500] for i in range(0, len(el), 1500)]): B += r
     cut_ = [b for b in B if b[0] is None]; B = [b for b in B if b[0] is not None]
@@ -1841,9 +1927,12 @@ def main():
         print("own names:", " | ".join(sorted({s[1] for s in shown if s and not s[2]}))); return
     lighting = feeds.required(name)
     nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] > 0 for n in nodes), "with signals")
-    A = areas(c); c.lanes = list(A["service"]); c.era = ages(c); B = buildings(c, roads); grounds(c, A, B, roads); medians(c, A); forecourts(c, B, roads, A); say(len(B), "buildings; houses by age:", dict(Counter("suburb old new postwar".split()[b[1] >> 6] for b in B if b[1] & 63 == HOUSE)))
+    A = areas(c); c.lanes = list(A["service"]); c.era = ages(c); B = buildings(c, roads, A); grounds(c, A, B, roads); medians(c, A); forecourts(c, B, roads, A); say(len(B), "buildings; houses by age:", dict(Counter("suburb old new postwar".split()[b[1] >> 6] for b in B if b[1] & 63 == HOUSE)))
     c.play = play.lay(c, B, roads, A, geom, opened); why = Counter(w or "built" for w in c.play.told.values()); say("playgrounds and skate parks:", dict(why))
-    c.land.level(c.play.flat); c.land.level([b[0] for b in B if b[1] & 63 in (POLICE, CHURCH) and b[10] <= 0]); A["stream"] = shore.beside(A["stream"], [(LineString(r["p"]), r["hw"] + r.get("edge", 0)) for r in c.low if not r["tunnel"]]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"], c.banked["at"]); c.base = c.land.floors(B)
+    c.land.level(c.play.flat); c.land.level([b[0] for b in B if b[1] & 63 in (POLICE, CHURCH) and b[10] <= 0]); A["stream"] = shore.beside(A["stream"], [(LineString(r["p"]), r["hw"] + r.get("edge", 0)) for r in c.low if not r["tunnel"]]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"], c.banked["at"])
+    # Halls set the ground height. The rest must wait for the slopes around courts and halls to settle.
+    halls = {b[8:10] for b in B if "open=1" in b[11]}
+    c.base = c.land.floors([b for b in B if b[8:10] in halls])
     flat = []
     for q in c.cfg.get("things", []):
         if q["type"] != "hall": continue
@@ -1857,6 +1946,7 @@ def main():
         print("  hall:", q["title"], q["rooms"], f"floor {q['up']}, land at the door {float(c.land.at(p.x + o[0] * 3, p.y + o[1] * 3)):.2f}")
         flat.append((Polygon([(p.x + o[0] * u + s[0] * v, p.y + o[1] * u + s[1] * v) for u, v in ((3, -q["left"]), (3, q["right"]), (-q["depth"], q["right"]), (-q["depth"], -q["left"]))]), q["up"]))
     c.land.level([g for g, _ in flat], [h for _, h in flat]); c.land.level([Polygon(q["pad"]) for q in c.courts] + [Polygon(q["level"]) for q in c.cfg.get("things", []) if "level" in q]); c.rail.lay(c.land.at, roads, c.bores); say("the lie of the land")  # again: some of it is level now
+    c.base.update(c.land.floors([b for b in B if b[8:10] not in halls]))
     at = []; bt0 = STRtree([b[0] for b in B]); when = {}; c.week = {}; set_ = c.cfg.get("hours", []); used = set(); count = Counter()  # when: place of a shop -> its week
     def opens(names, x, z, text):
         for n, (m, X, Z, own) in enumerate(set_):  # what somebody has told us goes before the map
@@ -1904,6 +1994,12 @@ def main():
         for i, r in zip(some, houses.plan(known, [(list(B[i][0].exterior.coords)[:-1], B[i][6], B[i][1] & 63, B[i][1] >> 6, B[i][4]) for i in some], [b[0] for b in B if b[10] <= 0], CORES)):
             if r: c.plan[id(B[i])] = r[0]; plan[i] = r[1]
         houses.tally(list(plan.values())); say("kinds of houses")
+        # Leave a short step at the highest planned entrance, even when it is on a different wall.
+        if plan:
+            sills = [(B[i][8:10], x, z, h) for i, info in plan.items() for x, z, h in info.pop("doors")]
+            for (key, _, _, h), y in zip(sills, c.land.low(*np.array([p[1:3] for p in sills]).T)):
+                c.base[key] = max(c.base[key], float(y) - h + .08)
+            del sills
     for i, d in driveways(B, roads, A, plan, c.bulbs.values()).items(): c.plan[id(B[i])] = houses.moved(c.plan[id(B[i])], *d) if d else houses.bare(c.plan[id(B[i])])
     say("driveways")  # after the houses for sale: those have a garage of their own kind
     as_shown = {(q["tags"]["name"][:40]).upper(): s[1] if s else "" for q, s in zip(biz, shown) if "name" in q["tags"]}

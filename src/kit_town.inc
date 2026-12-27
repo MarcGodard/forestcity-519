@@ -1942,15 +1942,21 @@
   // ---- buildings ----
   void townRoof(const TownHouse &h, float y, Finish f) {
     MB m = mb();
-    m.st = f;
-    for (auto &q : h.part) {
+    // Under a wing over the street the ceiling hides the backs of the far wall and its window bands.
+    auto face = [&](const auto &q, float height, bool below) {
       uint32_t i0 = 0;
       for (size_t i = 0; i < q.size(); i++) {
-        const vec2 v = h.p[q[q.size() - 1 - i]];
-        const uint32_t k = m.vert({v.x, y, v.y}, {0, 1, 0}, v);
+        const vec2 v = h.p[q[below ? i : q.size() - 1 - i]];
+        const uint32_t k = m.vert({v.x, height, v.y}, {0, below ? -1.f : 1.f, 0}, v);
         if (!i) i0 = k;
       }
       for (uint32_t i = 1; i + 1 < q.size(); i++) m.tri(i0, i0 + i, i0 + i + 1);
+    };
+    m.st = f;
+    for (auto &q : h.part) face(q, y, false);
+    if (h.y0 > 0) {
+      m.st = S(0x928f86, M_STONE, .9f);
+      for (auto &q : h.part) face(q, CURB + h.y0, true);
     }
   }
   void townSolid(const TownHouse &h, float y0, float y1) {
@@ -2380,7 +2386,7 @@
       const TownLook *const alone = low && own.size() == 1 && w > 17 ? gTown.style(place(a, b), (a + b) * .5f, h.shop[own[0]].name * 7919u + h.seed) : nullptr;
       if (low && own.size() == 1 && w > 17 && !(alone && alone->is("kind", "box"))) {
         worn = {nullptr, alone, h.shop[own[0]].name * 7919u + h.seed, h.seed * 31u + 7};
-        bigShop(m, h.shop[own[0]], l, w, total, shopDrop(h, a, b, clampf(h.shop[own[0]].x - 7 / w, 0, 1), clampf(h.shop[own[0]].x + 7 / w, 0, 1)));
+        bigShop(m, h.shop[own[0]], l, w, total, h, a, b);
         continue;
       }
       if (((front && shops) || !own.empty()) && w > 2.6f) {
@@ -3176,8 +3182,11 @@
       if (len(e) < .06f) continue;
       for (int k = 0; k < n; k++) {
         const vec2 p = a + e * ((float)k / n), q = a + e * ((k + 1.f) / n);
-        const float u = gTown.lift(p.x, p.y) + CURB, v = gTown.lift(q.x, q.y) + CURB;
-        if (u > y && v > y) continue;
+        // A hollow can pass under the middle of a wall even when both ends are buried.
+        const vec2 mid = (p + q) * .5f;
+        const float low = std::min({gTown.lift(p.x, p.y), gTown.lift(mid.x, mid.y), gTown.lift(q.x, q.y)}) + CURB;
+        if (low > y + .02f) continue;
+        const float bottom = std::min(y, low) - .4f;
         const float w = len(e);
         std::vector<vec2> gap;  // a shop front comes down here
         for (auto &s : shops) {
@@ -3194,14 +3203,13 @@
           for (vec2 g : gap) {
             if (g.x > at + .001f) {
               const vec2 P = p + (q - p) * at, Q = p + (q - p) * g.x;
-              const float U = lerp(u, v, at), V = lerp(u, v, g.x);
-              m.quad({P.x, std::min(y, U) - .4f, P.y}, {Q.x, std::min(y, V) - .4f, Q.y}, {Q.x, y, Q.y}, {P.x, y, P.y});
+              m.quad({P.x, bottom, P.y}, {Q.x, bottom, Q.y}, {Q.x, y, Q.y}, {P.x, y, P.y});
             }
             at = std::max(at, g.y);
           }
           continue;
         }
-        m.quad({p.x, std::min(y, u) - .4f, p.y}, {q.x, std::min(y, v) - .4f, q.y}, {q.x, y, q.y}, {p.x, y, p.y});
+        m.quad({p.x, bottom, p.y}, {q.x, bottom, q.y}, {q.x, y, q.y}, {p.x, y, p.y});
       }
     }
   }

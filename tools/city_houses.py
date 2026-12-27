@@ -294,7 +294,15 @@ class Known:
         rec = [k.no[s], int(min(max(year, 1801), 2055)) - 1800, 255 if not gar else gar[0], 0 if not gar else round(gar[1] * 10), 0 if not gar else round(gar[2] * 10), door[0], min(255, round(door[1] * 10))]
         d = lambda v, m=32000: int(max(-m, min(m, round(v * 10))))
         out = struct.pack("<BBBBBBBhhBB", *rec, d(dx), d(dz), d(half, 255), len(B)) + b"".join(struct.pack("<hhhhBBB", d(b[0]), d(b[1]), d(b[2]), d(b[3]), d(b[4], 255), d(b[5], 255), b[6]) for b in B)
-        return out, dict(style=s, year=year, sure=sure, quarter=q, eave=eave, drive=(dx, dz, half) if dr else None, garage=gar, lidar=measured, form=B[0][6], parts=len(B), drawn=k.st is not None and k.st.query((c.x, c.y))[0] < 150)
+        # In a stepped row every front wall gets doors, two by two as in townStyled.
+        unit, sill, doors = own("unit", 0), own("base", .45), []
+        for e in range(len(P)) if unit else [door[0]]:
+            start, along, out_, length = frame(P, e)
+            if e != door[0] and (length <= 4.4 or out_ @ o <= .75 or (start + along * length / 2 - a) @ o <= (B[0][2] + B[0][3]) / 2 - 1): continue
+            n = max(1, int(length / unit + .5)) if unit and length > 4.4 else 0
+            at = [(i + (.8 if i & 1 else .2)) * length / n for i in range(n)] if n else [rec[6] / 10]
+            doors.extend((*map(float, start + along * x), sill) for x in at)
+        return out, dict(style=s, year=year, sure=sure, quarter=q, eave=eave, doors=doors, drive=(dx, dz, half) if dr else None, garage=gar, lidar=measured, form=B[0][6], parts=len(B), drawn=k.st is not None and k.st.query((c.x, c.y))[0] < 150)
 
     def chain(k, s):
         while s: t = k.cfg["styles"][s]; yield t; s = t.get("like")
