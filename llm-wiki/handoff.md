@@ -31,7 +31,7 @@ the farthest goes, in sight too. A blast far away does not reach the cars beside
 
 | Branch | What | Next |
 |---|---|---|
-| `views` | Cameras and mirrors of all vehicles, by Astra, two rounds. Reports in `scripts/dev/astra-views/`. All five findings of the first review are said to be fixed | Fresh review of the second round (d1230d0), merge main, frame time of the driver's seat old against new, then the owner drives it. Known: a rapid climb in tight spaces |
+| `views` | Cameras and mirrors of all vehicles, by Astra. Reviewed, fixed, measured (driver's seat of a car 10 % more, the rest the same) and merged into `final` | The owner drives it, then main |
 | `crossings` | Crosswalks and intersections as on the City's aerial photographs, by Astra; Hamilton, Egerton and Trafalgar looks right since turn 4 | See below |
 | `voice` | Players speak to each other, calls, radios. Server half: branch `voice` there. See `voice.md` | Never tried with a real microphone. Both need main merged and a new network version |
 | `traffic-next` | Signals on the far side, cars by the City's counts, lines at STOP signs | Started only |
@@ -67,7 +67,10 @@ The branch also holds data for paved and unpaved paths (`tools/city_surface.py`,
 
 ## Later
 
-Houses of Woodfield and Old East street by street from photographs (the research is private, for looking only); a planning program for signals (SUMO);
+- Movement and faces of people: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT), 115 rigged figures and 417 recordings of
+  movement. First only the walking, on our own people, side by side on one street. Never the figures of children. Surfaces by scan: ambientCG, Poly Haven (CC0).
+  Found through hhaidar/toronto-simulator, whose own code must not be used: its licence forbids games like this one.
+- Houses of Woodfield and Old East street by street from photographs (the research is private, for looking only); a planning program for signals (SUMO);
 screens and controller; tests on Windows and Mac; a second city.
 
 ## What the owner decided and keeps
