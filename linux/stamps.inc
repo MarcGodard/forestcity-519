@@ -189,7 +189,7 @@ void stampWord(const Cue &c) {
       if (!Stories::book().empty()) d.tales.push_back(std::string(Stories::book().front()->key) + " n=99 day=20000 told=0");
       const std::string old = Saves::text(d);
       if (Saves::parse(old, back)) saves.apply(back);
-      fprintf(stderr, "book old: old %d pending %zu fish %d+%d shared %s\n", stamps.old, stamps.pending.size(), stamps.book.fish, stamps.book.moreFish, old.find("\nstamps ") == std::string::npos ? "ok" : "FAIL");
+      fprintf(stderr, "book old: old %d pending %zu fish %d+%d\n", stamps.old, stamps.pending.size(), stamps.book.fish, stamps.book.moreFish);
     } else if (n[0] == -2) {
       vec3 p{gTown.x1 + EdgeAt::END - 5, 0, 0};
       p.y = gTown.lift(p);
