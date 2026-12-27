@@ -6955,8 +6955,10 @@ struct Ears {
       }
       if (fear && w.cry < 0 && w.quiet < 0 && r.chance(dt * .3f)) w.cry = 0;
       if (w.cry >= 0 && (w.cry -= dt) < 0) {
-        if (w.quiet < 0 && screamT < 0 && d < 60 && state && !speaks(n.p) && voices.take(d < 10 ? 1.f : 0)) {
-          const bool hi = woman(i), loud = fear && r.chance(hi ? .75f : .35f);
+        const bool hi = woman(i), loud = fear && r.chance(hi ? .75f : .35f);
+        if (fear && !loud && voices_().on())
+          w.quiet = r.r(2, 5);  // the calls there are fit somebody who was bumped into: he runs without a word, or says a line
+        else if (w.quiet < 0 && screamT < 0 && d < 60 && state && !speaks(n.p) && voices.take(d < 10 ? 1.f : 0)) {
           const int n4 = loud ? 4 : Noises::VOX;
           snd.push({loud ? SX_SCREAM : SX_SHOUT, (hi ? n4 : 0) + r.i(n4), (loud ? .85f : .6f) * fall(d, 24), pan(h), r.r(.94f, 1.08f) * slow, sat(d / 200),
                     (int)(d / 340 * Audio::SR), false});
