@@ -133,9 +133,9 @@ void Stamps::step(float dt) {
   if (gEnv.white > .5f && gEnv.rain > .04f && !gEnv.rose) earn(SNOW);
   if (R.night.aurora > .1f && gEnv.cloud < .7f && (gEnv.hour < 6 || gEnv.hour >= 20)) earn(LIGHTS);
 
-  // Awake at midnight through six, with no jump of the clock for bed, work or a story.
+  // Awake at midnight through six, with no jump of the clock for bed, work or a story. Among others it goes on while he is in a menu.
   const double now = gEnv.day * 24. + gEnv.hour;
-  if (now < clock || now - clock > .02) night = -1;
+  if (now < clock || now - clock > (gEnv.live ? .5 : .02)) night = -1;
   else if (clock < gEnv.day * 24.) night = gEnv.day;
   if (night == gEnv.day && gEnv.hour >= 6) book.nights++, earn(DAWN), night = -1;
   clock = now;

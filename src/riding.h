@@ -62,6 +62,7 @@ struct Riding {
 
   // ---- in and out ----
   bool pay(const char *no) {
+    if (gear.on(Gear::PASS)) stamps.earn(Stamps::FARE);
     if (Transit::now() < paid || gear.on(Gear::PASS)) return true;
     const long d = coin ? 3 : 4;
     if (hero.cash < d) return gDash.talk("DRIVER", "Sorry, it's $3.50. There's a bank machine around the corner."), false;

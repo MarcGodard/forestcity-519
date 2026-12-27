@@ -375,7 +375,7 @@ struct ClipPage {
     static float a = 0;
     std::string big, small_;
     float share = -1;
-    const bool sorry = clips.say == Clips::SORRY && clips.sayT < 8, saved = clips.say == Clips::SAVED && clips.sayT < Clips::SHOWN, busy = clips.left > 0;
+    const bool sorry = clips.say == Clips::SORRY && clips.sayT < 8, saved = clips.offers(), busy = clips.left > 0;
     if (sorry) big = "NO CLIP", small_ = clips.news;
     else if (busy) big = clips.left > 1 ? fmt("SAVING %d CLIPS", (int)clips.left) : std::string("SAVING THE CLIP"), share = clips.share();
     else if (saved) big = "CLIP SAVED", small_ = "[Y] sends it to your phone";
