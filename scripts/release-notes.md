@@ -2,16 +2,17 @@
 
 - **People move like people.** They walk, turn, sit and talk with real recorded motion, wait for the right light and cross where London has crossings.
 - **Voices:** people in the street talk, scream and complain out loud, each in a voice of their own.
-- **Richmond Row** from Dundas to Oxford, redrawn building by building: Market Tower, The Grand, St Peter's, The Ceeps, Station Park and the shops between them. Many shops on Dundas have their real fronts too.
+- **Richmond Row** from Dundas to Oxford, redrawn building by building: Market Tower, The Grand, St Peter's, The Ceeps, Station Park and the shops between them. Many shops on Dundas look much more like the real ones, too.
 - **Crossings, stop lines and lights** stand where London has them, and 97 missing houses are there. Buildings no longer stand in streets and sidewalks.
 - **Real radio:** London's stations play in your car, live over the internet.
 - **Hydro poles** take their wires along when you knock them down. They spark, and the breaker tries again.
-- **More to break:** low walls, for something heavy, and the bandshell in Victoria Park. The new fence at the church, too.
+- **More to break:** the bandshell in Victoria Park, more fences, and low walls if you bring something heavy.
 - **Online:** poles, signs, fences and walls that somebody knocks over fall for everybody.
 - **Recorded sounds** for dogs, birds, thunder, glass, horns, doors, steps and brakes. Quieter engines.
 - **Volumes** for the radio and everything else, each its own.
 - **Cameras and mirrors:** looking back shows the road, each mirror has its own view, and the camera stays out of walls.
 - **Skateboard:** carry it in your hand or on your back.
+- **Swim under bridges.** You no longer climb up on them.
 - **A new game** starts on a sunny afternoon in July.
 - **Picture, FAST, SOFTER:** for a 120 Hz screen.
 - **The game has its icon** on every system.

@@ -160,7 +160,7 @@
 //   feel=1  speed, breath, health, ice, the nearest car and what else gear changes, twice a second (give a span)
 //   spans=1  what hangs low over the tracks, by line and metre
 //   newest=k,on  a part of parts.h on or off, by its place there
-//   swim=1  into the nearest water
+//   swim=1  into the nearest water    under=n  into the water before the n-th bridge of a street, facing it    swims  where he is, once a second (give a span)
 //   ace=1  plays the games of the fair well (give a span)
 //   arm=k  he finds a bat (3), pistol (4), submachine gun (5), see PickKind
 //   booth=k  before stall k of the fair (kit_fair.inc)
@@ -1196,6 +1196,26 @@ struct Take {
         player.toFoot({q.x, gTown.waterAt(q.x, q.y) + 1, q.y}, hero.yaw);
         break;
       }
+    } else if (c.what == "under") {  // into the water 14 m before the n[0]-th bridge of a street, facing it
+      int k = 0;
+      vec3 was{1e9f, 0, 0};
+      for (auto &l : gMap.lane)
+        for (size_t i = 0; i + 1 < l.p.size(); i++) {
+          const vec3 a = l.p[i], d = norm(flat(l.p[i + 1] - a)), m = (a + l.p[i + 1]) * .5f, o{-d.z, 0, d.x};
+          bool all = true;
+          for (float t = -22; t <= 22; t += 2) all &= gTown.wet(m.x + o.x * t, m.z + o.z * t);
+          if (!all || len(flat(m - was)) < 60) continue;
+          was = m;
+          const float up = m.y - gTown.waterAt(m.x, m.z);
+          if (k++ != (int)n[0]) continue;
+          const vec3 q = m - o * 14.f;
+          ::W.stream(q, {0, 0, 0}, true);
+          player.toFoot({q.x, gTown.waterAt(q.x, q.z) + .3f, q.z}, atan2f(o.z, o.x));
+          fprintf(stderr, "under: bridge %d at %.0f %.0f, %.1f m over the water\n", (int)n[0], m.x, m.z, up);
+        }
+      fprintf(stderr, "under: %d bridges\n", k);
+    } else if (c.what == "swims") {
+      if (fmodf(gTime, 1) < DT) fprintf(stderr, "swims: %.1f at %.1f %.1f %.1f, %.2f over the water, mode %d act %d\n", gTime, hero.p.x, hero.p.y, hero.p.z, hero.p.y - gTown.waterAt(hero.p.x, hero.p.z), (int)hero.mode, player.act);
     } else if (c.what == "spans") {
       for (size_t w = 0; w < trains.line.size(); w++) {
         const auto &L = trains.line[w];
