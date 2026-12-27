@@ -1,6 +1,6 @@
 // ============================================================================
 //  8. AUDIO
-//     Every sound is synthesised by this file. One-shots, voices and the 48-bar
+//     Every sound is synthesised by this file, apart from those of recordings.h. One-shots, voices and the 48-bar
 //     boom-bap tape are rendered into memory by worker threads at start-up;
 //     engines, tyres, sirens, wheels, grinds, water, weather and the city are
 //     generated live in the Core Audio callback, which never locks, allocates
@@ -177,6 +177,7 @@ static float osc(float cycles) {
   return y * (.775f + .225f * fabsf(y));
 }  // sine of a phase in turns
 typedef std::vector<float> Wave;
+#include "recordings.h"
 
 // ---- one-shots, rendered once ----
 struct Foley {
@@ -4593,7 +4594,7 @@ struct Mixer {
   Scene in;
   Voice vs[VN];
   Hiss nz{12345};
-  int turn[SX_N] = {};
+  int turn[SX_N] = {}, takes[SX_N] = {};  // takes: of one voice, where a sound has several, see recordings.h
   float g[12] = {}, surf[6] = {1}, sSpeed = 0, sPan = 0, sTape = 1, sCut = .3f, dist[2] = {}, next[2] = {.4f, .4f}, wheel = 0, grit[2] = {}, slip = 0, popL = 0,
         popR = 0, punch = 0, duck = 1, duck0 = 1, lfo[6] = {}, hornT = 6, lim = 1, brown = 0, pink = 0;
   double pos = 0;
@@ -4772,6 +4773,8 @@ struct Mixer {
   // Start a one-shot. If every voice is busy the one nearest its end is replaced and its last sample fades out instead of clicking.
   void spawn(int t, float vol, float pan, float pitch, int wait = 0, int var = -1, float dull = 0, bool near = false) {
     if (t < 0 || t >= SX_N || vol < .0012f || !up[t].load(std::memory_order_acquire) || bank[t].empty()) return;
+    if (const int k = takes[t], voices = k ? (int)bank[t].size() / k : 1; voices > 1)  // var is whose voice: see Ears, SX_BARK
+      var = (var >= 0 ? var : (int)(uni() * 1e4f)) % voices * k + (turn[t] = (turn[t] + 1 + (nz() > .3f)) % k);
     const Wave &w = bank[t][var >= 0 ? var % bank[t].size() : (turn[t] = (turn[t] + 1 + (nz() > .3f)) % (int)bank[t].size())];
     Voice *b = &vs[0];
     float best = 1e9f;
@@ -6025,6 +6028,16 @@ struct Audio : Mixer {
       f.r = Rng(31 + k);
       bank[k] = f.get(k);
       for (auto &w : bank[k]) loud[k] = std::max(loud[k], loudest(w));
+      if (Recordings::Kind *real = Recordings::of(k); real && !getenv("GRIDLOCK_CALCULATED")) {  // as loud as what they replace: every volume in the game was set by that
+        bank[k] = std::move(real->w), takes[k] = real->takes;
+        for (auto &w : bank[k])
+          if (const float q = loudest(w); q > 0) {
+            float top = 0;
+            for (float x : w) top = std::max(top, fabsf(x));
+            const float by = std::min(loud[k] / q, 1.5f / top);  // deep thunder would push everything else down
+            for (float &x : w) x *= by;
+          }
+      }
       up[k].store(true, std::memory_order_release);
       cost[k] = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
     }
@@ -6424,6 +6437,10 @@ struct Ears {
         go(SX_DEBRIS, vol * .5f, pn - .2f, .8f * slow, .55f, -1);
         go(SX_DEBRIS, vol * .35f, pn + .25f, 1.05f * slow, 1.1f, -1);
         go(SX_GLASS, vol * .4f, pn, .9f * slow, .05f, -1);
+        return;
+      case SX_BARK:
+      case SX_BUSDOOR:  // the caller's pitch says who barks, so a dog keeps its voice; and 1 opens a bus door, .93 closes it
+        go(sfx, vol, pn, lp, 0, (int)lroundf(pitch * 100));
         return;
       default:
         go(sfx, vol, pn, lp, 0, var);

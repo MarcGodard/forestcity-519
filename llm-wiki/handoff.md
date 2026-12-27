@@ -61,6 +61,7 @@ The branch also holds data for paved and unpaved paths (`tools/city_surface.py`,
 - Skateboard stays on the back until ridden again; key 5 (or the last step of the weapon wheel) takes it in the hand, it swings like the bat. Not with a gun, in water or on a fence.
 - The vehicles at the start stand on the sidewalk (BMX) and in real parking places, not in the street.
 - Idling tank, bus and truck beside the player are 6 to 12 dB quieter; cars as before. Rule in `src/audio.h`: everything over a knee is held down.
+- Recorded sounds instead of calculated ones: dogs, crow, gull, geese, jay, robin, church bell, thunder, breaking glass, horns, car door, feet on eight grounds, jackhammer, hammer, air brake, bus door. Still calculated: cardinal, chickadee, sparrow, pigeons, guns, crashes, engines, rain, wind, voices.
 
 ## List for the next small update
 
