@@ -4978,7 +4978,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const float D = near[e].first, Z = D * zoom;
     const int k = o.kind;
     const VehSpec &sp = VEH[k];
-    if (at == vw.tailCam || (at == s.veh && gBeamThin > 3)) continue;
+    if (at == s.veh && gBeamThin > 3) continue;
     bool two = false;
     if (gTown.on && k == VK_POLICE) {
       auto &f = force[std::min(at, VEH_MAX)];
@@ -5029,7 +5029,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const int L = char_ > .85f ? o.lights & VL_FIRE : o.lights;
     const uint32_t gone = o.broken;
     auto lit = [&](int m, int def = -1) {
-      if (A.lit[k][m].n) R.inst(&A.lit[k][m], X, {1, 1, 1, 0}, def);
+      if (at != vw.tailCam && A.lit[k][m].n) R.inst(&A.lit[k][m], X, {1, 1, 1, 0}, def);
     };
     const vec3 *dn = o.dent >= 0 ? gDents.d[o.dent].d : nullptr;
     const int l = Z < 30 ? 0 : 1, row = dn && Z < 140 ? R.defRow(sp.half, sp.cy, dn) : -1;
@@ -5079,6 +5079,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       R.light(o.p + up * (sp.cy + .5f) + fwd * (sp.half.x * .4f), vec3{1, .42f, .10f} * (2.6f + .7f * sinf(s.t * 23 + id) + .5f * sinf(s.t * 37)), 13);
     if (k == VK_BUS && L & VL_HEAD && night > .15f && D < 60)
       for (float x : {-3.2f, 1.6f}) R.light(o.p + qrot(o.q, vec3{x, 2.35f, 0}), vec3{.86f, 1, .88f} * (night * 1.3f), 4.2f);
+    if (at == vw.tailCam) continue;  // the camera looks out of it: its lamps still shine
     if (char_ > .85f && Z < 90) {  // a wreck that has burned out
       for (int i = -1; i < VP_N; i++) {
         const GpuMesh &h = i < 0 ? A.husk[k].body : A.husk[k].part[i];

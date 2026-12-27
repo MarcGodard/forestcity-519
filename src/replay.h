@@ -1818,6 +1818,7 @@ struct ModeCam {
           if (t > .8f) t = std::min(t, ChaseCam::traffic(probe - vec3{0, lower, 0}, q, D, .5f, s.veh, trailer));
           return std::min(room(p0, q, D), t);
         };
+        constexpr float STEEP = 1.47f;  // nearer to straight down a shake turns the picture round
         float want = 0, r0 = open(pitch);
         const bool sunk = ChaseCam::traffic(probe, d, D, .1f, s.veh, trailer) < .25f;
         wallNear = R < D * (wallNear ? 1.04f : .96f);
@@ -1827,7 +1828,7 @@ struct ModeCam {
         else if (wallNear || (r0 < D * .75f && (tightT > .12f || climb > .05f))) {
           float most = r0;
           // Against a wall the only way to fit the car may be almost straight down.
-          const float limit = 1.54f;
+          const float limit = STEEP;
           for (float a = 0; pitch + a < limit;) {
             a = std::min(a + .08f, limit - pitch);
             float r = open(pitch + a);
@@ -1852,7 +1853,8 @@ struct ModeCam {
           if (across) {
             const vec3 ahead = p0 + flat(s.vel) * std::min(.18f, 2.f / sp) + vec3{0, 2, 0};
             const float wall = W.ray(ahead, yawDir(vy) * -1.f, D);
-            if (wall < .9f * D) want = std::max(want, (acosf(sat(wall / D)) - pitch) * smooth(.9f, .8f, wall / D));
+            const float higher = std::min(STEEP, acosf(sat(wall / D)));
+            if (wall > .1f && wall < .9f * D && open(higher) >= r0 - .1f) want = std::max(want, (higher - pitch) * smooth(.9f, .8f, wall / D));  // no wall at all: the ray began inside a ceiling
           }
         }
         if (put) want = 0;
@@ -1860,7 +1862,7 @@ struct ModeCam {
         const bool glancing = across && wallNear && R > D * .75f;
         const float rate = want > climb ? (wallNear && !glancing ? 12.f : 6.f) : (glancing ? .35f : 1.5f);
         climb = std::min(climb + 5.f * dt, damp(climb, want, rate, dt));
-        climb = std::min(climb, 1.54f - pitch);
+        climb = std::min(climb, STEEP - pitch);
         // On a fast pan limit sideways travel in metres while the lens rises past
         // the eaves. Even a small turn swings the far camera a long way on a bus.
         const bool rising = wallNear && freeT > 0 && climb < want;
