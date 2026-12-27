@@ -4969,7 +4969,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
   int beams = 0, crews = 0, flashes = 0;
   static Mesh crew;
   crew.clear();
-  MB cm(&crew);
+  MB cm(&crew, true);
   for (int e = 0; e < n; e++) {
     const int at = near[e].second;
     const VehS &o = at < VEH_MAX ? s.veh_[at] : more[at - VEH_MAX];

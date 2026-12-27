@@ -88,7 +88,8 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
   mat4 X;
   Finish st;
   uint8_t lod = 0;  // see Vtx
-  explicit MB(Mesh *m) : out(m) {}
+  bool animated;  // the scene can queue a pose. Building a static model still needs its vertices here.
+  explicit MB(Mesh *m, bool animate = false) : out(m), animated(animate) {}
   static uint8_t b8(float f) { return (uint8_t)(sat(f) * 255.f + .5f); }
   uint32_t vert(vec3 p, vec3 n, vec2 uv) {
     Vtx v;
@@ -1015,10 +1016,29 @@ void face(vec2 uv,int f1,int f2,int f3,int now,inout vec3 alb,inout float rough,
 #if defined(P_BODY)
 // The people of bodies.h: what their maps say, and what is painted on the spot. kind: 0 head, 1 other skin, 2 eyes, 3 teeth, 4 shoes, from 8 on a layer of uBody: clothes, from 128 on hair.
 uniform sampler2DArray uFaceT,uBody; uniform float uMetre[64]; uniform int uLash;
+#ifdef ROCKET_CAST
+uniform sampler2DArray uCast;
+#endif
 vec3 relief(vec2 r,vec2 uv,vec3 N){ vec3 px=dFdx(vE),py=dFdy(vE); vec2 a=dFdx(uv),b=dFdy(uv); float d=a.x*b.y-a.y*b.x; if(abs(d)<1e-14) return N; vec3 T=(px*b.y-py*a.y)*sign(d),B=(py*a.x-px*b.x)*sign(d); T-=N*dot(N,T); B-=N*dot(N,B); return normalize(N*sqrt(max(1.-dot(r,r),.04))+T/max(length(T),1e-9)*r.x+B/max(length(B),1e-9)*r.y); }
 vec3 hairCol(int b){ float v=float(b&15)/15.; v*=v; int t=(b>>4)&3; return v*(t==0?vec3(1.,.96,.91):t==1?vec3(1.,.66,.46):t==2?vec3(1.,.47,.22):vec3(1.,.78,.50))*.60; }
 void person(vec2 uv,int kind,int a,int b,float zone,inout vec3 alb,inout float rough,inout float spec,inout float wrap,inout float clear,inout vec3 N,inout vec3 hairT,out float cover){
   cover=1.; float fw_=max(length(dFdx(uv)),length(dFdy(uv)));
+#ifdef ROCKET_CAST
+  if(kind>=5 && kind<=7){                         // scripted adult comparison, see rocket_cast.h
+    vec4 t=texture(uCast,vec3(uv,float(b)));
+    if(kind==7){ cover=smoothstep(.10,.67,t.a); if(cover<.02) discard; if(dot(N,vE)>0.) N=-N; }
+    // The colour maps already contain warm light. Ease it off the skin before adding the sun.
+    float warm=smoothstep(.02,.13,t.r-t.b)*smoothstep(.0,.07,t.g-t.b);
+    alb=desat(t.rgb,.80-.21*warm)*(.94-.30*pow(dot(t.rgb,vec3(.33)),1.5));
+    alb*=mix(vec3(1.),vec3(.91,.945,1.),warm);
+    // The vertex colour's fourth byte marks the eyes and the inside of the mouth.
+    alb*=1.-.46*zone*(1.-warm)*smoothstep(.05,.32,lum(t.rgb));
+    // A bright spot on the dark crown reads as a solid shell across the hair cards.
+    float skin=kind==6?smoothstep(.012,.075,lum(t.rgb)):0.;
+    rough=mix(.91,.60,skin); spec=mix(.009,.022,skin); wrap=mix(.12,.20,skin);
+    return;
+  }
+#endif
   if(kind<2){                                      // skin
     float l=smoothstep(.03,.40,alb.g); alb=desat(alb,mix(.58,.80,l))*mix(1.75,.62,smoothstep(0.,.55,l)); wrap=.20; rough=.50; spec=.030; float w=length(fwidth(vE)),nr=1.-smoothstep(.0006,.0028,w),age=float((a>>4)&3)/3.;
     vec3 red=mix(vec3(1.01,.88,.85),vec3(1.04,.84,.78),l); vec2 su=kind==0?uv*vec2(1.,.55):uv; float m1=ns(su*1.3),m2=ns(su*3.7+.3)*.6+ns(su*9.1)*.4,m3=texture(uNoise,su*7.1).b; alb*=.93+.10*m1; alb=mix(alb,alb*red,.45*smoothstep(.42,.66,m2)*nr); { float d1=texture(uNoise,su*27.).b,d2=texture(uNoise,su*63.+.4).b; alb*=1.+((m3-.5)*.16+(d1-.5)*.17+(d2-.5)*.12)*nr; alb=mix(alb,alb*vec3(.86,.74,.70),.55*smoothstep(.70,.82,d1)*nr); alb*=mix(vec3(1.),vec3(1.03,1.,.93),smoothstep(.45,.70,ns(su*2.3+.7))); }
@@ -1031,20 +1051,37 @@ void person(vec2 uv,int kind,int a,int b,float zone,inout vec3 alb,inout float r
       if(!fem&&bd==0) alb=mix(alb,alb*vec3(.80,.83,.87),f.b*.32*smoothstep(.02,.10,lum(alb)));
       if(bd==1) alb=mix(alb,hc*.7+alb*.12,f.b*mix(.50,.25+.75*smoothstep(.35,.62,g2),nr)*.85);
       float edge_=texture(uNoise,vec2(uv.x*52.,uv.y*9.)).b*.6+texture(uNoise,uv*vec2(83.,31.)).b*.4; float zone_=bd==2?f.b*smoothstep(.135,.10,abs(uv.x-.5))*smoothstep(.24,.27,uv.y):f.b; if(bd>=2){ float k=clamp(smoothstep(.02,.46,zone_-(edge_-.32)*1.05)*(1.05+(g-.5)*1.2),0.,1.); alb=mix(alb,hc*(.45+.95*g)+.003,k*.96); rough=mix(rough,.75,k); if(hi) N=bump(N,(g+g2*.5)*k,.0016*nr+.0006); }
-      float sc=h.a*zone; alb=mix(alb,hc*(.55+.7*g2)+alb*.03,clamp(sc*mix(.92,.80+.4*g2,nr),0.,.97)); rough=mix(rough,.7,sc);
+      // Fine hairs and their shadow extend below the solid hair at the forehead.
+      float sc=h.a*zone;
+      if(hi && zone>.8 && uv.y>.64){
+        float grain=texture(uNoise,uv*vec2(90.,4.)).b;
+        float fringe=textureLod(uFaceT,vec3(uv+vec2(0.,.010+.024*grain),1.),3.).a;
+        sc=max(sc,fringe*(.16+.54*grain)*nr*smoothstep(.64,.75,uv.y));
+      }
+      alb=mix(alb,hc*(.55+.7*g2)+alb*.03,clamp(sc*mix(.92,.80+.4*g2,nr),0.,.97)); rough=mix(rough,.7,sc);
       if(hi){ float ln=f.a*(age*age*.62+.05); N=bump(N,-ln*1.,.0016); alb*=1.-.16*ln; N=bump(N,((fine-.5)+(texture(uNoise,uv*67.).b-.5)*.7)*nr*(1.-sc),.00052+.00030*age); }
       if(age>.6) alb=mix(alb,alb*vec3(.80,.70,.62),.5*smoothstep(.66,.74,texture(uNoise,uv*3.7).b)); }
     else if(hi) N=bump(N,(texture(uNoise,uv*37.).b-.5)*nr,.00025+.0003*age); }
   else if(kind==2){                                // eyes: white, iris, pupil, and a wet front over all
-    vec2 p=(uv-.5)*2.; float r=length(p),q=atan(p.y,p.x); const float I=.415; vec3 ir=a==0?vec3(.150,.068,.028):a==1?vec3(.215,.140,.055):a==2?vec3(.150,.210,.265):vec3(.150,.175,.095); float fb=ns(vec2(q*3.2,r*1.1))*.6+ns(vec2(q*9.,r*2.))*.4;
-    vec3 wh=vec3(.66,.615,.585)*(1.-.10*smoothstep(.45,.95,abs(p.x)))*(1.-.10*smoothstep(.62,.72,ns(p*3.))); vec3 ic=ir*(.55+1.1*fb)*mix(1.35,.8,smoothstep(.18,.40,r)); ic=mix(ic,ir*.25,smoothstep(I*.80,I,r)); ic=mix(vec3(.004),ic,smoothstep(.15,.18,r)); alb=mix(ic,wh,smoothstep(I-.02,I+.035,r)); alb*=vC.rgb; alb*=mix(.66,1.,smoothstep(.48,.12,p.y)); rough=.30; spec=.04; clear=.45; wrap=.12; }
-  else if(kind==3){ alb=vec3(.52,.49,.43)*vC.rgb; rough=.35; clear=.2; }
+    vec2 p=(uv-vec2(.5,.45))*2.; float r=length(p),q=atan(p.y,p.x); const float I=.46; vec3 ir=a==0?vec3(.090,.043,.023):a==1?vec3(.128,.082,.036):a==2?vec3(.082,.112,.129):vec3(.090,.10,.068); float fb=ns(vec2(q*3.2,r*1.1))*.6+ns(vec2(q*9.,r*2.))*.4;
+    vec3 wh=vec3(.33,.303,.28)*(1.-.32*smoothstep(.42,.95,abs(p.x)))*(1.-.10*smoothstep(.62,.72,ns(p*3.)));
+    vec3 ic=ir*(.55+1.1*fb)*mix(1.35,.8,smoothstep(.18,.40,r)); ic=mix(ic,ir*.25,smoothstep(I*.80,I,r)); ic=mix(vec3(.004),ic,smoothstep(.16,.20,r));
+    float edge=min(.15,.55*fw_+.02);
+    alb=mix(ic,wh,smoothstep(I-edge,I+edge,r))*vC.rgb*(.93-.45*smoothstep(-.13,.30,p.y));
+    // A small sky reflection on the wet cornea, fading below one pixel.
+    float spot=length(p-vec2(-.14,.105));
+    alb+=vec3(.32,.34,.36)*(1.-smoothstep(.018,.090,spot))*(1.-smoothstep(.03,.10,fw_));
+    rough=.28; spec=.024; clear=.21; wrap=.12; }
+  else if(kind==3){ alb=vec3(.115,.092,.085)*vC.rgb; rough=.80; spec=.009; }
   else if(kind==4){                                // shoes: upper, sole, sock
     float s=step(.5,zone*255.)*step(zone*255.,1.5),k=step(1.5,zone*255.),g=texture(uNoise,uv*9.).b; vec3 so=a==1?alb*.30:vec3(.50,.48,.44); alb=mix(alb*(.86+.28*g),so*(.7+.3*g),s); alb=mix(alb,vec3(float(b)/255.)*(.8+.4*g),k); rough=mix(a==1?.38:.72,.85,max(s,k)); spec=.035; wrap=.08; if(a==1) clear=.12*(1.-s)*(1.-k); }
   else if(kind<128){                               // clothes. a: cloth | pattern << 4, b: how much it has seen
     vec4 t=texture(uBody,vec3(uv,float(kind-8))); vec2 r=t.xy*2.-1.; int f=a&15,p=a>>4; float M=uMetre[kind-8]; vec2 m=uv*M; float w=max(length(dFdx(m)),length(dFdy(m))),nr=1.-smoothstep(.0008,.0035,w),md=1.-smoothstep(.003,.012,w),old=float(b&15)/15.;
-    N=relief(clamp(r*(f==3||f==5?1.15:1.05),-.96,.96),uv,N); float ao=mix(.52,1.,smoothstep(.25,.95,t.z)); float n1=ns(m*1.3),n2=ns(m*5.1),g=texture(uNoise,m*3.1).b;
     if(dot(N,normalize(vE))>.12) N=-N;                 // the inner side, seen where cloth folds under a raised arm
+    // A deep crease in the map cannot turn the sleeve inside out.
+    r*=min(f==3||f==5?1.15:1.05,.54/max(.001,length(r)));
+    if((b&128)!=0){ float fold=smoothstep(.25,.94,zone); r*=1.-.84*fold; t.z=mix(t.z,.76,.65*fold); }
+    N=relief(r,uv,N); float ao=mix(.52,1.,smoothstep(.25,.95,t.z)); float n1=ns(m*1.3),n2=ns(m*5.1),g=texture(uNoise,m*3.1).b;
     if(p>0) checks(m,p,max(w,.0002),alb); wrap=.14; spec=.028; rough=.93; alb*=.92+.16*n1;
     if(f==1){ float ed=clamp((t.z-.70)*1.6,0.,1.)*smoothstep(.40,.70,n2),fade=smoothstep(.45,.75,ns(m*vec2(.9,.55)+.3)); alb=mix(alb,alb*1.7+.014,.35*fade+.35*ed*old); float tw=abs(fract((m.x+m.y*.6)*640.)-.5)*2.; alb*=1.+(tw-.5)*.34*nr; alb*=.90+.22*texture(uNoise,m*vec2(23.,3.)).b; alb*=.97+.10*g; }
     else if(f==2){ alb*=1.+(texture(uNoise,m*17.).b-.5)*.38*md; if(hi) N=bump(N,texture(uNoise,m*21.).b*md,.0007); rough=.97; }
@@ -1058,8 +1095,8 @@ void person(vec2 uv,int kind,int a,int b,float zone,inout vec3 alb,inout float r
     float mk=t.a>(f==7?.60:.86)?0.:t.a; if((b&16)!=0&&(f==0||f==4)&&mk>.34) mk=0.; if(mk>.10){ float se=smoothstep(.10,.22,mk)*(1.-smoothstep(.30,.42,mk)),bu=smoothstep(.36,.47,mk); bool zip=(b&32)!=0; if(zip||mk>.66) alb=mix(alb,vec3(.075,.075,.08)*(1.+nr*(.6*abs(fract(max(m.x,m.y)*240.)-.5)*2.-.3)),zip?smoothstep(.34,.50,mk):smoothstep(.62,.72,mk)),bu=0.; if(zip) se*=smoothstep(.24,.20,abs(mk-.25)*4.); alb=mix(alb,f==1?alb*.45+vec3(.030,.018,.006):alb*.55,se*.7); vec3 bc=lum(vC.rgb)>.10?vec3(.10,.09,.08):vec3(.26,.25,.23); alb=mix(alb,bc,bu*.9); rough=mix(rough,.35,bu); }
     alb*=ao; }
   else {                                           // hair: light and dark strands and what covers, from the map
-    vec4 t=texture(uBody,vec3(uv,float(kind-128))); float s=t.r; if(a>0){ float k=1.-smoothstep(.0012,.006,fwidth(uv.x)); s=clamp(s*(.70+.30*k)+((texture(uNoise,vec2(uv.x*17.,uv.y*.45)).b-.5)*.75+(texture(uNoise,vec2(uv.x*47.,uv.y*.9)).b-.5)*.55)*k,0.,1.); } cover=clamp((t.g-.42)/max(fwidth(t.g),.08)+.5,0.,1.); if(kind!=128+uLash){ float z=zone*255.; if(z<16.){ vec2 q=a>0?vec2(uv.x*120.,uv.y*2.):uv*vec2(58.,34.); cover*=smoothstep(-.10,.22,z/16.-(texture(uNoise,q).b-.30)*1.15); } } if(cover<.03) discard; float mn=min(alb.r,min(alb.g,alb.b)),mx=max(alb.r,max(alb.g,alb.b)),grey=smoothstep(.70,.85,mn/(mx+1e-4))*smoothstep(.05,.10,mx);
-    alb=max(alb,vec3(.016,.013,.011)); alb*=mix(.42+1.5*s*s+.35*s,.62+.75*s,grey); wrap=.12; rough=.55; spec=.03; vec3 px=dFdx(vE),py=dFdy(vE); float sx=dFdx(s),sy=dFdy(s); hairT=vec3(0.,1.,0.)-N*N.y; hairT=normalize(hairT+vec3(1e-4)); hairT=normalize(hairT+N*(s-.5)*.8); if(hi) N=bump(N,s,.0012); if(dot(N,-normalize(vE))<0.) N=-N; }
+    vec4 t=texture(uBody,vec3(uv,float(kind-128))); float s=t.r; if(a>0){ float k=1.-smoothstep(.0012,.006,fwidth(uv.x)); s=clamp(s*(.70+.30*k)+((texture(uNoise,vec2(uv.x*17.,uv.y*.45)).b-.5)*.75+(texture(uNoise,vec2(uv.x*47.,uv.y*.9)).b-.5)*.55)*k,0.,1.); } cover=clamp((t.g-.42)/max(fwidth(t.g),.08)+.5,0.,1.); if(kind==128+uLash) cover*=.36*smoothstep(.48,.85,t.g); else { float z=zone*255.; if(z<16.){ vec2 q=a>0?vec2(uv.x*120.,uv.y*2.):uv*vec2(58.,34.); cover*=smoothstep(.02,.56,z/16.-(texture(uNoise,q).b-.42)*1.35); } } if(cover<.03) discard; float mn=min(alb.r,min(alb.g,alb.b)),mx=max(alb.r,max(alb.g,alb.b)),grey=smoothstep(.70,.85,mn/(mx+1e-4))*smoothstep(.05,.10,mx);
+    alb=max(alb,vec3(.016,.013,.011)); alb*=mix(.42+1.5*s*s+.35*s,.62+.75*s,grey); wrap=.12; rough=.69; spec=.018; hairT=vec3(0.,1.,0.)-N*N.y; hairT=normalize(hairT+vec3(1e-4)); hairT=normalize(hairT+N*(s-.5)*.8); if(hi) N=bump(N,s,.0012); if(dot(N,-normalize(vE))<0.) N=-N; }
 }
 #endif
 //PERSON>
@@ -1481,6 +1518,13 @@ void main(){
   if(uNight>.01&&dist>120.&&uCityK.z>0.) far_=clamp(textureLod(uCover,(vP.xz-uCityK.xy)*uCityK.zw,4.).g*6.,.04,1.);      // no lamps, no light: fields and woods lie dark
 #endif
   float ndl=dot(N,uSun),sn=ndl>-wrap&&uSunCol.g>.002?shadowAt(vP,Ng):0.,dif=max((ndl+wrap)/(1.+wrap),0.)*sn; vec3 ld=uPal[17].rgb*(lampGlow(vP)*far_*(.6+.4*N.y)),ls=vec3(0.); lamps(vP,N,V,rough,wrap,ld,ls); vec3 amb=ambient(N,vP.y);
+#ifdef ROCKET_CAST
+  // The photos on faces and hands already carry direct light.
+  if(id==34&&(kind_==5||kind_==6)){
+    float skin=kind_==6?1.:smoothstep(.035,.18,alb.r-alb.b)*smoothstep(.0,.06,alb.g-alb.b);
+    dif*=1.-skin*(.22+.17*smoothstep(.07,.31,lum(alb)));
+  }
+#endif
   vec3 F0=mix(vec3(spec),alb,metal); vec3 dcol=alb*(1.-metal);
   vec3 H=normalize(V+uSun); float a=max(rough*rough,.012),nh=max(dot(N,H),0.),vh=clamp(dot(V,H),0.,1.),nv=clamp(dot(N,V),.03,1.); float dd=nh*nh*(a*a-1.)+1.; float D=a*a/(PI*dd*dd); float k=(rough+1.)*(rough+1.)/8.; float nl=max(ndl,0.); float G=1./((nv*(1.-k)+k)*(nl*(1.-k)+k)); vec3 F=F0+(1.-F0)*pow(1.-vh,5.);
   vec3 c=dcol*(uSunCol*dif+amb+ld)+uSunCol*F*min(D*G*.25,16.)*nl*sn+ls*mix(vec3(1.),alb*14.,metal);
@@ -1866,12 +1910,13 @@ static GLuint compileStage(GLenum t, const char *name, const char *src, bool com
   }
   return s;
 }
-static Prog makeProg(const char *name, const char *vs, const char *fs, const std::string &defs = "", bool vsCommon = false, bool fsCommon = true) {
+static Prog makeProg(const char *name, const char *vs, const char *fs, const std::string &defs = "", bool vsCommon = false, bool fsCommon = true, const char *const *capture = nullptr) {
   Prog p;
   p.id = glCreateProgram();
   GLuint a = compileStage(GL_VERTEX_SHADER, name, vs, vsCommon, defs), b = compileStage(GL_FRAGMENT_SHADER, name, fs, fsCommon, defs);
   glAttachShader(p.id, a);
   glAttachShader(p.id, b);
+  if (capture) glTransformFeedbackVaryings(p.id, 5, capture, GL_INTERLEAVED_ATTRIBS);
   glLinkProgram(p.id);
   GLint ok;
   glGetProgramiv(p.id, GL_LINK_STATUS, &ok);
@@ -1890,7 +1935,7 @@ static Prog makeProg(const char *name, const char *vs, const char *fs, const std
   static const std::pair<const char *, int> un[] = {{"uNoise", TU_NOISE}, {"uAtlas", TU_ATLAS}, {"uRefl", TU_REFL}, {"uShadow", TU_SHADOW}, {"uWear", TU_WEAR},
                                                     {"uLDat", TU_LDAT},   {"uLIdx", TU_LIDX},   {"uWave", TU_WAVE}, {"uWords", TU_WORDS},   {"uDef", TU_DEF},
                                                     {"uLeaf", TU_LEAF},   {"uMeter", TU_METER}, {"uRear", TU_REAR}, {"uIceMap", TU_ICE}, {"uCity", TU_FAR}, {"uCover", TU_COVER}, {"uStrew", TU_STREW}, {"uMoonT", TU_MOON}, {"uMilkyT", TU_MILKY}, {"uOpen", TU_OPEN}, {"uFaceT", TU_FACE}, {"uBody", TU_BODY}, {"uTex", TU_A},     {"uZ", TU_B},           {"uDepth", TU_C},
-                                                    {"uBloom", TU_D},     {"uSsr", TU_D},       {"uAO", TU_E},      {"uRoof", TU_E},        {"uFont", TU_A}, {"uKeep", TU_E}};
+                                                    {"uBloom", TU_D},     {"uSsr", TU_D},       {"uAO", TU_E},      {"uRoof", TU_E},        {"uFont", TU_A}, {"uKeep", TU_E}, {"uCast", TU_B}};
   for (auto &q : un) {
     GLint l = glGetUniformLocation(p.id, q.first);
     if (l >= 0) glUniform1i(l, q.second);
@@ -2342,6 +2387,7 @@ struct InstV {
   float def, pad[3];
 };  // one instance as the vertex shader reads it
 struct GpuMesh {
+  int posed = -1;  // first vertex in the shared buffer of posed people, already in world space
   GLuint vao = 0, vb = 0, ib = 0;
   mutable GLuint vaoI = 0;
   GLsizei n = 0;
@@ -2446,6 +2492,8 @@ struct GpuMesh {
       }
   }
 };
+
+#include "skinning.h"
 
 struct Target {
   GLuint fb = 0, tex = 0, depth = 0;
@@ -2835,6 +2883,7 @@ struct Renderer : Targets {
   float hor[32] = {};  // how high the buildings stand round the camera, see World::horizon
   Prog open, scene[FM_N], low[FM_N], cover, seen, depth, depthCut, farCast, sky, part, rainP, linz, joinP, ssr, ssrMix, probe, air, copy, meter, ao, blur, down, up, post, ui;
   GpuMesh dyn;
+  Skinning skin;
   std::vector<const GpuMesh *> statics, glassy;
   struct Fade {
     std::vector<const GpuMesh *> m;
@@ -3040,9 +3089,11 @@ struct Renderer : Targets {
   }  // farther away lampGlow in the shaders takes over
 
   void init(const std::function<void(float)> &show) {  // show: told now and then how far it has come, 0 .. 1 of the whole start
+    skin.init();
     static const char *fam[FM_N] = {"P_BASE", "P_GROUND", "P_WALL", "P_RICH", "P_CUT", "P_PANE", "P_BASE\n#define P_BODY"};
     for (int f = 0; f < FM_N; f++) {
       std::string d = std::string("#define COLOUR\n#define ") + fam[f] + "\n" + (f == FM_CUT ? LEAF_GLSL : "");
+      if (f == FM_BODY && getenv("GRIDLOCK_SHOTS")) d += "#define ROCKET_CAST\n";
       scene[f] = makeProg(fam[f], VS_SCENE, FS_SCENE, d);
       if (f != FM_PANE) low[f] = makeProg(fam[f], VS_SCENE, FS_SCENE, d + "#define LOW\n#define MIRROR\n");
       if (f == FM_CUT) cover = makeProg("P_CUT, cover", VS_SCENE, FS_SCENE, d + "#define COVER\n"), seen = makeProg("P_CUT, seen", VS_SCENE, FS_SCENE, d + "#define SEEN\n");
@@ -3305,7 +3356,7 @@ struct Renderer : Targets {
     wave = makeTex(N, N, GL_RGBA16F, GL_RGBA, GL_FLOAT, g.data(), true, GL_REPEAT);
     mips();
   }
-  GLuint faceT = 0, bodyT = 0;
+  GLuint faceT = 0, bodyT = 0, castT = 0;
   // The maps of people, see bodies.h: big ones for the face, the others one layer each. metre: how much cloth a layer covers
   void people(const std::vector<std::pair<int, const uint8_t *>> &map, const std::vector<float> &metre, int lash) {
     for (int big = 0; big < 2; big++) {
@@ -4021,6 +4072,7 @@ struct Renderer : Targets {
         glVertexAttrib4f(8, 1, 1, 1, v == dyn.vao ? 0.f : -1.f);  // people are not snowed on
       }
       glDrawElements(GL_TRIANGLES, (GLsizei)r.n, GL_UNSIGNED_INT, (void *)(size_t)(r.first * 4));
+      if (prof && f == FM_BODY && v == dyn.vao) bodyCalls++;
       Cost::calls++, Cost::tris += r.n / 3;
     }
   }
@@ -4083,6 +4135,10 @@ struct Renderer : Targets {
         vec3 c{s.x, s.y, s.z};
         float d = std::max(0.f, len(c - eye) - s.w), sz = std::max(fine, small * d);
         if (s.w * 2 < sz || d > maxD || cu.out(c, s.w) || (veil && veil->hides(c, {s.w, s.w, s.w}))) continue;
+        if (m->posed >= 0) {
+          o.push_back({m, 0, 1, 0});
+          continue;
+        }
         const Inst &q = insts[i];
         InstV v{};
         for (int r = 0; r < 3; r++)
@@ -4104,7 +4160,20 @@ struct Renderer : Targets {
     return o;
   }
   void play(const std::vector<Batch> &b, int f) const {
-    for (auto &q : b) q.m->instances(ivb, (size_t)q.at * sizeof(InstV), q.n, f, q.lod);
+    bool identity = false;
+    for (auto &q : b) {
+      const GpuMesh &m = *q.m;
+      if (m.posed < 0) {
+        m.instances(ivb, (size_t)q.at * sizeof(InstV), q.n, f, q.lod);
+        identity = false;
+      } else for (const Chunk &c : m.ch) if (c.fam == f) {
+        if (!identity) still(), identity = true;
+        glBindVertexArray(m.vao);
+        glDrawElementsBaseVertex(GL_TRIANGLES, c.n[0], GL_UNSIGNED_INT, (void *)(size_t)(c.first[0] * 4), m.posed);
+        Cost::calls++, Cost::tris += c.n[0] / 3;
+        if (prof && f == FM_BODY) bodyCalls++;
+      }
+    }
   }
 
   // ---- shadows ---------------------------------------------------------------
@@ -4247,6 +4316,7 @@ struct Renderer : Targets {
     stamps.push_back({name, q});
   }
   double tris[FM_N] = {};  // drawn in the main view while prof is set
+  mutable long bodyCalls = 0;  // the moving mesh of people, including shadows and reflections
   double spend(std::vector<std::pair<const char *, GLuint>> &stamps) {  // ms from the first to the last; waits for the card if it has to
     GLuint64 was = 0, first = 0;
     for (auto &q : stamps) {
@@ -4266,6 +4336,15 @@ struct Renderer : Targets {
     laps.to("render: lights and setup");
     clockStart();
     stamp("start");
+    if (skin.used) {
+      laps.to("render: pose people");
+      skin.run();
+      for (size_t i = 0; i < skin.used; i++)
+        insts.push_back({&skin.job[i].mesh, mat4(), {1, 1, 1, 0}, -1, skin.job[i].thin});
+      skin.used = 0;
+      stamp("pose people");
+      laps.to("render: lights and setup");
+    }
     mat4 P = mPersp(v.fov, (float)W / H, nearZ, farZ);
     vec3 fwd = norm(v.at - v.eye), upv = v.up;
     if (v.roll != 0) upv = qrot(qaxis(fwd, v.roll), upv);
@@ -4388,6 +4467,7 @@ struct Renderer : Targets {
     if (farPic) tex(TU_FAR, GL_TEXTURE_2D, farPic), tex(TU_COVER, GL_TEXTURE_2D, farCover), tex(TU_STREW, GL_TEXTURE_2D, farStrew);
     tex(TU_LEAF, GL_TEXTURE_2D_ARRAY, leaf);
     if (faceT) tex(TU_FACE, GL_TEXTURE_2D_ARRAY, faceT), tex(TU_BODY, GL_TEXTURE_2D_ARRAY, bodyT);
+    if (castT) tex(TU_B, GL_TEXTURE_2D_ARRAY, castT);
     tex(TU_WORDS, GL_TEXTURE_2D, words);
     tex(TU_LDAT, GL_TEXTURE_2D, lDat);
     tex(TU_LIDX, GL_TEXTURE_2D, lIdx);

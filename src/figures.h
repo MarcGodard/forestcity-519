@@ -36,7 +36,7 @@ struct Figures {
     w[form] = .15f + .45f * a.f();
     if (L.fem) w[K::S_JAW] -= .15f, w[K::S_BROW] -= .10f, w[K::S_LIPUP] += .12f, w[K::S_LIPLOW] += .12f;
     // at rest most people look calm, some of them pleased
-    w[K::S_BROWSOFT] = .44f + .28f * a.f(), w[K::S_BROWUP] += .30f, w[K::S_BROWANG] = w[K::S_BROWANG] * .5f - .22f, w[K::S_EYESIZE] += .10f, w[K::S_EYEDEEP] -= .18f;
+    w[K::S_BROWSOFT] = .44f + .28f * a.f(), w[K::S_BROWUP] += .18f, w[K::S_BROWANG] = w[K::S_BROWANG] * .5f - .12f;
     w[K::S_MOUTHANG] = .45f + .35f * bell(b), w[K::S_SMILES] = b.f() < .45f ? .10f + .22f * b.f() : .04f;
     w[K::S_FAT] += .55f * (L.belly) + 1.2f * std::max(0.f, L.bulk - 1.08f), w[K::S_DBLCHIN] = clampf(L.belly * .8f - .2f, 0, 1);
     w[K::S_OLD] = clampf((L.age - .12f) * 1.02f, 0, .88f), w[K::S_EYEBAG] = clampf(L.age - .3f, 0, .6f), w[K::S_LAUGH] = -clampf(L.age - .25f, 0, .7f);
@@ -93,10 +93,10 @@ struct Figures {
     if (L.topT == 0) {
       if (shirt && !tie && !L.fem && L.town && L.age < .6f && (id >> 13 & 3) == 0) {  // open, over a tee
         static const vec3 T[] = {{.50f, .49f, .47f}, {.05f, .052f, .06f}, {.22f, .225f, .23f}, {.42f, .41f, .38f}};
-        add("tee", T[id >> 17 & 3], 0, old), add("open", L.top, (uint8_t)(6 | (L.pat <= 5 ? L.pat : 0) << 4), old);
+        add("tee", T[id >> 17 & 3], 0, old | 128), add("open", L.top, (uint8_t)(6 | (L.pat <= 5 ? L.pat : 0) << 4), old);
       } else if (shirt) add("shirt", L.top, (uint8_t)(6 | (L.pat <= 5 ? L.pat : 0) << 4), old);
       else if (L.longS) add("sweater", L.pat == 8 ? L.top : L.top, L.pat == 8 ? 4 : 0, (uint8_t)(old | 16));
-      else add("tee", L.top, (uint8_t)(L.pat == 4 ? 4 << 4 : 0), old);
+      else add("tee", L.top, (uint8_t)(L.pat == 4 ? 4 << 4 : 0), old | 128);
     } else if (L.wear & WR_BUNKER) add("parka", L.top, 6, old), f.wear.back().bands = 1;
     else if (L.topT == 3) add("coat", L.top, 2, old);
     else if (L.topT == 4) add("suit", L.top, 2, old), f.wear.back().under = true, f.wear.back().col2 = vec3{.60f, .60f, .585f}, f.wear.back().col3 = L.trim.x == L.skin.x ? vec3{.10f, .12f, .20f} : L.trim;
@@ -161,7 +161,7 @@ struct Figures {
       const int p = bodyKit.find(h);
       const vec3 c = L.hair * std::min(1.f, .60f / (std::max(L.hair.x, std::max(L.hair.y, L.hair.z)) + 1e-4f));
       if (p >= 0) f.wear.push_back({p, c, (uint8_t)(L.hairT == 1 || L.hairT == 5 || L.hairT == 14 || (L.fem && L.hairT != 13 && L.hairT != 2)), 0, (uint8_t)(128 + bodyKit.part[p].tex - 2)});
-      if (p >= 0 && !f.under) f.wear.back().puff = std::string(h) == "short04" ? .004f : .008f;
+      if (p >= 0 && !f.under) f.wear.back().puff = std::string(h) == "short04" ? .002f : .004f;
       if (p >= 0 && (L.hairT == 5 || L.hairT == 14)) f.wear.back().cut = L.hairT == 5 ? 1.475f : 1.41f;  // the long hair, cut at the chin
     }
   }
@@ -335,10 +335,11 @@ struct Figures {
     float now_[9] = {};
     if (q < 2) {
       const float t = gTime + L.seed * 7.31f, c = fmodf(t, 3.1f + (L.seed % 7) * .37f);
-      now_[0] = smooth(.0f, .06f, c) * smooth(.20f, .09f, c);  // a blink
+      const float lid = (L.fem ? .14f : .035f) + .10f * sat(-gFace.up);
+      now_[0] = lerp(lid, 1.f, smooth(.0f, .06f, c) * smooth(.20f, .09f, c));
       if (gFace.talk > 0) {
-        const float a = .5f + .5f * sinf(t * 17.f), b = .5f + .5f * sinf(t * 9.7f + 1.3f);
-        now_[1] = gFace.talk * (.10f + .34f * a * b), now_[3] = gFace.talk * .35f * (1 - a) * b, now_[4] = .25f * gFace.talk * sinf(t * 1.9f);
+        const float a = .5f + .5f * sinf(t * 21.f + .74f * sinf(t * 6.f)), b = .65f + .35f * sinf(t * 9.7f + 1.3f);
+        now_[1] = gFace.talk * .32f * a * b, now_[3] = gFace.talk * .11f * (1 - a) * b, now_[4] = .25f * gFace.talk * sinf(t * 1.9f);
       }
       now_[2] = L.hero ? 0 : .05f + .05f * sinf(t * .21f);
       for (int h = 0; h < 2; h++) {
@@ -347,6 +348,13 @@ struct Figures {
         if (h && (L.bag == 2 || L.bag == 3)) g = 1;
         now_[5 + h] = g, now_[7 + h] = !h && L.hold ? 1.f : 0;
         if (now_[7 + h] > 0) now_[5 + h] = 0;
+        else if (pl < .135f && g < 1) {
+          // The hold is about halfway to the fist. Follow the arc through
+          // those two shapes to uncurl the fingertips on a free hand.
+          const float t_ = .33f + .09f * sinf(t * 2.3f + h * PI) + .10f * gFace.talk;
+          now_[5 + h] += (1 - g) * t_ * (1 + t_) * .5f;
+          now_[7 + h] = -(1 - g) * t_ * (2 + t_);
+        }
       }
     }
     f.draw(m, s, q, q < 2 ? now_ : nullptr, s.hid);

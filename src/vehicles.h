@@ -8844,6 +8844,8 @@ static Skel npcSkel(const NpcS &n, const Look &l, const Snap &s) {
     case PK_SIT:
       return walkSkel(n.p, n.yaw, n.phase, 0, n.react, n.cheer, true, l, n.id, n.item & 15);
     case PK_RUN: {
+      if (recordedWalk.on)
+        return walkSkel(n.p, n.yaw, n.phase, n.speed, n.react, n.cheer, false, l, n.id, n.item & 15, sat(n.b) * smooth(2, 2.85f, n.speed));
       BodyIn b = moveBody(n.p, n.yaw, m, l, s.t);
       if (n.b > .05f)
         for (int q = 0; q < 2; q++) {

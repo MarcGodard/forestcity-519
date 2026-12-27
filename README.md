@@ -187,6 +187,8 @@ You know London and want to add or correct something? [CONTRIBUTING.md](CONTRIBU
 
 The code of Forest City is under the [MIT licence](LICENSE), © 2026 Marc Godard and Jon Kostyniuk.
 
+The pedestrian recordings in `cities/people.motion` and `cities/people.actions` (and the comparison cast `cities/people.rigs`, which is not in the repository: `tools/people/rocket.md`) are adapted from the [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox), Copyright (c) 2020 Microsoft. Keep the [MIT licence](cities/rocketbox-LICENSE.txt) with the data. Set `GRIDLOCK_MOTION=0` to compare the original walk or `GRIDLOCK_SKIN=0` to pose meshes on the CPU. See [recorded walks and adult rigs](tools/people/rocket.md) for the conversion and crowd test.
+
 It grew out of [GRIDLOCK '02](https://github.com/OminousIndustries/gridlock-02) by Bijan Bowen, who [gave it to the public domain](https://github.com/OminousIndustries/gridlock-02/blob/main/LICENSE). His part stays there. Thank you, Bijan.
 
 The check of update signatures uses [TweetNaCl](https://tweetnacl.cr.yp.to) by Daniel J. Bernstein and others and [BLAKE2b](https://github.com/mjosaarinen/blake2_mjosref) by Markku-Juhani O. Saarinen, both in the public domain.
