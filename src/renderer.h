@@ -2476,6 +2476,8 @@ struct View {
   vec3 keep;
   float low = 0;
   bool live = false;
+  int tailCam = -1;  // vehicle carrying the reversing camera
+  uint32_t trailerGen = 0;  // still in the shot while the camera returns to the tractor
 };  // live: the camera behind the player. What moves in between it and keep, or the point low metres below, is drawn thin
 struct Puddle {
   float x, z, r, sq;
@@ -4338,6 +4340,7 @@ struct Renderer : Targets {
     if (any)
       for (int k = 0; k < 3; k++) inThin[k] = pick(view, v.eye, px, 0, 1e9f, nullptr, k + 1);
     const bool back = rear.on && !lite;
+    const bool carWings = rear.seat && !rear.sides;
     mat4 BVP[3];
     std::vector<Batch> inRear[3];
     int rearX[3] = {}, rearW[3] = {};
@@ -4358,7 +4361,10 @@ struct Renderer : Targets {
         if (k == 2) centreZ = B.m[14];
         B.m[0] = -B.m[0];  // the way a mirror shows it
         BVP[k] = B * mLook(g.eye, g.at, rear.up);
-        inRear[k] = pick(Cull(BVP[k], true), g.eye, bpx, 0, 320);
+        // The little door mirrors are only a few dozen pixels across. Keep moving traffic current
+        // but leave out distant detail and the extra depth pass used on larger views.
+        const bool small = carWings && k < 2;
+        inRear[k] = pick(Cull(BVP[k], true), g.eye, small ? .012f : bpx, 0, small ? 125 : 320);
       }
     }
     if (mirror) inMirror = pick(Cull(RVP, true), rcam, px * 3, 0, 130);
@@ -4589,8 +4595,9 @@ struct Renderer : Targets {
         const float w = (float)rearW[k], h = (float)rearT.h;
         const vec3 from_ = rear.glass[k].eye;
         glViewport(rearX[k], 0, (int)w, (int)h);
-        see(Cull(BVP[k], true), all, from_, bpx, 0, 900);
-        if (!Cost::without(Cost::FIRST)) {  // as in the main view below
+        const bool small = carWings && k < 2;
+        see(Cull(BVP[k], true), all, from_, small ? .012f : bpx, 0, small ? 300 : 900);
+        if (!small && !Cost::without(Cost::FIRST)) {  // as in the main view below
           glColorMask(0, 0, 0, 0);
           first(BVP[k], from_, true);
           glColorMask(1, 1, 1, 1);

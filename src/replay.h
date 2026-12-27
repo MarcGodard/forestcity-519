@@ -1411,6 +1411,11 @@ struct ModeCam {
   float climb = 0, tightT = 0, dodge = 0, dodgeTo = 0, hid = 0, yaw = 0, pitch = .14f, dist = 4, fov = 1.05f, freeT = 0, roll = 0, side = .34f, revT = 0,
         over = 0, lift = 0, blend = 1, clock = 0;
   int glance = 0;  // which end of the car he looked towards when he pressed V
+  float hitchT = 0;
+  uint32_t tractor = 0, trailerGen = 0;
+  vec3 hitchOffset;
+  bool wallNear = false, catchingUp = false;
+  float orbit = 0;
   vec3 eye, piv, oldEye, oldAt, relEye, relAt;
   vec3 nod, was_, headAt;  // behind the wheel: where the head hangs, thrown about by what the car does
   int headIn = -1;
@@ -1477,8 +1482,17 @@ struct ModeCam {
     const bool cycle = vs && VEH[vs->kind].cls == VC_BICYCLE && sim.on;
     const bool fitted = vs && gFit[vs->kind].x != 1;  // a car brought to its true size is seen from where the drawn one was and a step back, or it would fill as much of the road as ever
     const int trailer = vs ? s.trailer() : -1;
-    const float half = trailer >= 0 ? (big - HITCH.x + KINGPIN.x + VEH[VK_TRAILER].half.x) * .5f : big;
-    const float height = vs ? VEH[vs->kind].cy + tall * .55f + (cycle ? .44f : bike ? .55f : armoured(vs->kind) ? 1.25f : trailer >= 0 ? .65f : .25f) : 0;
+    // Follow the tractor immediately. Only the extra length and the shift towards the trailer
+    // take a second to come and go, even when the tractor pulls away immediately.
+    if (!vs || vs->kind != VK_SEMI)
+      tractor = 0, hitchT = 0;
+    else if (!init || tractor != vs->gen || gTime - seen > .2f)
+      tractor = vs->gen, hitchT = trailer >= 0 ? 1 : 0;
+    else
+      hitchT = sat(hitchT + (trailer >= 0 ? dt : -dt));
+    const float rig = smooth(0, 1, hitchT);
+    const float half = lerp(big, (big - HITCH.x + KINGPIN.x + VEH[VK_TRAILER].half.x) * .5f, rig);
+    const float height = vs ? VEH[vs->kind].cy + tall * .55f + (cycle ? .44f : bike ? .55f : armoured(vs->kind) ? 1.25f : .25f + .4f * rig) : 0;
     vec3 o = vs                     ? vs->p + vec3{0, height, 0}
              : s.mode == PM_RAGDOLL ? lerp(s.sk.j[J_PELVIS] + vec3{0, .55f, 0}, s.sk.j[J_HEAD] + vec3{0, .1f, 0}, .5f)
              : s.mode == PM_SWIM    ? s.pos + vec3{0, 1.75f, 0}
@@ -1491,10 +1505,12 @@ struct ModeCam {
     }
     if (trailer >= 0) {  // halfway between the front bumper and the back doors, even when the rig folds up
       const VehS &t = s.veh_[trailer];
+      trailerGen = t.gen;
       const VehSpec &q = VEH[t.kind];
       const vec3 rear = t.p + qrot(t.q, {-q.half.x, q.cy, 0}) + vec3{0, height - q.cy, 0};
-      o = lerp(o + qrot(vs->q, {big, 0, 0}), rear, .5f);
+      hitchOffset = (qrot(vs->q, {big, 0, 0}) + rear - o) * .5f;
     }
+    if (rig > 0) o += hitchOffset * rig;
     const int kind = (vs ? 1 + mode : s.mode == PM_ENTER ? 0 : 10 + mode) + (ended ? 100 : 0);
     const float gap = gTime - seen;
     seen = gTime;
@@ -1554,7 +1570,7 @@ struct ModeCam {
         float down = cycle ? .11f : bike ? .15f : .13f + half * .012f + (fitted ? .025f : 0);
         if (trailer >= 0) {  // look over the box and around its front corner to keep the cab in sight
           const vec3 along = qrot(s.veh_[trailer].q, {1, 0, 0});
-          const float bend = smooth(.95f, .15f, dot(F, along));
+          const float bend = rig * smooth(.95f, .15f, dot(F, along));
           down += .5f * bend;
           if (revT <= .8f && !tumble) a += 1.05f * bend * cross(F, along).y;
         }
@@ -1666,7 +1682,8 @@ struct ModeCam {
     const bool sat_ = sim.seat;
     sim.seat = hood && mode == 3 && !bike && !noCabin(vs->kind);
     if (onBoard != hood || sat_ != sim.seat || scope != sim.scope) blend = 1;  // cut instead of travelling through the body
-    if (onBoard && !hood && vs) dist = D;
+    if (onBoard && !hood && vs) dist = D, orbit = vy;
+    if (hood || !vs || blend < 1 || gap > .2f) wallNear = catchingUp = false, orbit = vy;
     onBoard = hood;
     sim.scope = scope;
     sim.glass = hood && !bike && !player.lookBack && !scope && !flies(vs->kind);
@@ -1675,8 +1692,15 @@ struct ModeCam {
       const VehS &tail = trailer >= 0 ? s.veh_[trailer] : *vs;
       const VehSpec &q = VEH[tail.kind];
       const float h = q.cy + q.half.y;
-      const vec3 pos = bike ? vec3{q.seat.x - .16f, q.seat.y + .75f, -.14f} : vec3{-q.half.x, h * .83f, 0};
-      eye = tail.p + qrot(tail.q, pos);
+      if (bike)
+        eye = tail.p + qrot(tail.q, {q.seat.x - .16f, q.seat.y + .75f, -.14f});
+      else {
+        // Leave space for the near plane even with the bumper touching a wall. Probe from inside
+        // in case a corner has crumpled, and leave the camera's own body out of this view.
+        v.tailCam = trailer >= 0 ? trailer : s.veh;
+        const vec3 from = tail.p + qrot(tail.q, {1 - q.half.x, h * .83f, 0}), back = qrot(tail.q, {-1, 0, 0});
+        eye = from + back * room(from, back, .68f);
+      }
       at = eye + qrot(tail.q, {-6, bike ? -.55f : -h * .68f, 0});
       v.up = qrot(tail.q, {0, 1, 0});
       dist = 2;
@@ -1760,7 +1784,9 @@ struct ModeCam {
         float l = fabsf(side);
         p0 += q * std::max(0.f, std::min(l, W.ray(piv, q, l + .3f) - .3f));
       }
-      float R = room(p0, d, D);
+      // Wait for clear space beyond the normal distance before coming back down. At a
+      // glancing angle small changes in the line of a wall should not keep lifting the view.
+      float R = room(p0, d, vs && wallNear ? D * 1.05f : D);
       if (!vs && D < .1f)
         lift = 0;
       else if (!vs) {
@@ -1782,18 +1808,23 @@ struct ModeCam {
       else {  // looks over a parapet or whatever drives behind him, or keeps in front of it when it is as tall as a bus. The second, lower line keeps the whole
               // car in sight above a bonnet
         const float lower = closedCab(vs->kind) ? height - .8f : .5f;
+        // On release the pivot starts inside the box. Check traffic from the tractor
+        // and let the view rise over the parked trailer as the pivot comes forward.
+        const float drop = trailer < 0 ? rig : 0;
+        const vec3 probe = drop > 0 ? p0 - hitchOffset * drop : p0;
         auto open = [&](float p) {
           vec3 q = away(p);
-          float t = ChaseCam::traffic(p0, q, D, .5f, s.veh, trailer);
-          if (t > .8f) t = std::min(t, ChaseCam::traffic(p0 - vec3{0, lower, 0}, q, D, .5f, s.veh, trailer));
+          float t = ChaseCam::traffic(probe, q, D, .5f, s.veh, trailer);
+          if (t > .8f) t = std::min(t, ChaseCam::traffic(probe - vec3{0, lower, 0}, q, D, .5f, s.veh, trailer));
           return std::min(room(p0, q, D), t);
         };
         float want = 0, r0 = open(pitch);
-        const bool sunk = ChaseCam::traffic(p0, d, D, .1f, s.veh, trailer) < .25f;
+        const bool sunk = ChaseCam::traffic(probe, d, D, .1f, s.veh, trailer) < .25f;
+        wallNear = R < D * (wallNear ? 1.04f : .96f);
         tightT = r0 < D * .75f ? tightT + dt : 0;
         if (sunk)
           want = 1.05f;
-        else if (R < D * .96f || (r0 < D * .75f && (tightT > .12f || climb > .05f))) {
+        else if (wallNear || (r0 < D * .75f && (tightT > .12f || climb > .05f))) {
           float most = r0;
           // Against a wall the only way to fit the car may be almost straight down.
           const float limit = 1.54f;
@@ -1804,20 +1835,43 @@ struct ModeCam {
             if (r > D * .9f || a >= limit - pitch) break;
           }
           // A rising ray can miss the top of a wall and still put the eye behind the eaves.
-          if (R < D * .96f) {
-            const float wall = W.ray(p0 + vec3{0, 2, 0}, yawDir(vy) * -1.f, D);
-            if (wall < D * .96f) {
+          if (wallNear) {
+            const float wall = W.ray(p0 + vec3{0, 2, 0}, yawDir(vy) * -1.f, D * 1.05f);
+            if (wall < D * 1.04f) {
               const float higher = std::min(limit, acosf(sat((wall - 1.5f) / D)));
-              if (higher > pitch + want && open(higher) >= most - .1f) want = higher - pitch;
+              if (higher > pitch + want && open(higher) >= most - .1f)
+                want = std::max(want, (higher - pitch) * smooth(1.04f, .82f, R / D));
             }
           }
         }
+        const bool across = fabsf(dot(s.vel, rt)) > 1;
+        if (!wallNear) {
+          want *= 1 - drop;
+          // Travelling across the picture, a building corner can cut a metre off the
+          // boom in one tick. Start lifting as its upper storey comes alongside.
+          if (across) {
+            const vec3 ahead = p0 + flat(s.vel) * std::min(.18f, 2.f / sp) + vec3{0, 2, 0};
+            const float wall = W.ray(ahead, yawDir(vy) * -1.f, D);
+            if (wall < .9f * D) want = std::max(want, (acosf(sat(wall / D)) - pitch) * smooth(.9f, .8f, wall / D));
+          }
+        }
         if (put) want = 0;
-        climb = damp(climb, want, want > climb ? 6.f : 1.5f, dt);
+        // Gliding along a facade, let the lens stay up between projecting columns.
+        const bool glancing = across && wallNear && R > D * .75f;
+        const float rate = want > climb ? (wallNear && !glancing ? 12.f : 6.f) : (glancing ? .35f : 1.5f);
+        climb = std::min(climb + 5.f * dt, damp(climb, want, rate, dt));
         climb = std::min(climb, 1.54f - pitch);
-        // When the wall catches the lens, slide up it now instead of passing through the boot on the way up.
-        if (want > climb && R < D * .78f && room(p0, away(pitch + climb), D) < D * .78f) climb = want;
-        if (climb > .01f) d = away(pitch + climb);
+        // On a fast pan limit sideways travel in metres while the lens rises past
+        // the eaves. Even a small turn swings the far camera a long way on a bus.
+        const bool rising = wallNear && freeT > 0 && climb < want;
+        const float ease = std::max(smooth(.78f, 1.38f, pitch + climb), smooth(.08f, 0, want - climb));
+        const float step = dt * (rising ? lerp(3.f / D, 5.f, ease) : 5.f);
+        const float turn = wrapPi(vy - orbit);
+        catchingUp = !player.lookBack && (rising || catchingUp) && fabsf(turn) > step;
+        if (catchingUp) vy = orbit + sgn(turn) * step;
+        orbit = player.lookBack ? yaw : vy;
+        rt = {-sinf(vy), 0, cosf(vy)};
+        d = away(pitch + climb);
         const float free_ = room(p0, d, D), seen_ = open(pitch + climb);
         if (seen_ < free_ * .55f)
           through = true;
@@ -1826,8 +1880,7 @@ struct ModeCam {
         R = sunk || through ? free_ : seen_;  // sunk: a bus stands on top of him, only from high up is there anything to see. through: no way around the car
                                               // behind, so it stays where it is and that car is drawn thin
       }
-      if (vs && climb > .5f) dist = std::max(dist, std::min(R, D * .85f));
-      dist = R < dist ? damp(dist, R, 26, dt) : damp(dist, R, 3.5f, dt);
+      dist = damp(dist, R, R < dist ? 26.f : vs && climb > .3f ? 10.f : 3.5f, dt);
       float L = std::min(dist, R);
       eye = p0 + d * L;
       float land = terrainY(eye.x, eye.z, eye.y), g = std::max(W.ground(eye.x, eye.z, eye.y + .5f).y, land > piv.y + .9f && !vs ? -1e9f : land) + .24f,
@@ -1881,6 +1934,7 @@ struct ModeCam {
     if (ended) v.dof = .4f, v.focus = len(piv - v.eye);
     player.camEye = v.eye;
     v.keep = piv;
+    if (rig > 0) v.trailerGen = trailerGen;
     v.low = vs && !bike ? .3f + tall * .7f : .5f;
     v.live = !hood;
     return v;

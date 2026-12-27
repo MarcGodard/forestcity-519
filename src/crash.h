@@ -4956,7 +4956,6 @@ inline void Garage::draw(const Snap &s, const View &vw) {
   const float zoom = tanf(vw.fov * .5f) / .55f, night = gEnv.night();
   static const mat4 I;
   const std::vector<VehS> &more = farTraffic(s, vw);
-  const int trailer = s.trailer();
   static std::vector<std::pair<float, int>> near;
   near.resize(VEH_MAX + more.size());
   int n = 0;
@@ -4979,7 +4978,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const float D = near[e].first, Z = D * zoom;
     const int k = o.kind;
     const VehSpec &sp = VEH[k];
-    if (at == s.veh && gBeamThin > 3) continue;
+    if (at == vw.tailCam || (at == s.veh && gBeamThin > 3)) continue;
     bool two = false;
     if (gTown.on && k == VK_POLICE) {
       auto &f = force[std::min(at, VEH_MAX)];
@@ -4999,8 +4998,10 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const BusLook *bl = nullptr;
     if (k == VK_BUS)
       if (const auto b = gBusLook.find(o.gen); b != gBusLook.end()) bl = &b->second;
-    R.thin = vw.live && D < 16 && at != s.veh && at != trailer && !rides ? (int)(3 * inTheWay(
-                                                              o.p, o.q, {0, sp.cy, 0}, sp.half, vw, s.mode != PM_ENTER,
+    // The pivot can still be inside the trailer for a moment after the hitch opens.
+    const bool following = vw.trailerGen && o.gen == vw.trailerGen;
+    R.thin = vw.live && D < 16 && at != s.veh && !rides ? (int)(3 * inTheWay(
+                                                              o.p, o.q, {0, sp.cy, 0}, sp.half, vw, s.mode != PM_ENTER && !following,
                                                               [&](float x) { return sp.cls == VC_CAR ? bodyTop(k, x) : sp.cy + sp.half.y; }) +
                                                       .5f)
                                               : 0;
@@ -5207,7 +5208,8 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       if (rear.sides || sim.seat) {
         for (int j = 0; j < 2; j++) {
           const int door = j ? VP_DOOR_FR : VP_DOOR_FL;
-          const bool fixed = k == VK_BUS && gTown.on;
+          // The hood display can still use the original mounting point after the door is gone.
+          const bool fixed = (k == VK_BUS && gTown.on) || (!sim.seat && (gone >> door & 1));
           if (!glass[j].y || (!fixed && (gone >> door & 1))) continue;
           const mat4 M = fixed ? X : place(door);
           const vec3 eye = xform(M, centre(j));
