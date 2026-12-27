@@ -720,6 +720,7 @@ struct Chart {
       for (size_t i = 0; i + 1 < p.size(); i++) L += len(p[i + 1] - p[i]);
       if (!hero.riding() && straight < 130 && L > 2 * straight) p = {me, {to.x, to.z}};
     }  // on foot nobody walks round the block for the traffic's sake
+    if (p.size() < 2 && !whole && gTown.on && gTown.outside(from) > 0) p = {{from.x, from.z}, {to.x, to.z}};  // past the border no lane leads back
     vb.clear();
     if (whole && on2.size() > 1) {
       std::vector<vec2> q;
