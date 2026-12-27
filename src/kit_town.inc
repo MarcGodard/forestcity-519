@@ -2864,8 +2864,11 @@
     m.st = S(0xe8e8e4, M_PLAIN, .5f);
     m.bbox({-b.a, y, -b.b}, {b.a, y + .9f, b.b});
     m.st = S(0xc4c8ca, M_METAL, .5f, 0, .4f);
-    for (float x : {-.6f, .6f})
-      for (float z : {-.5f, .5f}) {
+    // At pumps they stand on the islands. Drives go right through any other roof: its posts are at the corners.
+    const bool fuel = townFuel(h);
+    const float px = fuel ? .6f : 1 - std::min(.5f, .4f / b.a), pz = fuel ? .5f : 1 - std::min(.5f, .4f / b.b);
+    for (float x : {-px, px})
+      for (float z : {-pz, pz}) {
         m.cyl({x * b.a, -1.5f, z * b.b}, {x * b.a, y, z * b.b}, .16f, .16f, 8, false);
         if (fine) {
           const vec3 q = xform(m.X, {x * b.a, 0, z * b.b});
@@ -2873,7 +2876,7 @@
         }
       }
     shopCanopy(h, b, y);
-    if (townFuel(h)) townPumps(h, b, y, fine);
+    if (fuel) townPumps(h, b, y, fine);
   }
   // ---- what stands along the streets ----
   // The pole at the kerb, concrete to step out onto, and at the busier ones a shelter open to the road.
