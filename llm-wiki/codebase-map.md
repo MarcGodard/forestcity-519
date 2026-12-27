@@ -259,6 +259,7 @@ Trust the files over this table when they disagree.
 | `tools/city_walk.py` | walks every sidewalk, path, crossing, median and curb of a pack, with `linux/stroll.inc` (words `sidewalks`, `walknet`); tables and lists of pictures, see [streets](streets.md) |
 | `tools/city_patch.py` | bakes some tiles, or all, into a pack that is there |
 | `tools/city_paths.py` | bicycle paths and trails for both maps, lines `path=` |
+| `tools/radio_test.py` | four seconds of every real station with a given program, as the game asks for them; GitHub runs it on a Mac and on Windows |
 | `tools/city_wires.py` | wires between hydro poles that all carry a light; used by the baker, or alone on the pack that is there |
 | `tools/city_feeds.py` | reconcile spans with streetlight feeds and pole use, place transformers after city_wires |
 | `tools/city_homes.py` | picks the houses that are for sale, used by the baker; prices per area in `tools/cities/<name>.json` |
