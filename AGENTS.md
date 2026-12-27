@@ -43,7 +43,8 @@ Read this file, then [the knowledge bundle index](llm-wiki/index.md). Load only 
 
 | Task | Start with / authority |
 |---|---|
-| Current state, branches, fork lineage, verification limits | `llm-wiki/project-state.md` |
+| Where work stands, unfinished branches, next update, releases | `llm-wiki/handoff.md` |
+| Background, fork lineage, plans, verification limits | `llm-wiki/project-state.md` |
 | Which file owns a system (vehicles, crowd, police, renderer, sound and so on) | `llm-wiki/codebase-map.md`, then the header it names |
 | Unresolved fork, licence or sharing matters | `llm-wiki/open-questions.md` |
 | Build, run, controls, adding a city | `README.md` |

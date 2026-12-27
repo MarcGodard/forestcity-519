@@ -1044,6 +1044,77 @@ struct Take {
         shopping.me.surprise(r), shopping.dress(0, 0);
       }
       fprintf(stderr, "looks %08x person: %s outfit %d hair %d, worn top %d legs %.2f %.2f %.2f, hair %d, tall %.2f, skirt %d skin %.3f %.3f %.3f trim %.3f %.3f %.3f\n", print(player.look), shopping.me.text().c_str(), shopping.outfit, shopping.hair, player.look.topT, player.look.pants.x, player.look.pants.y, player.look.pants.z, player.look.hairT, player.look.scale, player.look.skirt, player.look.skin.x, player.look.skin.y, player.look.skin.z, player.look.trim.x, player.look.trim.y, player.look.trim.z);
+    } else if (c.what == "litter") {  // litter=n: blows up n cars around him, 25 to 60 m away
+      for (int i = 0; i < (int)n[0]; i++) {
+        const float a = i * 2.4f, l = 25 + 35.f * (i % 8) / 7;
+        if (const int k = cars.spawn(VK_SEDAN, onLand(hero.p + vec3{cosf(a) * l, 1, sinf(a) * l}), a, VM_SIM); k >= 0) {
+          traffic.stray.push_back({k, cars.v[k].gen, gTime});
+          cars.explode(k, DR_PLAYER);
+        }
+      }
+    } else if (c.what == "farshot") {  // does a shell from here stop at the cars that are only drawn, 70 to 250 m away
+      const vec3 m = hero.p + vec3{0, 2.2f, 0};
+      int seen_ = 0, hit = 0;
+      const auto fire = [&](int kind, vec3 p) {
+        const vec3 e = p + vec3{0, VEH[kind].cy, 0} - m, d = norm(e);
+        const float l = len(e);
+        if (seen_ == 60 || l < 70 || l > 250 || W.ray(m, d, l, true) < l - 1) return;
+        const vec3 o = m + vec3{0, 1.2f, 0}, g = norm(p + vec3{0, VEH[kind].cy, 0} - o);  // as the tank does it: along the cross first, then from the muzzle to what is there
+        seen_++, traffic.harden(o, g, 300);
+        hit += carsRay(m, norm(o + g * carsRay(o, g, 300) - m), l + 3) < l + 3;
+      };
+      for (auto &a : traffic.ag)
+        if (a.on && a.car < 0) fire(a.kind, a.p);
+      for (auto &k : traffic.spot)
+        if (k.in && k.car < 0 && gTime - k.gone >= 900 && len(flat(k.p - hero.p)) < 250) fire(k.kind, k.p);
+      fprintf(stderr, "farshot: %d of %d far cars stop a shell\n", hit, seen_);
+    } else if (c.what == "lot") {  // to the place with most parked cars around it
+      int best = 0;
+      vec3 to = hero.p;
+      for (size_t i = 0; i < traffic.spot.size(); i += 7) {
+        int m = 0;
+        for (auto &k : traffic.spot) m += len(flat(k.p - traffic.spot[i].p)) < 60;
+        if (m > best) best = m, to = traffic.spot[i].p;
+      }
+      hero.p = onLand(to + vec3{0, 1, 0});
+      fprintf(stderr, "lot: %d spaces within 60 m of %.0f %.0f\n", best, hero.p.x, hero.p.z);
+    } else if (c.what == "solid") {  // rays at every kind of vehicle from all around: do they meet its body where the drawn one is
+      for (int k = 0; k < VK_N; k++) {
+        if (!shelled(k)) continue;
+        Mesh m;
+        CarModel f;
+        CarBuild(k, 1, CarBuild::defOf(k), f).silhouette(m);
+        if (gTown.on) CarModel::fit(m, gFit[k]);
+        if (k == VK_WORK)
+          for (auto &v : m.v) v.p.x += WORK_FWD;
+        Vehicle t;
+        t.kind = k, t.p = {0, 0, 0}, t.q = {0, 0, 0, 1};
+        const VehSpec &q = VEH[k];
+        int real = 0, through = 0, air = 0;
+        std::string where;
+        for (int a = 0; a < 8; a++) {
+          const vec3 d = norm(yawDir(a * PI / 4 + .06f) + vec3{0, -.06f, 0}), rt = norm(cross(d, {0, 1, 0})), up = cross(rt, d), mid{0, q.cy, 0};
+          int n = 0, miss = 0;
+          for (float u = -q.half.x; u <= q.half.x; u += .11f)
+            for (float w = -q.half.y; w <= q.half.y; w += .07f) {
+              const vec3 o = mid + rt * u + up * w - d * 15.f;
+              float best = 30;
+              for (size_t i = 0; i + 2 < m.i.size(); i += 3) {
+                const vec3 A = m.v[m.i[i]].p, e = m.v[m.i[i + 1]].p - A, g = m.v[m.i[i + 2]].p - A, h = cross(d, g);
+                const float D = dot(e, h);
+                if (fabsf(D) < 1e-9f) continue;
+                const vec3 s = o - A, j = cross(s, e);
+                const float x = dot(s, h) / D, y = dot(d, j) / D, z = dot(g, j) / D;
+                if (x >= 0 && y >= 0 && x + y <= 1 && z > 0) best = std::min(best, z);
+              }
+              const bool box = carRay(t, o, d, 30) < 30;
+              n += best < 30, miss += best < 30 && !box, air += best >= 30 && box;
+            }
+          real += n, through += miss;
+          where += fmt(" %.0f", 100.f * miss / std::max(1, n));
+        }
+        fprintf(stderr, "solid %-20s goes through %.1f %%, hits beside it %.1f %%, by side%s\n", q.name, 100.f * through / std::max(1, real), 100.f * air / std::max(1, real), where.c_str());
+      }
     } else if (c.what == "page") {
       game.mode = Game::PAUSE, front.openPause(), front.go(n[0] > 0 ? (Front::Page)(int)n[0] : Front::PERSON);
     } else if (c.what == "guests") {
@@ -3722,6 +3793,16 @@ struct Take {
           beat = c.what == "smooth";
         } else if (c.what == "log") {
           if (i % 6 == 0) log(t);
+        } else if (c.what == "ghosts") {  // cars within 60 m that are only drawn, and who holds the places
+          if (i % 60 == 0) {
+            int near_ = 0, ghost = 0, wreck = 0, on = 0;
+            for (auto &a : traffic.ag)
+              if (a.on && len(flat(a.p - hero.p)) < 60) near_++, ghost += a.car < 0;
+            for (auto &k : traffic.spot)
+              if (k.in && gTime - k.gone >= 900 && len(flat(k.p - hero.p)) < 60) near_++, ghost += k.car < 0;
+            for (auto &v : cars.v) on += v.on, wreck += v.on && v.wrecked;
+            fprintf(stderr, "ghosts %.0f s: %d of %d cars near by are only drawn; places %d of %d, wrecks %d\n", i / 60.f, ghost, near_, on, VEH_MAX, wreck);
+          }
         } else if (c.what == "tankspot") {  // the place of the memorial and what the game means to do with it
           if (i % 60 == 0)
             for (auto &k : traffic.spot)

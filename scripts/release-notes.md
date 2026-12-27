@@ -1,3 +1,11 @@
+## New in 0.4.2
+
+- **Many wrecks** no longer turn the other cars into ghosts. You can hit, enter and bump into the cars around you, however much you have blown up.
+- **Parking lots:** far more of the parked cars are solid.
+- **Long shots:** shells and bullets stop at cars far down the street.
+- **Semis and fire engines** had gaps that shots went through.
+- **The loading screen** says which version you are playing.
+
 ## New in 0.4.1
 
 - **Sidewalks** lie where London has them, on one side or none where the city has none, and people walk on them. Dead ends are round, and curbs, crossings and driveways fit together.
@@ -37,7 +45,7 @@
 - **Speed and crashes:** the game asks once whether it may tell us how fast it runs and where it broke. Nothing is sent before you say yes.
 - **Fixed:** motorcycles, bicycles and the tank turned the wrong way when backing up; hedges without leaves in spring; a short freeze when changing the station on Linux.
 
-To play online everybody needs this version.
+To play online everybody needs 0.4.1 or newer.
 
 Test version. The game is not signed yet, so Windows and Mac ask once before they start it.
 
@@ -53,6 +61,6 @@ Test version. The game is not signed yet, so Windows and Mac ask once before the
 
 **Linux:** unpack the folder and start `forest-city` in it.
 
-You need a graphics card with OpenGL 4.1. Your saved game stays when you put in a new version, also if you had the zip before. To play online everybody needs the newest version.
+You need a graphics card with OpenGL 4.1. Your saved game stays when you put in a new version, also if you had the zip before. To play online everybody needs 0.4.1 or newer.
 
 The two zip files hold the same game without a setup. The game loads them itself when it updates.

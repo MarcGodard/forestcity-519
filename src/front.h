@@ -1215,7 +1215,7 @@ struct Front {
       else {
         Hud::Fx f = Hud::ol(2, 0x101010, 1);
         f.track = .12f;
-        ink.text(FN_CAPS, 17, W_ - 60, H - 36, C(SILVER), std::string("FOREST CITY  /  519  /  ") + (isdigit((unsigned char)*GAME_VERSION) ? "VERSION " : "") + GAME_VERSION, 1, f);
+        ink.text(FN_CAPS, 17, W_ - 60, H - 36, C(SILVER), "FOREST CITY  /  519  /  " + edition(), 1, f);
         if (update.misplaced()) ink.fit(FN_BODY, 19, W_ - 60, H - 64, C(WHITE), Update::MOVE, W_ - 60 - titleX(), 1, Hud::ol(2, 0x101010, 1));
       }
       return;
@@ -1478,6 +1478,14 @@ struct Front {
     }
   }
 
+  // Build code too: a test copy carries the number of the last release.
+  static std::string edition() {
+    if (!isdigit((unsigned char)*GAME_VERSION)) return "TEST BUILD";
+    std::string b = std::string(GAME_BUILD).substr(0, 7);
+    for (char &c : b) c = toupper((unsigned char)c);
+    return "VERSION " GAME_VERSION + (b.empty() ? "" : "  /  " + b);
+  }
+
   // The picture that stands while the city is being put up; k: how much of it is done. The name is where the title will have it.
   void loading(float k, GLuint fb, int pw, int ph) {
     Renderer::tex(TU_NOISE, GL_TEXTURE_2D, R.noise);
@@ -1494,6 +1502,7 @@ struct Front {
              : k < .92f ? "WAXING CARS"
                         : "WAKING EVERYBODY UP",
              -1, f);
+    ink.text(FN_CAPS, 19, ink.W - x, ink.H - 112, C(SILVER), edition(), 1, f);
     const int n = 24;
     const float w = (ink.W - 2 * x) / n;
     for (int i = 0; i < n; i++) {

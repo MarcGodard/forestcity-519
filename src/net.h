@@ -959,7 +959,7 @@ struct Net {
       if (j.car >= 0 && (!cars.v[j.car].on || cars.v[j.car].gen != j.gen)) j.car = -1, out--;
       const vec3 p = j.car >= 0 ? cars.v[j.car].p : j.p;
       const float d = len(flat(p - hero.p));
-      if (j.car >= 0 && !j.gone && d > 260) cars.remove(j.car), j.car = -1, out--;
+      if (j.car >= 0 && !j.gone && d > (out > 60 ? 90 : 260)) cars.remove(j.car), j.car = -1, out--;
       if (j.gone) {
         if (j.car >= 0 && j.car != hero.veh && d < 90 && seen(p) && j.sink < 1.6f) {  // before his eyes: it settles into the ground
           j.sink += DT * .4f;

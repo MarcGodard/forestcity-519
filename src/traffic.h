@@ -1417,10 +1417,37 @@ inline void Traffic::step(float dt, vec3 c) {
 
 // ---- which of them are real --------------------------------------------------
 // The nearest drivers hold slots in `cars`. Either side of the border looks the same, so this may happen in plain sight.
+inline bool Traffic::wake(int i) {  // a driver gets a real car. False: no place left
+  Agent &a = ag[i];
+  int free_ = 0;
+  for (auto &v : cars.v) free_ += !v.on;
+  if (free_ <= KEEP + a.rig) return false;
+  if (a.at != tick && a.st == T_DRIVE) {
+    move(i, (tick - a.at) * DT);
+    a.at = tick;
+  }
+  const int car = cars.spawn(a.kind, a.p, atan2f(a.dir.z, a.dir.x), VM_RAIL, a.col);
+  if (car < 0) return false;
+  Vehicle &v = cars.v[car];
+  v.gen = a.gen;
+  v.driver = a.drv;
+  v.engine = VEH[a.kind].cls != VC_BICYCLE;
+  a.car = car;
+  slot[car] = a.gen;
+  for (int k = 0; k < 4; k++) v.spin[k] = a.odo / v.s().wheelR, v.contact[k] = true;
+  if (a.rig) {
+    a.tail = cars.hang(car, a.tcol);
+    cars.v[a.tail].gen = slot[a.tail] = a.tgen;
+    cars.couple(car, a.tail);
+    for (int k = 0; k < 4; k++) cars.v[a.tail].spin[k] = v.spin[k], cars.v[a.tail].contact[k] = true;
+  }
+  sync(i, DT);
+  return true;
+}
 inline void Traffic::promote(vec3 c) {
   int other = 0;
   for (auto &v : cars.v) other += v.on && !slot[v.id];
-  const int room = std::max(0, VEH_MAX - KEEP - other), most = std::max(0, room - std::min(kerb, room / 3));
+  const int room = std::max(0, std::min(VEH_MAX - KEEP - other, +DRIVE)), most = std::max(0, room - std::min(kerb, room / 3));
   const vec3 q = c + flat(hero.v) * .7f;
   static std::vector<std::pair<float, int>> o;
   o.clear();
@@ -1468,30 +1495,7 @@ inline void Traffic::promote(vec3 c) {
   for (auto &e : o) {
     Agent &a = ag[e.second];
     if ((left -= 1 + a.rig) < 0 || e.first >= 1e4f) break;
-    if (a.car >= 0) continue;
-    int free_ = 0;
-    for (auto &v : cars.v) free_ += !v.on;
-    if (free_ <= KEEP + a.rig) break;
-    if (a.at != tick && a.st == T_DRIVE) {
-      move(e.second, (tick - a.at) * DT);
-      a.at = tick;
-    }
-    int i = cars.spawn(a.kind, a.p, atan2f(a.dir.z, a.dir.x), VM_RAIL, a.col);
-    if (i < 0) break;
-    Vehicle &v = cars.v[i];
-    v.gen = a.gen;
-    v.driver = a.drv;
-    v.engine = VEH[a.kind].cls != VC_BICYCLE;
-    a.car = i;
-    slot[i] = a.gen;
-    for (int k = 0; k < 4; k++) v.spin[k] = a.odo / v.s().wheelR, v.contact[k] = true;
-    if (a.rig) {
-      a.tail = cars.hang(i, a.tcol);
-      cars.v[a.tail].gen = slot[a.tail] = a.tgen;
-      cars.couple(i, a.tail);
-      for (int k = 0; k < 4; k++) cars.v[a.tail].spin[k] = v.spin[k], cars.v[a.tail].contact[k] = true;
-    }
-    sync(e.second, DT);
+    if (a.car < 0 && !wake(e.second)) break;
   }
 }
 // Whether two bodies meet as seen from above, by their boxes. f, g: which way they face, h, w: their halves.
@@ -1521,6 +1525,49 @@ inline void Traffic::kerbs(vec3 c) {
 static bool broke(const Vehicle &c) { return c.health < .22f || c.fireT > 0 || c.wrecked || c.up().y < .5f || c.broken >> VP_WHEEL_FL & 15; }
 static bool inLane(const Vehicle &c) { return gMap.nearest(c.p, nullptr, {0, 0, 0}, true, 2.5f) >= 0; }
 // The kerb. A space keeps its car; when somebody drives it away the space stays empty for a while.
+inline bool Traffic::set(Spot &k) {  // a parked car becomes real, unless something stands in its place. False: no place left
+  int free_ = 0;
+  for (auto &v : cars.v) free_ += !v.on;
+  if (free_ <= KEEP) return false;
+  const vec3 p = k.p;
+  bool taken = len(flat(hero.p - p)) < 1.2f && !hero.riding();
+  for (auto &v : cars.v)
+    if (v.on && fabsf(v.p.y - p.y) < 3 && len(flat(v.p - p)) < VEH[k.kind].half.x + v.s().half.x + 2) taken |= meet(p, yawDir(k.yaw), VEH[k.kind].half, v.p, norm(flat(v.fwd()) + vec3{1e-4f, 0, 0}), v.s().half);
+  if (taken) {
+    if (len(flat(hero.p - p)) < 1.2f && !hero.riding()) k.gone = gTime;
+    return true;
+  }
+  const int i = cars.spawn(k.kind, p, k.yaw, VM_PARKED, k.col);
+  if (i < 0) return false;
+  cars.v[i].gen = k.id;
+  if (k.gone > 0) holes.healed(k.id, k.gone + 900);  // another car than the one that was shot at here
+  cars.v[i].locked = k.locked, cars.v[i].kept = k.kept;
+  k.car = i;
+  slot[i] = k.id;
+  return true;
+}
+// Before his shell or bullet flies: the first car it would meet that is only drawn becomes real, however far.
+inline void Traffic::harden(vec3 o, vec3 d, float far_) {
+  int driver = -1, space = -1;
+  const auto meets = [&](int kind, vec3 p, vec3 f) {
+    const float t = dot(p - o, d);
+    if (t < 0 || t > far_ + VEH[kind].half.x || len(p + vec3{0, VEH[kind].cy, 0} - o - d * t) > VEH[kind].half.x + 1) return false;
+    Vehicle c;
+    c.kind = kind, c.p = p, c.q = qbasis(f, norm(projPlane({0, 1, 0}, f)));
+    const float l = carRay(c, o, d, far_);
+    return l < far_ && (far_ = l, true);
+  };
+  for (int i = 0; i < AG; i++)
+    if (const Agent &a = ag[i]; a.on && a.car < 0) {
+      vec3 f;
+      if (meets(a.kind, a.p, a.dir)) driver = i;
+      if (a.rig && meets(VK_TRAILER, trailer(a, f), f)) driver = i;
+    }
+  for (int i : near_)
+    if (const Spot &k = spot[i]; k.in && k.car < 0 && gTime - k.gone >= 900 && meets(k.kind, k.p, yawDir(k.yaw))) space = i;
+  if (space >= 0) set(spot[space]);
+  else if (driver >= 0) wake(driver);
+}
 inline void Traffic::parked(vec3 c) {
   const bool leap = fullAt < 0 || fabsf(wrapPi((gEnv.hour - fullAt) * PI / 12)) > .1f;  // slept, or started: everybody where he is at that hour
   fullAt = gEnv.hour;
@@ -1547,7 +1594,7 @@ inline void Traffic::parked(vec3 c) {
       else if (slot[v.id] < PARKED)
         moving++;
     }
-  const int room = std::max(0, VEH_MAX - KEEP - other), most = std::max(0, std::min(room - moving, std::max(room / 3, 6)));
+  const int room = std::max(0, std::min(VEH_MAX - KEEP - other, +ROOM)), most = std::max(0, std::min(room - moving, +STAND));
   const vec3 q = c + flat(hero.v) * .5f;
   static std::vector<std::pair<float, int>> o;
   o.clear();
@@ -1603,24 +1650,14 @@ inline void Traffic::parked(vec3 c) {
   for (size_t e = 0; e < o.size() && (int)e < most; e++) {
     Spot &k = spot[o[e].second];
     if (k.car >= 0 || o[e].first >= 70) continue;
-    int free_ = 0;
-    for (auto &v : cars.v) free_ += !v.on;
-    if (free_ <= KEEP) break;
-    const vec3 p = k.p;
-    bool taken = len(flat(hero.p - p)) < 1.2f && !hero.riding();
-    for (auto &v : cars.v)
-      if (v.on && fabsf(v.p.y - p.y) < 3 && len(flat(v.p - p)) < VEH[k.kind].half.x + v.s().half.x + 2) taken |= meet(p, yawDir(k.yaw), VEH[k.kind].half, v.p, norm(flat(v.fwd()) + vec3{1e-4f, 0, 0}), v.s().half);
-    if (taken) {
-      if (len(flat(hero.p - p)) < 1.2f && !hero.riding()) k.gone = gTime;
-      continue;
-    }
-    const int i = cars.spawn(k.kind, p, k.yaw, VM_PARKED, k.col);
-    if (i < 0) break;
-    cars.v[i].gen = k.id;
-    if (k.gone > 0) holes.healed(k.id, k.gone + 900);  // another car than the one that was shot at here
-    cars.v[i].locked = k.locked, cars.v[i].kept = k.kept;
-    k.car = i;
-    slot[i] = k.id;
+    if (!set(k)) break;
+  }
+  if (other > VEH_MAX - KEEP - ROOM) {  // wrecks eat into the room of the living: the farthest has to go, even before his eyes
+    int far_ = -1;
+    float d = 35;
+    for (auto &k : stray)
+      if (const Vehicle &v = cars.v[k.car]; v.on && v.gen == k.gen && v.wrecked && !v.mission && k.car != hero.veh && len(flat(v.p - c)) > d) d = len(flat(v.p - c)), far_ = k.car;
+    if (far_ >= 0) cars.remove(far_);
   }
   // what was ours once and stands about: taken away when nobody can see it any more
   for (size_t i = 0; i < stray.size();) {

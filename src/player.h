@@ -1229,6 +1229,7 @@ struct Player {
   // Goes past people on the shooter's own side, who know to keep out of the line of fire.
   float bullet(vec3 o, vec3 d, float range, float dmg, int by, int self, int *struck = nullptr, int *felled = nullptr, int own = -1) {  // struck: the vehicle it went into, or -1; felled: the person; own: the vehicle it is fired from
     int sol = -1, car = -1, npc = -1;
+    if (by == DR_PLAYER) traffic.harden(o, d, range);
     float t = W.ray(o, d, range, true, &sol);  // before the land: asked for no more than sight() found, it names no solid
     if (const float land = W.sight(o, d, t, true); land < t) t = land, sol = -1;
     int c = -1;
@@ -1936,6 +1937,7 @@ struct Player {
     const vec3 g = c.dir(qrot(gunQ(c.tilt), {1, 0, 0})), m = c.at(RING + qrot(qaxis({0, 1, 0}, -c.aim), GUN) + qrot(gunQ(std::max(c.tilt, TANK_LOW)), {light ? LAV_BARREL : TANK_BARREL, 0, 0}));
     const vec3 o = ring + markOff + g * std::max(0.f, dot(m - ring - markOff, g));  // beside the muzzle, on the line through the cross
     markAt = o + g * 300.f;
+    if (!light && (in.hit[K_FIRE] || in.hit[K_KICK]) && c.loadT <= 0) traffic.harden(o, g, 300);  // the line of the cross: the shell goes to what that meets
     float on = trains.ray(o, g, carsRay(o, g, W.ray(o, g, 300, true), nullptr, c.id));
     on = std::min(on, landRay(o, g, on));
     for (auto &n : life.npc)

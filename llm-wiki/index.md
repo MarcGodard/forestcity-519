@@ -12,6 +12,8 @@ bundle supplies continuity, provenance, and progressive discovery.
 
 ## Start here
 
+- [Where work stands](handoff.md): read this first. Unfinished branches, next update, how a release is made.
+- [Play tests by Astra](playtest-findings.md): faults with places, not all gone through.
 - [Current project state](project-state.md) — fork lineage, branches, build
   state and verification limits.
 - [Codebase map](codebase-map.md) — which file owns which system, in the

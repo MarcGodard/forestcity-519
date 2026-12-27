@@ -4644,8 +4644,9 @@ struct Take;
 struct Rounds;
 struct Buses;
 struct Traffic {
-  static const int AG = 560, KEEP = 14,
-                   FAR_N = 30 * 29;  // agents; slots of `cars` left to others; far records kept, 30 a second for as long as a replay can reach back
+  static const int AG = 560, KEEP = 14, FAR_N = 30 * 29;  // agents; slots of `cars` left to others; far records kept, 30 a second for as long as a replay can reach back
+  // How many of its own the traffic makes real, and how many of those may stand parked. The rest of the pool is for wrecks: without room the living are only drawn, and shots and people go through them.
+  static const int ROOM = 98, STAND = 54, DRIVE = 58;
   static constexpr float SIGHT = 300, GONE = 330, INF = 1e9f;
   static const uint32_t PARKED = 0x40000000, HOMES = 0x20000000;               // agents appear in the open no nearer than SIGHT; from PARKED on it is the gen of a parked car, from PARKED + HOMES on of one at a house
   enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK, T_YARD };         // on the lane; knocked off it, physics has the car; steering back to it; a bus on a plaza or campus, where there are no lanes, see buses.h
@@ -4834,6 +4835,7 @@ struct Traffic {
   // For the police and the missions: take a car out of traffic for good (it keeps its driver and becomes VM_SIM), or give a VM_SIM car with a driver back to
   // it. The second returns false when it does not stand on a lane.
   void release(int car);
+  void harden(vec3 o, vec3 d, float far_);
   bool adopt(int car, bool steer = false);
   bool fetch(int car);
   void sweep(vec3 p, float R);  // adopt: takes over a car with its driver, steer: also one that stands askew; fetch: somebody on foot takes what stands about;
@@ -4888,6 +4890,8 @@ struct Traffic {
   void gather_(const Agent &a, float reach);
   bool change(int i, int to, float gain);
   void promote(vec3 c);
+  bool wake(int i);
+  bool set(Spot &k);
   void sync(int i, float dt);
   void crashed(int i, float dt);
   bool rejoin(Agent &a, bool loose = false);
