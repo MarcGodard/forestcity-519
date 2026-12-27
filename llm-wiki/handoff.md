@@ -53,20 +53,31 @@ If it stopped, look at the last line of `loop.log`: after "turn N ended" the req
 
 The branch also holds data for paved and unpaved paths (`tools/city_surface.py`, `tools/cities/london-on.surfaces.json`), not used by the bake yet.
 
+## Already in `final`, not in a release yet
+
+- Cameras and mirrors of all vehicles.
+- Options, Sound: volume for everything, for radio and music, for the rest (0 to 10, saved). Radio only is about 10 dB under everything.
+- Option Music also stops the music of the menu.
+- Skateboard stays on the back until ridden again; key 5 (or the last step of the weapon wheel) takes it in the hand, it swings like the bat. Not with a gun, in water or on a fence.
+- The vehicles at the start stand on the sidewalk (BMX) and in real parking places, not in the street.
+- Idling tank, bus and truck beside the player are 6 to 12 dB quieter; cars as before. Rule in `src/audio.h`: everything over a knee is held down.
+
 ## List for the next small update
 
-- What friends report, from the game (key 0) and the website form. Crash reports need the symbols of the release run, kept on GitHub for 90 days.
 - Streets, of 0.4.1: 226 gaps in sidewalks (40 before), 3,216 crumbs of curb, 423 medians missing; a step at two gas stations ((-468, 552) and (-15104, 3056));
   a small island of grass on Piccadilly Street; orange plates gone at some corners; parking lots 14 cm above the shoulder without a curb;
   a dark line on some river banks; Wellington at Exeter.
 - The sign on the side of Forest City Surplus and its glass corner.
 - A semi with trailer against a train is not tested. "Armies beaten back" in the stats was never seen with a real win.
-- People: arms, back of the knees, brass buttons, cameras of tourists, better faces.
 - When drivers make room for a siren.
 - [Play tests](playtest-findings.md) and [what looks least like London](realism-list.md).
 
 ## Later
 
+The first two were put off by the owner on 26 December 2026; the next small update does not wait for them.
+
+- What friends report, from the game (key 0) and the website form. Crash reports need the symbols of the release run, kept on GitHub for 90 days.
+- People: arms, back of the knees, brass buttons, cameras of tourists, better faces.
 - Movement and faces of people: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT), 115 rigged figures and 417 recordings of
   movement. First only the walking, on our own people, side by side on one street. Never the figures of children. Surfaces by scan: ambientCG, Poly Haven (CC0).
   Found through hhaidar/toronto-simulator, whose own code must not be used: its licence forbids games like this one.
