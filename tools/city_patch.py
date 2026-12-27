@@ -9,10 +9,11 @@
   uv run tools/city_patch.py build/state.o cities/london-on.city x0 z0 x1 z1 [out.city]     those tiles with tile() as it is now, in metres; "all" for the whole city
 
 Good for changes in tile() and what it calls. What changes streets, houses, heights or names is in the head of the pack: that needs city_bake.py.
+One exception is a fork remeasured between the same two nodes. Use a fresh state and include the whole fork.
 A tile takes its shapes from the same lines as its neighbours, so old and new ones meet as long as the change does nothing at their common edge: seams() tells of kerbs that end there.
 A pack from before driveways rose to the sidewalk (no line walk=) has its lots 14 cm lower: bake all of it, seams() does not see that step.
 """
-import gc, os, struct, sys, zlib; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gc, math, os, struct, sys, zlib; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from multiprocessing import Pool
 import cloudpickle, numpy as np
 import city_bake as bake, city_signs as signs, city_wires as overhead
@@ -50,6 +51,14 @@ def main():
         x0, z0, x1, z1 = map(float, w[:4]); w = w[4:]; a, b = c.where(x0, z0); e, d = c.where(x1 - .01, z1 - .01); jobs = [(i, j) for j in range(max(0, b), min(c.nz, d + 1)) for i in range(max(0, a), min(c.nx, e + 1))]
     # Keep the old turns outside a partial patch.
     tiles = set(jobs)
+    # Replace from the end, before retell() moves the whole road table.
+    for i, r in sorted(getattr(G, "forks", {}).items(), reverse=True):
+        if not all(c.where(*p) in tiles for p in r["p"]): continue
+        old = c.roads[i]
+        if old["ends"] != (r["n0"], r["n1"]) or old["name"] != r["sid"] or any(math.dist(old["p"][j], r["p"][j]) > .01 for j in (0, -1)):
+            sys.exit("fork has other ends in the pack: needs city_bake.py")
+        c.head = c.head[:c.road_at[i]] + bake.road_bytes(r) + c.head[c.road_at[i + 1]:]
+        print("  fork:", r["name"], i, r["f"], r["b"], "lanes,", r["hw"] * 2, "m")
     turns = {n: b for n, b in G.bulbs.items() if c.where(*c.nodes[n]) in tiles}
     start, size = c.text
     old = [("bulb", l[5:]) for l in c.head[start:start + size].decode().splitlines() if l.startswith("bulb=") and int(l[5:].split()[0]) not in turns]

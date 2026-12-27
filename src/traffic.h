@@ -384,6 +384,18 @@ inline void Traffic::survey() {
     for (int i : nd.in) {
       const Lane &l = gMap.lane[i];
       if (gTown.on && gMap.crossed(l.n1) >= 0) geo[i].early = 2;  // the crosswalk lies over the end of his lane
+      // A very short approach can start at the bar itself. Keep its lane for
+      // steering and stop early by the part that could not be trimmed.
+      if (gTown.on && nd.signal && (size_t)l.road < gTown.road.size()) {
+        const auto &line = gTown.road[l.road].line;
+        if (line && line->stop[!l.against].back) {
+          const auto &bar = line->stop[!l.against];
+          vec3 p, d;
+          eval(i, l.len, p, d);
+          const float away = -dot(d, bar.n);
+          if (away > .4f) geo[i].early = clampf(-bar.distance(p) / away, 0, l.len);
+        }
+      }
       const bool wide = gTown.on && !inBox(l);
       const auto clear = [&](int k, float back) {
         for (float s = 0; s < gMap.lane[k].len; s += 1) {

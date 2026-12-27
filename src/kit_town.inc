@@ -725,6 +725,25 @@
       }
     }
   }
+  static int townClip(vec3 *p, const vec2 *face, bool &whole) {
+    vec3 out[12];
+    int n = 4;
+    for (int k = 0; k < 3 && n >= 3; k++) {
+      const vec2 u = face[k], v = face[(k + 1) % 3] - u;
+      const auto side = [&](vec3 w) { return v.x * (w.z - u.y) - v.y * (w.x - u.x); };
+      int count = 0;
+      for (int h = 0; h < n; h++) {
+        const vec3 A = p[h], B = p[(h + 1) % n];
+        const float s = side(A), e = side(B);
+        if (s <= 0) out[count++] = A;
+        else whole = false;
+        if ((s < 0 && e > 0) || (s > 0 && e < 0)) out[count++] = lerp(A, B, s / (s - e));
+      }
+      n = count;
+      std::copy(out, out + n, p);
+    }
+    return n;
+  }
   // Clip a mark to the actual asphalt, including the gaps in a median.
   static bool townPaint(MB &m, vec3 a, vec3 b, vec3 c, vec3 d) {
     const float x0 = std::min({a.x, b.x, c.x, d.x}), x1 = std::max({a.x, b.x, c.x, d.x});
@@ -747,23 +766,10 @@
           const TownLayer &l = t.layer[q >> 24];
           if (l.k != TC_ROAD && l.k != TC_SETT && l.k != TC_DECK) continue;
           const uint32_t *ix = &l.i[(q & 0xffffff) * 3];
-          vec3 p[12] = {a, b, c, d}, out[12];
-          int n = 4;
+          vec3 p[12] = {a, b, c, d};
+          const vec2 face[] = {l.v[ix[0]], l.v[ix[1]], l.v[ix[2]]};
           bool whole = true;
-          for (int k = 0; k < 3 && n >= 3; k++) {
-            const vec2 u = l.v[ix[k]], v = l.v[ix[(k + 1) % 3]] - u;
-            const auto side = [&](vec3 w) { return v.x * (w.z - u.y) - v.y * (w.x - u.x); };
-            int count = 0;
-            for (int h = 0; h < n; h++) {
-              const vec3 A = p[h], B = p[(h + 1) % n];
-              const float s = side(A), e = side(B);
-              if (s <= 0) out[count++] = A;
-              else whole = false;
-              if ((s < 0 && e > 0) || (s > 0 && e < 0)) out[count++] = lerp(A, B, s / (s - e));
-            }
-            n = count;
-            std::copy(out, out + n, p);
-          }
+          const int n = townClip(p, face, whole);
           if (whole) return m.quad(a, b, c, d), true;
           if (n < 3) continue;
           const uint32_t first = (uint32_t)m.out->v.size();
@@ -784,15 +790,36 @@
     }
     return false;
   }
+  // The rails follow the walk. The rungs follow the traffic crossing it.
+  static float townRungs(vec2 mid, vec2 along, vec2 side, float half) {
+    float best = 1e9f, slope = 0;
+    for (int id : gTown.roadsIn[(size_t)gTown.iz(mid.y) * gTown.nx + gTown.ix(mid.x)]) {
+      const TownRoad &r = gTown.road[id];
+      if (r.tunnel() || r.atop) continue;
+      for (size_t k = 1; k < r.p.size(); k++) {
+        const vec2 p{r.p[k - 1].x, r.p[k - 1].z}, v = vec2{r.p[k].x, r.p[k].z} - p;
+        const float across = dot(v, side);
+        if (fabsf(across) < .01f || fabsf(across) < .55f * len(v)) continue;
+        const float t = dot(mid - p, side) / across;
+        if (t < 0 || t > 1 || lerp(r.p[k - 1].y, r.p[k].y, t) > .6f) continue;
+        const float d = fabsf(dot(p + v * t - mid, along));
+        if (d > half || d >= best) continue;
+        best = d;
+        slope = dot(v, along) / across;
+      }
+    }
+    return slope;
+  }
+  using RoadFaces = std::vector<std::array<vec3, 3>>;
   // Follow the line out to the two kerbs. A paved refuge is not the far sidewalk.
-  static void townCrosswalk(MB &m, vec2 mid, vec2 along, float reach, int flags, bool lines = false) {
+  static void townCrosswalk(MB &m, vec2 mid, vec2 along, float reach, int flags, bool lines, bool guessed = false, const RoadFaces *deck = nullptr) {
     const vec2 side{-along.y, along.x};
     const auto at = [](vec2 p) { return gTown.at(p.x, p.y); };
-    const auto kerb = [&](vec2 p, vec2 n, float limit) {
+    const auto kerb = [&](vec2 p, vec2 n, float limit, bool mapped) {
       float d = 0;
       for (float s = 0; s < limit; s += .1f) {
         const TownClass k = at(p + n * s);
-        if (k == TC_WALK && d > 0) break;
+        if (d > 0 && (k == TC_WALK || (mapped && k == TC_PAVED && s >= limit - 6))) break;
         if (k == TC_ROAD || k == TC_SETT || k == TC_DECK) d = s + .05f;
         if (s > d + 5) break;
       }
@@ -801,14 +828,17 @@
     float end[2] = {};
     for (int e = 0; e < 2; e++) {
       const vec2 n = along * (e ? 1.f : -1.f);
-      end[e] = kerb(mid, n, reach);
-      if (!(flags & 2) || !end[e]) continue;
+      end[e] = kerb(mid, n, reach, !guessed);
+      if (deck || !(flags & 2) || !end[e]) continue;
       const vec2 edge = mid + n * end[e];
       for (float off = .04f; off < .85f; off += .05f) {
         const vec2 p = edge + n * (off + .30f);
         bool ok = true;
         for (float x : {-.8f, 0.f, .8f})
-          for (float z : {-.30f, 0.f, .30f}) ok &= at(p + side * x + n * z) == TC_WALK;
+          for (float z : {-.30f, 0.f, .30f}) {
+            const TownClass k = at(p + side * x + n * z);
+            ok &= k == TC_WALK || k == TC_PAVED;
+          }
         if (!ok) continue;
         m.X = mAt({p.x, CURB + .009f, p.y}, atan2f(side.y, side.x));
         m.st = S(0x9c4a30, M_PLAIN, .85f);
@@ -825,7 +855,37 @@
     }
     const float span = end[0] + end[1];
     if (!(flags & 1) || span < 2) return;
+    if (guessed) {  // Country lights with no pavement on either side have stop bars only.
+      bool foot = false;
+      for (float x : {-end[0] - .5f, end[1] + .5f})
+        for (float z : {-1.f, 0.f, 1.f}) {
+          const TownClass k = at(mid + along * x + side * z);
+          foot |= k == TC_WALK || k == TC_PATH || k == TC_PAVED;
+        }
+      if (!foot) return;
+    }
     m.st = S(0xd8d8d2, M_PAINT, .7f);
+    const auto stripe = [&](vec3 a, vec3 b, vec3 c, vec3 d) {
+      if (!deck) {
+        townPaint(m, a, b, c, d);
+        return;
+      }
+      for (auto &f : *deck) {
+        const vec2 face[] = {{f[0].x, f[0].z}, {f[1].x, f[1].z}, {f[2].x, f[2].z}};
+        vec3 p[12] = {a, b, c, d};
+        bool whole = true;
+        const int n = townClip(p, face, whole);
+        if (n < 3) continue;
+        const vec3 normal = cross(f[1] - f[0], f[2] - f[0]);
+        if (normal.y < .0001f) continue;
+        const uint32_t first = (uint32_t)m.out->v.size();
+        for (int k = 0; k < n; k++) {
+          p[k].y += f[0].y - dot(flat(p[k] - f[0]), normal) / normal.y;
+          m.vert(p[k], norm(normal), {p[k].x, p[k].z});
+        }
+        for (int k = 2; k < n; k++) m.tri(first, first + k - 1, first + k);
+      }
+    };
     const auto paint = [&](float offset, float w) {
       float back = end[0], ahead = end[1];
       // The shorter crossing keeps its band. Compare uncut lengths and break ties by position.
@@ -834,11 +894,11 @@
         const vec2 p = (q.a + q.b) * .5f, x = norm(q.b - q.a), y{-x.y, x.x};
         const float limit = len(q.b - q.a) * .5f + 4;
         if (fabsf(dot(along, x)) > .8f || len(p - mid) > reach + limit + 3) continue;
-        const float a = kerb(p, x * -1, limit), b = kerb(p, x, limit);
+        const float a = kerb(p, x * -1, limit, true), b = kerb(p, x, limit, true);
         if (a + b < 2 || std::array{a + b, p.x, p.y} >= std::array{span, mid.x, mid.y}) continue;
         // Project both bands onto their four axes to find the first touch of a whole stripe.
         const vec2 d = p + x * ((b - a) * .5f) - mid - side * offset;
-        const float half = (a + b) * .5f + .1f, width = q.flags & 4 ? 1.45f : 1.2f;
+        const float half = (a + b) * .5f + .1f, width = q.flags & 4 ? 1.45f : 1.32f;
         float lo = -back - .1f, hi = ahead + .1f;
         for (vec2 u : {along, side, x, y}) {
           const float r = w * fabsf(dot(side, u)) + half * fabsf(dot(x, u)) + width * fabsf(dot(y, u));
@@ -856,17 +916,67 @@
       }
       const float L = back + ahead;
       const auto P = [&](float x, float z) { const vec2 p = mid + along * (x - back) + side * z; return vec3{p.x, .01f, p.y}; };
-      const auto stripe = [&](float a, float b) { townPaint(m, P(a, offset + w), P(b, offset + w), P(b, offset - w), P(a, offset - w)); };
-      if (lines || L < 1) return stripe(-.1f, L + .1f);
-      const int n = std::max(1, (int)roundf((L - .5f) / 1.1f));
+      const auto rail = [&](float a, float b) { stripe(P(-.1f, b), P(L + .1f, b), P(L + .1f, a), P(-.1f, a)); };
+      if (lines || L < 1) return rail(offset - w, offset + w);
+      rail(-1.32f, -1.17f);
+      rail(1.17f, 1.32f);
+      const float slope = townRungs(mid, along, side, reach - 4);
+      const float spacing = sqrtf(1 + slope * slope), shift = 1.17f * slope, width = .48f * spacing;
+      const float room = L - width - 2 * fabsf(shift);
+      if (room < 0) return;
+      const int n = (int)roundf(room / (1.08f * spacing));
       for (int i = 0; i <= n; i++) {
-        const float a = (L - .5f) * i / n;
-        stripe(a - (i ? 0 : .1f), a + .5f + (i == n ? .1f : 0));
+        const float a = fabsf(shift) + (n ? room * i / n : room * .5f), b = a + width;
+        stripe(P(a + shift, 1.17f), P(b + shift, 1.17f), P(b - shift, -1.17f), P(a - shift, -1.17f));
       }
     };
     if (lines) {
       for (float s : {-1.35f, 1.35f}) paint(s, .1f);
-    } else paint(0, 1.2f);
+    } else paint(0, 1.32f);
+  }
+  // Green between rows of white squares. A path follows the inside of
+  // a ladder. A lane through a double junction runs from ladder to ladder.
+  static void townRide(MB &m, vec2 mid, vec2 u, float half, float width, bool through) {
+    const vec2 n{-u.y, u.x};
+    float ends[2][2];
+    for (int e : {0, 1}) {
+      const vec2 d = u * (e ? 1.f : -1.f);
+      const float limit = through ? half + 23 : half + 1;
+      float best = limit;
+      ends[e][0] = ends[e][1] = limit;
+      for (const auto &q : gTown.rampsAt(mid.x, mid.y)) {
+        if (!(q.flags & 1)) continue;
+        const vec2 x = norm(q.b - q.a), y{-x.y, x.x};
+        const float step = dot(d, y);
+        if (fabsf(step) < .55f) continue;
+        const float s = dot(q.a - mid, y) / step;
+        const float at = dot(mid + d * s - q.a, x);
+        if (s < 2 || at < -3 || at > len(q.b - q.a) + 3) continue;
+        const float back = s - (q.flags & 4 ? 1.55f : 1.42f) / fabsf(step);
+        if (back >= best) continue;
+        best = back;
+        const float skew = width * dot(n, y) / step;
+        ends[e][0] = back + skew;
+        ends[e][1] = back - skew;
+      }
+      if ((through && best == limit) || std::min(ends[e][0], ends[e][1]) < 1) return;
+    }
+    const auto p = [&](float s, float off) {
+      const vec2 v = mid + u * s + n * off;
+      return vec3{v.x, .009f, v.y};
+    };
+    m.st = S(0x64ad73, M_PAINT, .7f);
+    townPaint(m, p(-ends[0][1], width), p(ends[1][1], width), p(ends[1][0], -width), p(-ends[0][0], -width));
+    m.st = S(0xd8d8d2, M_PAINT, .7f);
+    for (int k : {0, 1}) {
+      const float o = k ? width : -width, L = ends[0][k] + ends[1][k];
+      const int count = (int)floorf(L / .62f);
+      for (int i = 0; i < count; i++) {
+        const float s = L * (i + .5f) / count - ends[0][k];
+        const vec3 a = p(s, o) + vec3{0, .004f, 0}, h{u.x * .14f, 0, u.y * .14f}, v{n.x * .14f, 0, n.y * .14f};
+        townPaint(m, a - h + v, a + h + v, a + h - v, a - h - v);
+      }
+    }
   }
   void townCrossings(const TownTile &t) {
     MB m = mb();
@@ -874,6 +984,36 @@
       const vec2 p = (q.a + q.b) * .5f;
       if (!q.flags || p.x < t.x0 || p.y < t.z0 || p.x >= t.x0 + Town::T || p.y >= t.z0 + Town::T) continue;
       townCrosswalk(m, p, norm(q.b - q.a), len(q.b - q.a) * .5f + 4, q.flags, q.flags & 4);
+      if (q.ride) {
+        const vec2 u = norm(q.b - q.a), n{-u.y, u.x};
+        townRide(m, p + n * (q.ride * 2.55f), u, len(q.b - q.a) * .5f, .95f, false);
+      }
+    }
+  }
+  // At the foot of a bridge the deck and wheel tracks can cover paint
+  // on the ground. Carry it over the triangles of both, up to the bank.
+  void townDeckCrossings(const TownTile &t, size_t start) {
+    const size_t end = mesh.i.size();
+    if (start == end) return;
+    MB m = mb();
+    RoadFaces faces;
+    for (auto &q : gTown.rampsAt(t.x0 + 1, t.z0 + 1)) {
+      if (!(q.flags & 1)) continue;
+      const vec2 p = (q.a + q.b) * .5f, u = norm(q.b - q.a), v{-u.y, u.x};
+      const float reach = len(q.b - q.a) * .5f + 4;
+      faces.clear();
+      for (size_t i = start; i < end; i += 3) {
+        if (mesh.v[mesh.i[i]].m[0] != M_ASPHALT) continue;
+        const vec3 a = mesh.v[mesh.i[i]].p, b = mesh.v[mesh.i[i + 1]].p, c = mesh.v[mesh.i[i + 2]].p;
+        const auto misses = [&](vec2 n, float r) {
+          const float x = dot(vec2{a.x, a.z} - p, n), y = dot(vec2{b.x, b.z} - p, n), z = dot(vec2{c.x, c.z} - p, n);
+          return std::min({x, y, z}) > r || std::max({x, y, z}) < -r;
+        };
+        if (misses(u, reach + .2f) || misses(v, 1.5f)) continue;
+        const vec3 at = (a + b + c) * (1.f / 3);
+        if (fabsf(at.y - gTown.lift(at)) < .6f) faces.push_back({a, b, c});
+      }
+      if (!faces.empty()) townCrosswalk(m, p, u, reach, q.flags, q.flags & 4, false, &faces);
     }
   }
   // The lanes, a hand's breadth of nothing above their road: the shader learns from them where wheels run, see M_ASPHALT there.
@@ -987,6 +1127,7 @@
   }
   void townRoads(const TownTile &t, const std::vector<int> &ids, bool fine) {
     const Mark from = mark();
+    size_t raised = 0;
     for (int pass = 0; pass < 2; pass++) {  // on the ground, and then what is raised above it, which follows its own line
       for (int id : ids)
         if (gTown.road[id].high() == (pass == 1) && !(gTown.road[id].atop && !pass)) townRoad(t, gTown.road[id], fine);
@@ -994,11 +1135,12 @@
       const Mark top = mark();
       for (int id : ids)
         if (!pass && gTown.road[id].atop && !gTown.road[id].high()) townRoad(t, gTown.road[id], fine);
-      if (!pass) drape(top, false, true);
+      if (!pass) drape(top, false, true), raised = mesh.i.size();
     }
     if (fine)
       for (int id : ids)
         if (gTown.road[id].high()) townWear(t, gTown.road[id], id);
+    if (fine) townDeckCrossings(t, raised);
     for (int id : ids) townPiers(t, gTown.road[id], fine);
   }
   void townRoad(const TownTile &t, TownRoad r, bool fine) {
@@ -1060,7 +1202,15 @@
             };
             // End the lane lines before the zebra, even on a skew crossing.
             float from = 0, to = 1;
-            if (!high && !r.atop) for (auto &ramp : gTown.rampsAt(P.x, P.z)) {
+            for (int e : {0, 1}) {
+              const auto &stop = l.stop[e];
+              if (!stop.back || (e ? L - s1 : s0) > stop.back + 2 * r.hw + 3) continue;
+              const float a = stop.distance(P), b = stop.distance(Q);
+              if (a < 0 && b < 0) to = 0;
+              else if (a < 0) from = std::max(from, a / (a - b));
+              else if (b < 0) to = std::min(to, a / (a - b));
+            }
+            if (!r.atop && (!high || std::max(l.c[k - 1].y, l.c[k].y) < .6f)) for (auto &ramp : gTown.rampsAt(P.x, P.z)) {
               if (!(ramp.flags & 1)) continue;
               const vec2 x = norm(ramp.b - ramp.a), y{-x.y, x.x}, p = vec2{P.x, P.z} - ramp.a, d{Q.x - P.x, Q.z - P.z};
               const float step = dot(d, y);
@@ -1082,7 +1232,13 @@
         q.p = lerp(mid[k - 1], mid[k], f) + lerp(l.n[k - 1], l.n[k], f) * o, q.d = norm(mid[k] - mid[k - 1]), q.s = x;
         return q;
       };
-      const float x0 = l.on[0] ? l.bare[0] : a, x1 = L - (l.on[1] ? l.bare[1] : b);
+      const auto bareEnd = [&](int e, float usual) {
+        const auto &bar = l.stop[e];
+        if (l.on[e] || !bar.back) return l.on[e] ? l.bare[e] : usual;
+        const float skew = fabsf(dot(bar.n, e ? l.n.back() : l.n.front()));
+        return std::max(0.f, bar.back - r.hw * skew / std::max(.5f, sqrtf(std::max(0.f, 1 - skew * skew))));
+      };
+      const float x0 = bareEnd(0, a), x1 = L - bareEnd(1, b);
       const auto broken = [&](float from, float to, float step, float w, unsigned c, auto &&off, auto &&ok) {
         const int n = std::max(1, (int)roundf((to - from) / step));
         const float st = (to - from) / n;
@@ -1122,6 +1278,13 @@
         };
         for (int sd : {0, 1}) {
           const TownRoad::Bike &k = r.bike[sd];
+          if (k.green && !high && !r.atop && A.signal && B.signal && gTown.uncrossed(r, L)) {
+            const vec3 p = (mid.front() + mid.back()) * .5f, d = norm(flat(mid.back() - mid.front()));
+            const vec2 u{d.x, d.z}, n{-d.z, d.x};
+            const float off = (sd ? -1 : 1) * (r.hw - k.w * .5f);
+            if (here_(p)) townRide(m, vec2{p.x, p.z} + n * off, u, L * .5f, k.w * .5f, true);
+            continue;
+          }
           const auto &rim = l.rim[sd];
           if (!k.kind || rim.empty()) continue;
           const float sg = sd ? -1.f : 1.f;
@@ -1178,24 +1341,45 @@
         const float mid_ = own < 0 ? j.rx + 2.6f : 0;
         const TownRun z = spot(e ? L - mid_ : mid_, 0);
         if (!here_(z.p)) continue;
-        if (own >= 0 && (gTown.road[own].n0 != r.n0 || gTown.road[own].n1 != r.n1))
-          ;  // the other road has it
-        else if (!high && !r.atop) {
-          const vec2 p{z.p.x, z.p.z}, across{-z.d.z, z.d.x};
-          if (!mappedCrossing(p, across)) townCrosswalk(m, p, across, 2 * r.hw + 6, 1, gTown.node[nd].lines);
-        } else if (gTown.node[nd].lines) {
+        const vec2 p{z.p.x, z.p.z}, across{-z.d.z, z.d.x};
+        bool draw = own < 0 || (gTown.road[own].n0 == r.n0 && gTown.road[own].n1 == r.n1);
+        // A road can rise onto a bridge well past a crossing on the ground.
+        if (gTown.node[nd].p.y < .03f) {
+          draw &= !l.stop[e].back && !mappedCrossing(p, across);
+          if (!r.back && !e) draw &= !r.twin && !mappedCrossing({j.p.x, j.p.z}, across);
+          // At a pedestrian light only the one mapped arm may have paint.
+          if (j.calm && own < 0)
+            for (const auto &q : gTown.rampsAt(j.p.x, j.p.z))
+              if ((q.flags & 1) && len((q.a + q.b) * .5f - vec2{j.p.x, j.p.z}) < 20) draw = false;
+        }
+        if (!draw)
+          ;  // still draw the stop bar for traffic arriving here
+        else if (!high && !r.atop)
+          townCrosswalk(m, p, across, r.twin ? 3 * r.hw + 8 : 2 * r.hw + 6, 1, gTown.node[nd].lines, true);
+        else if (gTown.node[nd].lines) {
           for (float s : {-1.35f, 1.35f}) bar(spot((e ? L - mid_ : mid_) + s, 0), 0, 2 * r.hw - .5f, .2f, W_);
         } else
           for (float o = -r.hw + .55f; o < r.hw - .3f; o += 1.1f) bar(z, o, .5f, 2.4f, W_);
         const int d = !e, n = d ? r.back : r.fwd;
         if (!n || !j.signal) continue;
-        const float stop = own < 0 ? j.rx + 4.5f : 2.4f, x = e ? L - stop : stop, sg = d ? -1.f : 1.f;
+        const auto &line = l.stop[e];
+        const float stop = line.back ? line.back : own < 0 ? j.rx + 4.5f : 2.4f, x = e ? L - stop : stop, sg = d ? -1.f : 1.f;
         const auto &C = l.cut[d];
         float in = l.at(C[0], x) * sg, out = l.at(C.back(), x) * sg;  // only for those who arrive
         if (r.back && r.mid > 2.5f && !r.bay[!d]) in = l.at(l.cut[!d][0], x) * sg + .1f;
         if (!r.back) in = l.at(l.rim[1], x) + .1f;
         if (r.hw - out < 2.4f) out = r.hw - .3f;
-        bar(spot(x, 0), sg * (in + out) * .5f, out - in, .4f, W_);
+        const TownRun q = spot(x, 0);
+        if (line.back && fabsf(dot(q.d, line.n)) > .4f) {
+          const vec3 side{-q.d.z, 0, q.d.x}, h = line.n * -.2f;
+          const auto edge = [&](float o) {
+            const vec3 p = q.p + side * (sg * o);
+            return p - q.d * (line.distance(p) / dot(q.d, line.n)) + vec3{0, Y, 0};
+          };
+          const vec3 a = edge(out), b = edge(in);
+          m.st = S(W_, M_PAINT, .7f);
+          markRoad(a - h, a + h, b + h, b - h);
+        } else bar(q, sg * (in + out) * .5f, out - in, .4f, W_);
       }
       if (minor) return;
       // ---- between the two directions: yellow ----
@@ -1287,7 +1471,7 @@
       for (int e = 0; e < 2; e++) {  // before a junction, for those who arrive there: at the end e, driving in direction d
         const Junction &j = e ? B : A;
         const int d = !e, n = d ? r.back : r.fwd;
-        const float back = j.rx < 1 ? 1e9f : j.rx + 4.5f;
+        const float back = l.stop[e].back ? l.stop[e].back : j.rx < 1 ? 1e9f : j.rx + 4.5f;
         if (!n || back > L) continue;
         const std::string &told = r.arrows[d];
         const bool own = r.back && r.mid > 2.5f && r.bay[d], fits = (int)told.size() == n + own;

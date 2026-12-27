@@ -285,6 +285,7 @@ struct Town {
   struct Ramp {
     vec2 a, b;
     int flags;  // 1 paint, 2 studs, 4 twin lines
+    int ride = 0;  // computed at load: side of the ladder for bicycles
   };
   std::vector<std::vector<Ramp>> ramps;
   const std::vector<Ramp> &rampsAt(float x, float z) const { return ramps[(size_t)iz(z) * nx + ix(x)]; }

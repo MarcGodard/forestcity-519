@@ -685,7 +685,7 @@ struct RoadMap {
     int id = (int)road.size();
     road.push_back(r);
     const Road &q = road.back();
-    auto trim = [&](std::vector<vec3> v, int na, int nb) {
+    auto trim = [&](std::vector<vec3> v, int na, int nb, int end) {
       auto cut = [&](std::vector<vec3> &w, int nd) {
         const Junction &j = node[nd];
         if (gTown.on) {  // roads come from anywhere: the same distance whatever the heading
@@ -697,6 +697,19 @@ struct RoadMap {
             const float L = len(flat(w[1] - w[0]));
             w[0] = lerp(w[0], w[1], clampf(back / std::max(.01f, L), 0, .999f));
             return;
+          }
+          // On a skew crossing each lane reaches the bar at a different distance.
+          if (lead && nd == nb && j.signal && lead->stop[end].back > 0) {
+            const auto &bar = lead->stop[end];
+            for (size_t i = 1; i < w.size(); i++) {
+              const float a = bar.distance(w[i - 1]), b = bar.distance(w[i]);
+              if (a > 0 || b <= 0) continue;
+              const vec3 p = lerp(w[i - 1], w[i], a / (a - b));
+              if (len(flat(p - w.back())) < 2 || len(flat(p - j.p)) > bar.back + hw * 2 + 3) break;
+              w.erase(w.begin(), w.begin() + (i - 1));
+              w[0] = p;
+              return;
+            }
           }
           const float R_ = j.rx < 1 ? .4f : j.rx + 4.2f;
           while (w.size() > 2 && len(flat(w[1] - j.p)) < R_ + 1) w.erase(w.begin());
@@ -754,7 +767,7 @@ struct RoadMap {
           }
           if (s) std::reverse(v.begin(), v.end());
         }
-        std::vector<vec3> t = trim(v, na, nb);
+        std::vector<vec3> t = trim(v, na, nb, !s);
         std::vector<vec3> fine;
         for (size_t m = 0; m + 1 < t.size(); m++) {
           vec3 e = t[m + 1] - t[m];

@@ -16,6 +16,7 @@ import numpy as np
 import shapely
 from shapely import LineString, STRtree, union_all
 
+import city_cross
 import city_roads as survey
 from city_signs import Pack, ROOT
 
@@ -53,32 +54,135 @@ def ramp_text(c):
         yield "ramp", str(flags) + "".join(f" {x:.2f} {z:.2f}" for x, z in l.coords)
 
 
+def paint(t):
+    k = t.get("crossing:markings", "")
+    if k == "no" or t.get("crossing") == "unmarked": return "no"
+    if k in ("lines", "transverse_lines2"): return "lines"
+    if k.startswith(("ladder", "zebra", "longitudinal_bars")): return "ladder"
+
+
+def observed(c, lines, signals, styles):
+    # What was seen at this arm goes before an older marking on the map.
+    data = city_cross.read(f"{ROOT}/tools/cities/{c.name}.crossings.json")
+    tree = STRtree(lines)
+    for q in data.get("places", []) + [dict(x=x, z=z, arms=[dict(cross="lines")]) for x, z in data.get("two_lines", [])]:
+        arms = [a for a in q["arms"] if a.get("cross")]
+        if not arms: continue
+        center = shapely.Point(q["x"], q["z"])
+        for i in tree.query(center, predicate="dwithin", distance=32):
+            if not signals[i]: continue
+            m = lines[i].centroid
+            if m.distance(center) > 35: continue
+            # A divided crossing can have a midpoint well to one side.
+            if len({a["cross"] for a in arms}) == 1:
+                styles[i] = arms[0]["cross"]
+            else:
+                h = math.degrees(math.atan2(m.x - center.x, center.y - m.y))
+                d, style = min((abs((h - a["to"] + 180) % 360 - 180), a["cross"]) for a in arms)
+                if d < 35: styles[i] = style
+
+
+def continuous(lines, markings):
+    # Join two halves across a narrow median only if a straight crossing
+    # between the outside ramps still passes through both inside ramps.
+    tree = STRtree(lines)
+    gone, refuges = set(), []
+    for i, l in enumerate(lines):
+        if i in gone or not markings[i] & 1 or l.length < 6: continue
+        for j in sorted(tree.query(l, predicate="dwithin", distance=5)):
+            if j <= i or j in gone or markings[i] != markings[j] or lines[j].length < 6: continue
+            a, b = l.coords
+            c, d = lines[j].coords
+            if min(math.dist(a, c), math.dist(a, d)) < min(math.dist(b, c), math.dist(b, d)): a, b = b, a
+            if math.dist(b, d) < math.dist(b, c): c, d = d, c
+            gap = math.dist(b, c)
+            if gap > 5 or math.dist(a, d) < l.length + lines[j].length + gap - .6: continue
+            chord = LineString([a, d])
+            if max(chord.distance(shapely.Point(p)) for p in (b, c)) > min(2, chord.length * .06): continue
+            if gap > 1.5:
+                refuges.append(LineString([chord.interpolate(chord.project(shapely.Point(p))) for p in (b, c)]).buffer(2, quad_segs=3))
+            lines[i] = chord
+            gone.add(j)
+            break
+    for j in sorted(gone, reverse=True):
+        del lines[j], markings[j]
+    return refuges
+
+
+def landings(c, links, lines):
+    # Walks across a traffic island join two ramps. At the pointed end of
+    # a splitter the mapped walk can miss the kerb on both sides. Move
+    # the pair together just far enough to leave room for the landing.
+    tree, islands = c.tree["isle"]
+    if tree is None: return []
+    ends, out = {}, []
+    for i, l in enumerate(lines):
+        for p in l.coords: ends.setdefault(p, []).append(i)
+    for link in links:
+        a, b = link.coords[0], link.coords[-1]
+        pair = ends.get(a, []) + ends.get(b, [])
+        if a in ends and b in ends and len(pair) == 2 and pair[0] != pair[1] and 4 < link.length < 12:
+            m = link.interpolate(.5, normalized=True)
+            g = islands[tree.nearest(m)]
+            if g.distance(m) < 2 and g.area < 300:
+                room = g.buffer(-2)
+                if not room.is_empty and .5 < room.distance(m) < 3.5:
+                    p, q = np.asarray(shapely.shortest_line(m, room).coords)
+                    shift = q - p
+                    # Two walks sometimes share a point in the road instead
+                    # of meeting on the corner. Follow the island inland
+                    # until the outside ramp has room on the sidewalk too.
+                    road = c.tree["asphalt"][0]
+                    corners = [v for i in pair for v in lines[i].coords if v not in (a, b) and len(ends[v]) > 1]
+                    if corners and road is not None:
+                        for step in np.arange(.25, 2.51, .25):
+                            offset = (q - p) * (1 + step / math.dist(p, q))
+                            if not room.covers(shapely.Point(p + offset)) or math.hypot(*offset) > 5: break
+                            if not any(len(road.query(shapely.Point(v + shift), predicate="dwithin", distance=1.2)) for v in corners): break
+                            shift = offset
+                    for i in pair: lines[i] = LineString(np.asarray(lines[i].coords) + shift)
+                    link = LineString(np.asarray(link.coords) + shift)
+                # A small splitter carrying the walk is a concrete refuge.
+                if g.area < 120: out.append(g)
+        out.append(link.buffer(2, quad_segs=3))
+    return out
+
+
 def crossings(c, base):
     # Saved states have no elements. Neighbouring files share ways.
-    ramps, tactile = {}, {}
+    ramps, nodes, links = {}, {}, {}
     for p in sorted(glob.glob(f"{base}/*.json")):
         with open(p) as f:
             for q in json.load(f):
                 t = q.get("tags", {})
-                if q["type"] == "node" and t.get("highway") == "crossing" and "tactile_paving" in t:
-                    tactile[q["id"]] = t["tactile_paving"]
-                if q["type"] == "way" and t.get("footway") == "crossing" and len(q.get("geometry", [])) >= 2:
+                if q["type"] == "node" and t.get("highway") == "crossing":
+                    nodes[q["id"]] = q
+                if q["type"] == "way" and t.get("footway") == "traffic_island" and len(q.get("geometry", [])) >= 2:
+                    links[q["id"]] = LineString([c.xy(g["lat"], g["lon"]) for g in q["geometry"]])
+                # A shared path has its own crossing. A cycle track alongside
+                # a foot crossing has no second set of pedestrian stripes.
+                shared = t.get("foot") == "designated" and "crossing" in (t.get("cycleway"), t.get("path"))
+                if q["type"] == "way" and (t.get("footway") == "crossing" or shared) and len(q.get("geometry", [])) >= 2:
                     ramps[q["id"]] = q
-    lines, c.markings = [], []
+    lines, signals, styles, studs = [], [], [], []
+    def record(l, t, at):
+        lines.append(l)
+        signals.append(t.get("crossing") == "traffic_signals" or at.get("crossing") == "traffic_signals")
+        style = paint(t) or paint(at)
+        # At a stop sign the older markings are usually just two lines.
+        styles.append(style or ("lines" if t.get("crossing") == "uncontrolled" and not signals[-1] else "ladder"))
+        studs.append(at.get("tactile_paving", t.get("tactile_paving", "yes" if style == "ladder" else "no")) == "yes")
     for q in ramps.values():
-        t = q["tags"]
-        paint = t.get("crossing:markings")
-        marked = paint != "no" and t.get("crossing") != "unmarked"
         points = [c.xy(g["lat"], g["lon"]) for g in q["geometry"]]
-        nodes = [(p, tactile[i]) for i, p in zip(q.get("nodes", ()), points) if i in tactile]
+        on = [(shapely.Point(p), nodes[i]["tags"]) for i, p in zip(q.get("nodes", ()), points) if i in nodes]
         for l in legs(LineString(points)):
-            # The crossing node often knows more than the way about the studs.
-            studs = t.get("tactile_paving", "yes" if paint in ("ladder", "zebra") else "no")
-            if nodes:
-                p, at = min(nodes, key=lambda a: math.dist(a[0], l.centroid.coords[0]))
-                if l.distance(shapely.Point(p)) < 1: studs = at
-            lines.append(l)
-            c.markings.append(int(marked) + 2 * (studs == "yes") + 4 * (paint == "lines"))
+            at = [(p, t) for p, t in on if l.distance(p) < 1]
+            record(l, q["tags"], min(at, key=lambda v: v[0].distance(l.centroid))[1] if at else {})
+    observed(c, lines, signals, styles)
+    c.markings = [int(k != "no") + 2 * b + 4 * (k == "lines") for k, b in zip(styles, studs)]
+    refuges = landings(c, links.values(), lines)
+    refuges.extend(continuous(lines, c.markings))
+    c.tree["refuge"] = (STRtree(refuges) if refuges else None, refuges)
     c.tree["ramp"] = (STRtree(lines) if lines else None, lines)
 
 

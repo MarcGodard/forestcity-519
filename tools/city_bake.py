@@ -1018,8 +1018,12 @@ def tile(ij):
     pads = U([g for r in low for g in r.get("pads", ())]); road = less(road, pads)
     mapped = G.tree["pave"][0] is not None
     ramps = pick("ramp", M) if mapped else []
+    refuge = Polygon()
     if ramps and not isles.is_empty:
-        isles = less(isles, U([l.buffer(1.3, quad_segs=3) for l in ramps]))
+        # A split crossing has a paved landing in the middle. Keep only the
+        # part of the surveyed island that already cleared the wheel tracks.
+        refuge = cut(isles, U(pick("refuge", M)))
+        isles = less(isles, less(U([l.buffer(1.3, quad_segs=3) for l in ramps]), refuge))
         if bulbs: isles = U([isles] + [q.keep for q in bulbs if q.keep is not None])
     kerbs = road; road = less(road, isles)  # kerbs: out to the sides, islands or not
     dip = U([q.area(q.W) for q in pick("cut", M)])
@@ -1174,6 +1178,7 @@ def tile(ij):
     if not dk.is_empty: take(WALK, cut(cut(walk, water), b))
     if not dip.is_empty: take(GRAVEL, U([q.gravel for q in pick("cut", M) if hasattr(q, "raise_")])); take(ROAD, U([q.area(q.R) for q in pick("cut", M) if not hasattr(q, "raise_")])); take(WALK, dip)
     if not isles.is_empty:
+        if not refuge.is_empty: take(PAVED, cut(refuge, kerbs))
         for g in polys(cut(isles, kerbs)): take(PAVED if survey.width(g) < 2.3 else GRASS, g)
     if not dk.is_empty: take(DECK, cut(less(cut(serv, water), walk), b)); take(PATH, cut(span, b))
     take(WATER, water); take(APRON, cut(G.oval["slab"], track) if race else track); take(LOT, track); take(SETT, cut(road, U([LineString(r["p"]).buffer(r["hw"] + .1, cap_style=2) for r in low if r["sett"]]))) ; take(ROAD, road)
@@ -1736,6 +1741,11 @@ def retell(name):
 def front(name, k): return f"{name}|" + ";".join(f"{a}={b}" for a, b in k.items() if a != "note")  # see kit_fronts.inc
 
 
+def road_bytes(r):
+    fl = r["bridge"] | r["tunnel"] << 1 | r["town"] << 2 | r["core"] << 3 | r["ring"] << 4 | r.get("halt", 0) << 5 | r.get("plain", False) << 7
+    return struct.pack("<HBBBBfffIIH", r["sid"], r["rank"], r["f"] | r["bits"][0], r["b"] | r["bits"][1], fl, r["hw"], r["mid"], r["spd"], r["n0"], r["n1"], len(r["p"])) + b"".join(struct.pack("<fff", p[0], y, p[1]) for p, y in zip(r["p"], r["h"]))
+
+
 def keep(c, B, path):
     """All tile() needs, for tools/city_patch.py. What goes by the identity of a building goes by its number there."""
     import cloudpickle
@@ -1979,7 +1989,9 @@ def main():
     bl = [(s, [q for q in l if not off_(*q[1:])]) for s, l in bl]; say(sum(len(l) for _, l in bl), "of them on a street: an entrance is a dead end for a bus")
     for s, l in bl: pois.append((20, sid(s), *c.xy(*l[0][1:]))); pois += [(21, sid(n), *c.xy(a, b)) for n, a, b in l]  # a sign, then its stops in order
     sx, sz = c.xy(*c.cfg.get("spawn", c.ll))
-    if os.environ.get("KEEP"): keep(c, B, os.environ["KEEP"]); say("kept for tools/city_patch.py"); return
+    if os.environ.get("KEEP"):
+        c.forks = {i: r for i, r in enumerate(roads) if r.get("fork")}
+        keep(c, B, os.environ["KEEP"]); say("kept for tools/city_patch.py"); return
     raised(c)
     say("tiles")
     jobs = [(i, j) for j in range(c.nz) for i in range(c.nx)]
@@ -2001,10 +2013,7 @@ def main():
     h += struct.pack("<I", len(S)) + b"".join(st(s) for s in S)
     h += struct.pack("<I", len(nodes)) + b"".join(struct.pack("<fffBff", *n) for n in nodes)
     h += struct.pack("<I", len(roads))
-    for r in roads:
-        fl = r["bridge"] | r["tunnel"] << 1 | r["town"] << 2 | r["core"] << 3 | r["ring"] << 4 | r.get("halt", 0) << 5 | r.get("plain", False) << 7
-        h += struct.pack("<HBBBBfffIIH", r["sid"], r["rank"], r["f"] | r["bits"][0], r["b"] | r["bits"][1], fl, r["hw"], r["mid"], r["spd"], r["n0"], r["n1"], len(r["p"]))
-        h += b"".join(struct.pack("<fff", p[0], y, p[1]) for p, y in zip(r["p"], r["h"]))
+    for r in roads: h += road_bytes(r)
     h += struct.pack("<I", len(di)) + b"".join(struct.pack("<Hff", *d) for d in di)
     h += struct.pack("<I", len(pois)) + b"".join(struct.pack("<BHff", *p) for p in pois)
     h += struct.pack("<I", len(rail)) + b"".join(struct.pack("<BfHH", f, room, lk, len(p)) + np.array(p, "<f4").tobytes() for f, room, lk, p in rail)
