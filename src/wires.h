@@ -17,7 +17,7 @@ struct Wires {
     std::vector<float> g;    // the ground below
     std::vector<GVtx> was;   // its corners in the mesh of the tile
     std::vector<std::pair<int, vec3>> on;  // cars it lies on
-    bool lies = false;
+    bool lies = false, dead = false;  // dead: there were too many, it is no longer drawn, but its place in the tile stays empty
     float start() const { return std::min(loose[0], loose[1]); }
     uint32_t dice(int k) const {
       uint32_t h = (uint32_t)at * 2654435761u ^ (uint32_t)k * 40503u ^ (uint32_t)(int)(l.from.x * 10) * 7919u;
@@ -50,11 +50,14 @@ struct Wires {
     const size_t had = all.size();
     all.erase(std::remove_if(all.begin(), all.end(), [](const Rope &r) { return r.t->state != Tile::LIVE || r.t->made != r.made; }), all.end());
     stir |= all.size() != had;
+    if (all.empty() && W.polesDown.empty()) return;
     for (auto &t : W.tile) {
       if (t->state != Tile::LIVE || t->cable.empty()) continue;
+      const bool some = std::any_of(all.begin(), all.end(), [&](const Rope &q) { return q.t == t.get(); });
       for (int i = 0; i < (int)t->cable.size(); i++) {
         const Kit::Cable &l = t->cable[i];
         const float a = gone(l.a), b = l.house ? NEVER : gone(l.b);
+        if (a == NEVER && b == NEVER && !some) continue;
         const auto r = std::find_if(all.begin(), all.end(), [&](const Rope &q) { return q.t == t.get() && q.at == i; });
         if (a == NEVER && b == NEVER) {
           if (r != all.end()) write(*r, r->was), all.erase(r), stir = true;
@@ -73,7 +76,10 @@ struct Wires {
           r->loose[0] = a, r->loose[1] = b, r->until = std::max(a < NEVER ? a : 0, b < NEVER ? b : 0) + REST, r->lies = false, stir = true;
       }
     }
-    while (all.size() > (size_t)MOST) all.erase(all.begin()), stir = true;  // the oldest; its place in the tile stays empty
+    int many = 0;
+    for (const Rope &r : all) many += !r.dead;
+    for (Rope &r : all)  // the oldest first
+      if (many > MOST && !r.dead) r.dead = true, r.p.clear(), r.o.clear(), r.g.clear(), r.on.clear(), many--, stir = true;
   }
 
   // ---- how one falls ----
@@ -158,12 +164,15 @@ struct Wires {
     }
   }
   static void run(Rope &r, float t) {  // to the moment t
+    if (r.dead) return;
     if (t < r.now - .1f) hang(r);
     if (!r.lies && t >= r.until && r.now + STEP > r.until) r.lies = true;
     if (r.lies || t < r.start()) return;
     const float end = std::min(t, r.until);
     const bool here = !fx.past && end - r.now < .5f;  // else it is told of cars that stand elsewhere by now
+    const float first = r.start(), second = std::max(r.loose[0], r.loose[1]);
     while (r.now + STEP <= end) {
+      if (second < NEVER && r.now > first + REST && r.now + STEP < second) r.now = second - STEP * .5f, r.o = r.p;  // it lay still until its other pole fell
       step(r);
       if (here) cover(r);
     }
@@ -223,7 +232,8 @@ struct Wires {
     Mesh a, b;
     MB ma(&a), mb(&b);
     for (const Rope &r : all)
-      if (!r.lies) put(mb, r);
+      if (r.dead) continue;
+      else if (!r.lies) put(mb, r);
       else if (stir) put(ma, r);
     if (stir) still.free(), still = GpuMesh();
     if (stir && !a.i.empty()) still.upload(a);

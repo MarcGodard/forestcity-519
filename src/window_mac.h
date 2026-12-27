@@ -373,7 +373,7 @@ struct Window {
     place();
     if (held.pad(dt, active())) touched = t0;
     game.frame(dt, 0, pw, ph, scale * R.scale);
-    if (!R.dozing) pace.cost((float)(now() - t0) * 1000, R.gpuMs), pace.tell(!front.sharp);
+    if (!R.dozing) pace.cost((float)(now() - t0) * 1000, R.gpuMs), pace.tell(front.sharp != 1, front.sharp == 2);
     speed.picture(t0, (now() - t0) * 1000, R.gpuMs, game.mode == Game::PLAY && !R.dozing, pw, ph, pace.hz);
     show();
     msg<void>(fp, "drain");

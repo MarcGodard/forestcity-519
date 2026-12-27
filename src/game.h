@@ -1260,9 +1260,10 @@ struct Pacer {
       }
     }
   }
+  bool softer = false;
   // Tells the renderer how long it may take. A place too heavy for every beat even at the lowest sharpness gets the sharp picture back, for ten seconds at first.
   void tell(bool smooth_, bool soft = false) {  // soft: much softer still, for every beat of a very wide screen
-    if (smooth_ != smooth) smooth = smooth_, rest = 0, pause = 600;
+    if (smooth_ != smooth || soft != softer) smooth = smooth_, softer = soft, rest = 0, pause = 600;
     const float P = (float)(1000 / hz), low = soft ? .6f : .72f;
     const bool able = hz > 90 && smooth && cpu < .65f * P;  // a processor too slow for it is not helped by fewer points
     // Not tried blindly: only where the card would keep up at a sharpness that is still allowed, told from what it needs now.

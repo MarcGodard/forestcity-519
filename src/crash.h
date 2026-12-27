@@ -397,7 +397,10 @@ struct Contacts {
             float f = d / (gT * sg - pT), y = lerp(p.y, s.G.y, f), l = lerp(pL, gL, f);
             if (fabsf(l) < hL && fabsf(pL) < hL + .3f && y > q.y0 && y < q.top(ax ? 0 : l)) add(s, nullptr, p, n, d, h.skin[k], -1, .20f, id);
           }
-          if ((int)hit.size() > from) continue;
+          if ((int)hit.size() > from) {
+            if (q.prop >= 0 && knock(s, id, from)) hit.resize(from);
+            continue;
+          }
         }
       }
       for (int k = 0; k < h.n; k++) {
@@ -1118,14 +1121,11 @@ static bool gives(int kind, float v, float m, float *lim = nullptr) {
   static const float need[] = {5,  6,    4,    3,   1.4f, .7f, 3, 1.6f, 0,    .8f,  2.5f, 7,  7,  7,    7.5f, 5.5f,
                                99, 2.6f, 2.2f, .4f, .2f,  2,   6, 4.5f, 1.4f, 1.4f, 1.4f, 6,  99, 2.4f, 3,  .3f, 1.6f,
                                4.5f, 4.5f, 6,  6,    8,    8,   28, 28,   28,   28,  28,  99, 99, 99, 99, 1.6f, 1.4f, 2.4f, 2.4f, 2.8f, 2.6f, 1, 3.2f, 4, 12, 12, 1.6f, 1.6f, 2.6f, 2.6f, 1, 2.8f, .4f, 6, 5,
-                               7.5f, 12, 12, 13, 13, 28, 5, 4, 7, .4f, 1.6f, 1.6f, 1.6f, 1.6f, 1.4f, .5f, .5f, 1.6f, 11, 12, 9, 26, 99, 99, .2f, .2f, .2f, .2f, .3f, 3, 26};
+                               7.5f, 12, 12, 13, 13, 28, 5, 4, 7, .4f, 1.6f, 1.6f, 1.6f, 1.6f, 1.4f, .5f, .5f, 1.6f, 11, 12, 9, 26, 99, 99, .2f, .2f, .2f, .2f, .3f, 3, 18};
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
   if (m > 20000) l = std::min(l, .02f);  // a tank leans on it until it goes
-  if (kind == PR_LEDGE) {  // stone set in the ground: a bus or a truck, never a car
-    if (m < 5000) l = 1e6f;
-    else if (m > 12000) l = std::min(l, 1.5f);
-  }
+  if (kind == PR_LEDGE && m < 5000) l = 1e6f;  // stone set in the ground: a bus or a truck, never a car
   if (lim) *lim = l;
   return PROPS[kind].mass > 0 && v >= l;
 }
