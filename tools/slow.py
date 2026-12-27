@@ -29,6 +29,9 @@ def main():
         m = sorted(q["median"] for q in minutes)[len(minutes) // 2]
         w = max(minutes, key=lambda q: q["slow5"])
         print(f"{len(minutes)} minutes played, typical picture {m:.1f} ms ({1000 / m:.0f} a second), worst minute {w['at'][11:16]}: one in twenty over {w['slow5']:.0f} ms")
+        for k, name in enumerate(("SMOOTH", "SHARP", "FAST, SOFTER")):
+            if of := [q for q in minutes if q.get("set") == k]:
+                print(f"    Picture {name}: {len(of)} minutes, {sum(q['n'] for q in of) / len(of) / 60:.0f} pictures a second, sharpness {sum(q['sharp'] for q in of) / len(of):.2f}")
     print(f"{len(slow)} slow stretches of 2 s, {len(stumble)} stumbles")
     for name, what in (("SLOW STRETCHES", slow), ("STUMBLES", stumble)):
         by = collections.defaultdict(list)

@@ -377,7 +377,8 @@ struct Contacts {
       vec2 r = q.reach();
       int from = (int)hit.size();
       if (armoured(s.c->kind) && s.Y.y > .5f && lowWall(q, s.G.y, climbs(s.c->kind))) continue;  // driveCar takes tracks and wheels over it
-      if (q.prop < 0 && (q.thin || q.yb > s.hi.y) && (q.t == SOL_BOX || q.t == SOL_WEDGE) && std::min(q.hx, q.hz) < .2f &&
+      const bool stands = q.prop < 0 || W.props[q.prop].kind == PR_LEDGE;  // built, not put there
+      if (stands && (q.thin || q.yb > s.hi.y) && (q.t == SOL_BOX || q.t == SOL_WEDGE) && std::min(q.hx, q.hz) < .2f &&
           std::max(q.hx, q.hz) > .5f) {  // a fence or a thin wall: at speed the nodes would step over it, so whatever is on the far side of it from the middle
                                          // of the body has hit it
         float gu, gv, sg;
@@ -406,7 +407,7 @@ struct Contacts {
         vec3 n;
         float d;
         if (!wayOut(id, p, s.vel(p), s.G, n, d)) continue;
-        if (n.y < .3f && q.prop < 0 && q.t != SOL_CYL) {
+        if (n.y < .3f && stands && q.t != SOL_CYL) {
           float lift = q.top(clampf((p.x - q.cx) * q.cs + (p.z - q.cz) * q.sn, -q.hx, q.hx)) - p.y;
           if (lift < .27f && s.G.y + .1f > p.y + lift && dot(n, s.X) * (dot(s.vel(p), s.X) + s.c->in.thr) < 0) {
             n = norm(n * .45f + vec3{0, 1, 0});
@@ -431,7 +432,7 @@ struct Contacts {
         float x = q.cx + (q.t == SOL_POLY ? u : u * q.cs - v * q.sn), z = q.cz + (q.t == SOL_POLY ? v : u * q.sn + v * q.cs);
         if (x < s.lo.x - rad || x > s.hi.x + rad || z < s.lo.z - rad || z > s.hi.z + rad) continue;
         float y0 = std::max(q.y0, s.lo.y), y1 = std::min(q.top(clampf(u, -q.hx, q.hx)), s.hi.y);
-        if (y1 < y0 + (rad > 0 || q.prop >= 0 ? .03f : .24f)) continue;
+        if (y1 < y0 + (rad > 0 || !stands ? .03f : .24f)) continue;
         vec3 bn;  // the end of a low median is a kerb, not a post
         float bd = 1e9f, by = 0;
         for (int k = 0; k < 4; k++) {
@@ -817,7 +818,7 @@ struct Debris {
     const PropDef &d = PROPS[q.kind];
     vec3 h{d.r, d.h * .5f, d.r}, off{0, d.h * .5f, 0};
     if (q.kind == PR_BENCH || q.kind == PR_SAWHORSE || q.kind == PR_HOTDOG || q.kind == PR_BIKERACK || q.kind == PR_RACK1 || q.kind == PR_RACK0 || q.kind == PR_SHELTER || q.kind == PR_SHELTER_B) h.z = d.r * .45f;
-    if (q.kind == PR_LAWNSIGN || q.kind == PR_FORSALE || (q.kind >= PR_FENCE && q.kind <= PR_FENCE_END) || q.kind == PR_FENCE3 || q.kind == PR_NET || q.kind == PR_BARRIER || q.kind == PR_BARRIER_OLD) h.z = .06f;
+    if (q.kind == PR_LAWNSIGN || q.kind == PR_FORSALE || (q.kind >= PR_FENCE && q.kind <= PR_FENCE_END) || q.kind == PR_FENCE3 || q.kind == PR_BEAVER || q.kind == PR_NET || q.kind == PR_BARRIER || q.kind == PR_BARRIER_OLD) h.z = .06f;
     if (q.kind == PR_SHUT) h.x = .06f;
     if (Kit::isBoard(q.kind)) h = {.3f, d.h * .5f, q.kind == PR_BB_FRAME ? Kit::BW * .5f : Kit::MW * .5f};
     if (q.kind == PR_SHED) {
@@ -1117,10 +1118,14 @@ static bool gives(int kind, float v, float m, float *lim = nullptr) {
   static const float need[] = {5,  6,    4,    3,   1.4f, .7f, 3, 1.6f, 0,    .8f,  2.5f, 7,  7,  7,    7.5f, 5.5f,
                                99, 2.6f, 2.2f, .4f, .2f,  2,   6, 4.5f, 1.4f, 1.4f, 1.4f, 6,  99, 2.4f, 3,  .3f, 1.6f,
                                4.5f, 4.5f, 6,  6,    8,    8,   28, 28,   28,   28,  28,  99, 99, 99, 99, 1.6f, 1.4f, 2.4f, 2.4f, 2.8f, 2.6f, 1, 3.2f, 4, 12, 12, 1.6f, 1.6f, 2.6f, 2.6f, 1, 2.8f, .4f, 6, 5,
-                               7.5f, 12, 12, 13, 13, 28, 5, 4, 7, .4f, 1.6f, 1.6f, 1.6f, 1.6f, 1.4f, .5f, .5f, 1.6f, 11, 12, 9, 26, 99, 99, .2f, .2f, .2f, .2f, .3f};
+                               7.5f, 12, 12, 13, 13, 28, 5, 4, 7, .4f, 1.6f, 1.6f, 1.6f, 1.6f, 1.4f, .5f, .5f, 1.6f, 11, 12, 9, 26, 99, 99, .2f, .2f, .2f, .2f, .3f, 3, 26};
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
   if (m > 20000) l = std::min(l, .02f);  // a tank leans on it until it goes
+  if (kind == PR_LEDGE) {  // stone set in the ground: a bus or a truck, never a car
+    if (m < 5000) l = 1e6f;
+    else if (m > 12000) l = std::min(l, 1.5f);
+  }
   if (lim) *lim = l;
   return PROPS[kind].mass > 0 && v >= l;
 }
@@ -1138,6 +1143,19 @@ static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   W.breakProp(pi);
   holes.fell(q.p);
   if (gTown.outside(q.p) > 320) return;  // only its lines were left, see edge.h
+  if (q.kind == PR_LEDGE) {
+    Rng &r = debris.r;
+    const vec3 along = yawDir(q.yaw), go = flat(vc) * .35f + flat(n) * (-v * .15f);
+    for (int i = 0; i < 6; i++) {
+      const vec3 p = q.p + along * r.r(-1.1f, 1.1f) + vec3{0, r.r(.25f, .5f), 0};
+      debris.add(PR_BRICKS, p, quat(), {0, .15f, 0}, {.24f, .14f, .11f}, 40, go * r.r(.5f, 1.4f) + vec3{r.r(-1, 1), r.r(.6f, 2.4f), r.r(-1, 1)}, r.dir() * 5.f, {1, 1, 1}, -1);
+      fx.dust(p, go * .5f + vec3{0, .5f, 0}, 1.2f);
+    }
+    holes.crumbled(q);
+    gEvents.push(EV_PROP, at, v, pi, by);
+    noiseAt(SX_CRASH, q.p, .55f + .35f * sat(v / 12), .72f);
+    return;
+  }
   debris.prop(pi, vc * .85f + n * (-v * .35f) + vec3{0, clampf(v * .16f, .5f, 3.2f), 0}, at);
   gEvents.push(EV_PROP, at, v, pi, by);
   noiseAt(heavy ? SX_CRASH : SX_THUD, at, sat(v / 16) * (heavy ? .8f : .6f), heavy ? 1.25f : 1.15f);
@@ -1205,6 +1223,10 @@ static void raked(vec3 at, float R, int by) {
 static bool batter(int house, vec3 p, vec3 n, float w, float h, float power, int by) {
   bool down = false;
   const bool new_ = gWrecks.strike(house, p, w, h, power, down);
+  if (!new_ && w > 0 && !Wrecks::piece(house) && Wrecks::shell(Wrecks::house(house)) && !gWrecks.of(house).down) {  // chips tell that it does something
+    for (int i = 0; i < 5; i++) debris.add(PR_BRICKS, p + n * .3f + vec3{0, debris.r.r(.3f, 1) * h, 0}, quat(), {0, .15f, 0}, {.24f, .14f, .11f}, 40, n * debris.r.r(1, 6) + vec3{0, debris.r.r(1, 4), 0}, debris.r.dir() * 5.f, {1, 1, 1}, -1);
+    fx.dust(p + vec3{0, h * .5f, 0}, n * 2.f, 1.6f), noiseAt(SX_CRASH, p, .9f, .6f);
+  }
   if (!new_) return false;
   gWrecks.news.insert(house);
   W.changed(house, down);
@@ -3740,7 +3762,7 @@ struct BikeSim {  // one tick of one bike
       for (size_t j = 1; j < q.p.size(); j++) {
         vec3 a = q.p[j - 1], e = q.p[j] - a;
         float Le = len(e);
-        if (Le < .05f) continue;
+        if (Le < .05f || q.gap(j)) continue;
         vec3 d = e / Le;
         float x = clampf(dot(at - a, d), 0, Le);
         vec3 p = a + d * x;
@@ -3823,6 +3845,11 @@ struct BikeSim {  // one tick of one bike
     b.gT += dt;
     b.gv += (-BG * d.y * .8f - .55f) * dt;
     b.gs += dir * b.gv * dt;
+    if (q.lost(b.gs)) {
+      b.gs -= dir * b.gv * dt;
+      offRail(0, {0, 0, 0}, false);
+      return;
+    }
     vec3 rr = norm(cross(flat(d), vec3{0, 1, 0}));
     float hard = .8f + b.gT * .30f, drift = sinf(b.gT * 2.7f + c.gen + b.rail) * .5f + sinf(b.gT * 4.3f) * .3f;
     b.balV = damp(b.balV, (b.bal * 1.6f + drift * .5f) * hard, 6, dt);

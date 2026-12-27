@@ -200,7 +200,7 @@ struct Front {
     if (static bool once = tell; once) once = false, startDay = gEnv.day = dayIn(atoi(tell) & 3);
     if (!gEnv.day) gEnv.day = startDay;
     gEnv.real = gTown.on;
-    speed.sharp = sharp == 1;
+    speed.sharp = sharp == 1, speed.slow.set = sharp;
     report.step(dt, title);
     if (title && page == HOME && !later && report.asks()) go(ASK), opt = -1;  // neither answer is suggested
     if (title) gEnv.day = startDay, update.title();
@@ -1137,7 +1137,7 @@ struct Front {
         ink.text(FN_STEN, z, xx, yy, C(here ? Ink::CAB : Ink::PAPER, page == HOME || here ? 1 : .55f), it[i].first, -1, Hud::ol(2.6f, Ink::NIGHT, 2));
       if (page == HOME) spots.push_back({x - 26, yy - row * .5f, 260.f, row, i});
       if (!small.empty()) {
-        ink.fit(FN_BODY, 17, xx, yy + 38, C(Ink::PAPER, .92f), small, ink.W - x - 20, -1, Hud::ol(2));
+        ink.fit(FN_BODY, 17, xx, yy + 31, C(Ink::PAPER, .92f), small, ink.W - x - 20, -1, Hud::ol(2));
         yy += 26;
       }
       yy += row;

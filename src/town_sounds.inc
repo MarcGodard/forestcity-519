@@ -234,6 +234,24 @@
           add(w, .4f);
         }
         break;
+      case SX_ARC:
+        for (int v = 0; v < 3; v++) {  // a crack, then the hum of the line torn into a crackle: twice as many bursts a second as it has cycles
+          const float d = .75f + .25f * v;
+          Wave w = len(d + .15f);
+          Svf a, b;
+          a.set(3400 + 500 * v, .7f), b.set(900, .8f);
+          float on = 1;
+          for (size_t i = 0; i < (size_t)(d * SR); i++) {
+            const float t = i / SR, s = fabsf(osc(t * 60)), e = smooth(0, .002f, t) * smooth(d, d * .6f, t);
+            if (i % 260 == 0) on = r.chance(.72f) ? r.r(.4f, 1) : .06f;
+            const float x = nz() * powf(s, 5) * on;
+            w[i] = (a.bp(x) * 1.5f + b.bp(x) * 1.1f + (s > .8f ? .10f : -.03f) * on) * e;
+          }
+          burst(w, 0, 2600, .5f, 120, 1.2f, .0002f), mode(w, 0, 120, 14, .35f);
+          room(w, .12f);
+          add(w, .7f);
+        }
+        break;
       case SX_CHIME: {
         Wave w = len(1.9f);
         const float f[] = {659.3f, 523.3f};

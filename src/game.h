@@ -338,6 +338,7 @@ struct Game {
     laps.to("tick: cars (physics)");
     speedway.steer(DT);
     cars.step(DT);
+    wires.spark(DT);
     laps.to("tick: people");
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {
@@ -1108,6 +1109,7 @@ struct Game {
     if (!Cost::without(Cost::CARS)) drawRiders(b, s, v);
     if (mode != REPLAY) net.draw(b, s, v);
     holes.draw(v);
+    wires.draw();
     if (!Cost::without(Cost::CARS)) cars.draw(s, v);
     laps.to("draw: signals");
     traffic.drawSignals(b, v.eye);

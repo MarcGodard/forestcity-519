@@ -5,6 +5,8 @@ struct SlowLog {
   static constexpr double SPAN = 2, FAIR = 1000 / 55.;  // slower than 55 a second over a span: a slow stretch
   FILE *f = nullptr;
   std::string busy;  // the parts of the slowest picture of this span
+  int set = 0;       // the option "Picture", see Front::sharp
+  double soft = 0;   // sharpness, summed over the minute
   double secs = 0, minute = 0, cpu = 0, card = 0, sharp = 0, usual = 0, worst = 0, last = -9;
   int n = 0;
   std::vector<float> all;
@@ -64,7 +66,7 @@ struct SlowLog {
       usual += (d - usual) * (usual > 0 ? .02 : 1);
       if (d > 40 && d > 2 * usual && t - last > .3) last = t, line("stumble", d, cpu_, card_, parts(), w, h, hz);
       if (d > worst) worst = d, busy = parts();
-      secs += d / 1000, minute += d / 1000, cpu += cpu_, card += card_, n++;
+      secs += d / 1000, minute += d / 1000, cpu += cpu_, card += card_, soft += R.scale, n++;
       all.push_back((float)d);
       if (secs >= SPAN) {
         if (secs * 1000 / n > FAIR) line("slow", secs * 1000 / n, cpu / n, card / n, busy, w, h, hz);
@@ -72,9 +74,9 @@ struct SlowLog {
       }
       if (minute >= 60) {
         std::sort(all.begin(), all.end());
-        fprintf(f, "{\"kind\":\"minute\",\"at\":\"%s\",\"median\":%.1f,\"slow5\":%.1f,\"n\":%zu}\n", clock_().c_str(), all[all.size() / 2], all[all.size() * 95 / 100], all.size());
+        fprintf(f, "{\"kind\":\"minute\",\"at\":\"%s\",\"median\":%.1f,\"slow5\":%.1f,\"n\":%zu,\"set\":%d,\"sharp\":%.2f}\n", clock_().c_str(), all[all.size() / 2], all[all.size() * 95 / 100], all.size(), set, soft / all.size());
         fflush(f);
-        all.clear(), minute = 0;
+        all.clear(), minute = soft = 0;
       }
     } else
       secs = cpu = card = worst = 0, n = 0;

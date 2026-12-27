@@ -108,6 +108,7 @@ enum Sfx {
   SX_CHIME,   // before somebody speaks over the loudspeakers
   SX_RACKET,  // a tennis ball on strings
   SX_SQUEAK,  // rubber soles stopping on a hard court
+  SX_ARC,     // current jumping from a wire that is down
   SX_VOICE,   // somebody says a line, see voices.h
   SX_N
 };
@@ -6309,6 +6310,7 @@ struct Ears {
       case SX_FLUTTER: return 46;
       case SX_RACKET: return 70;
       case SX_SQUEAK: return 58;
+      case SX_ARC: return 84;
       default: return 0;
     }
   }

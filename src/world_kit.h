@@ -148,6 +148,12 @@ struct Rail {
   float total = 0;
   int side = 0;
   float in = .3f;  // side: which side (+1 right of p0->p1) has a top surface; in: how far onto it the edge still catches a board
+  bool gap(size_t i) const { return p[i - 1].y < -1e5f || p[i].y < -1e5f; }  // nothing between these points any more: that stretch lies in rubble
+  bool lost(float s) const {
+    size_t i = 1;
+    while (i + 1 < p.size() && d[i] < s) i++;
+    return i < p.size() && gap(i);
+  }
   void finish() {
     if (closed) p.push_back(p[0]);
     d.assign(p.size(), 0);
@@ -276,6 +282,8 @@ enum PropKind {
   PR_BLUEBOX,
   PR_GREENBIN,
   PR_CAN,
+  PR_BEAVER,  // iron panel of the fence round the cathedral lawn, on its stone foot, see kit_odd.inc
+  PR_LEDGE,   // a stretch of a low wall, drawn with its tile and broken by what is heavy, see Kit::townLedges
   PR_COUNT
 };
 static inline bool isPole(int k) { return k == PR_POLE || k == PR_POLELAMP || (k >= PR_POLE_NEW && k <= PR_POLELAMP_MAIN); }
@@ -291,6 +299,7 @@ struct Prop {
   float brokenAt = 0;
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0;
   uint32_t tag = 0;  // what is written on this one, see Kit::tagged(); it falls with it
+  int ledge = -1;    // PR_LEDGE: its place in Kit::ledges
   int own = -1;      // mesh of that, in World::own
   vec2 size{1, 1};   // trees: stretched so much across and up, see Kit::stand()
   vec2 lean{0, 0};   // and how far the top hangs over, a metre up: those on the bank of a creek reach for the light over the water
@@ -332,7 +341,8 @@ static constexpr PropDef PROPS[] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"SIGNA
                                         {"ROAD SIGN", 16, .9f, 2.2f, true}, {"BARRICADE", 12, 1.2f, 1.7f, true}, {"BARRICADE", 10, 1.2f, 1.5f, true},
                                         {"ROAD SIGN", 14, .05f, 2.7f, true}, {"PRICE SIGN", 420, 1, 6.3f, true}, {"PLAZA SIGN", 520, 1.5f, 5.5f, true}, {"PLAZA SIGN", 260, .85f, 3, true},
                                         {"BILLBOARD", 900, 2.6f, 5.9f, true}, {"BILLBOARD", 5200, .9f, 9.4f, true}, {"BILLBOARD", 6000, .9f, 9.4f, true}, {"POST", 2, .05f, .9f, true},
-                                        {"GARBAGE", 14, .4f, .6f, true}, {"BLUE BOX", 7, .3f, .45f, true}, {"GREEN BIN", 9, .22f, .55f, true}, {"TRASH CAN", 12, .27f, .75f, true}};
+                                        {"GARBAGE", 14, .4f, .6f, true}, {"BLUE BOX", 7, .3f, .45f, true}, {"GREEN BIN", 9, .22f, .55f, true}, {"TRASH CAN", 12, .27f, .75f, true},
+                                        {"FENCE", 48, 1.2f, 1.42f, true}, {"WALL", 900, 1.2f, .5f, true}};
 
 static constexpr bool propIs(int kind, const char *name) {
   const char *a = PROPS[kind].name;
@@ -346,6 +356,23 @@ static_assert(propIs(PR_TOLLARM, "TOLL ARM") && propIs(PR_TALL_END, "TREE") && p
 
 struct Kit {
   Mesh mesh, glass;
+  struct Cable {  // one wire or transformer of townWires(), which falls with its pole: see wires.h
+    vec2 a, b;        // feet of its poles
+    vec3 from, to;
+    float sag, r;
+    bool house, can, hot, lead;  // to an eave and no second pole; a transformer; carries current at the top; the one that is heard
+    uint32_t v0, nv;             // its corners in overhead
+  };
+  struct Ledge {  // a stretch of a low wall that falls by itself
+    vec3 a, b;       // its ends, on the ground
+    float h;
+    int look, sol, nsol, rail, p0, p1;  // look: colour; rail: first of its two, and which points of them are its own
+    uint32_t v0, nv;                    // its corners in walls
+  };
+  Mesh walls;
+  std::vector<Ledge> ledges;
+  Mesh overhead;
+  std::vector<Cable> overheads;
   std::vector<Solid> sol;
   std::vector<Rail> rails;
   std::vector<Emitter> emit;
@@ -439,7 +466,7 @@ struct Kit {
   void settle() {
     std::vector<Prop> keep;
     for (Prop &q : props) {
-      if (q.kind >= PR_FENCE && q.kind <= PR_FENCE_END) {  // thousands, and put where nothing stands
+      if (q.kind == PR_LEDGE || (q.kind >= PR_FENCE && q.kind <= PR_FENCE_END)) {  // thousands, and put where nothing stands
         keep.push_back(q);
         continue;
       }

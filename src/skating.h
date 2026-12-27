@@ -738,7 +738,7 @@ struct Skater {
       for (size_t k = 1; k < q.p.size(); k++) {
         vec3 a = q.p[k - 1], e = q.p[k] - a;
         float L = q.d[k] - q.d[k - 1];
-        if (L < .01f) continue;
+        if (L < .01f || q.gap(k)) continue;
         vec3 d = e / L, m = pos - a;
         if (dot(m, m) > (L + 9) * (L + 9) || fabsf(dot(f, d)) < .80f * len(flat(d)) || !edgeOk((int)i, a.y)) continue;
         float vd = dot(vel, d), lo = std::min(.2f, L * .5f), hi = std::max(L - .35f, L * .5f);
@@ -771,7 +771,7 @@ struct Skater {
       for (size_t k = 1; k < q.p.size(); k++) {
         vec3 a = q.p[k - 1], e = q.p[k] - a;
         float L = q.d[k] - q.d[k - 1];
-        if (L < .01f) continue;
+        if (L < .01f || q.gap(k)) continue;
         vec3 d = e / L;
         float t = dot(pos - a, d);
         if (t < -.25f || t > L + .1f || !edgeOk((int)i, a.y)) continue;
@@ -1481,6 +1481,11 @@ struct Skater {
     d = d * gdir;
     gv += -GRAV * d.y * DT - (q.surf == SF_METAL ? .45f : 1.0f) * DT;
     gs += gv * gdir * DT;
+    if (q.lost(gs)) {  // the wall ends in rubble here
+      gs -= gv * gdir * DT;
+      leaveRail(1.1f, 0);
+      return;
+    }
     snapO = damp(snapO, {0, 0, 0}, 16, DT);
     pos = q.at(gs, &d) + snapO;
     d = d * gdir;

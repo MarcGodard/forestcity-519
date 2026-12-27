@@ -3260,8 +3260,9 @@
   }
   // Main roads: three wires on each crossarm. Side streets: one, on top of the poles. Below them a thick bundle, and from it a line to the nearest house on either side.
   void townWires(const TownTile &t, int ta, int tb) {
-    MB m = mb();
-    const auto hang = [&](vec3 a, vec3 b, float sag, float r, int n) {
+    MB m(&overhead);
+    const auto hang = [&](vec2 pa, vec2 pb, bool house, bool hot, bool lead, vec3 a, vec3 b, float sag, float r, int n) {
+      overheads.push_back({pa, pb, a, b, sag, r, house, false, hot, lead, (uint32_t)overhead.v.size(), 0});
       m.st = S(0x1c1e20, M_PLAIN, r * 10, 0, 1);  // 1: a wire to the shader, which keeps it from falling between the pixels
       vec3 p = a;
       for (int i = 1; i <= n; i++) {
@@ -3270,15 +3271,18 @@
         m.cyl(p, q, r, r, 3, false);
         p = q;
       }
+      overheads.back().nv = (uint32_t)overhead.v.size() - overheads.back().v0;
     };
     const auto transformer = [&](vec2 p, vec2 n) {
       const vec3 c{p.x + n.x * .46f, gTown.lift(p.x, p.y) + CURB + (mainPole(p) ? 9.1f : 7.35f), p.y + n.y * .46f};
+      overheads.push_back({p, p, c, c, 0, .24f, false, true, true, true, (uint32_t)overhead.v.size(), 0});
       m.st = S(0x8e9492, M_PLAIN, .5f);
       m.cyl(c, c + vec3{0, .92f, 0}, .24f, .24f, 10), m.cyl(c + vec3{0, .92f, 0}, c + vec3{0, 1.0f, 0}, .25f, .12f, 10);
       m.st = S(0x5a3a2c, M_PLAIN, .4f);
       for (float s : {-.1f, .1f}) m.cyl(c + vec3{s, .98f, 0}, c + vec3{s, 1.18f, 0}, .035f, .025f, 5);
       m.st = S(0x55585a, M_PLAIN, .6f);
       for (float y : {.2f, .7f}) m.cyl(vec3{p.x, c.y + y, p.y}, c + vec3{0, y, 0}, .035f, .035f, 4, false);
+      overheads.back().nv = (uint32_t)overhead.v.size() - overheads.back().v0;
     };
     for (auto &q : t.fixed)
       if (q.kind == TownTile::FX_TRANSFORMER) transformer(q.p, {cosf(q.yaw), sinf(q.yaw)});
@@ -3323,30 +3327,39 @@
           }
           best->y = h.base + CURB + H - .2f;
         }
-        hang({p.x, gTown.lift(p.x, p.y) + CURB + 6.75f, p.y}, {at.x, best->y, at.y}, .3f, .014f, 3);
+        hang(p, p, true, false, false, {p.x, gTown.lift(p.x, p.y) + CURB + 6.75f, p.y}, {at.x, best->y, at.y}, .3f, .014f, 3);
       }
     };
     const auto lightingOnly = [](vec2 p) {
       const auto &fx = gTown.get(gTown.ix(p.x), gTown.iz(p.y)).fixed;
       return std::any_of(fx.begin(), fx.end(), [&](const auto &f) { return f.kind == TownTile::FX_LAMP && len(f.p - p) < .02f; });
     };
+    const auto foot = [&](vec2 p) {  // a corner whose signals carry the light has no lamp, see townFurniture(): the feed goes to their mast
+      if (!lightingOnly(p)) return p;
+      for (int id : gTown.roadsIn[(size_t)gTown.iz(p.y) * gTown.nx + gTown.ix(p.x)])
+        for (int n : {gTown.road[id].n0, gTown.road[id].n1})
+          if (gMap.node[n].signal && len(flat(gMap.node[n].p) - vec3{p.x, 0, p.y}) < 60)
+            for (auto &c : townPosts(n))
+              if (c.mast && len(flat(c.p) - vec3{p.x, 0, p.y}) < 6) return vec2{c.p.x, c.p.z};
+      return p;
+    };
     for (auto &q : t.wire) {
-      const vec2 A = gTown.wireEnd({q.x, q.y}), B = gTown.wireEnd({q.z, q.w});
+      const vec2 A_ = gTown.wireEnd({q.x, q.y}), B_ = gTown.wireEnd({q.z, q.w}), A = foot(A_), B = foot(B_);
       const vec3 a{A.x, gTown.lift(A.x, A.y) + CURB, A.y}, b{B.x, gTown.lift(B.x, B.y) + CURB, B.y}, d = norm(flat(b - a)), n{-d.z, 0, d.x};
       const float L = len(flat(b - a)), flip = n.x + n.z * .37f < 0 ? -1.f : 1.f;  // so that a wire keeps its side from pole to pole
       const bool ma = mainPole(A), mb_ = mainPole(B);
-      const auto wire = [&](float x, float ya, float yb, float r, float slack) {
+      const auto wire = [&](float x, float ya, float yb, float r, float slack, bool hot = false, bool lead = false) {
         const vec3 o = n * (x * flip);
-        hang(a + o + vec3{0, ya, 0}, b + o + vec3{0, yb, 0}, L * L * slack, r, 5);
+        hang(A, B, false, hot, lead, a + o + vec3{0, ya, 0}, b + o + vec3{0, yb, 0}, L * L * slack, r, 5);
       };
-      if (lightingOnly(A) || lightingOnly(B)) {  // a streetlight feed carries no telephone bundle or house drops
-        wire(0, 6.7f, 6.7f, .018f, .0003f);
+      if (lightingOnly(A_) || lightingOnly(B_)) {  // a streetlight feed carries no telephone bundle or house drops
+        wire(0, 6.7f, 6.7f, .018f, .0003f, true, true);
         continue;
       }
       if (ma && mb_)
-        for (float x : {-1.05f, .35f, 1.05f}) wire(x, ARM_HI + .25f, ARM_HI + .25f, .016f, .00025f), wire(x, ARM_LO + .25f, ARM_LO + .25f, .016f, .00025f);
+        for (float x : {-1.05f, .35f, 1.05f}) wire(x, ARM_HI + .25f, ARM_HI + .25f, .016f, .00025f, true, x > 1), wire(x, ARM_LO + .25f, ARM_LO + .25f, .016f, .00025f, true);
       else
-        wire(0, ma ? ARM_HI + .3f : PROPS[PR_POLE].h + .18f, mb_ ? ARM_HI + .3f : PROPS[PR_POLE].h + .18f, .016f, .00025f);
+        wire(0, ma ? ARM_HI + .3f : PROPS[PR_POLE].h + .18f, mb_ ? ARM_HI + .3f : PROPS[PR_POLE].h + .18f, .016f, .00025f, true, true);
       wire(-.05f, 6.62f, 6.62f, .036f, .0004f), wire(.05f, 6.50f, 6.50f, .026f, .00055f), wire(.02f, 6.22f, 6.22f, .022f, .0006f);  // telephone and cable
       drops(A, {n.x, n.z}), drops(B, {n.x, n.z});
     }
@@ -3385,8 +3398,12 @@
     }
     return out;
   }
-  void townLedges(const TownTile &t) {  // low walls and ledges, as the city has mapped them. Their tops follow the ground and can be ground
+  static unsigned ledgeColour(int look) {
     static const unsigned col[] = {0x9d978e, 0x8a8680, 0xa9a296, 0x7d7468, 0x8e6a58};
+    return col[look];
+  }
+  // Low walls and ledges, as the city has mapped them. Their tops follow the ground and can be ground. They stand in stretches of some 2.5 m, each a PR_LEDGE.
+  void townLedges(const TownTile &t) {
     static const char *name[] = {"Granite Ledge", "Garden Wall", "Limestone Ledge", "Old Stone Wall", "Brick Wall"};
     for (auto &w : openWalls(t.wall, bowsAt(t))) {
       if (w.p.size() < 2) continue;
@@ -3395,35 +3412,105 @@
       const bool core = len(e) < 900;
       const int c = core ? (r.chance(.6f) ? 0 : 2) : r.i(5);
       const float h = w.kind == 1 ? r.r(.7f, .95f) : core ? r.r(.42f, .58f) : r.r(.4f, .7f), hw = .17f;
-      std::vector<vec3> side[2];
+      struct At {
+        vec2 p, o;  // o: from the middle to its left face
+        float y;
+        bool cut;  // one stretch ends here and the next begins
+      };
+      std::vector<At> at;
       const auto nrm = [&](size_t i) { return norm(w.p[std::min(i + 1, w.p.size() - 1)] - w.p[i ? i - 1 : 0]); };
+      float run = 0;
       for (size_t i = 0; i < w.p.size(); i++) {
         const vec2 d = nrm(i), o{-d.y * hw, d.x * hw};
-        const float y = gTown.lift(w.p[i].x, w.p[i].y) + CURB + h;
-        side[0].push_back({w.p[i].x + o.x, y, w.p[i].y + o.y}), side[1].push_back({w.p[i].x - o.x, y, w.p[i].y - o.y});
+        const At q{w.p[i], o, gTown.lift(w.p[i].x, w.p[i].y) + CURB + h, false};
+        if (i) {
+          const At was = at.back();
+          const float L = len(q.p - was.p);
+          if (L < .05f && i + 1 < w.p.size()) continue;
+          const int n = std::max(1, (int)lrintf(L / 2.5f));
+          for (int k = 1; k <= n; k++) {
+            const float f = (float)k / n;
+            run += L / n;
+            const bool cut = run > 1.9f;
+            if (cut) run = 0;
+            at.push_back({lerp(was.p, q.p, f), lerp(was.o, q.o, f), lerp(was.y, q.y, f), cut});
+          }
+        } else
+          at.push_back(q);
       }
-      MB m = mb();
+      const size_t N = at.size();
+      if (N < 2) continue;
+      at[0].cut = at[N - 1].cut = true;
+      MB m(&walls);
       const Mat mat = c == 4 ? M_BRICK : M_STONE;
-      for (size_t i = 0; i + 1 < w.p.size(); i++) {
-        const vec3 a = side[1][i], b = side[1][i + 1], c_ = side[0][i + 1], d = side[0][i], y{0, h + .5f, 0};
-        const float L = len(w.p[i + 1] - w.p[i]);
-        if (L < .05f) continue;
-        m.st = S(col[c], mat, .85f, 0, .6f);
-        m.quad(a - y, b - y, b, a), m.quad(b - y, a - y, a, b);
-        m.quad(c_ - y, d - y, d, c_), m.quad(d - y, c_ - y, c_, d);
-        if (!i) m.quad(d - y, a - y, a, d), m.quad(a - y, d - y, d, a);
-        if (i + 2 == w.p.size()) m.quad(b - y, c_ - y, c_, b), m.quad(c_ - y, b - y, b, c_);
-        m.st = S(rgb(col[c == 4 ? 0 : c]) * 1.12f, M_STONE, .6f, 0, .4f);
-        const uint32_t v = (uint32_t)mesh.v.size();
-        for (vec3 q : {a, b, c_, d}) m.vert(q, {0, 1, 0}, {q.x, q.z});
-        const bool up = cross(b - a, c_ - a).y < 0;
-        for (int k : up ? std::initializer_list<int>{0, 2, 1, 0, 3, 2} : std::initializer_list<int>{0, 1, 2, 0, 2, 3}) mesh.i.push_back(v + k);
-        const vec2 k = (w.p[i] + w.p[i + 1]) * .5f, u = w.p[i + 1] - w.p[i];
-        const bool back = b.y < a.y;
-        solid(SOL_WEDGE, {k.x, 0, k.y}, {L * .5f, 0, hw}, atan2f(u.y, u.x) + (back ? PI : 0), std::min(a.y, b.y) - h - .6f, std::min(a.y, b.y), std::max(a.y, b.y) + .001f, c == 4 ? SF_BRICK : SF_CONCRETE, true);
+      std::vector<vec3> side[2];
+      const int rail0 = (int)rails.size();
+      const auto L_ = [&](size_t i, float s) { return vec3{at[i].p.x + at[i].o.x * s, at[i].y, at[i].p.y + at[i].o.y * s}; };
+      for (size_t i = 0; i + 1 < N;) {
+        Ledge g{};
+        g.h = h, g.look = c, g.sol = (int)sol.size(), g.rail = rail0, g.p0 = (int)side[0].size(), g.v0 = (uint32_t)walls.v.size();
+        g.a = {at[i].p.x, at[i].y - h, at[i].p.y};
+        const size_t from = i;
+        do {
+          const vec3 a = L_(i, -1), b = L_(i + 1, -1), c_ = L_(i + 1, 1), d = L_(i, 1), y{0, h + .5f, 0};
+          const float L = len(at[i + 1].p - at[i].p);
+          for (int k = 0; k < 2; k++) {  // where two stretches meet, each has a point of its own: one can go and the other stay
+            const float s = k ? -1.f : 1.f;
+            const vec3 u = (L_(i + 1, s) - L_(i, s)) * std::min(.4f, .006f / std::max(L, .01f));
+            if (i == from) side[k].push_back(L_(i, s) + (i ? u : vec3{0, 0, 0}));
+            side[k].push_back(L_(i + 1, s) - (at[i + 1].cut && i + 2 < N ? u : vec3{0, 0, 0}));
+          }
+          m.st = S(ledgeColour(c), mat, .85f, 0, .6f);
+          m.quad(a - y, b - y, b, a), m.quad(b - y, a - y, a, b);
+          m.quad(c_ - y, d - y, d, c_), m.quad(d - y, c_ - y, c_, d);
+          if (i == from) m.quad(d - y, a - y, a, d), m.quad(a - y, d - y, d, a);
+          if (at[i + 1].cut) m.quad(b - y, c_ - y, c_, b), m.quad(c_ - y, b - y, b, c_);
+          m.st = S(rgb(ledgeColour(c == 4 ? 0 : c)) * 1.12f, M_STONE, .6f, 0, .4f);
+          const uint32_t v = (uint32_t)walls.v.size();
+          for (vec3 q : {a, b, c_, d}) m.vert(q, {0, 1, 0}, {q.x, q.z});
+          const bool up = cross(b - a, c_ - a).y < 0;
+          for (int k : up ? std::initializer_list<int>{0, 2, 1, 0, 3, 2} : std::initializer_list<int>{0, 1, 2, 0, 2, 3}) walls.i.push_back(v + k);
+          const vec2 k = (at[i].p + at[i + 1].p) * .5f, u = at[i + 1].p - at[i].p;
+          const bool back = b.y < a.y;
+          solid(SOL_WEDGE, {k.x, 0, k.y}, {L * .5f, 0, hw}, atan2f(u.y, u.x) + (back ? PI : 0), std::min(a.y, b.y) - h - .6f, std::min(a.y, b.y), std::max(a.y, b.y) + .001f, c == 4 ? SF_BRICK : SF_CONCRETE, true);
+          i++;
+        } while (!at[i].cut);
+        g.b = {at[i].p.x, at[i].y - h, at[i].p.y};
+        g.p1 = (int)side[0].size(), g.nsol = (int)sol.size() - g.sol, g.nv = (uint32_t)walls.v.size() - g.v0;
+        const vec3 mid = (g.a + g.b) * .5f, u = g.b - g.a;
+        const size_t had = props.size();
+        prop(PR_LEDGE, mid, atan2f(u.z, u.x));
+        if (props.size() > had) props.back().ledge = (int)ledges.size();
+        ledges.push_back(g);
       }
       for (auto &s : side) rail(s, SF_CONCRETE, name[c]);
     }
+  }
+  // What is left of a stretch 2.4 m long: along x, its foot at 0. No higher than a car rides up.
+  static Mesh ledgeRubble(int look, int seed) {
+    Mesh o;
+    MB m(&o);
+    Rng r(seed * 97 + look * 13 + 5);
+    const Mat mat = look == 4 ? M_BRICK : M_STONE;
+    const vec3 col = rgb(ledgeColour(look));
+    vec3 p[9][5];
+    for (int i = 0; i < 9; i++)
+      for (int j = 0; j < 5; j++) {
+        const float u = i / 8.f, v = j / 4.f * 2 - 1, k = (1 - v * v) * std::min(1.f, 5 * std::min(u, 1 - u) + .25f);
+        p[i][j] = {(u - .5f) * 2.5f + r.r(-.05f, .05f), k * r.r(.05f, .12f) - .03f, v * (.42f + r.r(-.08f, .10f))};
+      }
+    m.st = S(col * .86f, M_STONE, .95f, 0, .3f);
+    for (int i = 0; i < 8; i++)
+      for (int j = 0; j < 4; j++) m.quad(p[i][j], p[i][j + 1], p[i + 1][j + 1], p[i + 1][j]), m.quad(p[i + 1][j], p[i + 1][j + 1], p[i][j + 1], p[i][j]);
+    for (int i = 0; i < 26; i++) {
+      const bool big = i < 7;
+      const vec3 h = mat == M_BRICK && !big ? vec3{.105f, .035f, .05f} : big ? vec3{r.r(.12f, .24f), r.r(.05f, .08f), r.r(.09f, .15f)} : vec3{r.r(.03f, .09f), r.r(.02f, .05f), r.r(.03f, .07f)};
+      const float z = r.r(-1, 1);
+      m.st = S(col * r.r(.82f, 1.1f), mat, .9f, 0, .5f);
+      m.X = mTrans({r.r(-1.2f, 1.2f), .02f + .07f * (1 - fabsf(z)), z * fabsf(z) * (big ? .4f : .75f)}) * mQuat(qmul(qaxis({0, 1, 0}, r.r(0, 6.28f)), qaxis(norm(vec3{r.r(-1, 1), .1f, r.r(-1, 1)}), r.r(-.45f, .45f))));
+      m.box({0, 0, 0}, h);
+    }
+    return o;
   }
   void townTile(int a, int b, bool fine) {
     const TownTile &t = gTown.get(a, b);

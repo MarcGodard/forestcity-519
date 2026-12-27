@@ -506,6 +506,9 @@
       case PR_FENCE3:
         fence({-1.2f, 0, 0}, {1.2f, 0, 0}, 3);
         break;
+      case PR_BEAVER:
+        beaverPanel(1.2f);
+        break;
       case PR_NET: {
         MB m = mb();
         m.st = S(0x1c2420, M_FENCE);

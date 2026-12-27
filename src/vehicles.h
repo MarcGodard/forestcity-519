@@ -5905,7 +5905,7 @@ struct Fx {
 
   // ---- effects other systems ask for ----
   // Each request goes into a log with its moment and its own random seed, so that the cinematic replay shows the same sparks again.
-  enum Ask { A_BURST, A_SMOKE, A_FIRE, A_SPARKS, A_SHARDS, A_SPLASH, A_BOOM, A_FLASH, A_TYRE, A_DUST, A_EXHAUST, A_WAKE };
+  enum Ask { A_BURST, A_SMOKE, A_FIRE, A_SPARKS, A_SHARDS, A_SPLASH, A_BOOM, A_FLASH, A_TYRE, A_DUST, A_EXHAUST, A_WAKE, A_ARC };
   struct Call {
     float t;
     int what, n, kind;
@@ -5937,6 +5937,7 @@ struct Fx {
   void smoke(vec3 p, vec3 v, float size, float dark, float life) { ask(A_SMOKE, p, v, size, dark, life); }  // one puff. dark: 0 steam .. 1 burning oil
   void fire(vec3 p, vec3 v, float size, float life) { ask(A_FIRE, p, v, size, life); }                      // one tongue of flame
   void sparks(vec3 p, vec3 v, int n) { ask(A_SPARKS, p, v, 0, 0, 0, n); }
+  void arc(vec3 p, float k) { ask(A_ARC, p, {0, 0, 0}, k); }  // current jumping from a wire
   void shards(vec3 p, vec3 v, int n) { ask(A_SHARDS, p, v, 0, 0, 0, n); }  // broken glass
   void splash(vec3 p, float power, vec3 v = {0, 0, 0}) {
     ask(A_SPLASH, p, v, power);
@@ -5995,6 +5996,13 @@ struct Fx {
               r.r(.003f, .007f), .002f, {9, 5.2f, 2}, 1, SPARK, 9, .7f);
         break;
       }
+      case A_ARC:  // blue white, and thrown farther than those of steel on steel
+        for (int i = 0; i < (int)(9 * k); i++)
+          add(p + r.dir() * .05f, r.dir() * r.r(1, 5.5f) + vec3{0, r.r(.5f, 3), 0}, r.r(.2f, .9f), r.r(.004f, .009f), .002f, i % 3 ? vec3{9, 7, 4.5f} : vec3{6, 8, 13}, 1, SPARK, 9, .5f);
+        add(p, {0, 0, 0}, .06f, .16f * k, .30f * k, {.62f, .80f, 1}, 1, FLAME, 0);
+        add(p, vec3{0, .8f, 0}, 1.1f, .08f, .5f * k, {.80f, .81f, .84f}, .16f, VAPOUR, -.3f, 2);
+        shine(p + vec3{0, .2f, 0}, vec3{2.6f, 3.6f, 6} * k, 7 + 5 * k, .09f);
+        break;
       case A_SHARDS:
         for (int i = 0; i < q.n; i++)
           add(p + r.dir() * r.r(0, .25f), v * r.r(.3f, .8f) + r.dir() * r.r(.5f, 3.4f) + vec3{0, r.r(0, 1.6f), 0}, r.r(.7f, 1.6f), r.r(.006f, .017f),

@@ -180,6 +180,8 @@
 //   listen=name,parts  what is heard in that span as a WAV file beside the saves, parts > 0: that many parts of the sound each alone as well, see listen.inc (give a span)
 //   date=y,m,d,h  that day, at that hour (0: the same)    heaven=k,m  k: 1 a satellite, 2 meteors, 4 northern lights, whatever the night; m: the faintest magnitude he sees    stands  how dark it is for the eye, stands=1 and where sun, moon and planets are (give a span)
 //   tales=-1  checks every story    tale=key,n  before the person of chapter n    talenote=key,note,value    talelog=1  what the chapter does, every second (give a span)    taleshops=a  every door that sells that    talelot=x,z,r  the nearest open lot    taleplay=k  goes through whatever chapter by itself: E, jumps to the goals, takes option k (give a span)    talecars=kind  every car of that kind about    talebook=1  which stories are on    talewait=key  the days until its next chapter go by    taledent=.3  dents his car, or the nearest    talego=1  to where the step wants him: see llm-wiki/stories.md
+//   ledges=r  the low walls within r m
+//   pole=r,v  the nearest pole within r m is knocked over at v m/s; v 0 tells where they stand
 //   lay=x,z,w,h  prints what lies on the ground there    outage=x,z,r,1  no lamp and no window burns there    kevin=ahead,right,pose,speed,turn  the dog of src/tale_oak.h: see oak.inc    oakrooms=1  the rooms of her house    oakstate=1  what of the story is about    oakplay=options,far,rash  goes through a chapter by the keys (give a span)
 #include "bench.inc"
 #include "listen.inc"
@@ -2320,6 +2322,27 @@ struct Take {
         for (int k = 0; k < 3; k++) pay[k] += (16 + d * .09f) * (1 + .15f * (k == 0 ? 1 : k == 1 ? 4 : 10)) + std::max(0.f, limit - go);
       }
       fprintf(stderr, "taxirow: %d fares, %.0f s each, $ a minute: first %.1f, fourth in a row %.1f, tenth %.1f\n", n_, secs / n_, pay[0] / secs * 60, pay[1] / secs * 60, pay[2] / secs * 60);
+    } else if (c.what == "pole") {  // the pole or lamp nearest to him within n[0] m gives way as if a car at n[1] m/s had hit it; 0: only tells where the nearest six are
+      std::vector<std::pair<float, int>> by;
+      for (auto &t : ::W.tile)
+        if (t->state == Tile::LIVE)
+          for (int i = t->prop0; i < t->prop0 + t->nprop; i++)
+            if (const Prop &q = ::W.props[i]; !q.broken && isPole(q.kind) && len(q.p - hero.p) < n[0]) by.push_back({len(q.p - hero.p), i});
+      std::sort(by.begin(), by.end());
+      for (size_t k = 0; k < by.size() && k < 6; k++)
+        if (const Prop &q = ::W.props[by[k].second]; true) fprintf(stderr, "pole %s at %.1f %.1f, %.0f m off\n", PROPS[q.kind].name, q.p.x, q.p.z, by[k].first);
+      if (n[1] > 0 && !by.empty()) topple(by[0].second, ::W.props[by[0].second].p + vec3{0, .5f, 0}, vec3{-1, 0, 0}, n[1], {n[1], 0, 0}, DR_NONE);
+      fprintf(stderr, "pole: %zu wires down\n", wires.all.size());
+    } else if (c.what == "ledges") {  // where the low walls within n[0] m stand, and how many of them lie in rubble
+      std::vector<std::pair<float, const Prop *>> by;
+      int down = 0;
+      for (auto &t : ::W.tile)
+        if (t->state == Tile::LIVE)
+          for (int i = t->prop0; i < t->prop0 + t->nprop; i++)
+            if (const Prop &q = ::W.props[i]; q.kind == PR_LEDGE && len(q.p - hero.p) < n[0]) by.push_back({len(q.p - hero.p), &q}), down += q.broken;
+      std::sort(by.begin(), by.end());
+      for (size_t k = 0; k < by.size() && k < 8; k++) fprintf(stderr, "ledge at %.1f %.1f %.1f, along %.0f, %.0f m off\n", by[k].second->p.x, by[k].second->p.y, by[k].second->p.z, by[k].second->yaw * 180 / PI, by[k].first);
+      fprintf(stderr, "ledges: %zu, %d down\n", by.size(), down);
     } else if (c.what == "raze") {  // as if shelled until nothing more falls: every building within n[0] m
       int fell = 0, stay = 0;
       std::set<int> ids;

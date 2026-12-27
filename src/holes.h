@@ -55,8 +55,8 @@ struct Holes {
       W.errand([s = s, t] {
         Kit k;
         World::buildNear(*t, k);
-        s->piece.resize(2);
-        s->piece[0].c = cook(k.mesh, 16, false), s->piece[1].c = cook(k.glass, 16, false);
+        s->piece.resize(3);
+        s->piece[0].c = cook(k.mesh, 16, false), s->piece[1].c = cook(k.glass, 16, false), s->piece[2].c = cook(k.walls, 16, false);
         s->ready = true;
       });
     }
@@ -247,7 +247,7 @@ struct Holes {
       const Solid &q = W.sol[sol];
       s.surf = q.surf, s.house = q.house;
       if (q.prop >= 0) {
-        s.q = W.props[q.prop], s.prop = true;
+        s.q = W.props[q.prop], s.prop = s.q.kind != PR_LEDGE;
         if (s.q.broken) return;
       }
     }
@@ -340,6 +340,11 @@ struct Holes {
   void fell(vec3 post) {
     for (auto &h : all)
       if (h.prop && len(h.post - post) < .01f) h.gone = std::min(h.gone, gTime);
+  }
+  void crumbled(const Prop &q) {  // a stretch of a low wall
+    const vec3 u = yawDir(q.yaw);
+    for (auto &h : all)
+      if (const vec3 d = h.p - q.p; !h.car && !h.prop && h.house < 0 && fabsf(d.y) < 1.2f && fabsf(dot(d, u)) < 1.4f && len(flat(d - u * dot(d, u))) < .35f) h.gone = std::min(h.gone, gTime);
   }
   void struck(int house) {
     for (auto &h : all)

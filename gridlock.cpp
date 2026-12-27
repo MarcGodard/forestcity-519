@@ -143,6 +143,7 @@
 #include "src/snow.h"
 #include "src/cycling.h"
 #include "src/crash.h"
+#include "src/wires.h"
 #include "src/trains.h"
 #include "src/turf.h"
 #include "src/play.h"

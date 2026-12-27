@@ -26,7 +26,10 @@ struct Tile {
     GpuMesh m;
     Cooked c;
     std::vector<std::array<int, 3>> at;  // of each thing in it: its place among the props of the tile, first corner, how many
-  } wood[16];
+  } wood[18];  // the last two: wires and transformers, see wires.h, and low walls
+  std::vector<Kit::Ledge> ledges;
+  std::vector<Kit::Cable> cable;
+  int made = 0;  // how often it has been put up
   GpuMesh bank, rink;  // ploughed snow, and ice, made when first wanted
   std::future<Cooked> shovel;
   Cooked heaps;
@@ -336,7 +339,9 @@ struct World {
     if (q.broken) return;
     q.broken = true;
     q.brokenAt = gTime;
-    if (inWood(q.kind)) felled.push_back(i);
+    if (inWood(q.kind) || q.kind == PR_LEDGE) felled.push_back(i);
+    if (q.kind == PR_LEDGE) return crumble(i);
+    if (gTown.on && (isPole(q.kind) || isLamp(q.kind) || isSignal(q.kind))) polesDown.push_back(i), linesVer++;
     if (gTown.on && isLamp(q.kind)) lampOut(q.p, true);
     for (int k = 0; k < q.nsol; k++) {
       Solid &s = sol[q.sol0 + k];
@@ -346,8 +351,42 @@ struct World {
     for (int k = 0; k < q.nrail; k++)
       for (auto &p : rails[q.rail0 + k].p) p.y = -1e6f;
   }
+  static constexpr float HEAP = .13f;  // how high a low wall still is when it has been run down
+  void crumble(int i) {
+    const Prop &q = props[i];
+    for (auto &t : tile)
+      if (t->state == Tile::LIVE && i >= t->prop0 && i < t->prop0 + t->nprop) {
+        const Kit::Ledge &g = t->ledges[q.ledge];
+        for (int k = q.sol0; k < q.sol0 + q.nsol; k++) sol[k].ya -= g.h - HEAP, sol[k].yb -= g.h - HEAP, sol[k].hz = .32f;
+        for (int s = 0; s < 2; s++)
+          for (int k = g.p0; k < g.p1; k++) rails[t->rail0 + g.rail + s].p[k].y = -1e6f;
+        return;
+      }
+  }
+  GpuMesh rubble[5][3], block[5];  // of low walls, by colour: what is left, and a whole stretch a metre long, high and wide
+  void drawLedge(const Tile &t, const Prop &q) {
+    const Kit::Ledge &g = t.ledges[q.ledge];
+    const bool down = q.down();
+    GpuMesh &m = down ? rubble[g.look][abs((int)(q.p.x * 3) + (int)(q.p.z * 5)) % 3] : block[g.look];
+    if (!m.n) {
+      Mesh o;
+      if (down) o = Kit::ledgeRubble(g.look, (int)(&m - rubble[g.look]));
+      else {
+        MB b(&o);
+        b.st = S(Kit::ledgeColour(g.look), g.look == 4 ? M_BRICK : M_STONE, .85f, 0, .6f);
+        b.bbox({-.5f, -.5f, -.5f}, {.5f, 1, .5f});
+      }
+      m.upload(o);
+    }
+    const vec3 x = down ? (g.b - g.a) / 2.4f : g.b - g.a, z = norm(cross(x, vec3{0, 1, 0})), y{0, down ? 1.f : g.h, 0}, s = z * (down ? 1.f : .34f);
+    mat4 X;
+    for (int k = 0; k < 3; k++) X.m[k] = (&x.x)[k], X.m[4 + k] = (&y.x)[k], X.m[8 + k] = (&s.x)[k], X.m[12 + k] = (&q.p.x)[k];
+    R.inst(&m, X);
+  }
   static bool inWood(int kind) { return (kind >= PR_YARD && kind <= PR_TALL_END) || (kind >= PR_FENCE && kind <= PR_FENCE_END) || (kind >= PR_SPRUCE && kind <= PR_CEDAR); }
   std::vector<int> felled;  // since the last picture
+  std::vector<int> polesDown;  // every one that lies there now: their wires are down, see wires.h
+  int linesVer = 0;
   static int woodAt(const Tile &t, vec3 p) { return std::max(0, std::min(3, (int)((p.x - t.x0) / 64))) + 4 * std::max(0, std::min(3, (int)((p.z - t.z0) / 64))); }
   // What a bough must not grow into: walls, wires, and the room buses need over a road.
   struct InWay {
@@ -441,6 +480,15 @@ struct World {
     for (int i : felled)
       for (auto &t : tile)
         if (t->state == Tile::LIVE && i >= t->prop0 && i < t->prop0 + t->nprop) {
+          if (props[i].kind == PR_LEDGE) {
+            if (const Kit::Ledge &g = t->ledges[props[i].ledge]; t->wood[17].m.vb && g.nv) {
+              const std::vector<GVtx> none(g.nv, GVtx{});
+              glBindBuffer(GL_ARRAY_BUFFER, t->wood[17].m.vb);
+              glBufferSubData(GL_ARRAY_BUFFER, g.v0 * sizeof(GVtx), none.size() * sizeof(GVtx), none.data());
+            }
+            version++;
+            break;
+          }
           Tile::Wood &w = t->wood[woodAt(*t, props[i].p)];
           for (auto &o : w.at)
             if (o[0] == i - t->prop0 && w.m.vb && props[i].broken) {
@@ -592,6 +640,11 @@ struct World {
   }
   void seat(Kit &k) const {  // gives the fixtures of a finished tile their solids and edges
     for (auto &q : k.props) {
+      if (q.kind == PR_LEDGE) {  // it brings its own
+        q.sol0 = k.ledges[q.ledge].sol, q.nsol = k.ledges[q.ledge].nsol, q.rail0 = 0, q.nrail = 0;
+        for (int i = 0; i < q.nsol; i++) k.sol[q.sol0 + i].prop = (int)(&q - k.props.data());
+        continue;
+      }
       q.sol0 = (int)k.sol.size();
       q.rail0 = (int)k.rails.size();
       place(proto[q.kind], q, k.sol, k.rails, &k.emit, (int)(&q - k.props.data()));
@@ -618,6 +671,18 @@ struct World {
     k->glass = Mesh();
     if (t.kind == TK_TOWN)
       for (int c = 0; c < 16; c++) t.wood[c].c = woodMesh(t, k->props.data(), (int)k->props.size(), c, t.wood[c].at);
+    if (!k->overheads.empty()) {
+      std::vector<uint32_t> own(k->overhead.v.size());
+      for (size_t i = 0; i < k->overheads.size(); i++) std::fill_n(own.begin() + k->overheads[i].v0, k->overheads[i].nv, (uint32_t)i);
+      t.wood[16].c = cook(k->overhead, 32, true, &own);
+      k->overhead = Mesh();
+    }
+    if (!k->ledges.empty()) {
+      std::vector<uint32_t> own(k->walls.v.size());
+      for (size_t i = 0; i < k->ledges.size(); i++) std::fill_n(own.begin() + k->ledges[i].v0, k->ledges[i].nv, (uint32_t)i);
+      t.wood[17].c = cook(k->walls, 32, true, &own);
+      k->walls = Mesh();
+    }
     t.kit = k;
     t.state = Tile::BUILT;
   }
@@ -629,7 +694,7 @@ struct World {
   std::deque<Waste> waste;
   // Its meshes to the card, at most room bytes of them. True once all are there.
   static bool send(Tile &t, size_t &room) {
-    for (; t.part < 18; t.part++, t.sent = 0) {
+    for (; t.part < 20; t.part++, t.sent = 0) {
       const Cooked &c = t.part == 0 ? t.cm : t.part == 1 ? t.cg : t.wood[t.part - 2].c;
       GpuMesh &m = t.part == 0 ? t.mesh : t.part == 1 ? t.glass : t.wood[t.part - 2].m;
       if (t.part > 1 && c.i.empty()) continue;
@@ -677,6 +742,8 @@ struct World {
         for (int n = t.prop0; ads.board[i].down && n < t.prop0 + t.nprop; n++)
           if (Kit::isBoard(props[n].kind) && (int)props[n].tag == i + 1) breakProp(n);
       }
+    t.ledges = std::move(k.ledges);
+    t.cable = std::move(k.overheads), t.made++, linesVer++;
     t.emit = k.emit;
     for (auto &e : t.emit)
       if (e.prop >= 0) e.prop += t.prop0;
@@ -745,6 +812,8 @@ struct World {
     }
     sSol.give(t.sol0, t.nsol);
     sRail.give(t.rail0, t.nrail);
+    polesDown.erase(std::remove_if(polesDown.begin(), polesDown.end(), [&](int i) { return i >= t.prop0 && i < t.prop0 + t.nprop; }), polesDown.end());
+    t.cable.clear(), linesVer++;
     sProp.give(t.prop0, t.nprop);
     t.nsol = t.nrail = t.nprop = 0;
     t.fallen.clear();
@@ -1299,6 +1368,10 @@ struct World {
     LAP("World::drawProps");
     for (int i = t.prop0; i < t.prop0 + t.nprop; i++) {
       Prop &q = props[i];
+      if (q.kind == PR_LEDGE) {
+        if (q.broken && len(q.p - eye) < 160) drawLedge(t, q);
+        continue;
+      }
       if (q.down() && isSignal(q.kind)) noSignal.push_back(q.p);
       if (q.broken ? q.down() : inWood(q.kind)) continue;  // a felled tree stands again while the replay shows the time before
       vec3 d = q.p - eye;

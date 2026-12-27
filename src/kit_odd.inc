@@ -992,15 +992,19 @@
       raise(s, gTown.lift(p.x, p.z));
     }
   }
-  void beaverPanel(const mat4 &X, float L) {  // L long, x along it
+  void beaverFoot(const mat4 &X, float h) {  // the stone it stands on, h to each side: low enough to ride over once the iron is down
     MB m = mb();
     m.X = X;
-    const float h = L * .5f, y = .82f;
     m.st = S(0xc8c4bc, M_STONE, .85f, 0, 1);
-    m.bbox({-h, -.4f, -.16f}, {h, .3f, .16f}, 4);
+    m.bbox({-h, -.4f, -.16f}, {h, .2f, .16f}, 4);
+    lumpSolid(X, {-h, 0, -.16f}, {h, .2f, .16f}, SF_CONCRETE);
+  }
+  void beaverPanel(float h) {  // h to each side along x
+    MB m = mb();
+    const float y = .82f;
     m.st = S(0x24262c, M_PLAIN, .45f);
     m.bbox({-h, 1.36f, -.035f}, {h, 1.41f, .035f});
-    m.bbox({-h - .03f, .3f, -.03f}, {-h + .03f, 1.36f, .03f}, 12);
+    m.bbox({-h - .03f, .18f, -.03f}, {-h + .03f, 1.36f, .03f}, 12);
     for (float s : {-1.f, 1.f}) {
       m.cyl({s * h, y, 0}, {s * .42f, y, 0}, .025f, .025f, 6, false);
       m.ball({s * .44f, y, 0}, {.06f, .045f, .045f}, 7, 5);
@@ -1014,7 +1018,7 @@
     m.ball({-.155f, y - .04f, 0}, {.035f, .03f, .03f}, 6, 4);
     m.ball({-.06f, y + .035f, 0}, {.018f, .018f, .055f}, 5, 3);
     m.ball({.04f, y - .085f, 0}, {.14f, .022f, .05f}, 8, 4);
-    lumpSolid(X, {-h, 0, -.12f}, {h, 1.41f, .12f}, SF_METAL);
+    solid(SOL_BOX, {0, 0, 0}, {h, 0, .06f}, 0, .2f, 1.41f, 1.41f, SF_METAL, true);
   }
   void townOdds(const TownTile &t, bool fine) {
     if (!fine || gTown.file != "london-on") return;  // nothing of it is seen from the next tile but one
@@ -1036,8 +1040,9 @@
         const vec2 p = a + d * ((i + .5f) / n);
         if (!mine(p.x, p.y)) continue;
         const Mark from = mark();
-        beaverPanel(mAt({p.x, CURB, p.y}, atan2f(d.y, d.x)), len(d) / n);
+        beaverFoot(mAt({p.x, CURB, p.y}, atan2f(d.y, d.x)), len(d) / n * .5f);
         raise(from, gTown.lift(p.x, p.y));
+        prop(PR_BEAVER, {p.x, CURB, p.y}, atan2f(d.y, d.x));
       }
     }
   }

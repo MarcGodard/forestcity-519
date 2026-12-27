@@ -135,10 +135,12 @@ struct Wrecks {
           if (o.y0 > 1 && o.p.size() > 2 && fabsf(o.p[0].x - h.p[0].x) < 150 && fabsf(o.p[0].y - h.p[0].y) < 150 && (over(h.p, o.p) || over(o.p, h.p))) return true;
     return false;
   }
+  static bool shell(const TownHouse &h) { return h.look >= 0 && gTown.looks[h.look].is("type", "shell"); }  // the bandshell: round, so no holes, but down after five shells of the tank
   // What it takes to bring it down, or 0 for what only loses pieces of its walls.
   static float strength(int id) {
     if (const Piece *q = piece(id)) return q->light ? 14 : 40;
     const TownHouse &h = house(id);
+    if (shell(h)) return 200;
     if (h.y0 > 0) return 0;
     if (h.kind != TB_CANOPY && carries(id)) return 0;
     if (h.kind == TB_CANOPY) return 30;
@@ -161,7 +163,7 @@ struct Wrecks {
     if (most > 0 && k.hurt >= most) return k.down = down = true;
     if (small) return false;
     const TownHouse &h = house(id);
-    if (w <= 0 || h.kind == TB_CANOPY) return false;
+    if (w <= 0 || h.kind == TB_CANOPY || shell(h)) return false;
     int wall = -1;
     float best = 1.5f, x = 0, L = 0;
     const size_t n = h.p.size();
