@@ -62,6 +62,7 @@ static const KeySheet &keySheet(int g) {
           {"K", "Kick"},
           {"Q", "Aim, tap: next target"},
           {"1 2 3 4", "Fists, bat, pistol, SMG"},
+          {"5", "Swing the skateboard"},
           {"WHEEL", "Next weapon"},
           {"CLICK", "Left fires, right aims"}}},
         GAME}},
@@ -494,8 +495,9 @@ struct Hud {
     hurtT += dt;
     hpA = damp(hpA, hero.hp, 7, dt);
     // weapon sticker
-    if (hero.weapon != weapWas) {
-      weapWas = hero.weapon;
+    const int held = player.deckOut ? (int)WP_N : hero.weapon;
+    if (held != weapWas) {
+      weapWas = held;
       weapT = 0;
     }
     weapT += dt;
@@ -505,8 +507,8 @@ struct Hud {
       ink.shade(xr - 65, y, 66, 68, 13, 6, C(0, .45f));
       ink.box(xr - 64, y, 64, 64, 13, C(0xffffff));
       ink.box(xr - 60.5f, y + 3.5f, 57, 57, 10, C(Ink::CAB), C(Ink::pine ? 0x7cc49c : 0xf09a12), 2.2f, C(Ink::NIGHT));
-      static const int ic[] = {IC_FIST, IC_BAT, IC_PISTOL, IC_SMG};
-      ink.icon(ic[hero.weapon], xr - 32, y + 32, 43, C(Ink::NIGHT));
+      static const int ic[] = {IC_FIST, IC_BAT, IC_PISTOL, IC_SMG, IC_BOARD};
+      ink.icon(ic[held], xr - 32, y + 32, 43, C(Ink::NIGHT));
     }
     if (hero.weapon >= WP_PISTOL) {
       int n = hero.ammo[hero.weapon];
@@ -1686,7 +1688,7 @@ struct Hud {
       else if (s.mode == PM_RIDE && gRideOut) row = {{"E", "Get off"}, {"F", "By the other door"}, {"T", "Ride on to a stop"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE) row = {{"E", "Ring the bell"}, {"F", "Stand up, sit down"}, {"W S", "Along the aisle"}, {"T", "Ride on to a stop"}, {"C", "Camera"}, {"M", "Map"}};
       if (s.mode == PM_SPORT) row = sportRow();
-      if (g == GU_FOOT && hero.weapon && s.mode != PM_RIDE && s.mode != PM_SPORT)
+      if (g == GU_FOOT && (hero.weapon || player.deckOut) && s.mode != PM_RIDE && s.mode != PM_SPORT)
         for (size_t i = 0; i < row.size(); i++)
           if (!strcmp(row[i].d, "Punch")) {
             row[i].d = gun() ? "Fire" : "Swing";

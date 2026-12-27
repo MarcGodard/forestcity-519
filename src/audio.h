@@ -4578,6 +4578,8 @@ struct Mixer {
   Post post;
   Dial radio;
   std::atomic<bool> music{true};
+  std::atomic<int> vol[3]{10, 10, 10};  // everything, radio and music, all the rest: 0 to 10
+  float volNow[3] = {1, 1, 1}, volWas = 1;          // eased, of the audio thread
   std::atomic<int> station{0};
 #ifdef PORTED
   PlatSound *unit = nullptr;
@@ -4883,9 +4885,20 @@ struct Mixer {
     part(P_REST, [&] { board(n, ease), places(n, ease); });
     chance(dt);
     part(P_CARS, [&] { vehicles(n); });
-    part(P_REST, [&] { machines(n), mineOn = false, tunes(n, ease); });
+    part(P_REST, [&] { machines(n); });
     part(P_THEIRS, [&] { theirs(n); });
     shots(n);
+    {  // radio and music have a volume of their own, before the echo, or its tail would come at the wrong loudness
+      float was[3], k[6][CH], *b[6] = {wl, wr, nl, nr, send, ech};
+      for (int i = 0; i < 3; i++) was[i] = ease(volNow[i], powf(vol[i].load(std::memory_order_relaxed) * .1f, 1.7f), 10);
+      for (int i = 0; i < 6; i++) memcpy(k[i], b[i], sizeof k[i]), memset(b[i], 0, sizeof k[i]);
+      part(P_REST, [&] { mineOn = false, tunes(n, ease); });
+      for (int i = 0; i < n; i++) {
+        const float u = (i + 1) * inv, r = was[1] + (volNow[1] - was[1]) * u, o = was[2] + (volNow[2] - was[2]) * u;
+        for (int j = 0; j < 6; j++) b[j][i] = b[j][i] * r + k[j][i] * o;
+      }
+      volWas = was[0];
+    }
 
     // the car around the listener keeps the world out
     ease(am.inside, in.inside, 7);
@@ -4898,7 +4911,7 @@ struct Mixer {
         // and something in the house always runs: a fridge, a fan
         fanP += 120 / SR, fanP -= floorf(fanP);
         fanN += (nz() - fanN) * .035f;
-        const float x = (osc(fanP) * .5f + osc(fanP * 2) * .12f + fanN * 2.2f) * ampOf(38) * eRoom * fanG;
+        const float x = (osc(fanP) * .5f + osc(fanP * 2) * .12f + fanN * 2.2f) * ampOf(38) * eRoom * fanG * volNow[2];
         nl[i] += x, nr[i] += x * .8f;
       }
     }
@@ -4930,7 +4943,7 @@ struct Mixer {
     }  // a wall that jumps away fades out first
     float eSum = 0;
     for (float q : eGain) eSum += q;
-    const float fb_ = .32f / std::max(1.f, eSum * 1.45f), mv0 = g[7], mv1 = (ease(g[7], in.master, 12), g[7]);
+    const float fb_ = .32f / std::max(1.f, eSum * 1.45f), mv0 = g[7] * volWas, mv1 = (ease(g[7], in.master, 12), g[7] * volNow[0]);
     float wetL[CH], wetR[CH];
     for (int i = 0; i < n; i++) {
       float el = 0, er = 0;
@@ -4998,7 +5011,7 @@ struct Mixer {
     }
     if (in.held) quiet = std::max(quiet, held_);
     else held_ = quiet;
-    const float up0 = liftG, want = clampf(.25f * (54 - Oct::down(quiet) - FULL_DB), 0, 7);
+    const float up0 = liftG, want = clampf(.25f * (54 - Oct::down(quiet) - FULL_DB), 0, 7) * volNow[2];  // what he has turned down stays down
     lift += (want - lift) * (1 - expf(-dt / (want < lift ? .4f : 4.f)));
     liftG = ampOf(FULL_DB + lift);
     for (int i = 0; i < n; i++) {
@@ -5673,7 +5686,7 @@ struct Mixer {
     const int SN = songUp.load(std::memory_order_acquire) ? (int)song.size() : 0, st = station.load(std::memory_order_relaxed);
     const float dk = 1.9f * (1 - .7f * (1 - duck));
     const float b0 = ease(g[6], music ? in.boom : 0.f, 5);
-    const float th0 = ease(themeG, in.theme, 1.6f);
+    const float th0 = ease(themeG, music ? in.theme : 0.f, 1.6f);
     const bool box = (g[6] > 0 || themeG > .001f) && SN > 4;
     // turning the dial: a burst of static and a whistle that slides away
     if (st != heard) {
@@ -6641,7 +6654,8 @@ struct Ears {
         const MotorSpec &m = MOTOR[c.kind];
         t.current = byCurrent(c.kind, c.gen) && !mine && !cars.v[i].his && !cars.v[i].stolen;
         const float rev = m.cyl ? sat((t.rpm - m.idle) / (m.red - m.idle)) : 0, L = !c.engine ? 0 : t.current ? 58 : m.cyl ? Din::engine(c.kind, rev, t.load) : 0;
-        const float e = L > 0 ? Oct::up(L) * Din::both(Din::motorColour(cls == Din::LORRY), w).loud() / Din::motorColour(cls == Din::LORRY).loud() * mute : 0;
+        float e = L > 0 ? Oct::up(L) * Din::both(Din::motorColour(cls == Din::LORRY), w).loud() / Din::motorColour(cls == Din::LORRY).loud() * mute : 0;
+        if (const float over = Oct::down(e + 1e-9f) - 62; !mine && over > 0) e *= Oct::up(-.65f * over);  // a bus or a tank that idles beside him: true to life it drowns everything else
         t.eng = sqrtf(e * msq);
         t.dB = t.road.loud() + e;
         if (const float L = Oct::down(t.dB); L > (mine || aboard ? 78 : 75)) {  // as pressed(): one that brushes past must not make a whisper of the whole street, and neither must a race car under him

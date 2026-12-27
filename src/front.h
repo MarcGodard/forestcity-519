@@ -236,6 +236,11 @@ struct Front {
     const float d = dusk();
     return h < 5 ? 6 : h < 7.5f - d ? 0 : h < 11 ? 1 : h < 14 ? 2 : h < 17.6f + d ? 3 : h < 19.6f + d ? 4 : h < 23 ? 5 : 6;
   }
+  bool sound = false;  // the page OPTIONS shows those of the sound
+  const std::vector<int> &optRows() const {  // which options, from above
+    static const std::vector<int> all{19, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, loud{16, 17, 18, 0};
+    return sound ? loud : all;
+  }
   void option(int i, int d) {
     float H[] = {6.2f - dusk() * 1.2f, 9.2f, 12.5f, 16 + dusk() * .5f, 18.4f + dusk(), 21.3f, .5f};
     if (gTown.on) {
@@ -297,9 +302,17 @@ struct Front {
       case 15:
         go(SENT);
         break;
+      case 16:
+      case 17:
+      case 18:
+        snd.vol[i - 16] = std::max(0, std::min(snd.vol[i - 16] + d, 10));
+        break;
+      case 19:
+        sound = true, opt = 0;
+        break;
     }
   }
-  static const int OPT_N = 16;
+  static const int OPT_N = 20;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *Y[] = {"SPRING", "SUMMER", "AUTUMN", "WINTER"}, *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
@@ -313,6 +326,8 @@ struct Front {
            : i == 7 ? sim.on ? "REALISTIC" : "ARCADE"
            : i == 11 ? rims.shake ? "ON" : "OFF"
            : i == 15 ? "SHOW ME"
+           : i == 19 ? "SET IT UP"
+           : i >= 16 ? snd.vol[i - 16] ? fmt("%d %%", snd.vol[i - 16] * 10) : "OFF"
            : i == 14 ? !report.able() ? "NOT IN THIS BUILD" : report.telling() ? "ON" : "OFF"
            : i == 13 ? Gps::on ? "ON" : "OFF"
            : i == 12 ? rims.cur ? "SET IT UP" : rims.n ? "NEW: SET IT UP" : "NONE FOUND"
@@ -412,7 +427,7 @@ struct Front {
     else if (!net.token.empty()) net.call();
     page = p;
     pageT = 0;
-    opt = 0;
+    opt = 0, sound = false;
     asked = false;
     if (p == KEYS) tab = title ? GU_FOOT : hud.guide(hero.mode, hero.veh) % GU_N;
   }
@@ -780,18 +795,20 @@ struct Front {
       }
     }
     if (page == OPTIONS) {
+      const auto &row = optRows();
+      const int n = (int)row.size();
       if (dy) {
-        opt = (opt + dy + OPT_N) % OPT_N;
+        opt = (opt + dy + n) % n;
         tick_();
       }
-      if (mv && at >= 200 && at < 200 + OPT_N) opt = at - 200;
+      if (mv && at >= 200 && at < 200 + n) opt = at - 200;
       if (dx)
-        option(opt, dx);
+        option(row[opt], dx);
       else if (ok)
-        option(opt, 1);
-      else if (ck && at >= 200 && at < 200 + OPT_N) {
+        option(row[opt], 1);
+      else if (ck && at >= 200 && at < 200 + n) {
         opt = at - 200;
-        option(opt, mouse.x < valueX ? -1 : 1);
+        option(row[opt], mouse.x < valueX ? -1 : 1);
       }
       if (page != OPTIONS) return NOTHING;  // the ENTER that opened a page does not close it
     }
@@ -854,6 +871,7 @@ struct Front {
         else if (k == 8) net.note.clear(), account.entry();
       }
     }
+    if (page == OPTIONS && sound && (esc || (ck && at == 99))) return sound = false, opt = 0, tick_(1.3f), NOTHING;
     if (esc || (ck && at == 99) || (page != OPTIONS && page != ONLINE && page != UPDATE && page != HOME && ok)) {
       go(HOME);
       tick_(1.3f);
@@ -1191,7 +1209,7 @@ struct Front {
       ink.side(0, 0, W_ * .75f, H, C(Ink::NIGHT, .72f), C(Ink::NIGHT, 0));
     }
     const float bx = page == ASK ? 74 : 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 128 : 160,
-                bh = std::min(H - by - 74, page == OPTIONS ? 116 + OPT_N * 43 - 10.f
+                bh = std::min(H - by - 74, page == OPTIONS ? 116 + optRows().size() * 43 - 10.f
                                            : page == STATS ? 478.f
                                            : page == UPDATE ? 330.f
                                            : page == ASK ? 376.f
@@ -1223,7 +1241,7 @@ struct Front {
     Ink::Dim in(ink, smooth(0, .12f, pageT));
     ink.plate(bx, by, bw, bh, .88f, 12);
     if (page == KEYS) keys(bx, by, bw, bh);
-    optRow = std::min(43.f, (bh - 136) / (OPT_N - 1));
+    optRow = std::min(43.f, (bh - 136) / (optRows().size() - 1));
     if (page == OPTIONS) options(bx, by, bw);
     if (page == STATS) stats(bx, by, bw);
     if (page == ASK) return question(bx, by, bw);
@@ -1312,15 +1330,17 @@ struct Front {
   }
   float optRow = 43;  // closer together where the plate is cut short by the picture
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel", "Turn by turn", "Send speed and crashes", "What is sent"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW, IC_WRENCH, IC_CHEV};
-    ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
+    static const char *N[OPT_N] = {"Music in the menu and on the board", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel", "Turn by turn", "Send speed and crashes", "What is sent", "Everything", "Radio and music", "Street, engines and all the rest", "Sound"};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW, IC_WRENCH, IC_CHEV, IC_RADIO, IC_RADIO, IC_CAR, IC_RADIO};
+    ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), sound ? "SOUND" : "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
     valueX = vx + vw * .5f;
-    for (int i = 0; i < OPT_N; i++) {
-      float yy = y + 94 + i * optRow;
-      bool on = i == opt;
+    const auto &row = optRows();
+    for (int k = 0; k < (int)row.size(); k++) {
+      const int i = row[k];
+      float yy = y + 94 + k * optRow;
+      bool on = k == opt;
       if (on) ink.box(x + 18, yy - optRow * .5f + 1.5f, w - 36, optRow - 3, 8, C(0x34313b));
       ink.icon(I[i], x + 46, yy, 23, C(on ? Ink::CAB : Ink::PAPER));
       ink.text(FN_BODY, 21, x + 74, yy, C(Ink::PAPER), N[i]);
@@ -1328,9 +1348,9 @@ struct Front {
       ink.text(FN_CAPS, 17, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
       if (i != 8 || sim.on)  // ARCADE has no gearbox to choose
         for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
-      spots.push_back({x + 18, yy - optRow * .5f, w - 36, optRow, 200 + i});
+      spots.push_back({x + 18, yy - optRow * .5f, w - 36, optRow, 200 + k});
     }
-    ink.fit(FN_BODY, 15, x + 74, y + 94 + (OPT_N - 1) * optRow + optRow * .5f + 8, C(Ink::DUST), "How fast it ran, and where in the program and the city it broke, with version and machine. Never your name, account or files.", w - 104);
+    if (!sound) ink.fit(FN_BODY, 15, x + 74, y + 94 + (row.size() - 1) * optRow + optRow * .5f + 8, C(Ink::DUST), "How fast it ran, and where in the program and the city it broke, with version and machine. Never your name, account or files.", w - 104);
   }
   static std::string far(double m) {
     if (gTown.on) return m < 10000 ? fmt("%.2f km", m * .001) : fmt("%.1f km", m * .001);
@@ -1584,6 +1604,7 @@ void Net::report(bool file, bool now) {
 Options Saves::wishes() {
   Options d;
   d.music = snd.music;
+  for (int i = 0; i < 3; i++) d.vol[i] = snd.vol[i];
   d.shake = front.shake;
   d.invert = front.invert;
   d.sharp = front.sharp;
@@ -1603,6 +1624,7 @@ Options Saves::wishes() {
 }
 void Saves::options(const Options &d) {
   snd.music = d.music;
+  for (int i = 0; i < 3; i++) snd.vol[i] = d.vol[i];
   front.shake = d.shake;
   front.invert = d.invert;
   front.sharp = d.sharp;

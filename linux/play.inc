@@ -1115,6 +1115,10 @@ struct Take {
         }
         fprintf(stderr, "solid %-20s goes through %.1f %%, hits beside it %.1f %%, by side%s\n", q.name, 100.f * through / std::max(1, real), 100.f * air / std::max(1, real), where.c_str());
       }
+    } else if (c.what == "volume") {  // volume=everything,radio,rest  0 to 10
+      for (int i = 0; i < 3; i++) snd.vol[i] = (int)n[i];
+    } else if (c.what == "soundpage") {
+      game.mode = Game::PAUSE, front.openPause(), front.go(Front::OPTIONS), front.option(19, 1);
     } else if (c.what == "page") {
       game.mode = Game::PAUSE, front.openPause(), front.go(n[0] > 0 ? (Front::Page)(int)n[0] : Front::PERSON);
     } else if (c.what == "guests") {
@@ -3793,6 +3797,20 @@ struct Take {
           beat = c.what == "smooth";
         } else if (c.what == "log") {
           if (i % 6 == 0) log(t);
+        } else if (c.what == "idling") {  // whatever stands within 15 m has its engine running
+          for (auto &v : cars.v)
+            if (v.on && v.id != hero.veh && len(v.p - hero.p) < 15) v.engine = true, v.idle = 0;
+        } else if (c.what == "wheels") {  // the vehicles that wait near the start, and him above them
+          if (i % 30 == 0) {
+            const vec3 s = startAt();
+            if (!i) player.toFoot(onLand(s + vec3{0, 1, 0}), 0);
+            fprintf(stderr, "wheels: start %.1f %.1f %.1f\n", s.x, s.y, s.z);
+            for (size_t k = 0; k < lots.spot.size(); k++) {
+              const auto &q = lots.spot[k];
+              const int h = lots.held[k].car;
+              fprintf(stderr, "  %s at %.1f %.1f yaw %.0f, %s, ground %d, lane %d\n", VEH[q.kind].name, q.x, q.z, q.yaw * 180 / PI, h >= 0 ? "stands there" : "not there", (int)gTown.at(q.x, q.z), gMap.nearest({q.x, s.y, q.z}, nullptr, {0, 0, 0}, true, 1.2f));
+            }
+          }
         } else if (c.what == "ghosts") {  // cars within 60 m that are only drawn, and who holds the places
           if (i % 60 == 0) {
             int near_ = 0, ghost = 0, wreck = 0, on = 0;

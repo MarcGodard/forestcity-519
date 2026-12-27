@@ -4836,6 +4836,10 @@ struct Traffic {
   // it. The second returns false when it does not stand on a lane.
   void release(int car);
   void harden(vec3 o, vec3 d, float far_);
+  void keepFree(Spot &k) {  // something of the game itself stands there
+    if (k.car >= 0) slot[k.car] = 0, cars.remove(k.car), k.car = -1;
+    k.gone = 1e9f;  // for good
+  }
   bool adopt(int car, bool steer = false);
   bool fetch(int car);
   void sweep(vec3 p, float R);  // adopt: takes over a car with its driver, steer: also one that stands askew; fetch: somebody on foot takes what stands about;

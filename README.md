@@ -91,6 +91,7 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | J or left mouse button, K | Punch or fire, kick |
 | Q or right mouse button | Aim |
 | 1 to 4 or mouse wheel, on foot | Change weapon |
+| 5, on foot | Take the skateboard in hand and swing it |
 | H | Horn, bell or siren |
 | V | Look back |
 | Enter | Write to the others, online |

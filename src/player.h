@@ -925,6 +925,9 @@ struct Player {
 
   // ---- fists, bat and guns ----
   float lungeV = 0, stow = 0, stowT = 0;  // stow: the board is under his arm at 0 and on his back at 1
+  bool onBack = false, deckOut = false;   // onBack: put there once it stays until he has ridden it. deckOut: he holds it like a bat, chosen as a weapon beside `hero.weapon`, which others and saves know by number
+  bool hasDeck() const { return board && gear.on(Gear::DECK) && hero.mode == PM_FOOT; }
+  bool swings() const { return hero.weapon == WP_BAT || deckOut; }
   vec3 chestOf(int i) const {
     const auto &n = life.npc[i];
     if (i < NPC_N && n.rag >= 0) return life.rag[n.rag].p[J_CHEST];
@@ -990,17 +993,20 @@ struct Player {
   }
   void arms(const Input &in, float dt) {
     if (gHose.held) return hosing(in, dt);
+    if (!hasDeck()) deckOut = false;
+    if (in.hit[K_5] && hasDeck()) deckOut = !deckOut, hero.weapon = WP_FISTS, snd.play(SX_CATCH, .5f);
     for (int k = 0; k < WP_N; k++)
-      if (in.hit[K_1 + k] && hero.has[k] && hero.weapon != k) {
-        hero.weapon = k;
+      if (in.hit[K_1 + k] && hero.has[k] && (hero.weapon != k || deckOut)) {
+        hero.weapon = k, deckOut = false;
         snd.play(k >= WP_PISTOL ? SX_RELOAD : SX_CATCH, .5f);
       }
     turnedT -= dt;
     if (fabsf(in.wheel) > .3f && turnedT <= 0) {  // one weapon a notch; a touchpad rolls in crumbs and long after the finger
-      int k = hero.weapon;
-      do k = (k + (in.wheel < 0 ? 1 : WP_N - 1)) % WP_N;
-      while (!hero.has[k] && k != hero.weapon);
-      if (k != hero.weapon) hero.weapon = k, turnedT = .18f, snd.play(k >= WP_PISTOL ? SX_RELOAD : SX_CATCH, .5f);
+      const int was = deckOut ? (int)WP_N : hero.weapon;  // the skateboard comes after the last of them
+      int k = was;
+      do k = (k + (in.wheel < 0 ? 1 : WP_N)) % (WP_N + 1);
+      while (!(k == WP_N ? hasDeck() : hero.has[k]) && k != was);
+      if (k != was) deckOut = k == WP_N, hero.weapon = deckOut ? (int)WP_FISTS : k, turnedT = .18f, snd.play(!deckOut && k >= WP_PISTOL ? SX_RELOAD : SX_CATCH, .5f);
     }
     fireT -= dt;
     holdT = std::max(0.f, holdT - dt);
@@ -1092,7 +1098,7 @@ struct Player {
     if (leg) {
       clip = &CL_KICK;
       clipHit = .20f;
-    } else if (hero.weapon == WP_BAT) {
+    } else if (swings()) {
       clip = &CL_BAT;
       clipHit = .24f;
     } else {
@@ -1102,7 +1108,7 @@ struct Player {
     }
     go(A_HIT, clip->len(), .07f);
     struck = false;
-    snd.play(SX_SWING, .4f, 0, leg ? .8f : hero.weapon == WP_BAT ? .7f : 1.1f);
+    snd.play(SX_SWING, .4f, 0, leg ? .8f : swings() ? .7f : 1.1f);
   }
   void blow() {  // the moment a fist, boot or bat arrives
     bool bat = clip == &CL_BAT, leg = clip == &CL_KICK;
@@ -1128,6 +1134,7 @@ struct Player {
       gEvents.push(EV_PUNCH, at, k, bi, 0);
       gEvents.push(EV_PED_HIT, at, k, bi, 0);
       snd.play(SX_PUNCH, .8f, 0, bat ? .8f : 1);
+      if (bat && deckOut) snd.play(SX_BOARDS, .35f, 0, 1.5f);  // seven layers of maple
       shake = std::max(shake, .10f);
       return;
     }
@@ -2484,7 +2491,7 @@ struct Player {
     m.acc = acc;
     m.crouch = std::max(sneaking ? .8f : 0, dip);
     if ((aiming || push_ >= 0) && m.speed > .1f) m.dir = wrapPi(atan2f(hv.z, hv.x) - hero.yaw);
-    const float grip = hero.weapon ? 1.f : 0;
+    const float grip = hero.weapon || deckOut ? 1.f : 0;
     if (act == A_CLIMB || act == A_VAULT || act == A_FENCE) {
       float sc;
       const float u = climbT(sc);
@@ -2582,7 +2589,7 @@ struct Player {
             vec3 rt = cross(F, U), g = o.pelvis + F * .24f + U * .16f + rt * .08f;
             reachTo(o, q, q ? g : g + F * .16f - rt * .16f + U * .05f, -U + (q ? rt : -rt), 1, q ? rt * -.112f : U * .11f);
           } else if (len(o.pmR) < .1f)
-            gripAlong(o, 1, norm(F + U * (hero.weapon == WP_BAT ? -.35f : -.9f)));
+            gripAlong(o, 1, norm(F + U * (swings() ? -.35f : -.9f)));
         }
     if (aimW > .02f) {
       if (gunOut())
@@ -2646,7 +2653,9 @@ struct Player {
     const bool busy =
         hero.mode != PM_FOOT || leverW > .2f || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || longArm() || hero.busted || aimW > .2f;
     stowT = busy && !(hero.mode == PM_ENTER && stage == S_WALK) ? .8f : stowT - dt;
-    stow = damp(stow, stowT > 0 ? 1 : 0, 11, dt);
+    if (hero.mode == PM_BOARD) onBack = false;
+    else if (stowT > 0 || deckOut) onBack = true;
+    stow = damp(stow, onBack ? 1 : 0, 11, dt);
     if (hero.mode == PM_RAGDOLL) {
       sk = rag.skel(look);
       slide = {0, 0, 0};
@@ -2737,6 +2746,16 @@ struct Player {
     if (!board || !gear.on(Gear::DECK) || put || hero.mode == PM_BOARD || hero.mode == PM_SPORT || (hero.mode == PM_ENTER && (stage == S_IN || (stage == S_OUT && stT < .35f)))) return false;
     const vec3 *j = sk.j;
     vec3 up = norm(j[J_CHEST] - j[J_PELVIS]), rt = norm(j[J_SHR] - j[J_SHL]), f = norm(cross(up, rt));
+    if (deckOut) {  // by the tail, as drawItem() holds the bat
+      const vec3 h = j[J_HAR], fd = norm(h - j[J_ELR]);
+      vec3 pm = j[J_PMR] - h;
+      pm = len(pm) < .05f ? restPalm(fd, up, rt, 1) : norm(pm);
+      if (const vec3 x = projPlane(fd, pm); len(x) > .1f) {
+        const vec3 z = cross(-pm, norm(x));
+        p = h + norm(x) * .075f + pm * .028f + z * .30f - pm * DECK_Y, q = qbasis(z, pm);
+        return true;
+      }
+    }
     vec3 a = norm(f + up * .12f), lie = cross(norm(j[J_ELL] - j[J_HAL]), a), n = norm(projPlane((dot(lie, rt) < 0 ? lie : -lie) - rt * .30f - up * .03f, a)),
          p0 = j[J_HAL] + vec3{0, .105f, 0} + n * .058f + f * .02f - n * DECK_Y;  // flat against the outside of the forearm
     quat q0 = qbasis(a, n);
@@ -5631,7 +5650,28 @@ struct Lots {
             {VK_BMX, -28.6f, 7.7f, 2.2f, -q, 1.2f}};  // the last two: in sight of where the game begins
     if (gTown.on) {  // something with wheels in sight of where the game begins
       const vec3 s = startAt();
-      spot = {{VK_SPORTBIKE, s.x + 5, s.z + 1.5f, s.y + 2, .4f, 0}, {VK_BMX, s.x - 4, s.z + 3, s.y + 2, 1.2f, 0}, {VK_CHOPPER, s.x + 6.5f, s.z + 3.5f, s.y + 2, .4f, 0}, {VK_SPORT, s.x + 9, s.z - 4, s.y + 2, .4f, 0}};
+      spot.clear();
+      for (float l = 2; l < 40 && spot.empty(); l += .5f)  // the bicycle: on the sidewalk, along the curb
+        for (float a = 0; a < TAU && spot.empty(); a += .5f / l) {
+          const vec2 q{s.x + cosf(a) * l, s.z + sinf(a) * l};
+          if (gTown.at(q.x, q.y) != TC_WALK) continue;
+          for (int k = 0; k < 16 && spot.empty(); k++) {
+            const float b = k * TAU / 16;
+            const auto at = [&](float m, float w) { return gTown.at(q.x + cosf(b) * m - sinf(b) * w, q.y + sinf(b) * m + cosf(b) * w); };
+            if (at(.45f, 0) == TC_WALK && at(.45f, 1) == TC_WALK && at(.45f, -1) == TC_WALK && at(.9f, 0) == TC_ROAD && at(.9f, 3) == TC_ROAD && at(.9f, -3) == TC_ROAD) spot.push_back({VK_BMX, q.x, q.y, s.y + 2, b + PI / 2, 1.5f});
+          }
+        }
+      std::vector<std::pair<float, int>> o;  // the others: in the nearest places to park
+      for (size_t i = 0; i < traffic.spot.size(); i++)
+        if (const auto &k = traffic.spot[i]; !k.home && !k.pit && (!k.kerb || k.clear == 1) && VEH[k.kind].cls == VC_CAR && !flies(k.kind) && VEH[k.kind].half.x < 3)
+          if (const float d = len(flat(k.p - s)); d < 120) o.push_back({d, (int)i});
+      std::sort(o.begin(), o.end());
+      const int kind[] = {VK_SPORTBIKE, VK_CHOPPER, VK_SPORT};
+      for (size_t i = 0; i < 3 && i < o.size(); i++) {
+        auto &k = traffic.spot[o[i].second];
+        traffic.keepFree(k);
+        spot.push_back({kind[i], k.p.x, k.p.z, k.p.y + 2, k.yaw, 0});
+      }
       held.resize(spot.size());
       return;
     }
@@ -5651,7 +5691,7 @@ struct Lots {
     vec3 f = yawDir(s.yaw);
     float h = VEH[s.kind].half.x;
     for (int k = 0; k < (s.step > 0 ? 7 : 1); k++) {
-      p = {s.x + k * s.step, 0, s.z};
+      p = gTown.on ? vec3{s.x, 0, s.z} + f * (k * s.step) : vec3{s.x + k * s.step, 0, s.z};
       p.y = W.ground(p.x, p.z, s.y).y;
       bool ok = cars.nearest(p + vec3{0, .7f, 0}, .5f) < 0;
       for (float o : {-h, 0.f, h})

@@ -3371,7 +3371,7 @@ inline void Traffic::gather(const Snap &s, const View &v) {
   }
   for (int i : near_) {
     const Spot &k = spot[i];
-    if (!k.in || (s.t - k.gone < 900 && s.t > k.gone) || !inView(k.p, 4) || len(k.p - v.eye) > 250 || real(k.id)) continue;
+    if (!k.in || (s.t - k.gone < 900 && (s.t > k.gone || k.gone > 1e8f)) || !inView(k.p, 4) || len(k.p - v.eye) > 250 || real(k.id)) continue;
     VehS o;
     o.p = k.p;
     o.q = qaxis({0, 1, 0}, -k.yaw);

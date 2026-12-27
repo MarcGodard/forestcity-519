@@ -49,6 +49,7 @@ struct Listen {
     if (k == 7) lines(ST_LIVE + (int)x);
     if (k == 8) snd.radio.r[0].start(0), snd.radio.r[1].start(0);
     if (k == 9) snd.music = x > 0;
+    if (k == 10) snd.station = (int)x;  // 7: the game's own tape
     if (k == 0) ears.mowG = x, ears.mowT = 1e3f, ears.mowS = .3f;
     if (k == 1) ears.ring((int)x);
     if (k == 2) gCurrent = x;

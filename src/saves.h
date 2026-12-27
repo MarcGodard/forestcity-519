@@ -175,6 +175,7 @@ struct Options {
   int gain = 2, sky = 0, view[2] = {};  // mute: car radios stay off; view: the cameras
   bool wide = false, unsigned_ = false, uncued = false;  // clips: wide ones, without the name in the corner, without the hint that one is worth it
   int clip = 15;         // how many seconds of them
+  int vol[3] = {10, 10, 10};  // see Mixer::vol
   bool seen = false;  // others see him near his home
   template <class V>
   void each(V &v) {
@@ -197,6 +198,7 @@ struct Options {
     v.num("clip_uncued", uncued, 0, 1);
     v.num("clip_seconds", clip, 10, 25);
     v.row("camera", view, 2, 0, 3);
+    v.row("volume", vol, 3, 0, 10);
   }
 };
 // Of the game online: whose it is, and the ids of every save of it that the server may have, the newest last. See Net::choose().
