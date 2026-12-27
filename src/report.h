@@ -20,9 +20,6 @@
 //        trouble-N.json  what he has sent and the server has not taken yet, ten at most and for 30 days
 //      What ends after the title without a crash leaves nothing: closed by force, power gone, or no memory left look the same from here.
 // ============================================================================
-#ifndef GAME_BUILD  // which commit, from scripts/build-flags.sh
-#define GAME_BUILD "dev"
-#endif
 #include <cxxabi.h>
 #ifndef _WIN32
 #include <sys/ucontext.h>

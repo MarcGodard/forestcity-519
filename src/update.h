@@ -26,12 +26,6 @@
 #ifndef O_BINARY
 #define O_BINARY 0
 #endif
-#ifndef GAME_VERSION  // both from scripts/build-flags.sh; a build without a version or a key never looks for another
-#define GAME_VERSION "dev"
-#endif
-#ifndef UPDATE_KEY
-#define UPDATE_KEY ""
-#endif
 namespace sign {
 #include "sign/tweetnacl.c"
 #include "sign/blake2b.c"

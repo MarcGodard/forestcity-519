@@ -90,6 +90,16 @@
 #include <unordered_map>
 #include <vector>
 
+// All three from scripts/build-flags.sh. First of all: a plain clang++ or the updater's test sets none. Without a version or a key the game never looks for another.
+#ifndef GAME_VERSION
+#define GAME_VERSION "dev"
+#endif
+#ifndef GAME_BUILD
+#define GAME_BUILD "dev"
+#endif
+#ifndef UPDATE_KEY
+#define UPDATE_KEY ""
+#endif
 #include "src/math.h"
 #include "src/cost.h"
 #include "src/heaven.h"
