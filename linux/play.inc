@@ -1909,6 +1909,7 @@ struct Take {
         v.q = qaxis({0, 1, 0}, -atan2f(d.z, d.x));
         v.p = onLand(p + vec3{0, 1.5f, 0}) + vec3{0, .8f, 0};
         v.v = d * 7.f, v.w = {0, 0, 0};
+        fprintf(stderr, "stop at %.1f %.1f dir %.0f\n", missions.mark[0].x, missions.mark[0].z, atan2f(d.z, d.x) * 180 / PI);
         const auto &b = missions.bus;
         fprintf(stderr, "bus: %s, stop %d %s, aboard %d on %d off %d, ease %.2f, earned %ld\n", b.name.c_str(), b.stop, b.stops[b.stop].name.c_str(), b.aboard, b.on, b.off, b.ease, missions.shift);
       }
@@ -2173,12 +2174,19 @@ struct Take {
   void run(const std::string &name, int w, int h, float secs, int fps) {
     const bool mp4 = name.size() > 4 && name.substr(name.size() - 4) == ".mp4", draw = name != "-";
     FILE *o = nullptr;
+    const int K = clean ? clean : 1;
+    float skip = 0;  // not in the film: the eye gets used to the light
+    for (auto &c : cue)
+      if (c.what == "roll_") skip = c.a;
     if (mp4)
-      o = popen(fmt("ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s %dx%d -r %d -i - -vf vflip -c:v libx264 -crf 20 -pix_fmt yuv420p '%s'", w, h, fps,
-                    name.c_str()).c_str(), "w");
-    std::vector<uint8_t> px((size_t)w * h * 3);
+      o = popen(fmt("ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s %dx%d -r %d -i - -vf vflip,scale=%d:%d:flags=area:out_color_matrix=bt709:out_range=tv -c:v libx264 -preset veryfast -crf 14 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv '%s'", w * K, h * K, fps, w, h, name.c_str()).c_str(), "w");
+    std::vector<uint8_t> px((size_t)w * h * 3 * K * K);
+    vec3 tP, tF{1, 0, 0};
+    bool tOn = false;
+    int tAg = -1;
     const int each = std::max(1, 60 / fps);
     game.in = Input();
+    snd.music = false, snd.station = ST_OFF, Ears::loudShare = 0;
     if (clean) mcam.mode = 0;
     std::vector<float> took;  // pace: ms per picture, in real time as streaming threads get in a real drive
     double began = now();
@@ -2485,6 +2493,7 @@ struct Take {
           from = &c;
         } else if (c.what == "eye") {
           eye = &c;
+        } else if (c.what == "roll_" || c.what == "dolly" || c.what == "track" || c.what == "mount") {
         } else if (c.what == "lens") {
           lens = c.n[0];
         } else if (c.what == "aboard") {
@@ -3614,7 +3623,87 @@ struct Take {
       else
         began = now() - i / 60.;
       const double t0 = now();
+      const Cue *track = nullptr, *mount = nullptr;
+      std::vector<Cue *> dolly;
+      for (Cue &c : cue) {
+        const bool now_ = t >= c.a - 1e-4f && (!c.span || t < c.b);
+        if (c.what == "dolly") dolly.push_back(&c);
+        if (c.what == "track" && now_) track = &c;
+        if (c.what == "mount" && now_) mount = &c;
+      }
       View v = game.advance(dt, !test);
+      if (hero.veh >= 0) {  // every change of damage of what he sits in, and who is next to it
+        const Vehicle &q = cars.v[hero.veh];
+        static float wasH = -1;
+        static unsigned wasB, wasL;
+        static int wasN = -1, wasI = -1;
+        static bool wasR = false;
+        float mx = 0;
+        for (auto &d : q.d) mx = std::max(mx, len(d));
+        int bits = 0;
+        for (auto &b : debris.b) bits += b.on;
+        const bool rolls = std::any_of(cue.begin(), cue.end(), [&](const Cue &c) { return c.what == "roll_" && t >= c.a; });
+        if (q.id != wasI || fabsf(q.health - wasH) > .0005f || q.broken != wasB || q.loose != wasL || bits != wasN || rolls != wasR) {
+          fprintf(stderr, "hurt t %.2f %s health %.3f broken %x loose %x bent %.3f debris %d at %.1f %.2f %.1f v %.1f blame %d hitV %.1f |", t, rolls ? "FILM" : "-", q.health, q.broken, q.loose, mx, bits, q.p.x, q.p.y, q.p.z, len(q.v), q.blame, q.hitV);
+          for (auto &o : cars.v)
+            if (o.on && o.id != q.id && len(o.p - q.p) < 14) {
+              const vec3 l = q.local(o.p);
+              fprintf(stderr, " %s mode %d ahead %.1f right %.1f v %.1f;", o.name(), (int)o.mode, l.x, l.z, len(o.v));
+            }
+          fprintf(stderr, "\n");
+          wasI = q.id, wasH = q.health, wasB = q.broken, wasL = q.loose, wasN = bits, wasR = rolls;
+        }
+      }
+      if (track || mount || !dolly.empty()) {
+        vec3 p = hero.p, f = hero.veh >= 0 ? norm(flat(cars.v[hero.veh].fwd())) : yawDir(hero.yaw);
+        const int who = track ? (int)track->n[2] : mount ? (int)mount->n[6] : 0;
+        if (who == 1 && put >= 0) p = cars.v[put].p, f = norm(flat(cars.v[put].fwd()));
+        if (who >= 100 && who - 100 < (int)speedway.order.size())
+          if (const int q = speedway.e[speedway.order[who - 100]].car; q >= 0) p = cars.v[q].p, f = norm(flat(cars.v[q].fwd()));
+        if (who >= 200) {  // 200: the nearest plough, 200 + kind: the nearest of that kind in traffic
+          if (tAg < 0 || !traffic.ag[tAg].on) {
+            tAg = -1;
+            for (int e = 0; e < Traffic::AG; e++)
+              if (const auto &q = traffic.ag[e]; q.on && (who == 200 ? ploughs(q.kind, q.col) : q.kind == who - 200) && (tAg < 0 || len(q.p - hero.p) < len(traffic.ag[tAg].p - hero.p))) tAg = e;
+          }
+          if (tAg >= 0) p = traffic.ag[tAg].p, f = norm(flat(traffic.ag[tAg].dir));
+        }
+        const float lag = track ? track->n[1] : mount ? mount->n[5] : 0, k = lag > 0 ? 1 - expf(-1 / 60.f / lag) : 1;
+        if (!tOn) tOn = true, tP = p, tF = f;
+        if (mount && mount->n[6] < 0) {  // the eye stays by the ground when he jumps
+          static float offG = 1e9f;
+          const float g = gTown.on ? gTown.lift(p.x, p.z) : 0;
+          if (offG > 1e8f) offG = p.y - g;
+          p.y = g + offG;
+        }
+        tP += (p - tP) * (mount ? 1 : k), tF = norm(tF + (f - tF) * k);
+        v = View();
+        if (mount) {
+          const float *m = mount->n;
+          v.eye = tP + tF * m[0] + vec3{-tF.z, 0, tF.x} * m[1] + vec3{0, m[2], 0}, v.at = tP + vec3{0, m[4], 0}, v.fov = m[3];
+        } else if (!dolly.empty()) {
+          size_t j = 0;
+          while (j + 1 < dolly.size() && dolly[j + 1]->a <= t) j++;
+          const size_t e = std::min(j + 1, dolly.size() - 1);
+          const auto at = [&](size_t q, int c) {
+            const float *d = dolly[q]->n;
+            return c == 1 ? d[1] + (gTown.on ? gTown.lift(d[0], d[2]) : 0) : d[c];
+          };
+          const float u = e == j ? 0 : clampf((t - dolly[j]->a) / (dolly[e]->a - dolly[j]->a), 0, 1);
+          float o_[6];
+          for (int c = 0; c < 6; c++) {
+            const float b = at(j, c), d = at(e, c), a = j ? at(j - 1, c) : 2 * b - d, g = e + 1 < dolly.size() ? at(e + 1, c) : 2 * d - b;
+            o_[c] = .5f * (2 * b + (d - a) * u + (2 * a - 5 * b + 4 * d - g) * u * u + (3 * b - a - 3 * d + g) * u * u * u);
+          }
+          const float a = o_[3] * PI / 180, q = o_[4] * PI / 180;
+          v.eye = {o_[0], o_[1], o_[2]}, v.at = v.eye + vec3{cosf(a) * cosf(q), sinf(q), sinf(a) * cosf(q)} * 10.f;
+          if (track) v.at = tP + vec3{0, track->n[0], 0} + vec3{-tF.z, 0, tF.x} * track->n[3] + tF * track->n[4];
+          if (o_[5] > 0) v.fov = o_[5];
+        }
+        player.camEye = mcam.eye = cam.eye = v.eye;
+        if (!track || hide) hero.look = norm(v.at - v.eye), mcam.yaw = cam.yaw = atan2f(hero.look.z, hero.look.x);
+      }
+      const bool filmed_ = track || mount || !dolly.empty();
       if (hears) heard.hear(dt);
       if (strolls && !gShown.empty()) {
         vec3 mid{};
@@ -3662,7 +3751,7 @@ struct Take {
         }
       }
       if (lens > 0) v.fov = lens;
-      if (from || eye) sim.glass = false;  // no mirror of the car he sits in
+      if (from || eye || filmed_) sim.glass = false;  // no mirror of the car he sits in
       if (hide) game.shown.flags = (game.shown.flags | SNF_HIDE) & ~SNF_BOARD;
       if (test) {
         bench.picture(v, w, h);
@@ -3693,12 +3782,16 @@ struct Take {
         if (t3 - t0 > .02) fprintf(stderr, "slow t %.2f: %.1f ms = game %.1f, draw %.1f, card %.1f at %.0f %.0f v %.0f\n", t, took.back(), (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, hero.p.x, hero.p.z, len(hero.v));
         continue;
       }
-      if (!draw || i % each) continue;
+      if (!draw || i % each || t < skip - 1) continue;
+      if (t < skip) {
+        picture(v, each / 60.f, w, h, points, false, false);
+        continue;
+      }
       for (const Cue *c : marks) beacons.add(onLand({c->n[0], hero.p.y + 1, c->n[1]}), c->n[2], 0xffc030);
       picture(v, each / 60.f, w, h, points);
       glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
       glPixelStorei(GL_PACK_ALIGNMENT, 1);
-      glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
+      glReadPixels(0, 0, w * K, h * K, GL_RGB, GL_UNSIGNED_BYTE, px.data());
       if (!mp4 && (o = fopen(fmt("%s%04d.ppm", name.c_str(), shot++).c_str(), "wb"))) {
         fprintf(o, "P6 %d %d 255\n", w, h);
         for (int r = h - 1; r >= 0; r--) fwrite(&px[(size_t)r * w * 3], 3, w, o);
