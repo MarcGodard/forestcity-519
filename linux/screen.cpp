@@ -11,15 +11,18 @@
 #include <X11/extensions/Xfixes.h>
 #include <X11/extensions/Xrandr.h>
 #include <X11/keysym.h>
+#include <cairo.h>
 #include <locale.h>
 #include <time.h>
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <vector>
 
 static Display *D;
 static Window W;
@@ -104,6 +107,44 @@ static void context() {
   if (im) ic = XCreateIC(im, XNInputStyle, XIMPreeditNothing | XIMStatusNothing, XNClientWindow, W, XNFocusWindow, W, nullptr);
   if (ic) XSetICFocus(ic);
 }
+// The pine of scripts/icon.png, drawn: a program on Linux carries no picture of its own, and without this the taskbar shows a cog.
+static void icon() {
+  static const short T[][2] = {{512, 170}, {662, 420}, {602, 420}, {728, 590}, {640, 590}, {792, 760}, {548, 760}, {548, 860},
+                               {476, 860}, {476, 760}, {232, 760}, {385, 590}, {297, 590}, {422, 420}, {362, 420}};
+  std::vector<unsigned long> all;  // X wants a long for each 32 bits
+  for (int n : {16, 24, 32, 48, 64, 128, 256}) {
+    std::vector<unsigned> px(n * n);
+    cairo_surface_t *f = cairo_image_surface_create_for_data((unsigned char *)px.data(), CAIRO_FORMAT_ARGB32, n, n, n * 4);
+    cairo_t *c = cairo_create(f);
+    cairo_scale(c, n / 1024., n / 1024.);
+    auto plate = [&](double e, double r) {
+      cairo_new_path(c);
+      for (int k = 0; k < 4; k++) cairo_arc(c, k == 1 || k == 2 ? e + r : 1024 - e - r, k < 2 ? 1024 - e - r : e + r, r, k * M_PI / 2, (k + 1) * M_PI / 2);
+      cairo_close_path(c);
+    };
+    cairo_set_source_rgb(c, 9 / 255., 58 / 255., 46 / 255.);
+    plate(40, 200);
+    cairo_fill(c);
+    cairo_set_source_rgb(c, 224 / 255., 235 / 255., 230 / 255.);
+    if (n >= 48) {  // mud in a small one
+      plate(79, 164);
+      cairo_set_line_width(c, 14);
+      cairo_stroke(c);
+    }
+    for (auto &p : T) cairo_line_to(c, p[0], p[1]);
+    cairo_fill(c);
+    cairo_destroy(c);
+    cairo_surface_destroy(f);
+    all.push_back(n), all.push_back(n);
+    for (unsigned p : px) {  // cairo has the colours multiplied by alpha, X does not
+      const unsigned a = p >> 24;
+      auto up = [&](int s) { return a ? std::min(255u, ((p >> s & 255) * 255 + a / 2) / a) << s : 0; };
+      all.push_back(a << 24 | up(16) | up(8) | up(0));
+    }
+  }
+  XChangeProperty(D, W, XInternAtom(D, "_NET_WM_ICON", False), XA_CARDINAL, 32, PropModeReplace, (unsigned char *)all.data(), all.size());
+}
+
 bool platOpen(const char *title) {
   D = XOpenDisplay(nullptr);
   if (!D) {
@@ -142,6 +183,7 @@ bool platOpen(const char *title) {
   XStoreName(D, W, title);
   XClassHint ch{(char *)"forest-city", (char *)"Forest City"};
   XSetClassHint(D, W, &ch);
+  icon();
   XSizeHints sz{};
   sz.flags = PMinSize;
   sz.min_width = 640;
