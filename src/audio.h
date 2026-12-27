@@ -6310,7 +6310,7 @@ struct Ears {
       case SX_FLUTTER: return 46;
       case SX_RACKET: return 70;
       case SX_SQUEAK: return 58;
-      case SX_ARC: return 84;
+      case SX_ARC: return 74;  // below what pressed() evens out: up there making it quieter was hardly heard
       default: return 0;
     }
   }
@@ -6658,15 +6658,15 @@ struct Ears {
     }  // at the wheel the engine and the radio come first
 
     if (const float d = gTown.outside(eye); d > 0 && !title) {  // past the border the city falls silent, then the radio; engine and wind are left, and what hums under it all
-      const float k = 1 - smooth(20, 280, d);
+      const float k = 1 - smooth(20, 480, d);
       o.hush(k);
       for (float *q : {&o.water, &o.subway, &o.works}) *q *= k;
-      for (float *q : {&o.rain, &o.roof}) *q *= 1 - smooth(150, 420, d);
-      o.fuzz = smooth(110, 300, d) * cold;
-      o.radio *= 1 - smooth(320, 400, d);
-      o.boom *= 1 - smooth(320, 400, d);
-      for (auto &e : o.gusts) for (int i = 0; i < 4; i++) e[i] += ampOf(56 - 6 * i) * ampOf(56 - 6 * i) * smooth(150, 400, d) * cold;
-      o.deep = smooth(380, 700, d) * cold;
+      for (float *q : {&o.rain, &o.roof}) *q *= 1 - smooth(350, 620, d);
+      o.fuzz = smooth(310, 500, d) * cold;
+      o.radio *= 1 - smooth(520, 600, d);
+      o.boom *= 1 - smooth(520, 600, d);
+      for (auto &e : o.gusts) for (int i = 0; i < 4; i++) e[i] += ampOf(56 - 6 * i) * ampOf(56 - 6 * i) * smooth(350, 600, d) * cold;
+      o.deep = smooth(580, 900, d) * cold;
     }
     // the board, as it always sounded: speed, ground and grinding
     if (brd && !paused) {

@@ -588,7 +588,7 @@ struct Chart {
       return {at.x + d.x * c + d.y * s, at.y - d.x * s + d.y * c};
     }
   };                                        // world point `at` lands on `mid`, k canvas units to the metre, turned by a
-  void render(const Eye &e, float round) {  // round > 0 cuts a circle of that radius out of it
+  void render(const Eye &e, float round, int what = 3) {  // round > 0 cuts a circle of that radius out of it. what: 1 the map, 2 the way to go
     ink.flush();
     glBindFramebuffer(GL_FRAMEBUFFER, ink.fb);
     glViewport(0, 0, ink.pw, ink.ph);
@@ -609,27 +609,29 @@ struct Chart {
     }
     from.clear();
     many.clear();
-    const float R_ = (round > 0 ? round : len(vec2{ink.W, ink.H}) * .5f) / e.k;
-    const vec2 mid = e.back(round > 0 ? e.mid : vec2{ink.W * .5f, ink.H * .5f});
-    auto draw = [&](const Part &q) {
-      if (len(q.c - mid) < R_ + q.r) {
-        if (!from.empty() && from.back() + many.back() == q.first)
-          many.back() += q.n;
-        else {
-          from.push_back(q.first);
-          many.push_back(q.n);
+    if (what & 1) {
+      const float R_ = (round > 0 ? round : len(vec2{ink.W, ink.H}) * .5f) / e.k;
+      const vec2 mid = e.back(round > 0 ? e.mid : vec2{ink.W * .5f, ink.H * .5f});
+      auto draw = [&](const Part &q) {
+        if (len(q.c - mid) < R_ + q.r) {
+          if (!from.empty() && from.back() + many.back() == q.first)
+            many.back() += q.n;
+          else {
+            from.push_back(q.first);
+            many.push_back(q.n);
+          }
         }
-      }
-    };
-    for (size_t i = 0; i < firstPath; i++) draw(part[i]);
-    if (e.k >= PATH_ZOOM)
-      pathSquares(mid, R_ + 140, R_ + 140, [&](const PathSquare &q) {
-        if (q.piece >= 0) draw(part[q.piece]);
-      });
-    for (size_t i = pastPaths; i < part.size(); i++) draw(part[i]);
-    glBindVertexArray(vao);
-    glMultiDrawArrays(GL_TRIANGLES, from.data(), many.data(), (GLsizei)from.size());
-    if (rn) {
+      };
+      for (size_t i = 0; i < firstPath; i++) draw(part[i]);
+      if (e.k >= PATH_ZOOM)
+        pathSquares(mid, R_ + 140, R_ + 140, [&](const PathSquare &q) {
+          if (q.piece >= 0) draw(part[q.piece]);
+        });
+      for (size_t i = pastPaths; i < part.size(); i++) draw(part[i]);
+      glBindVertexArray(vao);
+      glMultiDrawArrays(GL_TRIANGLES, from.data(), many.data(), (GLsizei)from.size());
+    }
+    if (rn && what & 2) {
       glBindVertexArray(rao);
       glDrawArrays(GL_TRIANGLES, 0, rn);
     }
@@ -913,6 +915,71 @@ struct Chart {
     ink.disc(p.x, p.y, r, Ink::C(i ? Ink::NIGHT : Ink::CAB), 1.4f, Ink::C(i ? Ink::CAB : Ink::NIGHT));
     ink.text(FN_CAPS, r * 1.35f, p.x, p.y, Ink::C(i ? Ink::PAPER : Ink::NIGHT), n[i], 0);
   }
+  // What lies past the border in the round window: fields and the roads that run on, then squares of them go, as in edge.h. The big map shows nothing of it.
+  static float dice(int a, int b) {
+    uint32_t h = (uint32_t)a * 73856093u ^ (uint32_t)b * 19349663u;
+    return h ^= h >> 13, h *= 2246822519u, h ^= h >> 15, (h & 0xffff) / 65536.f;
+  }
+  void inRound(std::vector<vec2> q, vec2 c, float r, vec4 col) {  // a convex piece of it, cut to the circle
+    bool out = false;
+    for (vec2 v : q) out |= len(v - c) > r;
+    constexpr int N = 40;
+    for (int i = 0; out && i < N && q.size() > 2; i++) {
+      const vec2 n{cosf(TAU * i / N), sinf(TAU * i / N)};
+      std::vector<vec2> o;
+      for (size_t j = 0; j < q.size(); j++) {
+        const vec2 a = q[j], b = q[(j + 1) % q.size()];
+        const float u = r - dot(a - c, n), v = r - dot(b - c, n);
+        if (u >= 0) o.push_back(a);
+        if ((u >= 0) != (v >= 0)) o.push_back(a + (b - a) * (u / (u - v)));
+      }
+      q.swap(o);
+    }
+    if (q.size() > 2) ink.poly(q, col);
+  }
+  void beyond(const Eye &e, float r, float t) {
+    float C = 16;
+    while (C * e.k < 6) C *= 2;  // from fast and high he sees more land, not more squares
+    const float see = r / e.k + C;
+    const vec3 f = rgb(0x46573c);  // as the map has grass; Ink::C() would turn it to pine
+    const float X0 = e.at.x - 2 * see, X1 = e.at.x + 2 * see, Z0 = e.at.y - 2 * see, Z1 = e.at.y + 2 * see, u0 = clampf(gTown.x0, X0, X1), u1 = clampf(gTown.x1, X0, X1);
+    for (vec4 q : {vec4{X0, Z0, gTown.x0, Z1}, vec4{gTown.x1, Z0, X1, Z1}, vec4{u0, Z0, u1, gTown.z0}, vec4{u0, gTown.z1, u1, Z1}})
+      if (q.z > q.x && q.w > q.y) inRound({e.to({q.x, q.y}), e.to({q.z, q.y}), e.to({q.z, q.w}), e.to({q.x, q.w})}, e.mid, r, {f.x, f.y, f.z, 1});
+    for (auto &w : gTown.ways) {
+      if (w.hi.x < e.at.x - see || w.lo.x > e.at.x + see || w.hi.y < e.at.y - see || w.lo.y > e.at.y + see) continue;
+      for (size_t i = 1; i < w.p.size(); i++)
+        if (gTown.past(w.p[i].x, w.p[i].y)) {
+          const vec2 a = e.to(w.p[i - 1]), b = e.to(w.p[i]), d = norm(b - a), n = vec2{-d.y, d.x} * std::max(.8f, w.hw * e.k), o = d * .7f;  // o: a little over the joint
+          if (std::min(len(a - e.mid), len(b - e.mid)) < r + 10) inRound({a - o - n, b + o - n, b + o + n, a - o + n}, e.mid, r, Ink::C(w.rank < 2 ? 0xc89a5a : w.rank < 4 ? 0xb4aea4 : ROAD));  // as the city's
+        }
+    }
+    const int a0 = (int)floorf((e.at.x - see - gTown.x0) / C), a1 = (int)floorf((e.at.x + see - gTown.x0) / C), b0 = (int)floorf((e.at.y - see - gTown.z0) / C), b1 = (int)floorf((e.at.y + see - gTown.z0) / C);
+    for (int b = b0; b <= b1; b++)
+      for (int a = a0; a <= a1; a++) {
+        const float x = gTown.x0 + a * C, z = gTown.z0 + b * C, d = gTown.outside(x + C / 2, z + C / 2);
+        if (d <= EdgeAt::GO0 || smooth(EdgeAt::GO0, EdgeAt::GO1, d) < .04f + .9f * dice(a, b)) continue;
+        const vec2 q[4] = {e.to({x, z}), e.to({x + C, z}), e.to({x + C, z + C}), e.to({x, z + C})};
+        if (len(e.to({x + C / 2, z + C / 2}) - e.mid) > r + C * e.k) continue;
+        inRound({q[0], q[1], q[2], q[3]}, e.mid, r, Ink::C(0x04080a));
+        const float on = .5f * (1 - smooth(EdgeAt::END - 340, EdgeAt::END, d)) * (dice(a + (int)(t * 9), b) < .06f ? 2 : 1);
+        if (d < EdgeAt::END && on > .01f)
+          for (int k : {0, 3})
+            if (len(q[k] - e.mid) < r - 1 && len(q[(k + 1) % 4] - e.mid) < r - 1) ink.line(q[k], q[(k + 1) % 4], 1, Ink::C(0x3cff7a, on));
+      }
+  }
+  void static_(vec2 c, float r, float k, float t) {  // the device itself gives up. k: how far
+    const int n = (int)(t * 14);
+    for (int i = 0; i < 7; i++) {
+      if (dice(n, i) > k * .75f) continue;
+      const float y = (dice(n, i + 20) * 2 - 1) * r * .95f, h = 1.5f + 9 * dice(n, i + 40) * k, w = sqrtf(std::max(0.f, r * r - (fabsf(y) + h) * (fabsf(y) + h))), f = dice(n, i + 60) * 2 - 1;
+      if (w < 4) continue;
+      const float x0 = f < 0 ? -w : -w + 2 * w * f * .7f, x1 = f < 0 ? w + 2 * w * f * .7f : w;
+      static const unsigned col[] = {0x3cff7a, 0x04080a, 0xff3c8a, 0x04080a, 0x3cc8ff, 0xe8ffe8, 0x04080a};
+      ink.box(c.x + x0, c.y + y - h / 2, x1 - x0, h, 0, Ink::C(col[i], (i & 1 ? .85f : .38f) * std::min(1.f, .3f + k)));
+    }
+    for (float y = -r + 2; y < r; y += 3)
+      if (const float w = sqrtf(std::max(0.f, r * r - y * y)); w > 2) ink.box(c.x - w, c.y + y, 2 * w, 1, 0, Ink::C(0, .22f * k));
+  }
   // The round window at the lower left: up is where the camera looks.
   void radar(const Snap &s, const View &v, float dt, float cx, float cy, float r, float a) {
     clock += dt;
@@ -932,10 +999,15 @@ struct Chart {
     vec2 fw{cosf(yaw), sinf(yaw)};
     e.at = vec2{s.pos.x, s.pos.z} + fw * (lead * zoom);
     if (a < .02f) return;
+    const float past = gTown.on ? gTown.outside(s.pos) : 0, bad = smooth(EdgeAt::GO0 - 170, EdgeAt::END - 150, past);  // bad: how far it has given up
+    const bool rim = gTown.on && std::min({e.at.x - gTown.x0, gTown.x1 - e.at.x, e.at.y - gTown.z0, gTown.z1 - e.at.y}) < r / e.k;
+    const bool jump = bad > 0 && dice((int)(t * 14), 7) < bad * .3f;
+    if (jump) e.a += (dice((int)(t * 14), 8) - .5f) * .9f * bad, e.at = e.at + vec2{dice((int)(t * 14), 9) - .5f, dice((int)(t * 14), 10) - .5f} * (60 * bad);
     ink.shade(cx - r - 5, cy - r - 2, 2 * r + 10, 2 * r + 12, r + 6, 9, Ink::C(0, .45f));
     ink.disc(cx, cy, r + 5, Ink::C(Ink::NIGHT));
     ink.disc(cx, cy, r, Ink::C(WATER));
-    render(e, r - .5f);
+    render(e, r - .5f, rim ? 1 : 3);
+    if (rim) beyond(e, r - .5f, t), render(e, r - .5f, 2);
     if (gTown.on) streets(e, s.pos, r, dt);
     if (gDash.search) {
       vec2 q = e.to({gDash.searchAt.x, gDash.searchAt.z});
@@ -949,6 +1021,7 @@ struct Chart {
         }
       }
     }
+    if (bad > 0) static_({cx, cy}, r, bad, t);
     ink.ring(cx, cy, r - 1, 5, Ink::C(0, .20f));
     ink.ring(cx, cy, r + 2.2f, 4.6f, Ink::C(Ink::NIGHT));
     ink.ring(cx, cy, r + 3.4f, 1.3f, Ink::C(Ink::CAB, .95f));
@@ -980,6 +1053,8 @@ struct Chart {
       quarter(i, {cx + cosf(q) * (r + 2), cy + sinf(q) * (r + 2)}, i ? 8.f : 9.f);
     }
     vec2 me = e.to({s.pos.x, s.pos.z});
+    if (bad > .15f)
+      for (int i : {-1, 1}) ink.icon(IC_ARROW, me.x + i * (jump ? 5.f : 1.8f) * bad, me.y, 17, Ink::C(i < 0 ? 0xff3c8a : 0x3cc8ff, .8f), Ink::Fx(), s.heading + e.a + PI / 2);
     Ink::Fx fx;
     fx.ol = 1.8f;
     fx.drop = 1.2f;

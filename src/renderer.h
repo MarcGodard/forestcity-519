@@ -332,7 +332,7 @@ float lum(vec3 c){return dot(c,vec3(.25,.66,.09));}
 float toSun(vec3 d){ return dot(normalize(d.xz+1e-5),normalize(uSky.xz+1e-5))*.5+.5; }      // 1 towards the sun's side of the horizon, 0 away from it
 // Past the border of a city pack, see edge.h. uEdge: the border, x0 z0 x1 z1. uEdgeK, nothing but 0 in the city: x how far the ground may give way, y the sky, z how bright a line is, w how little it rains
 float outOf(vec2 p){ return length(max(max(uEdge.xy-p,p-uEdge.zw),0.)); }
-float gloomAt(vec3 d){ return uEdgeK.y>0.?uEdgeK.y*smoothstep(60.,760.,outOf(uCam.xz+normalize(d).xz*700.))*.998:0.; }      // the sky goes out where it stands over nothing, and stays over the city behind
+float gloomAt(vec3 d){ return uEdgeK.y>0.?uEdgeK.y*smoothstep(260.,960.,outOf(uCam.xz+normalize(d).xz*700.))*.998:0.; }      // the sky goes out where it stands over nothing, and stays over the city behind
 #ifdef RAWSKY
 #define LEFT(d) 1.
 #else
@@ -378,17 +378,17 @@ void lamps(vec3 p,vec3 n,vec3 v,float rough,float wrap,inout vec3 dif,inout vec3
 }
 #ifdef COLOUR
 // Has the ground at p lost its surface? By squares of the grid it is built on, each at its own distance. kind: 3 land, 2 road, 1 its paint
-float gone1(vec2 p){ vec2 c=floor((p-uEdge.xy)/16.)+.5; float a=uEdgeK.x*smoothstep(170.,470.,outOf(uEdge.xy+c*16.)),t=.04+.9*h21(c); return a>0.?smoothstep(t-.03,t+.03,a):0.; }
+float gone1(vec2 p){ vec2 c=floor((p-uEdge.xy)/16.)+.5; float a=uEdgeK.x*smoothstep(370.,670.,outOf(uEdge.xy+c*16.)),t=.04+.9*h21(c); return a>0.?smoothstep(t-.03,t+.03,a):0.; }
 float gone(vec2 p,vec2 f){ f=min(f,vec2(24.))*.36; return .25*(gone1(p+f)+gone1(p-f)+gone1(p+vec2(f.x,-f.y))+gone1(p+vec2(-f.x,f.y))); }      // f: a pixel on the ground, so that squares far off do not flicker
 // A line every per metres, w to either side of it, over a pixel f metres wide: never narrower than the pixel but paler, and an even tone where they run together.
 float ruled(float x,float per,float f,float w){ float q=abs(fract(x/per+.5)-.5)*per,u=max(w,f*.75); return mix((1.-smoothstep(u-f*.75,u+f*.75,q))*min(w/u,1.),min(2.*w/per,1.),smoothstep(.22,.55,f/per)); }
 vec3 wire(vec3 p,vec3 e,int kind,vec2 uv){
   vec2 f=vec2(length(vec2(dFdx(e.x),dFdy(e.x))),length(vec2(dFdx(e.z),dFdy(e.z)))),g=vec2(length(vec2(dFdx(uv.x),dFdy(uv.x))),length(vec2(dFdx(uv.y),dFdy(uv.y))))+1e-5; f+=1e-5;
-  float d=outOf(p.xz),D=length(e),left=1.-smoothstep(560.,890.,d),w=(.022+D*.0007)*mix(.35,1.,left),l; if(d>902.) return vec3(0.);
-  if(kind==3){ vec2 q=(p.xz-uEdge.xy); float a=ruled(q.x,16.,f.x,w),b=ruled(q.y,16.,f.y,w); l=(a+b-a*b)*mix(.3,1.,left)*(1.-smoothstep(-.05,.05,smoothstep(610.,880.,d)-h21(floor(q/16.)+7.5))); }
+  float d=outOf(p.xz),D=length(e),left=1.-smoothstep(760.,1090.,d),w=(.022+D*.0007)*mix(.35,1.,left),l; if(d>1102.) return vec3(0.);
+  if(kind==3){ vec2 q=(p.xz-uEdge.xy); float a=ruled(q.x,16.,f.x,w),b=ruled(q.y,16.,f.y,w); l=(a+b-a*b)*mix(.3,1.,left)*(1.-smoothstep(-.05,.05,smoothstep(810.,1080.,d)-h21(floor(q/16.)+7.5))); }
   else if(kind==2){ float a=ruled(uv.x-.06,64.,g.x,w*1.5),b=ruled(uv.y,8.,g.y,w)*.5; l=(a+b-a*b)*mix(.45,1.2,left); }
   else l=.24*mix(.3,1.,left);
-  float m=max(f.x,f.y); l=max(l,(1.-smoothstep(m*.5,m*1.5+.05,abs(d-899.)))*min(1.,.08/m+.3));      // the last line
+  float m=max(f.x,f.y); l=max(l,(1.-smoothstep(m*.5,m*1.5+.05,abs(d-1099.)))*min(1.,.08/m+.3));      // the last line
   if(l<.002) return vec3(0.); vec3 dl=vec3(0.),sl=dl; lamps(p,vec3(0.,1.,0.),normalize(-e),1.,1.,dl,sl);
   return l*(vec3(.13,1.,.36)*uEdgeK.z+dl*vec3(.45,1.,.62)*.6);
 }
@@ -1639,7 +1639,7 @@ void main(){ vec3 d=normalize(uDir[2]+uDir[0]*(q.x*2.-1.)+uDir[1]*(q.y*2.-1.)); 
   if(s>.995&&uCloud<1.){ float r=distance(d,uSky.xyz)/uSunP.x,a=clamp((1.-r)*uSunP.x/uMoonP.y+.5,0.,1.)*(.55+.45*sqrt(max(1.-r*r,0.))); if(uSunP.y>0.) a=max(a-clamp((uMoonP.x-distance(d,uMoon.xyz))/uMoonP.y+.5,0.,1.),0.);      // half a degree and no more; what makes it look larger is its glare
     c+=uPal[15].rgb*(3.*a+(1.-uSunP.y)*(.55*exp(-r*.75)+.05*exp(-r*.16)))*(1.-uCloud); }
  if(d.y<0.) c=mix(c,hazeCol(d),smoothstep(0.,-.03,d.y)); o=vec4(mix(c,hazeCol(d),uFog.w*exp(-max(d.y,0.)*(PACK?mix(5.,.9,uFog.w*uFog.w):5.))),0.);
-  if(uEdgeK.y>0.){ float g=gloomAt(d); o.rgb*=(1.-g)*(1.-g); const float S=PI/18.; vec2 a=vec2(atan(d.z,d.x),asin(clamp(d.y,-1.,1.)))/S; vec2 m=abs(fract(a+.5)-.5)*S*vec2(cos(a.y*S),1.); float px=1.1/uRes.y,late=smoothstep(520.,800.,outOf(uCam.xz));      // where it was, for a while, the lines it hung on
+  if(uEdgeK.y>0.){ float g=gloomAt(d); o.rgb*=(1.-g)*(1.-g); const float S=PI/18.; vec2 a=vec2(atan(d.z,d.x),asin(clamp(d.y,-1.,1.)))/S; vec2 m=abs(fract(a+.5)-.5)*S*vec2(cos(a.y*S),1.); float px=1.1/uRes.y,late=smoothstep(720.,1000.,outOf(uCam.xz));      // where it was, for a while, the lines it hung on
     vec2 l=1.-smoothstep(vec2(0.),vec2(px*1.8),m); o.rgb+=vec3(.13,1.,.36)*uEdgeK.z*.10*g*g*max(l.x,l.y)*smoothstep(.0,.06,d.y)*smoothstep(1.25,.3,a.y*S)*(1.-smoothstep(-.06,.06,.35+late*.7-h21(floor(a)+31.5))); } }
 )GLSL";
 
@@ -1670,7 +1670,7 @@ void main(){ float r=length(vQ),a,k=vK.x,sd=vK.y; vec3 c=vC.rgb;      // vapour 
   else { float t=vQ.y,e=k<4.5?abs(vQ.x):0.; vec2 u=k<4.5?vec2(vQ.x*.035+sd,(t-uTime)*.42):vec2(vQ.x*.16,(t*.55-uTime)*.30);      // moving water: long streaks that travel with the flow and tear apart as it falls
     float n=nsl(u*vec2(1.,.55),0.)*.55+nsl(u*vec2(3.1,1.4)+.37,0.)*.45,br=k<4.5?smoothstep(.10,vK.y<0.?.6:.8,t):smoothstep(.05,.5,t)*.75; a=smoothstep(.30+br*.30,.44+br*.36,n+(1.-br)*.22)*smoothstep(1.,.35,e+(n-.5)*.9*br);
     a*=k<4.5?.70+.45*n:mix(.60,1.,smoothstep(.02,.40,t)); float gl=smoothstep(.60,.74,n); c=c*(sky*1.05+uSunCol*sh*(.12+.55*pow(mu,5.)))*(.78+.5*n)+(uSunCol*sh+vL)*gl*.30; }
-  a*=vC.a; if(uEdgeK.x>0.&&(k>6.5||(k>.5&&k<1.5))) a*=1.-smoothstep(280.,430.,outOf(vP.xz)); if(a<.004) discard; o=vec4(fogged(c,vP)*a,a); }      // no dust and no tyre marks where there is no ground, see edge.h
+  a*=vC.a; if(uEdgeK.x>0.&&(k>6.5||(k>.5&&k<1.5))) a*=1.-smoothstep(480.,630.,outOf(vP.xz)); if(a<.004) discard; o=vec4(fogged(c,vP)*a,a); }      // no dust and no tyre marks where there is no ground, see edge.h
 )GLSL";
 
 // Every street lamp of a city pack too far off to be a lamp: a point some pixels wide, so that it neither goes out nor sparkles in flight. Beyond FAR_K metres it grows

@@ -161,6 +161,7 @@
 //   spans=1  what hangs low over the tracks, by line and metre
 //   newest=k,on  a part of parts.h on or off, by its place there
 //   swim=1  into the nearest water    bridge=n  into the water before the n-th bridge of a street, facing it    swims  where he is, once a second (give a span)
+//   border=d,n,p  d m past the border on the n-th wide road that goes out, looking out; p=1: with a pin back in the city
 //   ace=1  plays the games of the fair well (give a span)
 //   arm=k  he finds a bat (3), pistol (4), submachine gun (5), see PickKind
 //   booth=k  before stall k of the fair (kit_fair.inc)
@@ -1214,6 +1215,18 @@ struct Take {
           fprintf(stderr, "bridge: %d at %.0f %.0f, %.1f m over the water\n", (int)n[0], m.x, m.z, up);
         }
       fprintf(stderr, "bridge: %d in all\n", k);
+    } else if (c.what == "border") {  // n[0] m past the border, on the n[1]-th wide road out
+      int k = 0;
+      for (auto &w : gTown.ways) {
+        if (w.rank > 1 || k++ != (int)n[1]) continue;
+        size_t i = 1;
+        while (i + 1 < w.p.size() && gTown.outside(w.p[i].x, w.p[i].y) < n[0]) i++;
+        const vec2 q = w.p[i], d = norm(q - w.p[i - 1]);
+        ::W.stream({q.x, 0, q.y}, {0, 0, 0}, true), edge.stream({q.x, 0, q.y}, true);
+        player.toFoot({q.x, gTown.lift(q.x, q.y) + 1.2f, q.y}, atan2f(d.y, d.x)), mcam.yaw = cam.yaw = hero.yaw;
+        if (const vec2 b = q - d * (n[0] + 500); n[2] > 0) gDash.pin = {b.x, gTown.lift(b.x, b.y), b.y}, gDash.pinOn = true;
+        fprintf(stderr, "border: %.0f m past it at %.0f %.0f, of %zu roads\n", gTown.outside(q.x, q.y), q.x, q.y, gTown.ways.size());
+      }
     } else if (c.what == "spans") {
       for (size_t w = 0; w < trains.line.size(); w++) {
         const auto &L = trains.line[w];

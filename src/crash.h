@@ -1144,7 +1144,7 @@ static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   if (by == DR_PLAYER && !q.broken && gFell.size() < 400) gFell.push_back(pi);
   W.breakProp(pi);
   holes.fell(q.p);
-  if (gTown.outside(q.p) > 320) return;  // only its lines were left, see edge.h
+  if (gTown.outside(q.p) > EdgeAt::GO0 + 150) return;  // only its lines were left, see edge.h
   if (q.kind == PR_LEDGE) {
     Rng &r = debris.r;
     const vec3 along = yawDir(q.yaw), go = flat(vc) * .35f + flat(n) * (-v * .15f);
@@ -1424,7 +1424,7 @@ static void aero(Shell &b, float G_, bool dead, float dt) {
     const float d = gTown.outside(c.p);
     const vec3 n = d > 0 ? vec3{c.p.x - clampf(c.p.x, gTown.x0, gTown.x1), 0, c.p.z - clampf(c.p.z, gTown.z0, gTown.z1)} / d
                          : std::min(c.p.x - gTown.x0, gTown.x1 - c.p.x) < std::min(c.p.z - gTown.z0, gTown.z1 - c.p.z) ? vec3{c.p.x * 2 > gTown.x0 + gTown.x1 ? 1.f : -1.f, 0, 0} : vec3{0, 0, c.p.z * 2 > gTown.z0 + gTown.z1 ? 1.f : -1.f};
-    const float to = d > 0 ? 870 - d : 870 + std::min({c.p.x - gTown.x0, gTown.x1 - c.p.x, c.p.z - gTown.z0, gTown.z1 - c.p.z}), h = len(flat(c.v)), o = dot(c.v, n);
+    const float to = d > 0 ? EdgeAt::END - 30 - d : EdgeAt::END - 30 + std::min({c.p.x - gTown.x0, gTown.x1 - c.p.x, c.p.z - gTown.z0, gTown.z1 - c.p.z}), h = len(flat(c.v)), o = dot(c.v, n);
     away = heli ? to < 230 : o > 0 && to < h * h / (G_ * tanf(h < PLANE_STALL * .9f ? .3f : .85f)) * (1 - sqrtf(std::max(0.f, 1 - o * o / std::max(1.f, h * h)))) + o * 1.8f;
   }
   if (alive && !ground && away) {

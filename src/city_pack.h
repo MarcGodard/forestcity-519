@@ -13,6 +13,12 @@ static const float CURB = .14f;
 enum TownClass : uint8_t { TC_ROAD, TC_WALK, TC_GRASS, TC_LOT, TC_WATER, TC_WOOD, TC_FARM, TC_SAND, TC_YARD, TC_PITCH, TC_DECK, TC_PATH, TC_PAVED, TC_APRON, TC_GRAVEL, TC_BANK, TC_SETT, TC_SOFFIT, TC_HARD, TC_N };  // soffit: underside of a deck, only to look at. hard: shoulder of a highway, not in the pack, see highway.h
 enum TownBuilding { TB_HOUSE, TB_SHED, TB_ROW, TB_OFFICE, TB_FLATS, TB_STORE, TB_PLANT, TB_CIVIC, TB_CHURCH, TB_CANOPY, TB_GLASS, TB_PARKADE, TB_STATION, TB_POLICE };
 
+// Past the border, metres from it: see edge.h.
+struct EdgeAt {
+  static constexpr float GO0 = 370, GO1 = 670, END = 1100, LAW = 14;  // LAW: nobody but the player and his guests goes further than this
+  static constexpr float RISE = .35f, SIDE = 3.2f;                   // roads lie on a low bank out there; width of its slope
+};
+
 struct TownRoad {
   int name, rank, fwd, back, flags;
   float hw, mid, spd;  // mid: metres between the two directions, a lane to turn from; below 0: a median with kerbs
