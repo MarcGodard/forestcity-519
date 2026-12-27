@@ -160,7 +160,7 @@
 //   feel=1  speed, breath, health, ice, the nearest car and what else gear changes, twice a second (give a span)
 //   spans=1  what hangs low over the tracks, by line and metre
 //   newest=k,on  a part of parts.h on or off, by its place there
-//   swim=1  into the nearest water    under=n  into the water before the n-th bridge of a street, facing it    swims  where he is, once a second (give a span)
+//   swim=1  into the nearest water    bridge=n  into the water before the n-th bridge of a street, facing it    swims  where he is, once a second (give a span)
 //   ace=1  plays the games of the fair well (give a span)
 //   arm=k  he finds a bat (3), pistol (4), submachine gun (5), see PickKind
 //   booth=k  before stall k of the fair (kit_fair.inc)
@@ -271,7 +271,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "walknet" && c.what != "watchman" && c.what != "heeds" && c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "gas" && c.what != "signs" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes")
+      } else if (c.what != "walknet" && c.what != "watchman" && c.what != "heeds" && c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "gas" && c.what != "signs" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes" && c.what != "swims")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -1196,7 +1196,7 @@ struct Take {
         player.toFoot({q.x, gTown.waterAt(q.x, q.y) + 1, q.y}, hero.yaw);
         break;
       }
-    } else if (c.what == "under") {  // into the water 14 m before the n[0]-th bridge of a street, facing it
+    } else if (c.what == "bridge") {  // into the water 14 m before the n[0]-th bridge of a street, facing it
       int k = 0;
       vec3 was{1e9f, 0, 0};
       for (auto &l : gMap.lane)
@@ -1211,11 +1211,9 @@ struct Take {
           const vec3 q = m - o * 14.f;
           ::W.stream(q, {0, 0, 0}, true);
           player.toFoot({q.x, gTown.waterAt(q.x, q.z) + .3f, q.z}, atan2f(o.z, o.x));
-          fprintf(stderr, "under: bridge %d at %.0f %.0f, %.1f m over the water\n", (int)n[0], m.x, m.z, up);
+          fprintf(stderr, "bridge: %d at %.0f %.0f, %.1f m over the water\n", (int)n[0], m.x, m.z, up);
         }
-      fprintf(stderr, "under: %d bridges\n", k);
-    } else if (c.what == "swims") {
-      if (fmodf(gTime, 1) < DT) fprintf(stderr, "swims: %.1f at %.1f %.1f %.1f, %.2f over the water, mode %d act %d\n", gTime, hero.p.x, hero.p.y, hero.p.z, hero.p.y - gTown.waterAt(hero.p.x, hero.p.z), (int)hero.mode, player.act);
+      fprintf(stderr, "bridge: %d in all\n", k);
     } else if (c.what == "spans") {
       for (size_t w = 0; w < trains.line.size(); w++) {
         const auto &L = trains.line[w];
@@ -2852,6 +2850,8 @@ struct Take {
           if (ticks % 600 == 0) fprintf(stderr, "parked t %.0f hour %.2f at %.0f %.0f v %.1f: %zu places near, %d appeared and %d vanished in the picture, %d out of it; at most %d only drawn within 40 m, %d times one drawn through something\n", t, gEnv.hour, hero.p.x, hero.p.z, len(hero.v), traffic.near_.size(), came, went, hid, ghost, through);
         } else if (c.what == "clear" && c.span) {
           act(c);
+        } else if (c.what == "swims") {
+          if (fmodf(gTime, 1) < DT) fprintf(stderr, "swims: %.1f at %.1f %.1f %.1f, %.2f over the water, mode %d act %d\n", gTime, hero.p.x, hero.p.y, hero.p.z, hero.p.y - gTown.waterAt(hero.p.x, hero.p.z), (int)hero.mode, player.act);
         } else if (c.what == "under") {
           want[K_UP] = under(c, t);
         } else if (c.what == "plain") {
