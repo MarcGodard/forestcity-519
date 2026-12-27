@@ -11,6 +11,7 @@
   // sign        any of: board letters (straight on the wall) box (lit) blade (hangs over the pavement) upright marquee none; "letters,blade"
   // sw sh sx sy how wide, how high, middle from 0 left to 1 right, height of its foot    bsay  words on the blade    bx  where the blade, upright hangs, 0..1    sz  how far letters stand off the wall
   // mlit blit   how much the face of a marquee and a blade glow at night, .1 and 0 if they do not say
+  // bhang       the blade hangs on two short metal links
   // discblade   a round hanging sign, bw its diameter, colour of the rim
   // mark markc markx  round emblem of plain shapes: disc ring diamond leaf, its colour, where on the board    awn  colour, "shop" its own colours, "none"; awnings=each: one over each opening, win: over each window; stripe: its second colour
   // sideawn     continue an awning on the other walls of a corner shop
@@ -134,6 +135,8 @@
     const float bw = k.num("bw", .85f), bh = round ? bw : k.num("bh", .6f), by = k.num("by", 2.75f), bx = x0 + clampf(k.num("bx", .12f) * w, .15f, w - .15f);
     m.st = S(0x1c1d1f, M_METAL, .5f, 0, .4f);
     m.bbox({bx - .02f, by + bh + .06f, 0}, {bx + .02f, by + bh + .1f, bw + .25f}, 16);
+    if (k.has("bhang"))
+      for (float z : {.18f + bw * .15f, .18f + bw * .85f}) m.bbox({bx - .012f, by + bh, z - .015f}, {bx + .012f, by + bh + .06f, z + .015f}, 12);
     const Finish paint = S(k.ink("bbg", bg), M_PLAIN, .5f, k.num("blit", 0));
     if (round) {
       const auto edge = [&](int i) { return vec3{bx, by + bh * (.5f + .5f * sinf(i * TAU / 16)), .18f + bw * (.5f + .5f * cosf(i * TAU / 16))}; };
