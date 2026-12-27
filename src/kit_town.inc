@@ -2588,7 +2588,8 @@
       const vec3 at{q.p.x, 0, q.p.y};
       const int own = abs((int)(q.p.x * 7) * 31 + (int)(q.p.y * 7) * 17);  // what is its own goes by its place
       if (q.kind == TownTile::FX_LAMP && std::any_of(mast.begin(), mast.end(), [&](vec3 m) { return len(m - at) < 6; })) continue;
-      if (q.kind == TownTile::FX_POSTTOP && own % 3 == 0) powerBox(q.p, q.yaw);
+      if (q.kind == TownTile::FX_BOX && free({at.x, CURB, at.z})) powerBox(q.p, q.yaw, true);
+      if (!t.hydro && q.kind == TownTile::FX_POSTTOP && own % 3 == 0) powerBox(q.p, q.yaw, false);
       if (q.kind == TownTile::FX_POLE || q.kind == TownTile::FX_POLELAMP) {
         const int k = mainPole(q.p) ? PR_POLE_MAIN : own % 3 ? PR_POLE : PR_POLE_NEW;
         bool stop = false;
@@ -2668,9 +2669,9 @@
     }
     return best;
   }
-  void powerBox(vec2 p, float yaw) {  // pale green, where the wires run under the lawn. Beside a lamp
-    for (int i = 0; i < 4; i++) {
-      const vec2 c = p + vec2{cosf(yaw + i * PI / 2), sinf(yaw + i * PI / 2)} * 1.3f;
+  void powerBox(vec2 p, float yaw, bool mapped) {
+    for (int i = 0; i < (mapped ? 1 : 4); i++) {
+      const vec2 c = mapped ? p : p + vec2{cosf(yaw + i * PI / 2), sinf(yaw + i * PI / 2)} * 1.3f;
       bool ok = true;
       for (float x : {-.45f, .45f})
         for (float z : {-.45f, .45f}) {
@@ -2844,6 +2845,17 @@
         p = q;
       }
     };
+    const auto transformer = [&](vec2 p, vec2 n) {
+      const vec3 c{p.x + n.x * .46f, gTown.lift(p.x, p.y) + CURB + (mainPole(p) ? 9.1f : 7.35f), p.y + n.y * .46f};
+      m.st = S(0x8e9492, M_PLAIN, .5f);
+      m.cyl(c, c + vec3{0, .92f, 0}, .24f, .24f, 10), m.cyl(c + vec3{0, .92f, 0}, c + vec3{0, 1.0f, 0}, .25f, .12f, 10);
+      m.st = S(0x5a3a2c, M_PLAIN, .4f);
+      for (float s : {-.1f, .1f}) m.cyl(c + vec3{s, .98f, 0}, c + vec3{s, 1.18f, 0}, .035f, .025f, 5);
+      m.st = S(0x55585a, M_PLAIN, .6f);
+      for (float y : {.2f, .7f}) m.cyl(vec3{p.x, c.y + y, p.y}, c + vec3{0, y, 0}, .035f, .035f, 4, false);
+    };
+    for (auto &q : t.fixed)
+      if (q.kind == TownTile::FX_TRANSFORMER) transformer(q.p, {cosf(q.yaw), sinf(q.yaw)});
     struct Eave {
       const TownHouse *h;
       float y;
@@ -2860,14 +2872,8 @@
       for (vec2 q : done)
         if (len(q - p) < 1) return;
       done.push_back(p);
-      if (((int)floorf(p.x) * 13 ^ (int)floorf(p.y) * 7) % 5 == 0) {  // a transformer, on every fifth pole
-        const vec3 c{p.x + n.x * .46f, gTown.lift(p.x, p.y) + CURB + (mainPole(p) ? 9.1f : 7.35f), p.y + n.y * .46f};
-        m.st = S(0x8e9492, M_PLAIN, .5f);
-        m.cyl(c, c + vec3{0, .92f, 0}, .24f, .24f, 10), m.cyl(c + vec3{0, .92f, 0}, c + vec3{0, 1.0f, 0}, .25f, .12f, 10);
-        m.st = S(0x5a3a2c, M_PLAIN, .4f);
-        for (float s : {-.1f, .1f}) m.cyl(c + vec3{s, .98f, 0}, c + vec3{s, 1.18f, 0}, .035f, .025f, 5);
-        m.st = S(0x55585a, M_PLAIN, .6f);
-        for (float y : {.2f, .7f}) m.cyl(vec3{p.x, c.y + y, p.y}, c + vec3{0, y, 0}, .035f, .035f, 4, false);
+      if (!t.hydro && ((int)floorf(p.x) * 13 ^ (int)floorf(p.y) * 7) % 5 == 0) {
+        transformer(p, n);
       }
       for (float s : {-1.f, 1.f}) {
         Eave *best = nullptr;
@@ -2894,6 +2900,10 @@
         hang({p.x, gTown.lift(p.x, p.y) + CURB + 6.75f, p.y}, {at.x, best->y, at.y}, .3f, .014f, 3);
       }
     };
+    const auto lightingOnly = [](vec2 p) {
+      const auto &fx = gTown.get(gTown.ix(p.x), gTown.iz(p.y)).fixed;
+      return std::any_of(fx.begin(), fx.end(), [&](const auto &f) { return f.kind == TownTile::FX_LAMP && len(f.p - p) < .02f; });
+    };
     for (auto &q : t.wire) {
       const vec2 A{q.x, q.y}, B{q.z, q.w};
       const vec3 a{A.x, gTown.lift(A.x, A.y) + CURB, A.y}, b{B.x, gTown.lift(B.x, B.y) + CURB, B.y}, d = norm(flat(b - a)), n{-d.z, 0, d.x};
@@ -2903,6 +2913,10 @@
         const vec3 o = n * (x * flip);
         hang(a + o + vec3{0, ya, 0}, b + o + vec3{0, yb, 0}, L * L * slack, r, 5);
       };
+      if (lightingOnly(A) || lightingOnly(B)) {  // a streetlight feed carries no telephone bundle or house drops
+        wire(0, 6.7f, 6.7f, .018f, .0003f);
+        continue;
+      }
       if (ma && mb_)
         for (float x : {-1.05f, .35f, 1.05f}) wire(x, ARM_HI + .25f, ARM_HI + .25f, .016f, .00025f), wire(x, ARM_LO + .25f, ARM_LO + .25f, .016f, .00025f);
       else
