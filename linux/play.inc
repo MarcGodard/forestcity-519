@@ -131,6 +131,14 @@
 //   trace  where he is and what the car does, every bit of it, sixty times a second: two builds that drive alike write the same (give a span)
 //   rain=k,w  (w: how wet it is, else as it rains)  heat=stars  hp=k  fuel=share (of what he sits in or the last thing put)  log (every tenth of a second; the player and the last thing put)
 //   stroll=v,side,ahead,up  the people of folk walk at v m/s and the camera goes with them, that far to their right and ahead; tells how far a planted foot slides (give a span)
+//   lineup=cast,0,2,409,-16,0,1,1,0,0  put a cast, folk, duty or wear line in a take, with commas for spaces
+//   rocket=first,step,actor,columns,offset  after lineup, count from zero. 1..3 pick a rig, 4 cycle from offset, 0 keep ours. Optional columns fold a row into a crowd at one speed.
+//   stroll also takes a fifth number for target height, sixth for vertical field of view in degrees, seventh for acceleration in m/s squared
+//   acting=degreesPerSecond,talk,seat  after stroll, turn and speak using street poses. Seat 1 sits down, -1 stands up, 2 stays seated.
+//   action=k,start,rate  span for a lineup: 1 stand, 2 talk, 3 sit, 4 turn left, 5 run, 6 sprint. Start in seconds.
+//   plain=1  leave off the HUD for this take
+//   motion=0  use the old walk for this take
+//   skin=0    pose the moving meshes on the CPU for comparison
 //   fit  puts every top over everything for the legs and tells where it shows through; the line "wear legs build tall fem x z yaw step walk turn" shows the nine tops side by side
 //   through  how many people stand in each other (give a span)
 //   weigh  corners, triangles and time that one person costs at every level of detail
@@ -2183,6 +2191,32 @@ struct Take {
             if (const Prop &q = ::W.props[i]; !q.broken && q.kind == (int)n[0] && (k < 0 || len(q.p - hero.p) < len(::W.props[k].p - hero.p))) k = i;
       if (k >= 0) fprintf(stderr, "fell: %s at %.1f %.1f yaw %.0f\n", PROPS[::W.props[k].kind].name, ::W.props[k].p.x, ::W.props[k].p.z, ::W.props[k].yaw * 57.3f);
       if (k >= 0) topple(k, ::W.props[k].p + vec3{0, .5f, 0}, yawDir(hero.yaw) * -1.f, 9, yawDir(hero.yaw) * 9.f, DR_PLAYER);
+    } else if (c.what == "lineup") {
+      std::string row = c.text;
+      std::replace(row.begin(), row.end(), ',', ' ');
+      if (!folk(row.c_str())) fprintf(stderr, "play: cannot read lineup %s\n", row.c_str());
+    } else if (c.what == "rocket" && !gShown.empty()) {
+      const int first = std::max(0, int(n[0])), step = std::max(1, int(n[1])), actor = int(n[2]);
+      const int count = (int)gShown.size(), cols = int(n[3]);
+      const vec3 f = yawDir(gShown[0].n.yaw), right = cross(f, {0, 1, 0});
+      const vec3 centre = (gShown.front().n.p + gShown.back().n.p) * .5f;
+      const bool use = actor >= 1 && actor <= 4 && rocketCast.load() && (actor == 4 || actor <= int(rocketCast.actor.size()));
+      int nv = 0, ni = 0, total = 0;
+      for (int i = 0; i < count; i++) {
+        Shown &o = gShown[i];
+        if (cols > 0) {
+          o.keepPace = true;
+          const float x = i % cols - (cols - 1) * .5f, z = i / cols - ((count - 1) / cols) * .5f;
+          o.n.p = centre + right * (x * 1.15f + .26f * sinf(i * 3.7f)) - f * (z * 1.38f + .24f * sinf(i * 1.8f));
+          o.n.p.y = ::W.ground(o.n.p.x, o.n.p.z, gTown.lift(o.n.p.x, o.n.p.z) + .5f).y;
+        }
+        if (!use || i < first || (i - first) % step) continue;
+        o.rig = actor == 4 ? (total + std::max(0, int(n[4]))) % int(rocketCast.actor.size()) : actor - 1;
+        o.rigTime = i * 2.13f;
+        auto &a = rocketCast.actor[o.rig];
+        nv += (int)a.points.size(), ni += (int)a.index.size(), total++;
+      }
+      fprintf(stderr, "rocket: %d of %d adults, %d bones, %d vertices, %d triangles\n", total, count, total * RocketCast::N, nv, ni / 3);
     } else if (c.what == "clear") {
       for (auto &o : cars.v)
         if (o.on && o.id != hero.veh && len(o.p - hero.p) < n[0] && (n[1] == 0 || o.mode != VM_PARKED)) cars.remove(o.id);
@@ -2386,6 +2420,50 @@ struct Take {
     if (tree >= 0) fprintf(stderr, " | it %s", ::W.props[tree].broken ? "fell" : "stands");
     fprintf(stderr, "\n");
   }
+  // Try the recordings on the same people as stroll. No changes to street behaviour.
+  static void action(int k, float seconds) {
+    if (k < 1 || k > 6) return;
+    for (auto &o : gShown) {
+      if (o.rig >= 0) {
+        if (k == 1 || k == 2) o.action = k, o.rigTime = seconds;
+        continue;
+      }
+      if (recordedActions.clips[0].empty() && !recordedActions.load()) {
+        fprintf(stderr, "play: need people.actions from tools/people/rocket_actions.py\n");
+        return;
+      }
+      using W = RecordedWalk;
+      vec3 toes[2];
+      auto pose = recordedActions.sample(k, o.l.fem, seconds, toes);
+      BodyIn b;
+      const vec3 F = yawDir(o.n.yaw), U{0, 1, 0}, R = cross(F, U);
+      auto world = [&](vec3 q) { return F * q.x + U * q.y + R * q.z; };
+      b.pelvis = o.n.p + world(pose.v[W::HIPS]), b.up = U;
+      b.hipR = world(pose.v[W::BELT]), b.shR = world(pose.v[W::SHOULDERS]);
+      b.spine = world(pose.v[W::BACK]), b.look = world(pose.v[W::GAZE]);
+      b.shW = o.l.fem ? .158f : .185f;
+      for (int q = 0; q < 2; q++) {
+        vec3 h{}, el{}, pm{};
+        W::arm(pose, b, F, q, Bearing(o.l), .025f, h, el, pm);
+        if (k == 3) {
+          // On our shorter arms the resting hands land inside the thighs.
+          // Keep the weight shift, resting each palm on its own knee.
+          const vec3 out = R * (q ? 1.f : -1.f);
+          h = b.pelvis + F * clampf(dot(h - b.pelvis, F), .225f, .31f) + out * .12f + U * .090f;
+          el = -F - U + out * .32f;
+          pm = -U * .07f;
+        }
+        (q ? b.haR : b.haL) = h, (q ? b.elbR : b.elbL) = el, (q ? b.pmR : b.pmL) = pm;
+        const vec3 an = o.n.p + world(pose.v[W::SHOE + W::SIDE * q]), dir = norm(world(toes[q]));
+        (q ? b.anR : b.anL) = an, (q ? b.toeR : b.toeL) = an + dir * .15f;
+        (q ? b.upR : b.upL) = norm(projPlane(U, dir));
+        (q ? b.kneeR : b.kneeL) = world(pose.v[W::KNEE + W::SIDE * q]);
+      }
+      o.n.talk = k == 2 ? .65f + .35f * sinf(seconds * 15) : 0;
+      o.action = k;
+      o.sample = sized(solveBody(b), o.n.p, o.l.scale);
+    }
+  }
   void run(const std::string &name, int w, int h, float secs, int fps) {
     const bool mp4 = name.size() > 4 && name.substr(name.size() - 4) == ".mp4", draw = name != "-";
     FILE *o = nullptr;
@@ -2394,12 +2472,23 @@ struct Take {
                     name.c_str()).c_str(), "w");
     std::vector<uint8_t> px((size_t)w * h * 3);
     const int each = std::max(1, 60 / fps);
+    const int wasClean = clean;
+    const bool hadMotion = recordedWalk.on;
+    const bool hadSkin = R.skin.on;
     game.in = Input();
     if (clean) mcam.mode = 0;
     std::vector<float> took;  // pace: ms per picture, in real time as streaming threads get in a real drive
     double began = now();
     bool paced = false, beat = false, test = false;
-    for (auto &c : cue) test |= c.what == "bench";
+    // The slide check assumes a single steady walk on a straight path.
+    bool measureWalk = true;
+    int walks = 0;
+    for (auto &c : cue) {
+      test |= c.what == "bench";
+      if (c.what == "acting" || c.what == "action") measureWalk = false;
+      if (c.what == "stroll" && (++walks > 1 || c.n[6] != 0)) measureWalk = false;
+    }
+    measureWalk &= !test;
     Bench bench;
     for (auto &c : cue)
       if (c.what == "bench") bench.beat = c.n[0], bench.own = c.n[2] > 0, bench.crisp = c.n[2] > 1;
@@ -2719,27 +2808,59 @@ struct Take {
           act(c);
         } else if (c.what == "under") {
           want[K_UP] = under(c, t);
+        } else if (c.what == "plain") {
+          clean = 1;
+        } else if (c.what == "skin") {
+          R.skin.on = c.n[0] != 0;
+        } else if (c.what == "motion") {
+          recordedWalk.on = hadMotion && c.n[0] != 0;
+          if (c.n[0] && !hadMotion) fprintf(stderr, "play: recorded walks unavailable, check people.motion and GRIDLOCK_MOTION\n");
+        } else if (c.what == "action") {
+          action((int)c.n[0], c.n[1] + (t - c.a) * c.n[2]);
+        } else if (c.what == "acting") {
+          for (auto &o : gShown) {
+            o.n.yaw += c.n[0] * PI / 180 * dt;
+            o.n.talk = damp(o.n.talk, sat(c.n[1]), 4, dt);
+            if (c.n[2]) {
+              if (o.n.pose != PK_SIT) o.n.a = 0;
+              o.n.p.y += .46f;
+              o.n.pose = PK_SIT;
+              o.n.a = c.n[2] == 2 ? 1.f : sat(o.n.a + 1.5f * c.n[2] * dt);
+            }
+          }
         } else if (c.what == "stroll") {
           strolls = &c;
           static std::vector<std::array<vec3, 2>> was, off;
           static double slid = 0, went = 0;
-          if (was.size() != gShown.size()) was.assign(gShown.size(), {}), off = was, slid = went = 0;
+          static std::vector<Footwork> feet;
+          if (i == 0 || was.size() != gShown.size()) was.assign(gShown.size(), {}), off = was, feet.assign(gShown.size(), {}), slid = went = 0;
+          const float pace = std::max(0.f, c.n[0] + (t - c.a) * c.n[6]);
           for (size_t k = 0; k < gShown.size(); k++) {
             NpcS &o = gShown[k].n;
-            const float v = c.n[0] * (1 - .32f * smooth(.5f, 1.05f, gShown[k].l.age)), d = v / 60;
-            o.speed = v, o.phase += d * (v > 2.1f ? TAU / strideOf(v) : gaitRate(gShown[k].l)), o.p += yawDir(o.yaw) * d;
+            const int rig = gShown[k].rig;
+            const Look &l = gShown[k].l;
+            const float v = pace * (rig >= 0 || gShown[k].keepPace ? 1.f : 1 - .32f * smooth(.5f, 1.05f, l.age)), d = v * dt;
+            const float stride = rig >= 0 ? rocketCast.actor[rig].walk.stride : cycleOf(l, v);
+            const float rate = TAU / stride;
+            if (recordedWalk.on && rig < 0 && o.speed == 0 && v > 0)
+              o.phase = TAU * ((o.id % 5) & 1 ? .17f : .67f);
+            o.speed = v, o.phase += d * rate, o.p += yawDir(o.yaw) * d;
             o.p.y = ::W.ground(o.p.x, o.p.z, o.p.y + .3f).y;
-            const Skel s = walkSkel(o.p, o.yaw, o.phase, v, 0, 0, false, gShown[k].l, o.id);
+            if (rig >= 0) { gShown[k].rigTime += dt; continue; }
+            if (!measureWalk) continue;
+            Skel s = walkSkel(o.p, o.yaw, o.phase, v, 0, 0, false, l, o.id);
+            feet[k].fit(s, o, l, t);
+            const float duty = recordedWalk.on ? RecordedWalk::contact(RecordedWalk::running(v), stride / l.scale) : std::min(.62f, .84f / stride);
             for (int q = 0; q < 2; q++) {  // the lower of heel and ball, while it is on the ground
-              const vec3 an = s.j[q ? J_ANR : J_ANL], so = s.j[q ? J_SOR : J_SOL], f = norm(s.j[q ? J_TOER : J_TOEL] - an), heel = so - f * .06f, ball = so + f * .13f, at = heel.y < ball.y ? heel : ball;
+              const vec3 an = s.j[q ? J_ANR : J_ANL], so = s.j[q ? J_SOR : J_SOL], f = norm(s.j[q ? J_TOER : J_TOEL] - an), heel = so - f * (.06f * l.scale), ball = so + f * (.13f * l.scale), at = heel.y < ball.y ? heel : ball;
               vec3 &w = was[k][q];
               vec3 &sum = off[k][q];  // over the whole time it stands: from one picture to the next there is only what a float cannot tell so far from the origin
-              if (const float c = o.phase / TAU + (q ? 0 : .5f); c - floorf(c) > .03f && c - floorf(c) < .60f) sum += len(at - w) < .08f ? flat(at - w) : vec3{}, went += d;
+              if (const float c = o.phase / TAU + (q ? 0 : .5f); c - floorf(c) > .03f && c - floorf(c) < duty - .02f) sum += len(at - w) < .08f ? flat(at - w) : vec3{}, went += d;
               else slid += len(sum), sum = {};
               w = at;
             }
           }
-          if (i % 60 == 0) fprintf(stderr, "stroll: planted feet slide %.1f %% of the way\n", 100 * slid / std::max(1e-6, went));
+          if (measureWalk && went > 0 && i % 60 == 0) fprintf(stderr, "stroll: planted feet slide %.1f %% of the way\n", 100 * slid / went);
         } else if (c.what == "from" || c.what == "stand" || c.what == "towcam") {
           from = &c;
         } else if (c.what == "eye") {
@@ -4199,6 +4320,8 @@ struct Take {
         const vec3 f = yawDir(gShown[0].n.yaw);
         v = View();
         v.at = mid + vec3{0, .95f, 0}, v.eye = mid + f * strolls->n[2] + vec3{-f.z, 0, f.x} * strolls->n[1] + vec3{0, strolls->n[3], 0};
+        if (strolls->n[4] > 0) v.at.y = mid.y + strolls->n[4];
+        if (strolls->n[5] > 0) v.fov = strolls->n[5] * PI / 180;
       } else if (from) {
         const vec3 f = hero.veh >= 0 ? norm(flat(cars.v[hero.veh].fwd())) : yawDir(hero.yaw);
         v = View();
@@ -4291,6 +4414,9 @@ struct Take {
       for (auto &c : cue)
         if (c.what == "bench" && c.n[1] > 0 && getenv("GRIDLOCK_SAVES")) save((std::string(getenv("GRIDLOCK_SAVES")) + "/" + name + ".ppm").c_str(), w, h);
     }
+    clean = wasClean;
+    recordedWalk.on = hadMotion;
+    R.skin.on = hadSkin;
     if (mp4 && o) pclose(o);
     heard.done();
     if (!took.empty()) {

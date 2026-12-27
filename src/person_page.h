@@ -166,7 +166,7 @@ struct PersonPage {
     const vec3 f{cosf(a), 0, sinf(a)}, rt = cross(vec3{0, 1, 0}, f);  // f: from him to the eye
     static Mesh m, wall;
     m.clear();
-    MB b(&m);
+    MB b(&m, true);
     if (wall.v.empty())
       ::sheet(wall, 24, 40, [](float u, float v) {  // floor and wall in one, without a corner
         const float q = v * 16, z = (u - .5f) * 26, R_ = 2.5f, e = 7 - q;

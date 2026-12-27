@@ -2566,6 +2566,7 @@ static vec2 darting(float t, int seed) {
   auto h = [&](float k) { const float a = sinf(i * k + seed * 7.13f) * 43.758f; return a - floorf(a); };
   return h(3.1f) < .45f ? vec2{0, 0} : vec2{(h(12.9898f) - .5f) * 1.3f, h(4.7f) < .3f ? -1.f : 0.f};
 }
+#include "recorded.h"
 static BodyIn moveBody(vec3 p, float yaw, const Move &m, const Look &L, float tm) {
   BodyIn b;
   const bool back = fabsf(m.dir) > 1.95f;
@@ -2646,7 +2647,10 @@ static Skel sized(Skel k, vec3 p, float s) {
 // ---- pedestrians ----
 // Metres one cycle of two steps covers: tall people take longer steps, old ones shorter. Radians of phase for a metre: gaitRate().
 static float gaitOf(const Look &L) { return TAU / 4.75f * (1 + 1.3f * (L.scale - 1)) * (1 - .17f * smooth(.5f, 1.05f, L.age)) * (.96f + .08f * fmodf(L.seed * .47f, 1)); }
-static float cycleOf(const Look &L, float v) { return v > 2.1f ? strideOf(v) : gaitOf(L); }
+static float cycleOf(const Look &L, float v) {
+  if (recordedWalk.on) return lerp(gaitOf(L), strideOf(v), RecordedWalk::running(v));
+  return v > 2.1f ? strideOf(v) : gaitOf(L);
+}
 static float gaitRate(const Look &L) { return TAU / gaitOf(L); }
 // Where the wrists go when arms are folded: the right hand on the left upper arm, the left one under the right elbow. girth: how far his front stands out.
 static float girthOf(const Look &L) { return (torso(.22f, L.fem).y * 1.07f + L.belly * .06f) * L.bulk + (L.topT == 5 ? .022f : .010f); }
@@ -2654,8 +2658,8 @@ static vec3 foldAt(int q, vec3 ch, vec3 rt, vec3 f, float girth) {
   return q ? ch - rt * .050f + f * (girth + .085f) - vec3{0, .120f, 0} : ch + rt * .050f + f * (girth + .035f) - vec3{0, .185f, 0};
 }
 // Pose from a walk phase. react throws the hands up (0..1), cheer celebrates, sit folds the legs.
-static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, float cheer, bool sit, const Look &L, int seed, bool armed = false) {  // armed: something in the right hand, so no pose for idle hands
-  if (speed > 2.1f && !sit) {
+static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, float cheer, bool sit, const Look &L, int seed, bool armed = false, float panic = 0) {  // armed: something in the right hand, so no pose for idle hands
+  if (speed > 2.1f && !sit && !recordedWalk.on) {
     Move m;
     m.phase = phase;
     m.speed = speed;
@@ -2667,8 +2671,8 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
   const int kind = seed % 5;
   const Bearing bg(L);
   b.shW = L.fem ? .158f : .185f;
-  // the phase runs gaitRate() per metre, so a planted foot travels back exactly as fast as the body moves on
-  const float per = gaitOf(L) / sc, duty = .62f, c0 = phase / TAU;
+  // Use the same distance per cycle as the pedestrian following the street.
+  const float per = cycleOf(L, speed) / sc, duty = .62f, c0 = phase / TAU;
   float cyc = c0 - floorf(c0), sw = cosf(TAU * cyc);
   float lat = (L.fem ? .062f : .082f) * bg.wide;
   float hh = lerp(.950f, .917f - .030f * cosf(2 * TAU * (cyc - .06f)), st) - .085f * react - .009f * bg.stoop + .001f * idle, wt = idle * (sit ? 0 : standOn(tm, seed)),
@@ -2687,6 +2691,7 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
   if (sit) {
     Ground g = W.ground(p.x + F.x * .5f, p.z + F.z * .5f, p.y - .05f);
     float gy = std::max(g.y, p.y - .52f) - p.y;
+    if (recordedWalk.on) gy /= sc;  // the seat height stays fixed when the skeleton is scaled
     b.pelvis = p + U * .115f - F * .02f;
     const float lean[] = {.16f, .50f, .22f, .12f, .10f};
     b.spine = norm(U + F * lean[kind] + R_ * (.03f * sinf(seed * 1.3f)));
@@ -2726,6 +2731,18 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
       (q ? b.upR : b.upL) = up;
       (q ? b.kneeR : b.kneeL) = F + R_ * (o * .10f);
     }
+  const auto walk = recordedWalk.sample(L, cyc, st * lerp((1 - sat(react)) * (1 - cheer), 1.f, RecordedWalk::running(speed)), speed);
+  RecordedWalk::body(walk, b, p, F, L, bg, cyc, per);
+  if (idle > 0 && recordedActions.active()) {
+    // Keep the different resting poses and seat heights. Take the small
+    // turns of the shoulders and head from a different time for each person.
+    auto rest = recordedActions.sample(sit ? 3 : 1, L.fem, gTime + (seed % 113) * 1.71f);
+    const float w = idle * (1 - sat(react)) * (1 - cheer);
+    auto axis = [&](int j) { vec3 v = rest.v[j]; return F * v.x + U * v.y + R_ * v.z; };
+    b.spine = norm(lerp(b.spine, axis(RecordedWalk::BACK), .34f * w));
+    b.shR = norm(lerp(b.shR, axis(RecordedWalk::SHOULDERS), .65f * w));
+    b.look = norm(lerp(b.look, axis(RecordedWalk::GAZE), .55f * w));
+  }
   vec3 ch = b.pelvis + b.spine * .36f + norm(b.spine + U * .5f) * .085f, hd = b.pelvis + b.spine * .36f + U * .305f + F * .03f;
   const bool idler = !L.hold && !armed;
   bool pock = !L.bag && idler && (L.topT == 1 || L.topT == 5 || (L.topT == 2 && seed % 3 == 0)) && kind < 3;
@@ -2759,13 +2776,17 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
         el = out * .4f - F;
       }
     }
-    const vec3 swung = h, bow = el;
+    const bool freeArm = (!pock || walk.run > 0) && (q ? !load && !armed : !L.hold);
+    if (freeArm) RecordedWalk::arm(walk, b, F, q, bg, fat, h, el, pm);
+    const vec3 swung = h, bow = el, palm = pm;
     if (pock) {  // the pouch of a hoodie, the pockets of a jacket
       const float y = L.topT == 1 ? .070f : .030f;
       const vec3 w = torso(y, L.fem) * (L.bulk * (L.topT == 5 ? 1.14f : 1.06f));
       h = b.pelvis + b.spine * y + (L.topT == 1 ? out * (w.x * .60f) + F * (w.y * .74f + L.belly * .05f) : out * (w.x * .84f) + F * (w.y * .46f));
       el = -F * .8f + out;
-      pm = -out * .07f, hid |= 1 << q;
+      pm = -out * .07f;
+      if (walk.run < .1f) hid |= 1 << q;
+      h = lerp(h, swung, walk.run), el = lerp(el, bow, walk.run), pm = lerp(pm, palm, walk.run);
     } else if (still > 0 && !sit && idler && (L.bag < 2 || L.bag == 4)) {
       const vec3 low = b.pelvis;
       if (bg.stoop > .3f && kind == 1) {  // hands behind the back
@@ -2798,6 +2819,11 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
       }
     }
     if (still < 1 && !pock && !sit && idler) h = lerp(swung, h, still), el = lerp(bow, el, still), b.palm[q] = still;
+    if (freeArm && !pock && walk.weight > 0) {
+      // Turn the wrist with the arm as a walker stops and folds his arms.
+      pm = lerp(palm, pm, still);
+      b.palm[q] = std::max(still, walk.weight);
+    }
     if (L.hold == 1 && !q) {
       h = hd + callAt(out, F);
       pm = -out * .07f;
@@ -2838,12 +2864,17 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
       h = lerp(h, t, cheer);
       el = lerp(el, F * .25f + out - U * .4f, cheer);
     }
+    if (panic > 0) {
+      h = lerp(h, shoulderAt(b, q) + F * .16f + U * (.34f + .05f * sinf(gTime * 14 + q * 2 + seed)) + out * .10f, panic);
+      el = lerp(el, out - U * .5f, panic);
+      hid &= ~(1 << q);
+    }
     (q ? b.haR : b.haL) = h;
     (q ? b.elbR : b.elbL) = el;
     (q ? b.pmR : b.pmL) = pm;
   }
   const bool folded = !sit && idler && (L.bag < 2 || L.bag == 4) && kind == 2 && seed % 3 && !pock, loose = !sit && (sunk || kind == 4 || folded);
-  b.sunk = (pock ? 1 : loose ? still : 0) * (1 - sat(react)) * (1 - cheer);
+  b.sunk = (pock ? 1 - walk.run : loose ? still : 0) * (1 - sat(react)) * (1 - cheer);
   Skel k = solveBody(b);
   if (react < .02f && cheer < .02f) k.hid = hid;
   if (sc != 1)

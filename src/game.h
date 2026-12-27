@@ -110,6 +110,8 @@ struct Game {
     R.makeNoise();
     show(.1f);
     R.init(show);
+    recordedWalk.load();
+    if (recordedWalk.on) recordedActions.load();
     if (bodyKit.load(); bodyKit.on) {
       UARM = .268f, FARM = .256f, SHOULDER = .047f, BROAD = .957f;
       std::vector<std::pair<int, const uint8_t *>> map;
@@ -1082,7 +1084,7 @@ struct Game {
     lanternLights(v.eye);
     static Mesh m;
     m.clear();
-    MB b(&m);
+    MB b(&m, true);
     const Snap &s = shown;
     if (!gTown.on) Kit::westLive(b, v.eye);
     laps.to("draw: player");
@@ -1090,7 +1092,7 @@ struct Game {
       static Mesh h;
       static GpuMesh him;
       h.clear();
-      MB q(&h);
+      MB q(&h, true);
       R.thin = gBeamThin;
       if (gBeamThin < 4) player.draw(q, s, v), him.upload(h, true), R.inst(&him, mat4());
       R.thin = 0;

@@ -36,6 +36,8 @@ struct Bench {
     R.sharpness(1), R.lite = false, R.least = 1, R.budget = 1e6f, R.calm = 0;
     if (own) pc = Pacer(), pc.screen(beat), pc.tell(!crisp);  // the stop before must not decide how this one begins
     R.spent.clear();
+    R.bodyCalls = 0;
+    R.skin.meshes = R.skin.poses = R.skin.oldBytes = R.skin.bodies = R.skin.native = 0;
     for (double &q : R.tris) q = 0;
     for (auto &p : Cost::part) p.now = p.sum = p.worst = 0;
     ear = std::thread([this] {  // nobody listens, but it takes its share of the processor
@@ -137,7 +139,10 @@ struct Bench {
     o += fmt("\"over\":%.3f,\"bycard\":%.3f,\"calls\":%.0f,\"runs\":%.0f,\"ktris\":%.0f,\"sent\":%.0f,\"meshMB\":%.0f,\"usedMB\":%d,\"near\":%d,\"far\":%d,\"people\":%d,\"cars\":%d,\"sound\":[%.2f,%.2f],", over / n, byCard / n, calls / n, runs / n, tris / n / 1e3,
              sent / n / 1024, Cost::held / 1048576., (total - left) / 1024, live, seen, people, driven, sound / std::max(.01, heard) * 100, loud * 1000);
     if (own) o += fmt("\"sharp\":%.2f,\"everybeat\":%.2f,\"resized\":%d,\"lite\":%.2f,", sharp / n, each1 / n, turns, poor / n);
-    o += "\"parts\":{";
+    size_t resident = 0;
+    for (auto &m : R.skin.resident) resident += m->bytes;
+    o += fmt("\"bodyCalls\":%.2f,\"skin\":{\"draws\":%.2f,\"rocket\":%.2f,\"poseBytes\":%.0f,\"newMeshBytes\":%.0f,\"replacedBytes\":%.0f,\"residentBytes\":%zu,\"outputBytes\":%zu},\"parts\":{",
+             R.bodyCalls / n, R.skin.bodies / n, R.skin.native / n, R.skin.poses / n, R.skin.meshes / n, R.skin.oldBytes / n, resident, R.skin.capacity);
     std::vector<Cost::Part> p = Cost::part;
     std::sort(p.begin(), p.end(), [](const Cost::Part &a, const Cost::Part &b) { return a.sum > b.sum; });
     bool first = true;

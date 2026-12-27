@@ -752,9 +752,139 @@ struct Wardrobe {
   const Look &operator[](int i) const { return l[i & (N - 1)]; }
 };  // worn: when somebody last had it on, so that a replay finds it
 static Wardrobe gWardrobe;
+#include "rocket_cast.h"
+// The street can turn or stop under a stride. Remember where the shoe
+// would lie flat, so the heel and ball can still roll over that spot.
+// Only for nearby poses. A cut, rewind or new occupant forgets both feet.
+struct Footwork {
+  struct Shoe {
+    vec3 at{}, dir{};
+    float pitch = 0, lift = 0;
+  } foot[2], from;
+  vec3 last{}, offset[2]{}, velocity[2]{};
+  float time = 0, swing[2]{}, progress = 0, launch = 0;
+  int who = -1, stepping = -1;
+  bool slow = false;
+
+  void fit(Skel &k, const NpcS &n, const Look &l, float now) {
+    if (!recordedWalk.on || (n.pose != PK_NONE && n.pose != PK_RUN) || n.hold == HD_RIDE || n.hold == HD_DANCE ||
+        n.hold == HD_DIVE || n.hold == HD_LIMP || n.react > .1f || n.cheer > .02f) {
+      who = -1;
+      return;
+    }
+    const float sc = l.scale, dt = clampf(now - time, 0, .15f);
+    const vec3 F = yawDir(n.yaw), U{0, 1, 0}, R = cross(F, U);
+    const bool reset = who != n.id || now < time || now - time > .15f || len(n.p - last) > .14f + dt * 8;
+    const bool small = n.speed < (!reset && slow ? .66f : .55f);
+    launch = reset ? 1 : small ? 0 : sat(launch + dt * 5);
+    const float duty = RecordedWalk::contact(RecordedWalk::running(n.speed), cycleOf(l, n.speed) / sc);
+    vec3 pole[2];
+    if (reset || !small) stepping = -1;
+    for (int q = 0; q < 2; q++) {
+      const int h = q ? J_HIPR : J_HIPL;
+      const vec3 a = k.j[h + 2], d = norm(k.j[q ? J_TOER : J_TOEL] - a), dir = norm(flat(d));
+      pole[q] = k.j[h + 1] - (k.j[h] + a) * .5f + F * .012f;
+      const vec3 at = k.j[q ? J_SOR : J_SOL] + (d - dir) * ((d.y < 0 ? .13f : -.06f) * sc);
+      Shoe next{flat(at), dir, atan2f(d.y, dot(d, dir)), std::max(0.f, at.y - n.p.y)};
+      float c = n.phase / TAU + (q ? 0 : .5f);
+      c -= floorf(c);
+      const float air = smooth(duty, .98f, c);
+      Shoe &s = foot[q];
+      if (reset) {
+        s = next;
+        offset[q] = velocity[q] = {};
+      } else if (!small) {
+        // A new landing takes the position from the clip. During the
+        // swing, give back any correction made on the previous support.
+        if (slow || (air == 0 && swing[q] == 0)) offset[q] = s.at - next.at;
+        if (air == 0 && swing[q] > 0 && !slow) offset[q] = {};
+        const float limit = sc * .19f;
+        if (air == 0 && len(offset[q]) > limit) offset[q] = norm(offset[q]) * limit;
+        next.at += offset[q] * (1 - air);
+        if (launch < 1) {
+          next.at = lerp(s.at, next.at, launch);
+          next.pitch = lerp(s.pitch, next.pitch, launch);
+          next.lift = lerp(s.lift, next.lift, launch);
+        }
+        float turn = sat((air - swing[q]) / std::max(.001f, 1 - swing[q]));
+        if (dot(s.dir, dir) > .6f && !(air == 0 && swing[q] > 0)) next.dir = norm(lerp(s.dir, dir, turn));
+        if (dt > 0) velocity[q] = (next.at - s.at) / dt;
+        s = next;
+      }
+      swing[q] = air;
+    }
+    if (small && !reset && dt > 0) {
+      // Take short alternating steps to gather the feet or turn in place.
+      // The supporting shoe stays put while the other crosses the ground.
+      const vec3 lead = flat(n.p - last) * (.14f / dt);
+      Shoe aim[2];
+      float worst = .072f * sc;
+      int take = -1;
+      for (int q = 0; q < 2; q++) {
+        vec3 out = R * (q ? 1.f : -1.f);
+        bool back = q == ((n.id % 5) & 1);
+        aim[q].at = flat(n.p) + lead + (F * (back ? -.015f : .06f) + out * (l.fem ? .085f : .105f)) * sc;
+        aim[q].dir = norm(F + out * (back ? .16f : .36f));
+        Shoe &s = foot[q];
+        float error = len(s.at - aim[q].at) + .15f * len(s.dir - aim[q].dir) + 4 * s.lift;
+        if (error > worst) worst = error, take = q;
+        if (q != stepping) {
+          s.pitch = damp(s.pitch, 0, 11, dt);
+          s.lift = std::max(0.f, s.lift - dt * .6f);
+        }
+      }
+      if (stepping < 0 && take >= 0) stepping = take, from = foot[take], progress = 0;
+      if (stepping >= 0) {
+        Shoe &s = foot[stepping], goal = aim[stepping];
+        progress = sat(progress + dt * 4.8f);
+        float w = smooth(0, 1, progress);
+        vec3 v = velocity[stepping];
+        if (len(v) > 2.f) v = norm(v) * 2.f;
+        s.at = lerp(from.at, goal.at, w) + v * (progress * (1 - progress) * (1 - progress) / 4.8f);
+        float start = atan2f(from.dir.z, from.dir.x);
+        s.dir = yawDir(start + wrapPi(atan2f(goal.dir.z, goal.dir.x) - start) * w);
+        s.pitch = from.pitch * (1 - w);
+        float lift = sinf(PI * progress);
+        s.lift = from.lift * (1 - w) + .042f * sc * lift * lift;
+        if (progress >= 1) stepping = -1;
+      }
+      for (int q = 0; q < 2; q++) if (q != stepping) velocity[q] = {};
+    }
+    slow = small, time = now, last = n.p, who = n.id;
+    float lower = 0;
+    for (int q = 0; q < 2; q++) {
+      const int h = q ? J_HIPR : J_HIPL;
+      const Shoe &s = foot[q];
+      vec3 d = s.dir * cosf(s.pitch) + U * sinf(s.pitch), up = U * cosf(s.pitch) - s.dir * sinf(s.pitch);
+      vec3 sole = s.at + U * (n.p.y + s.lift) + (s.dir - d) * ((s.pitch < 0 ? .13f : -.06f) * sc);
+      k.j[q ? J_SOR : J_SOL] = sole;
+      k.j[h + 2] = sole + up * (ANKLE * sc);
+      k.j[q ? J_TOER : J_TOEL] = k.j[h + 2] + d * (.15f * sc);
+      vec3 v = k.j[h] - k.j[h + 2];
+      float reach = (THIGH + SHIN - .005f) * sc;
+      float gap = v.y - sqrtf(std::max(.01f, reach * reach - dot(flat(v), flat(v)))) - lower;
+      lower += .5f * (gap + sqrtf(gap * gap + .0001f));
+    }
+    for (int j : {J_PELVIS, J_HIPL, J_HIPR, J_CHEST, J_NECK, J_HEAD, J_LOOK, J_SHL, J_SHR, J_ELL, J_ELR, J_HAL, J_HAR, J_PML, J_PMR})
+      k.j[j].y -= std::min(lower, .09f * sc);
+    for (int q = 0; q < 2; q++) {
+      int h = q ? J_HIPR : J_HIPL;
+      vec3 was = k.j[h + 2];
+      k.j[h + 1] = ik2(k.j[h], k.j[h + 2], THIGH * sc, SHIN * sc, pole[q]);
+      k.j[q ? J_TOER : J_TOEL] += k.j[h + 2] - was;
+      k.j[q ? J_SOR : J_SOL] += k.j[h + 2] - was;
+    }
+  }
+};
 struct Shown {
   NpcS n;
   Look l;
+  int action = 0;
+  Skel sample{};
+  int rig = -1;
+  bool keepPace = false;
+  float rigTime = 0;
+  Footwork feet;
 };
 static std::vector<Shown> gShown;  // a line-up for pictures, see "folk" in linux/play.inc; empty in play
 
@@ -807,18 +937,50 @@ static float petSize(int id) {
 static int heldBy(const NpcS &n, const Look &L) { return L.hold == 1 && (n.hold == HD_CALL || n.hold == HD_TEXT) ? HD_NONE : n.hold; }  // nobody has a second phone
 static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
   if (n.hold == HD_DIVE) return clipSkel(n.p, n.yaw, CL_ROLL, n.a, L);
-  if (n.pose == PK_SIT && n.a < .98f) {
-    vec3 f = yawDir(n.yaw), g = n.p + f * ((n.b < 0 ? -.55f : .55f) * (1 - n.a));
-    g.y = std::max(W.ground(g.x, g.z, n.p.y + .05f).y, n.p.y - .52f);
-    return blendSkel(walkSkel(g, n.yaw, n.phase, 0, 0, 0, false, L, n.id), walkSkel(n.p, n.yaw, n.phase, 0, n.react, n.cheer, true, L, n.id), smooth(0, 1, n.a));
-  }
   Skel k = npcSkel(n, L, s);
-  if (n.pose == PK_SIT)
-    for (int h : {(int)J_HIPL, (int)J_HIPR})
-      if (float g = W.ground(k.j[h + 2].x, k.j[h + 2].z, n.p.y).y + .085f - k.j[h + 2].y; g > .005f && g < .5f) {
+  if (n.pose == PK_SIT && (recordedWalk.on || n.a >= 1))
+    for (int h : {(int)J_HIPL, (int)J_HIPR}) {
+      float g = W.ground(k.j[h + 2].x, k.j[h + 2].z, n.p.y).y + (recordedWalk.on ? ANKLE * L.scale : .085f) - k.j[h + 2].y;
+      if (g > .005f && g < .5f) {
         for (int q : {h + 2, (int)(h == J_HIPL ? J_TOEL : J_TOER), (int)(h == J_HIPL ? J_SOL : J_SOR)}) k.j[q].y += g;
         k.j[h + 1] = ik2(k.j[h], k.j[h + 2], THIGH * L.scale, SHIN * L.scale, yawDir(n.yaw) + vec3{0, .3f, 0});
       }  // feet up on a step
+    }
+  if (n.pose == PK_SIT && n.a < 1) {
+    const bool front = recordedWalk.on && n.b >= 0;
+    vec3 f = yawDir(n.yaw), g = n.p + f * ((n.b < 0 ? -.55f : .55f) * (front ? 1 : 1 - n.a));
+    g.y = std::max(W.ground(g.x, g.z, n.p.y + .05f).y, n.p.y - .52f);
+    const Skel stand = walkSkel(g, n.yaw, n.phase, 0, 0, 0, false, L, n.id), seat = k;
+    float t = smooth(0, 1, n.a);
+    k = blendSkel(stand, seat, t);
+    if (!front) return k;  // picnic tables are approached from behind
+    // Bend forward as the weight comes off the seat. Set each foot
+    // separately, then bend the knees to reach it throughout the descent.
+    const vec3 up{0, 1, 0}, right = cross(f, up);
+    quat lean = qaxis(right, -.43f * sinf(t * PI));
+    vec3 hip = k.j[J_PELVIS];
+    for (int j : {J_CHEST, J_NECK, J_HEAD, J_LOOK, J_SHL, J_SHR, J_ELL, J_ELR, J_HAL, J_HAR, J_PML, J_PMR})
+      k.j[j] = hip + qrot(lean, k.j[j] - hip);
+    for (int q = 0; q < 2; q++) {
+      int h = q ? J_HIPR : J_HIPL;
+      float a = q ? smooth(.27f, .65f, n.a) : smooth(0, .32f, n.a);
+      vec3 lift = up * (.035f * sinf(PI * a));
+      const vec3 pole = k.j[h + 1] - (k.j[h] + k.j[h + 2]) * .5f;
+      for (int j : {h + 2, (int)(q ? J_TOER : J_TOEL), (int)(q ? J_SOR : J_SOL)})
+        k.j[j] = lerp(stand.j[j], seat.j[j], a) + lift;
+      vec3 was = k.j[h + 2];
+      k.j[h + 1] = ik2(k.j[h], k.j[h + 2], THIGH * L.scale, SHIN * L.scale, pole);
+      k.j[q ? J_TOER : J_TOEL] += k.j[h + 2] - was;
+      k.j[q ? J_SOR : J_SOL] += k.j[h + 2] - was;
+      // Sweep around the knee before resting the hand on the lap.
+      int arm = q ? J_SHR : J_SHL;
+      vec3 &hand = k.j[arm + 2], start = hand;
+      hand += (right * (q ? .10f : -.10f) + up * .096f) * (sinf(PI * t) * L.scale);
+      k.j[arm + 1] = ik2(k.j[arm], hand, UARM * L.scale, FARM * L.scale, k.j[arm + 1] - (k.j[arm] + start) * .5f);
+      k.j[q ? J_PMR : J_PML] += hand - start;
+    }
+    // Keep following the same gesture or held object as the weight shifts.
+  }
   if (n.pose == PK_RAGDOLL || n.pose == PK_FALLEN || n.pose == PK_COWER || n.pose == PK_PUNCH || n.pose == PK_HANDSUP || n.pose == PK_AIM) return k;
   const vec3 F = yawDir(n.yaw), U{0, 1, 0}, Rt{-F.z, 0, F.x};
   vec3 *j = k.j;
@@ -833,9 +995,9 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
     int a = q ? J_SHR : J_SHL;
     vec3 e = lerp(j[a + 2], h, w);
     j[a + 1] = ik2(j[a], e, UARM * sc, FARM * sc, pole);
-    j[a + 2] = e;
     int pm = q ? J_PMR : J_PML;
     j[pm] = lerp(j[pm] - j[a + 2] + e, e + palm, w);
+    j[a + 2] = e;
   };
   const int fr = left ? 0 : 1;
   vec3 lk = norm(j[J_LOOK] - j[J_HEAD]);
@@ -979,7 +1141,24 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
       default:
         break;
     }
-  if (n.talk > .05f && n.hold != HD_PAPER && n.hold != HD_CAMERA) {
+  if (n.talk > .01f && recordedActions.active() && !n.hold && !n.kit && !n.item && !L.hold && !L.bag && n.speed < 1.85f &&
+      n.react < .1f && n.cheer < .1f && n.clap < .05f) {
+    // Follow the recorded gestures with free hands. The game still decides
+    // who has the floor and where the speaker looks.
+    using W = RecordedWalk;
+    auto speak = recordedActions.sample(2, L.fem, t0 + (id % 113) * 1.71f);
+    auto axis = [&](int i) { vec3 v = speak.v[i]; return F * v.x + U * v.y + Rt * v.z; };
+    float weight = n.talk * smooth(1.85f, .5f, n.speed);
+    for (int q = 0; q < 2; q++) {
+      vec3 u = axis(W::ARM + q * W::SIDE), v = axis(W::FOREARM + q * W::SIDE);
+      vec3 reachAt = j[q ? J_SHR : J_SHL] + (u * UARM + v * FARM) * sc;
+      if (n.pose == PK_SIT) reachAt.y = lerp(reachAt.y, std::max(reachAt.y, j[J_PELVIS].y + .17f * sc), smooth(0, .8f, n.a));
+      int sh = q ? J_SHR : J_SHL;
+      vec3 pole = j[sh + 1] - (j[sh] + j[sh + 2]) * .5f;
+      reach(q, reachAt, weight, lerp(pole, (u - v) * .13f, weight), axis(W::PALM + q * W::SIDE) * (.07f * sc));
+    }
+    lk = norm(lerp(lk, axis(W::GAZE), .32f * weight));
+  } else if (n.talk > .05f && n.hold != HD_PAPER && n.hold != HD_CAMERA) {
     float t = t0 * 2.3f + id;
     for (int q = 0; q < 2; q++) {
       if ((q == fr && w > .3f) || (!q && L.hold) || (q && left)) continue;
@@ -3323,12 +3502,16 @@ struct Life {
   }
   // The phase that keeps the feet where they are while the body moves on.
   static void stride(Npc &n, float dt) {
+    if (recordedWalk.on && n.sp0 == 0 && n.sp > 0)
+      n.phase = TAU * ((n.id % 5) & 1 ? .17f : .67f);  // start on the foot carrying the weight
     const float v = n.sp, turned = fabsf(wrapPi(n.yaw - n.yaw0)), was = floorf(n.phase / PI);
-    n.phase += v < 2.1f && (n.mode != M_FLEE || v < 2) ? v * dt * gaitRate(n.look) : v * dt * TAU / strideOf(v);
+    n.phase += v * dt * TAU / cycleOf(n.look, v);
     n.yaw0 = n.yaw;
     n.acc = damp(n.acc, dt > 0 ? clampf((v - n.sp0) / dt * .30f, -1, 1) : 0, 7, dt), n.sp0 = v;
     n.turn = damp(n.turn, v < .4f && turned < 1 ? std::min(.42f, turned / dt * .30f) : 0, 7, dt);  // on the spot he turns in small steps
-    if (n.turn > .06f) n.phase += turned * 2.4f + n.turn * dt * 4;
+    // Footwork takes its own turning steps. Keep the first stride after
+    // the turn in phase with the distance actually travelled.
+    if (!recordedWalk.on && n.turn > .06f) n.phase += turned * 2.4f + n.turn * dt * 4;
     if (const float now = floorf(n.phase / PI); now != was && v > .3f && Snow::lies() && len(n.p - hero.p) < 32) Snow::foot(n.p, n.yaw, (int)now & 1, n.look.scale);
     if (n.phase > 1000 * TAU) n.phase -= 1000 * TAU;
   }
@@ -4483,7 +4666,7 @@ struct Life {
       o.p = n.p;
       o.yaw = n.yaw;
       o.phase = n.phase;
-      o.speed = std::max(n.sp, n.turn);
+      o.speed = recordedWalk.on ? n.sp : std::max(n.sp, n.turn);
       o.lean = (int8_t)lroundf(n.acc * 100);
       o.react = n.react;
       o.cheer = n.cheer;
@@ -4585,15 +4768,34 @@ struct Life {
       const Look &l = gWardrobe.out(o.look);
       int lod = q[k].d < 8.5f && k < 7 ? 0 : q[k].d < 25 && k < 30 ? 1 : 2;
       Skel sk = personSkel(o, l, s);
-      if (lod < 2) footing(sk, o, l, !lod);
+      if (lod < 2) {
+        static Footwork feet[NPC_N];
+        feet[q[k].i].fit(sk, o, l, s.t);
+        footing(sk, o, l, !lod);
+      }
       if (!lod) eyesOf(o, sk, s);
       drawPerson(b, sk, l, lod);
       gFace = {};
       fx.feet(sk, len(o.p - v.eye));
       if (q[k].d < 60 && (o.hold || o.kit)) carry(b, o, l, sk, s, lod == 0);
     }
-    for (const Shown &o : gShown) {
-      Skel sk = personSkel(o.n, o.l, s);
+    for (Shown &o : gShown) {
+      if (o.rig >= 0) {
+        rocketCast.actor[o.rig].draw(*b.out, 3 * o.rig, o.n.p, o.n.yaw, o.n.phase / TAU, o.action, o.rigTime);
+        continue;
+      }
+      Skel sk = o.action ? o.sample : personSkel(o.n, o.l, s);
+      if (!o.action) o.feet.fit(sk, o.n, o.l, s.t);
+      if (o.action == 3 || (!o.action && o.n.pose == PK_SIT)) {
+        b.st = S(0x755139, M_CLOTH, .8f);
+        const float h = o.action ? .485f * o.l.scale : .46f;
+        b.X = mAt(o.n.p - vec3{0, o.action ? 0.f : h, 0}, o.n.yaw);
+        b.box({.065f, h - .025f, 0}, {.235f, .025f, .29f});
+        b.st = S(0x283333, M_CLOTH, .6f);
+        for (float x : {-.11f, .24f})
+          for (float z : {-.23f, .23f}) b.box({x, h / 2 - .025f, z}, {.02f, h / 2 - .025f, .02f});
+        b.X = mat4();
+      }
       const float d = len(o.n.p + vec3{0, .9f, 0} - v.eye) * zoom;
       if (d < 25) footing(sk, o.n, o.l, d < 8.5f), eyesOf(o.n, sk, s);
       if (d < 58) drawPerson(b, sk, o.l, d < 8.5f ? 0 : d < 25 ? 1 : 2);

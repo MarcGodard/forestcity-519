@@ -148,6 +148,16 @@ struct BodyKit {
         d.id = id, d.d.assign((const int8_t *)&r[at], (const int8_t *)&r[at] + n * 3), at += n * 3;
         q.d.push_back(std::move(d));
       }
+      // Use the opening shape to find the lower lip, chin and lower teeth
+      // on the common mesh. The upper teeth stay with the head.
+      if (q.name == "head" || q.kind == K_TEETH) for (const Delta &d : q.d) if (d.id == S_OPEN) {
+        for (int i = 0; i < n; i++) {
+          if (q.bone[4*i] != B_HEAD || q.w[4*i] != 255) continue;
+          const int w = int(255 * smooth(.001f, .010f, -d.s * d.d[n+i]));
+          if (w) q.bone[4*i+1] = B_JAW, q.w[4*i+1] = w, q.w[4*i] -= w;
+        }
+      }
+      if (q.name == "m_tee" || q.name == "f_tee") sleeves(q);
       if (goes) follow(q, cage[goes - 1]);
       part.push_back(std::move(q));
     }
@@ -204,6 +214,28 @@ struct BodyKit {
     }
     for (Part &q : part) hemmed(q);
     return on = at == r.size() && !part.empty();
+  }
+  // The simulated T-shirts bunch into spikes under the arms even at rest.
+  // Ease those folds once, across the UV seam, before fitting the shirt.
+  static void sleeves(Part &q) {
+    const auto &idx = q.idx[0];
+    std::vector<int> count(q.p.size());
+    for (int v : idx) count[q.pi[v]]++;
+    const float arm = q.name == "f_tee" ? .147f : .17f;
+    for (size_t i = 0; i < q.p.size(); i++) {
+      vec3 p = q.p[i];
+      float k = smooth(.082f, .024f, fabsf(fabsf(p.z) - arm)) * smooth(.120f, .048f, fabsf(p.y - 1.255f));
+      q.zone[i] = (uint8_t)(63 + 192 * k);
+      q.ao[i] = (uint8_t)lerp(float(q.ao[i]), 235.f, .55f * k);
+    }
+    for (int step = 0; step < 6; step++) {
+      std::vector<vec3> sum(q.p.size(), vec3{});
+      for (size_t i = 0; i < idx.size(); i += 3)
+        for (int j = 0; j < 3; j++)
+          sum[q.pi[idx[i + j]]] += q.p[q.pi[idx[i + (j + 1) % 3]]] + q.p[q.pi[idx[i + (j + 2) % 3]]];
+      for (size_t i = 0; i < q.p.size(); i++)
+        if (count[i]) q.p[i] = lerp(q.p[i], sum[i] * (.5f / count[i]), (q.zone[i] - 63) * (.62f / 192));
+    }
   }
   // The drape left the hem of the coats in points: its line is drawn smooth, and the rows above it follow.
   template <class F>
@@ -416,6 +448,7 @@ struct Figure {
     uint8_t bands = 0;            // of a fire fighter's suit: 1 coat, 2 trousers
   };
   struct Level {
+    Skinning::Ref gpu;
     std::vector<vec3> p, n;
     std::vector<uint8_t> bone, w;
     std::vector<uint32_t> pi, i;
@@ -591,7 +624,11 @@ struct Figure {
       }
       for (vec3 &e : N) e = dot(e, e) > 1e-20f ? norm(e) : vec3{0, 1, 0};
       if (w.puff != 0)
-        for (int i = 0; i < np; i++) p[i] += (w.over ? norm(vec3{p[i].x, std::max(0.f, p[i].y - 1.32f), p[i].z}) : N[i]) * w.puff;
+        for (int i = 0; i < np; i++) {
+          float puff = w.puff;
+          if (P.kind == BodyKit::K_HAIR) puff *= smooth(0, 14, P.zone[i]);
+          p[i] += (w.over ? norm(vec3{p[i].x, std::max(0.f, p[i].y - 1.32f), p[i].z}) : N[i]) * puff;
+        }
       if (w.tuck > 0)
         for (int i = 0; i < np; i++) p[i] += N[i] * ((w.tuck < .8f ? -.040f : -.016f - w.puff) * smooth(w.tuck, w.tuck + .05f, P.p[i].y));
       if (w.cut > 0)  // the hem is where it is cut: whatever reaches over it ends there
@@ -601,7 +638,10 @@ struct Figure {
           if (P.zone[i] == 1) p[i] += N[i] * -.006f;
       if (back == (int)(&w - wear.data()))
         for (int i = 0; i < np; i++) p[i] = {.036f + .004f - (p[i].x - .036f), p[i].y - .22f * (p[i].x - .036f), -p[i].z}, N[i] = {-N[i].x, N[i].y, -N[i].z};
-      if (P.kind == BodyKit::K_TEETH) o.teeth[0] = (int)p0, o.teeth[1] = (int)p0 + np;
+      if (P.kind == BodyKit::K_TEETH) {
+        o.teeth[0] = (int)p0, o.teeth[1] = (int)p0 + np;
+        for (int i = 0; i < np; i++) p[i].x -= .006f;  // behind the lips even on the flatter faces
+      }
       if (P.kind == BodyKit::K_EYES) o.eye[0] = (int)v0, o.eye[1] = (int)v0 + nv;
       o.n.insert(o.n.end(), N.begin(), N.end());
       o.bone.insert(o.bone.end(), P.bone.begin(), P.bone.begin() + np * 4), o.w.insert(o.w.end(), P.w.begin(), P.w.begin() + np * 4);
@@ -657,11 +697,67 @@ struct Figure {
     }
     o.ready = true;
   }
-  void draw(MB &m, const Skel &s, int q, const float *now, int hid = 0) {  // now: blink, open, smile, purse, brows, fists left and right, hands round something left and right
+  static Skinning::Ref upload(const Level &o) {
+    // Gather changes by position so the shader can read them in one pass.
+    // Only folded cloth needs to look up the other two corners of a triangle.
+    struct Point {
+      int shapes = 0, edges = 0, at = 0, neighbour = 0;
+      float loose = 0;
+    };
+    std::vector<Point> point(o.p.size());
+    for (const auto &f : o.face)
+      for (const auto &d : f.d) point[d.first].shapes++;
+    for (const auto &e : o.loose) point[e.p].loose = e.off;
+    for (const auto &c : o.cloth)
+      for (uint32_t i = c.i; i < c.j; i++) point[o.pi[o.i[i]]].edges++;
+    int count = 0;
+    for (auto &p : point) {
+      p.at = count;
+      count += p.shapes + p.edges;
+      if (p.edges) p.neighbour = count, count += 3;
+    }
+    std::vector<vec4> detail(count);
+    std::vector<Skinning::Vertex> v(o.v.size());
+    for (size_t i = 0; i < v.size(); i++) {
+      const int k = o.pi[i];
+      const Point &p = point[k];
+      Skinning::Vertex &a = v[i];
+      a.p = o.p[k], a.n = o.n[k], a.uv = o.v[i].uv;
+      memcpy(a.c, o.v[i].c, 4), memcpy(a.m, o.v[i].m, 4);
+      memcpy(a.joint, &o.bone[k * 4], 4), memcpy(a.weight, &o.w[k * 4], 4);
+      float kind = (int)i >= o.eye[0] && (int)i < o.eye[1] ? 1 : k >= o.teeth[0] && k < o.teeth[1] ? 2 : 0;
+      a.detail = {float(p.at), float(p.shapes + 16 * p.edges), p.loose, kind};
+      if (p.edges) {
+        const auto four = [](const uint8_t *b, float w) { return vec4{b[0]*w, b[1]*w, b[2]*w, b[3]*w}; };
+        detail[p.neighbour] = {a.p.x, a.p.y, a.p.z, p.loose};
+        detail[p.neighbour + 1] = four(a.joint, 1);
+        detail[p.neighbour + 2] = four(a.weight, 1 / 255.f);
+      }
+    }
+    for (const auto &f : o.face)
+      for (const auto &d : f.d) detail[point[d.first].at++] = {d.second.x, d.second.y, d.second.z, float(f.id)};
+    for (const auto &c : o.cloth)
+      for (uint32_t i = c.i; i < c.j; i += 3) {
+        const auto at = [&](int k) -> Point & { return point[o.pi[o.i[i + k % 3]]]; };
+        for (int k = 0; k < 3; k++) detail[at(k).at++] = {float(at(k+1).neighbour), float(at(k+2).neighbour), 0, 0};
+      }
+    return R.skin.upload(v, o.i, detail);
+  }
+  void draw(MB &m, Skel s, int q, const float *now, int hid = 0) {  // now: blink, open, smile, purse, brows, fists left and right, hands round something left and right
     if (!l[q].ready) make(q);
-    const Level &o = l[q];
+    Level &o = l[q];
+    // Keep the small triangles of folded cloth precise even miles from the origin.
+    const vec3 centre = s.j[J_PELVIS];
+    for (vec3 &p : s.j) p = p - centre;
     BodyKit::M B[BodyKit::B_N];
     BodyKit::bones(s, fem, grown, B);
+    if (now && now[1] > 0) {
+      // Hinge just in front of the ear in the standing mesh. Lip shapes
+      // supply the smaller movements around this turn.
+      const float a = .18f * now[1], c = cosf(a), t = sinf(a);
+      const vec3 pivot{.044f, 1.575f, 0}, x{c, -t, 0}, y{t, c, 0};
+      B[BodyKit::B_JAW] = B[BodyKit::B_HEAD] * BodyKit::fr(x, y, {0, 0, 1}, pivot - x * pivot.x - y * pivot.y);
+    }
     for (int h = 0; h < 2; h++)
       if (hid >> h & 1) {  // in a pocket: drawn as a point at the wrist
         const vec3 w = s.j[h ? J_HAR : J_HAL];
@@ -669,13 +765,30 @@ struct Figure {
         for (int e = 0; e < 12; e++) m[e] *= .02f;
         for (int e = 0; e < 3; e++) m[12 + e] = (&w.x)[e] * .98f + m[12 + e] * .02f;
       }
+    const vec3 *j = s.j, trunk = norm(j[J_CHEST] - j[J_PELVIS]), tl = norm(j[J_KNL] - j[J_HIPL]), tr = norm(j[J_KNR] - j[J_HIPR]);
+    const bool bent = std::max(dot(tl, trunk), dot(tr, trunk)) > -.62f, up = std::max(dot(norm(j[J_ELL] - j[J_SHL]), trunk), dot(norm(j[J_ELR] - j[J_SHR]), trunk)) > -.1f;
+    if (m.animated && ::R.skin.on) {
+      if (!o.gpu) o.gpu = upload(o);
+      vec4 *a = ::R.skin.add(o.gpu, ::R.thin, centre, B, BodyKit::B_N);
+      if (now) {
+        a[0] = {now[0], now[1], now[2], now[3]};
+        a[1] = {now[4], now[5], now[6], now[7]};
+      }
+      a[2] = {now ? now[8] : 0, gFace.side * .15f, gFace.up * .07f, float(bent)};
+      const auto put = [](vec3 p, float w) { return vec4{p.x, p.y, p.z, w}; };
+      a[3] = put(j[J_HEAD], float(bent || up));
+      a[4] = put(j[J_HIPL], grown), a[5] = put(j[J_KNL] - j[J_HIPL], mix[BodyKit::S_HEAVY] * .020f);
+      a[6] = put(j[J_HIPR], 0), a[7] = put(j[J_KNR] - j[J_HIPR], 0);
+      a[8] = put(centre, 0);
+      return;
+    }
     static std::vector<vec3> P, N, R;
     P.resize(o.p.size()), N.resize(o.p.size());
     const vec3 *src = o.p.data();
     if (now && !o.face.empty()) {
       R = o.p;
       for (const auto &f : o.face)
-        if (const float k = now[f.id]; k != 0)
+        if (const float k = now[f.id] * (f.id == 1 ? .65f : 1.f); k != 0)
           for (const auto &d : f.d) R[d.first] += d.second * k;
       src = R.data();
     }
@@ -694,8 +807,6 @@ struct Figure {
       const vec3 e{a[0] * n.x + a[3] * n.y + a[6] * n.z, a[1] * n.x + a[4] * n.y + a[7] * n.z, a[2] * n.x + a[5] * n.y + a[8] * n.z};
       N[i] = e * (1 / sqrtf(std::max(1e-12f, dot(e, e))));
     }
-    const vec3 *j = s.j, trunk = norm(j[J_CHEST] - j[J_PELVIS]), tl = norm(j[J_KNL] - j[J_HIPL]), tr = norm(j[J_KNR] - j[J_HIPR]);
-    const bool bent = std::max(dot(tl, trunk), dot(tr, trunk)) > -.62f, up = std::max(dot(norm(j[J_ELL] - j[J_SHL]), trunk), dot(norm(j[J_ELR] - j[J_SHR]), trunk)) > -.1f;
     if (bent)
       for (const auto &e : o.loose) {
         vec3 &p = P[e.p];
@@ -726,7 +837,7 @@ struct Figure {
     auto &to = *m.out;
     const uint32_t b = (uint32_t)to.v.size();
     to.v.insert(to.v.end(), o.v.begin(), o.v.end());
-    for (size_t i = 0; i < o.v.size(); i++) to.v[b + i].p = P[o.pi[i]], to.v[b + i].n = N[o.pi[i]];
+    for (size_t i = 0; i < o.v.size(); i++) to.v[b + i].p = centre + P[o.pi[i]], to.v[b + i].n = N[o.pi[i]];
     if (gFace.side != 0 || gFace.up != 0)
       for (int i = o.eye[0]; i < o.eye[1]; i++) to.v[b + i].uv = to.v[b + i].uv - vec2{gFace.side * .15f, gFace.up * .07f};
     const size_t k = to.i.size();
