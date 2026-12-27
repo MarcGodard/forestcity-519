@@ -227,7 +227,7 @@ struct Hud {
   struct Box {
     float x, y, w, h;
   };
-  std::vector<Box> busy, was;  // busy: what the HUD has covered this frame, so that speech keeps clear of it
+  std::vector<Box> busy, was, speechBoxes;  // busy: what the HUD has covered this frame, so that speech keeps clear of it
   static vec4 C(unsigned h, float a = 1) { return Ink::C(h, a); }
   static Fx ol(float w, unsigned c = Ink::NIGHT, float drop = 0) {
     Fx f;
@@ -1568,6 +1568,7 @@ struct Hud {
         if (::W.ray(to, td / L, L) < L - .5f) continue;
       }
       held.push_back({x, y, q.w, h + 8});
+      if (!stamps.pending.empty() || stamps.old) speechBoxes.push_back(held.back());  // never in was, or the speaker hides himself next frame
       shown_++;
       Ink::Dim d(ink, q.a);
       ink.shade(x, y + 2, q.w, h, h * .4f, 5, C(0, .35f));
@@ -1592,7 +1593,7 @@ struct Hud {
     const float H = ink.H, X = ink.W * .5f;
     helpA = damp(helpA, help ? 1.f : 0.f, 14, dt);
     was.swap(busy);
-    busy.clear();
+    busy.clear(), speechBoxes.clear();
     int g = guide(s.mode, s.veh);
     if (g != guideWas) {
       modeT = 0;

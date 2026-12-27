@@ -769,6 +769,7 @@ struct Places {
         vec3 p = onLand(TAPES[i]);
         if (fabsf(p.y - hero.p.y) < 25) gDash.blip(p, PICK_COL[PU_TAPE], BI_DOT);
         if (up && near2(p, hero.p, reach + .2f, 2.6f)) {
+          stamps.earn(Stamps::TAPE);
           tape[i] = true;
           tapes++;
           pay(50 + 5 * tapes);
@@ -971,6 +972,7 @@ struct Places {
     sk8.last.pts = (long)(flyD * 40);
     sk8.last.ev = {{fly0, 0}, {recd.count - 84, 3}};
     if (!jump[fly]) {
+      stamps.earn(Stamps::LEAP);
       jump[fly] = true;
       jumps++;
       long d = 500 + 100 * jumps;

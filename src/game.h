@@ -289,6 +289,7 @@ struct Game {
   }
   // One 120 Hz step of the whole world.
   void tick(bool control) {
+    stamps.live = control && mode == PLAY && Cards::here();
     Cost::Laps laps;
     laps.to("tick: player, keys");
     Input none;
@@ -387,6 +388,8 @@ struct Game {
     mendInTime();
     nobodys();
     sane();
+    if (stamps.live) stamps.step(DT);
+    stamps.live = false;
     laps.to("tick: snapshot for replay");
     prev = cur;
     cur = Snap();

@@ -1474,6 +1474,7 @@ inline void Stories::finish() {
   tale::Memory m = r.m;
   for (auto n = m.note.begin(); n != m.note.end();) n = n->first.compare(0, 5, "paid-") ? std::next(n) : m.note.erase(n);
   m.done = r.ch.key, m.n = r.c + 1, m.day = gEnv.day, m.told = false;
+  if (m.over()) stamps.earn(Stamps::STORY);
   if (r.story.again && m.over()) m.n--, m.done = m.n ? r.story.chapter[m.n - 1].key : "", m.note.clear(), m.told = true;
   long pay = 0;
   for (auto &w : r.ch.reward) {

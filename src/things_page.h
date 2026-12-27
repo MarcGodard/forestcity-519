@@ -1,15 +1,17 @@
-// ---- the page GEAR of the menu, also by I on foot: what he can put on (gear.h), and the album of cards (cards.h) ----
+// ---- the page GEAR of the menu, also by I on foot: what he can put on (gear.h), the album of cards and the stamp book ----
 struct ThingsPage {
-  int tab = 0, row = 0, at = 0;  // tab 0 things, 1 cards; at: the card, N the one that shows him
+  int tab = 0, row = 0, at = 0, stamp = 0;  // tab 0 things, 1 cards, 2 stamps; at: the card, N the one that shows him
   int sip = 0;                   // in the save: the day after the last hot coffee
   std::string note;
   mutable float swapX = 0;  // right of it a click is A D
-  bool self() const { return tab && at == Cards::N; }
+  bool self() const { return tab == 1 && at == Cards::N; }
   void open() {
     note.clear(), sure = 0;
     if (swap()) tab = 0;
     else if (Cards::here() && cards.bright) tab = 1, at = cards.last;
-    else if (!cards.have || !Cards::here()) tab = 0;
+    else if (Cards::here() && stamps.bright) tab = 2, stamp = stamps.last;
+    else if (!Cards::here() || (tab == 1 && !cards.have)) tab = 0;
+    stamps.bright = false;
     cards.bright = false;
     personPage.yaw = -.35f, personPage.zoom = 0;
   }
@@ -25,6 +27,7 @@ struct ThingsPage {
         const bool body = Gear::wearable(k) && gear.on(k);
         if (gear.has(k) && s == (!gear.here(k) ? 2 : body ? 0 : 1)) o.push_back({k, s});
       }
+    if (stamps.has(Stamps::EDGE)) o.insert(o.begin(), {0, 0});  // a keepsake sewn into the lining
     return o;
   }
   static bool atHome() { return len(flat(SAFE.p - hero.p)) < 14; }  // his house, the flat he rents, or the one he began with
@@ -50,7 +53,13 @@ struct ThingsPage {
   }
   mutable float slide = 0;  // how far the list is moved up
   int sure = 0;  // asked once whether it may go home
-  static std::string up(int k) { return Gear::kind(k).name; }
+  static std::string up(int k) { return k ? Gear::kind(k).name : "Pocket horizon"; }
+  static std::string horizon() {
+    const vec3 d = flat(SAFE.p - hero.p);
+    if (len(d) < 14) return "A thread from the last line of town. Both ends are home.";
+    static const char *dirs[] = {"east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"};
+    return fmt("A thread from the last line of town. Home is %s, %s.", Gigs::dist(len(d)).c_str(), dirs[(int)lroundf(atan2f(d.z, d.x) * 8 / TAU) & 7]);
+  }
   void wears() {
     if (!hero.has[hero.weapon]) hero.weapon = WP_FISTS;
     shopping.dress(shopping.outfit, shopping.hair);
@@ -93,7 +102,7 @@ struct ThingsPage {
       if (k != Gear::PACK && !gear.fits(k)) return void(note = gear.on(Gear::PACK) ? "Not enough room in the backpack. Leave something here first." : "Not enough room in your pockets. Leave something here first.");
       return gear.take(k, true), gear.wear(k, k == Gear::PACK), wears();
     }
-    if (k == Gear::PACK && gear.on(k) && gear.load() > Gear::POCKETS) return void(note = "There is too much in it. Four things fit in your pockets.");
+    if (k == Gear::PACK && gear.on(k) && gear.load() > Gear::POCKETS + (stamps.level() >= 4)) return void(note = "There is too much in it for your pockets.");
     if (const int s = swap(); s && k != Gear::PACK) {
       const bool rosy = gear.on(k) && k == Gear::ROSE;
       gear.take(k, false), gear.wear(k, false);
@@ -118,9 +127,30 @@ struct ThingsPage {
     const auto click = [](float p) { snd.play(SX_CLICK, .3f, 0, p); };
     personPage.t += dt, personPage.yaw = wrapPi(personPage.yaw + dt * .35f);
     if (esc) return true;
-    if (!Cards::here()) flip = false, hit = hit == 90 || hit == 91 ? -1 : hit;
-    if (hit == 90 || hit == 91) flip = tab != hit - 90, hit = -1;
-    if (flip) return tab ^= 1, note.clear(), click(1.6f), false;
+    if (Cards::here() && (flip || hit == 90 || hit == 91 || hit == 94)) {
+      tab = flip ? (tab + 1) % 3 : hit == 94 ? 2 : hit - 90;
+      return note.clear(), click(1.6f), false;
+    }
+    if (tab == 2) {
+      const int was = stamp;
+      if (over >= 0 && over < Stamps::N) stamp = over;
+      if (hit >= 0 && hit < Stamps::N) stamp = hit;
+      stamp = (stamp + dx + 9 * dy + Stamps::N) % Stamps::N;
+      if (stamp != was) note.clear(), click(1.6f);
+      if (ok || hit == 95) {
+        if (stamps.book.eaten >= stamps.count) note = "Just crumbs left.";
+        else if (hero.dead || hero.busted || hero.heat > 0 || missions.talking()) note = "Save it for a quiet moment.";
+        else if (hero.hp >= .999f && hero.stamina >= .999f) note = "Full already. It will keep.";
+        else {
+          stamps.book.eaten++;
+          hero.hp = std::min(1.f, hero.hp + .1f), hero.stamina = 1;
+          snd.play(SX_CATCH, .45f, 0, 1.25f);
+          note = "Flaky pastry. No plate required.";
+          if (saves.on && saves.ours) saves.due = .5f;
+        }
+      }
+      return false;
+    }
     if (!tab) {
       const auto L = rows();
       const int n = (int)L.size();
@@ -132,7 +162,7 @@ struct ThingsPage {
       if (!n || (!ok && !dx)) return false;
       click(1.8f);
       const int k = L[row].k;
-      ok ? use(k) : move(k);
+      if (k) ok ? use(k) : move(k);
       const auto M = rows();
       for (size_t i = 0; i < M.size(); i++)
         if (M[i].k == k) row = (int)i;
@@ -157,14 +187,15 @@ struct ThingsPage {
   void draw(float x, float y, float W_, float h, F &&spot) const {
     const auto C = [](unsigned c, float a = 1) { return Ink::C(c, a); };
     if (self()) return portrait(x, y, spot);
-    const float w = tab ? std::min(W_ - 120, 1060.f) : std::min(560.f, W_ * .54f);
+    const float w = tab ? std::min(W_ - 120, 1060.f) : std::min(560.f, W_ * .56f);
     ink.plate(x, y, w, h, .88f, 12);
-    for (int i = 0; i < (Cards::here() ? 2 : 1); i++) {
-      const float a = x + 18 + i * 128;
-      ink.box(a, y + 12, 122, 32, 7, C(i == tab ? Ink::CAB : 0x24222a));
-      ink.text(FN_CAPS, 18, a + 61, y + 28.5f, C(i == tab ? Ink::NIGHT : Ink::PAPER), i ? "CARDS" : "GEAR", 0);
-      spot(a, y + 12, 122, 32, 90 + i);
+    for (int i = 0; i < (Cards::here() ? 3 : 1); i++) {
+      const float tw = tab ? 122 : 91, a = x + 18 + i * (tw + 6);
+      ink.box(a, y + 12, tw, 32, 7, C(i == tab ? Ink::CAB : 0x24222a));
+      ink.text(FN_CAPS, 17, a + tw / 2, y + 28.5f, C(i == tab ? Ink::NIGHT : Ink::PAPER), i == 2 ? "STAMPS" : i ? "CARDS" : "GEAR", 0);
+      spot(a, y + 12, tw, 32, i == 2 ? 94 : 90 + i);
     }
+    if (tab == 2) return book(x, y, w, h, spot);
     if (tab) return album(x, y, w, h, spot);
     const auto L = rows();
     const float bottom = y + h - 74, hh = 27;
@@ -217,25 +248,74 @@ struct ThingsPage {
       const bool on = (int)i == row, far_ = L[i].sec == 2 && !atHome() && k != swap();
       const vec4 fg = C(on ? Ink::NIGHT : Ink::PAPER, far_ && !on ? .5f : 1);
       ink.box(x + 18, q, w - 36, rh - 3, 7, C(on ? Ink::CAB : 0x24222a, far_ && !on ? .6f : 1));
-      ink.fit(FN_BODY, std::min(19.f, rh * .6f), x + 34, q + rh * .5f - 1.5f, fg, up(k) + (Gear::size(k) > 1 ? "  (two places)" : "") + (k == swap() ? "  (new, no room)" : ""), w - 300);
+      ink.fit(FN_BODY, std::min(19.f, rh * .6f), x + 34, q + rh * .5f - 1.5f, fg, up(k) + (Gear::size(k) > 1 ? "  (two places)" : "") + (k && k == swap() ? "  (new, no room)" : ""), w - 300);
       ink.text(FN_CAPS, 14, x + w - 150, q + rh * .5f - 1.5f, fg, state(k), 1);
-      ink.text(FN_CAPS, 14, x + w - 34, q + rh * .5f - 1.5f, C(on ? Ink::NIGHT : Ink::PAPER, on ? 1 : .55f), L[i].sec == 2 ? far_ ? "" : "TAKE" : swap() ? "SWAP" : atHome() ? "LEAVE" : "SEND HOME", 1);
+      ink.text(FN_CAPS, 14, x + w - 34, q + rh * .5f - 1.5f, C(on ? Ink::NIGHT : Ink::PAPER, on ? 1 : .55f), !k ? "SEWN IN" : L[i].sec == 2 ? far_ ? "" : "TAKE" : swap() ? "SWAP" : atHome() ? "LEAVE" : "SEND HOME", 1);
       spot(x + 18, q, w - 36, rh, (int)i);
       q += rh;
     }
     float l = bottom + 14;
     std::string s = note;
     if (s.empty() && swap()) s = "No room for this: " + up(swap()) + ". Choose what goes home for it.";
-    if (s.empty() && row < (int)L.size()) s = Gear::kind(L[row].k).does;
+    if (s.empty() && row < (int)L.size()) s = L[row].k ? Gear::kind(L[row].k).does : horizon();
     if (Parts::wares && gear.room() < 999 && !gear.has(Gear::PACK)) ink.fit(FN_BODY, 16, x + 32, bottom - 14, C(Ink::PAPER, .7f), "Sports shops sell a backpack, and more for cold and dark days.", w - 60);
     for (auto &t : ink.wrap(FN_BODY, 18, s, w - 60)) ink.text(FN_BODY, 18, x + 32, l, C(Ink::PAPER), t), l += 23;
+  }
+  template <class F>
+  void book(float x, float y, float w, float h, F &&spot) const {
+    const auto C = [](unsigned c, float a = 1) { return Ink::C(c, a); };
+    const int n = stamps.count, r = stamps.level();
+    const auto &rank = Stamps::ranks[r];
+    const std::string next = r < 4 ? fmt("     /     %d to %s", Stamps::ranks[r + 1].need - n, Stamps::ranks[r + 1].name) : "     /     Top rank";
+    ink.fit(FN_CAPS, 19, x + w - 24, y + 29, C(Ink::CAB), fmt("%s     %d / %d", rank.name, n, Stamps::N) + next, w - 438, 1);
+    ink.checkRow(x + 20, y + 56, w - 40, 3, .7f);
+    const float left = x + 24, grid = w * .59f, cw = grid / 9, rh = (h - 160) / 5, sw = std::min(cw - 11, (rh - 10) / .9f);
+    for (int i = 0; i < Stamps::N; i++) {
+      const float u = left + i % 9 * cw, v = y + 78 + i / 9 * rh;
+      const float a = u + (cw - sw) / 2, b = v + (rh - sw * .9f) / 2;
+      if (i == stamp) ink.box(a - 4, b - 4, sw + 8, sw * .9f + 8, 5, C(Ink::CAB));
+      if (stamps.has(i)) Stamps::picture(i, a, b, sw);
+      else {
+        ink.box(a, b, sw, sw * .9f, 3, C(0x393944));
+        ink.box(a + 2, b + 2, sw - 4, sw * .9f - 4, 2, C(0x23232c));
+        if (Stamps::print(i).hint) ink.text(FN_STEN, sw * .36f, a + sw / 2, b + sw * .46f, C(Ink::PAPER, .46f), fmt("%02d", i + 1), 0);
+      }
+      spot(u, v, cw, rh, i);
+    }
+    const float foot = y + h - 50;
+    ink.fit(FN_BODY, 17, left, foot - 7, C(Ink::PAPER), std::string(rank.name) + "   /   " + rank.gift, grid - 18);
+    ink.fit(FN_BODY, 16, left, foot + 19, C(Ink::PAPER, .75f), note.empty() ? "A butter tart restores a little health and all your breath." : note, grid - 14);
+    const float X = left + grid + 24, room = x + w - X - 24, mid = X + room * .5f;
+    ink.box(X - 15, y + 78, 1, h - 106, 0, C(Ink::PAPER, .18f));
+    ink.box(X, foot - 13, room, 38, 7, C(0x30313a));
+    ink.fit(FN_CAPS, 16, mid, foot + 6, C(Ink::CAB), fmt("BUTTER TARTS     %d     /     EAT ONE", n - stamps.book.eaten), room - 20, 0);
+    spot(X, foot - 13, room, 38, 95);
+    const auto &p = Stamps::print(stamp);
+    const bool got = stamps.has(stamp);
+    const float pw = std::min(230.f, room * .85f), top = y + 87;
+    if (got) {
+      Ink::Turn turn(ink, mid, top + pw * .45f, -.04f);
+      Stamps::picture(stamp, mid - pw / 2, top, pw);
+    } else {
+      ink.box(mid - pw / 2, top, pw, pw * .9f, 5, C(0x393944));
+      ink.box(mid - pw / 2 + 3, top + 3, pw - 6, pw * .9f - 6, 4, C(0x23232c));
+      if (!p.hint) return;
+      ink.text(FN_STEN, pw * .36f, mid, top + pw * .46f, C(Ink::PAPER, .28f), fmt("%02d", stamp + 1), 0);
+    }
+    ink.fit(FN_CAPS, 23, mid, y + 322, C(got ? Ink::CAB : Ink::PAPER), Cards::upper(p.name), room, 0);
+    const int day = stamps.book.day[stamp];
+    std::string date = day < 0 ? "FROM BEFORE THE BOOK" : day ? Env::date(day, false) : "";
+    if (*p.when) date += (date.empty() ? "" : "   /   ") + std::string(p.when);
+    ink.fit(FN_CAPS, 15, mid, y + 350, C(Ink::PAPER, .68f), date, room, 0);
+    float q = y + 382;
+    for (const auto &line : ink.wrap(FN_BODY, 19, got ? p.line : p.hint, room - 8)) ink.text(FN_BODY, 19, mid, q, C(Ink::PAPER, got ? 1 : .65f), line, 0), q += 24;
   }
   template <class F>
   void album(float x, float y, float w, float h, F &&spot) const {
     const auto C = [](unsigned c, float a = 1) { return Ink::C(c, a); };
     const float top = y + 54, rh = (h - 62) / Cards::SETS, cw = std::min(66.f, (rh - 7) / .855f), left = x + 18;
     const int s = at / Cards::SET;
-    ink.text(FN_BODY, 17, x + 290, y + 28.5f, C(Ink::PAPER, .8f), fmt("%d of %d", cards.count(), Cards::N));
+    ink.text(FN_BODY, 17, x + 420, y + 28.5f, C(Ink::PAPER, .8f), fmt("%d of %d", cards.count(), Cards::N));
     for (int i = 0; i < Cards::N; i++) {
       const float a = left + (i % Cards::SET) * (cw + 9), b = top + (i / Cards::SET) * rh;
       if (i == at) ink.box(a - 4, b - 4, cw + 8, cw * .855f + 8, 5, C(Ink::CAB));

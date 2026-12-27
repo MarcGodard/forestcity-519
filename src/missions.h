@@ -2851,6 +2851,7 @@ void Missions::busShift(float dt) {
   if (last || !busNext(bus.stop + 1)) {
     const long d_ = (long)(bus.served * 25 * bus.ease);
     shift += d_;
+    stamps.earn(Stamps::BUS);
     places.pay(d_, bus.ease > .9f ? "The whole line, and nobody spilled a coffee" : "The whole line");
     quit("END OF THE LINE");
     return;

@@ -397,12 +397,16 @@ struct Net {
     std::string s;
     if (mine(d, t, s)) return saves.tag = t, saves.tag.account = who, true;
     if (!s.empty() && !saves.keep(s, "online")) return false;
+    // Sent by a game from before the book: the one here is kept.
+    const double born = !who.empty() && who == t.account ? d.born : 0;
+    const auto local = d.book;
     t = Tag();
     t.account = who, t.ids = {tagged(sid)};
     saves.tag = t;
     d = SaveData();
     if (bring && (save.empty() || sid == "old")) return (save.empty() || saves.keep(save, "online")) && (d = along(alone), d.title.clear(), true);
     if (!save.empty() && Saves::parse(save, d)) {
+      if (!d.book.kept && born > 0 && born == d.born && local.kept) d.book = local;
       if (!d.person.made()) d.person = alone.person;  // uploaded by a game from before there were any
       return true;
     }

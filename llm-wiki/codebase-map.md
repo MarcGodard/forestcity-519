@@ -53,6 +53,7 @@ Trust the files over this table when they disagree.
 | `src/world_kit.h` | 5 | tiles built on worker threads; `struct Kit`, assembled from the `kit_*.inc` files |
 | `src/world_stream.h` | — | the loaded city: streaming tiles, lawn trees and fences per 64 m square |
 | `src/weather.h` | 2b | which sky there is: London's own online, spells by date and hour alone, the option, the pink glasses. Everybody else reads `gEnv`: `rain` (how hard it falls), `white` (as snow), `snow` (on the ground), `wet`, `fog`, `cloud`, `temp` |
+| `src/stamps.h` | - | London stamp book. `Stamps::earn` records firsts during play, `load` restores a book, `has` checks a frame, `rank` and `level` give the benefits by count. The extra fields of `SaveData::each` stay on this computer, including in the local online save |
 | `src/gear.h` | - | what he owns besides clothes and weapons, by number, in the save: on him, with him (four places in his pockets, ten with a backpack; weapons count, big ones twice) or at home, where arrest and hospital take nothing. The table says what each does; where it does it, search for `Gear::NAME`. Seen on him: `Shopping::equip()`, lamps: `Player::lit()` |
 | `src/characters.h`, `src/recorded.h` | 6 | 23 pose points, limb solving and dressing. `walkSkel()` blends walks and runs from `cities/people.motion`, resting poses and gestures use `cities/people.actions`. See `Footwork` and `personSkel()` in `street_life.h` for feet, benches and conversation. `townsman()` and `tailored()` give street people build, background and cut. `clearArms()` keeps arms out of the trunk |
 | `src/bodies.h`, `src/figures.h` | 6 | skin and dress the MakeHuman meshes from `people_data.inc`, with the `person()` shader in `renderer.h`. The older shapes use `face()` and `garment()` as a fallback. For the scripted Rocketbox comparison see `src/rocket_cast.h` in `street_life.h`, `linux/play.inc` and `tools/people/rocket.md` |
@@ -79,7 +80,7 @@ Trust the files over this table when they disagree.
 | `src/snow.h` | — | winter under the wheels: grip and drag of salted road, packed side street, loose snow and ice; ploughed banks as felt; tracks of traffic and the snowplow |
 | `src/windshield.h` | — | rain and snow on the glass of vehicles close by, the shape of each windshield, wipers and their motors. Its shader needs no memory: a drop shows if it fell after the blade was last there. `Wet`: height of the ground round the camera, where drops burst (`VS_RAIN` in `renderer.h`) |
 | `src/cycling.h` | — | the rider of the player's bicycle: power, tiredness, rolling and air drag, the wind over the streets; the wheels, lean, brakes and falls are `BikeSim` in `crash.h` |
-| `src/crash.h` | 9 | rigid bodies on sprung wheels with a deformable node lattice: driving and crashing |
+| `src/crash.h` | 9 | rigid bodies on sprung wheels with a deformable node lattice: driving and crashing. `wiredPole` checks for a cable at a fallen pole |
 | `src/wires.h` | 9 | wires and transformers of a pole that was knocked over: wiped out of the mesh of their tile, then ropes that fall, lie on the street and on cars, and spark until the breaker of the line gives up |
 | `src/trains.h` | — | trains of a city pack by the hour of `Env::railHour()`: timetable with its sources, lines traced along the tracks, consists, gates and bell of the level crossings, where traffic waits, the holiday train |
 | `src/turf.h` | | blades of grass on lawns within 14 m of the camera (`Turf`): what grows where is asked of the ground by squares of a quarter metre, a few hundred a picture; the painted grass of `FS_SCENE` goes on further out |
@@ -146,7 +147,8 @@ Trust the files over this table when they disagree.
 | `src/clips.h` | 27 | saving clips: copying the recording (`ClipTape`), the job for the second program, its queue, when to hint. With `src/qr.h` (QR codes) and `src/phone.h` (the page a phone on the wifi gets) |
 | `src/clip_page.h` | 27 | the page CLIPS: list, cut, send, delete, and the note in the corner |
 | `src/games_page.h` | - | the page SAVED GAMES |
-| `src/things_page.h` | - | the page GEAR (I on foot, or the menu): what is on him, with him and at home, swapping, and the album of cards |
+| `src/stamp_art.inc` | - | `Stamps::print` has the text and art, `picture` draws a stamp, `show` waits for a free corner of the HUD |
+| `src/things_page.h` | - | the page GEAR (I on foot, or the menu): what is on him, with him and at home, swapping, the album of cards and the stamp book (`book`, `horizon`). Script words `things` and `book` in `linux/play.inc` |
 | `src/person_page.h` | - | the page CHARACTER: its rows, and the person beside them in a studio high over the town |
 | `src/account.h` | 26b | creating an account and signing in inside the game: pages, typing, the website's API; hands its session to the server of the worlds. To try it: `dev/site.js` in forestcity-519-server |
 | `src/friends.h` | 26c | the contacts on the phone: an offer beside another player (E, T), the page YOUR PHONE. The server keeps it all, `src/friends.js` in forestcity-519-server |
@@ -156,7 +158,8 @@ Trust the files over this table when they disagree.
 | `src/trouble.h` | 30c | "something is wrong here" (key 0, View and Menu, pause page): picture without names of others (`Ink::blank`, `Front::unnamed`), his words, facts, the page |
 | `src/report.h` | 30 | consent (`asks`, `choose`), what waits to be sent and the sending of crash reports, speed and his own words; shapes are checked by `src/inbox.js` in forestcity-519-server. Crash reports: what is written while the program dies, how a start that never reached the title is told from one that was closed, sending at the next start. Names for the addresses: `tools/crash_names.py`; the server's half is `src/reports.js` in forestcity-519-server. Its handler may use only calls that are safe in a dying program |
 | `src/beam.h` | - | a secret, told nowhere a player reads: Control+Shift+T on the map (Shift+T for who has every card and tape, `Cards::whole`; only he is told) arms the next click, and he dissolves in light and stands there, with what he drives. When not (`why`), how a place is found (`foot`, `wheels`), the light; the leap itself is `Game::beamed`. Test: `linux/beam.inc` |
-| `src/front.h` | 23 | title flight, pause menu, options (`GRIDLOCK_SEASON`) |
+| `src/firsts.inc` | - | `Stamps::remember` credits older saves, `step` checks the player and weather, `road` samples the nearest lane and signals, `policeAbove` checks the span. One-off events call `stamps.earn` where they happen. `streets`, `street` and `streetBits` count named streets once per book and record them four to a digit |
+| `src/front.h` | 23 | title flight, pause menu, options (`GRIDLOCK_SEASON`), `Tally::step` and `Front::figures` / `stats` for time, travel and records |
 | `src/game.h` | 24 | game loop |
 | `src/film.h` | 28 | the game started a second time (`GRIDLOCK_CLIP`, a job file) to film a `ClipTape` off screen, sound included, through ffmpeg; framing for upright pictures. Linux only. A new field that a replay reads from outside the `Snap` has to go into `ClipTape` too, and so do the ads that hung (`ClipTape::Hung`): the film is never online |
 | `src/window_mac.h` | — | Cocoa through the Objective-C runtime (macOS only) |
@@ -212,7 +215,7 @@ Trust the files over this table when they disagree.
 - Linux: `linux/port.h` declares stand-ins for the Apple calls the game makes;
   `paint.cpp` (Core Graphics/Core Text on Cairo and FreeType), `sound.cpp`
   (ALSA), `screen.cpp` (X11, GLX, XInput2), `window.inc` (replaces the Cocoa
-  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for guns and the army: `army.inc`, for the stories: `tales.inc`, `oak.inc`; the word `letters`, shops whose name cannot be read: `letters.inc`; the words for banks: `banks.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`; break-ins: `burgle.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
+  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; `stampWord` in `stamps.inc` for `book`, `first` and `figures`, the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for guns and the army: `army.inc`, for the stories: `tales.inc`, `oak.inc`; the word `letters`, shops whose name cannot be read: `letters.inc`; the words for banks: `banks.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`; break-ins: `burgle.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
   `linux/fonts`.
 - Windows: `linux/port.h`, `paint.cpp`, `window.inc` and `play.inc` as well, with
   `windows/screen.cpp` (Win32, WGL, raw mouse), `sound.cpp` (WASAPI), `posix.cpp`
