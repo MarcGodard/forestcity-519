@@ -815,6 +815,7 @@ struct Skater {
     bare = 0;
     bal = r.r(-.06f, .06f);
     balV = 0;
+    stamps.earn(Stamps::GRIND);
     st = SK_GRIND;
     vert = false;
     grab = 0;
@@ -957,6 +958,7 @@ struct Skater {
         trick(airT > 1.25f ? "Big Ollie" : "Ollie", airT > 1.25f ? 120.f : 25.f);
     }
     if (cb.on) {
+      stamps.earn(Stamps::TRICK);
       cb.timer = std::max(.35f, COMBO_T - .18f * bare++);
       if (sketchy) /* hopping from trick to trick gets tighter; a grind or manual resets it */ {
         cb.base *= .8f;
@@ -1022,6 +1024,7 @@ struct Skater {
   void grabOn(int i) {
     const Vehicle &c = cars.v[i];
     beginRec();
+    if (c.kind == VK_BUS) stamps.earn(Stamps::TOW);
     tow = i;
     towGen = c.gen;
     towT = towV = towA = towD = towBuf = 0;

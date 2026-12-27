@@ -14,7 +14,9 @@ struct Tally {  // since the game was started
   long earned = 0, cashWas = 40;
   double secs = 0;
   float airT = 0;
-  vec3 last;
+  vec3 last, takeoff;
+  int jumper = -1;
+  uint32_t jumpGen = 0;
   bool seeded = false;
   float hitT = 9;
   int takenVeh = -1;
@@ -24,6 +26,7 @@ struct Tally {  // since the game was started
     hitT += dt;
     float d = len(flat(hero.p - last));
     if (seeded && d < 3) way[hero.mode == PM_BOARD ? 1 : hero.mode == PM_CAR ? 2 : hero.mode == PM_BIKE ? 3 : 0] += d;
+    if (stamps.live && seeded && d < 3 && (hero.mode == PM_RIDE || hero.mode == PM_SWIM)) stamps.book.offFoot += d;
     last = hero.p;
     seeded = true;
     if (hero.cash > cashWas) earned += hero.cash - cashWas;
@@ -56,6 +59,15 @@ struct Tally {  // since the game was started
     else if (hero.riding() && hero.veh >= 0) {
       const Vehicle &c = cars.v[hero.veh];
       up = !(c.contact[0] || c.contact[1] || c.contact[2] || c.contact[3]) && len(c.v) > 3 && !flies(c.kind);
+    }
+    // Only a continuous jump and a landing on the same wheels count for distance.
+    const uint32_t gen = hero.riding() && hero.veh >= 0 ? cars.v[hero.veh].gen : 0;
+    if (!stamps.live || hero.dead || hero.busted || d >= 3 || jumper != hero.mode || gen != jumpGen) jumper = -1;
+    if (up && airT == 0 && stamps.live) takeoff = hero.p, jumper = hero.mode, jumpGen = gen;
+    if (!up && jumper >= 0) {
+      if (airT > .35f && (hero.mode == PM_BOARD ? sk8.st != SK_BAIL : gen && cars.v[hero.veh].up().y > .5f))
+        stamps.book.longest = std::max(stamps.book.longest, len(flat(hero.p - takeoff)));
+      jumper = -1;
     }
     if (up) {
       airT += dt;
@@ -786,6 +798,11 @@ struct Front {
       if (wheelPage.steer(dx, dy, ok, esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1, mouse.x < wheelPage.half)) go(OPTIONS), opt = 12, tick_(1.3f);
       return NOTHING;
     }
+    if (page == STATS && Cards::here()) {
+      if (dx || dy) opt = !opt, tick_();
+      if (wh) opt = wh < 0;
+      if (ck && (at == 101 || at == 102)) opt = at - 101, tick_();
+    }
     if (page == KEYS) {
       if (dx) {
         tab = (tab + dx + GU_N) % GU_N;
@@ -1184,7 +1201,9 @@ struct Front {
       thingsPage.draw(60, 136, W_, H - 136 - 70, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
       std::vector<KeyRow> keys{{"W S", "Choose"}, {"ENTER", "Put on, use"}, {"A D", "Home, with you"}, {"Q", "Cards"}, {"ESC", "Back"}};
       if (!Cards::here()) keys.erase(keys.begin() + 3);
-      foot(thingsPage.tab ? std::vector<KeyRow>{{"W A S D", "Look through"}, {"Q", "Gear"}, {"ESC", "Back"}} : keys);
+      if (thingsPage.tab) keys = {{"W A S D", "Look through"}, {"Q", thingsPage.tab == 1 ? "Stamps" : "Gear"}, {"ESC", "Back"}};
+      if (thingsPage.tab == 2) keys.insert(keys.begin() + 1, {"ENTER", "Eat one"});
+      foot(keys);
       return;
     }
     if (page == WRONG) {
@@ -1259,7 +1278,9 @@ struct Front {
     ink.text(FN_BODY, 15, ex + 40, by + 24, C(Ink::PAPER, .8f), "Back");
     ink.key(ex, by + 24, "ESC", 11.5f);
     spots.push_back({ex - 8, by + 6, 84, 36, 99});
-    if (page == KEYS)
+    if (page == STATS && Cards::here())
+      foot({{"A D", "Other figures"}, {"ESC", "Back"}});
+    else if (page == KEYS)
       foot({{"A D", "Other vehicles"}, {"ESC", "Back"}});
     else if (page == WHEEL && rims.listen >= 0)
       foot(rims.listen == Rims::RF_STEER ? std::vector<KeyRow>{{"ESC", "Stop"}} : std::vector<KeyRow>{{"ENTER", "There is none"}, {"ESC", "Stop"}});
@@ -1361,11 +1382,11 @@ struct Front {
   std::vector<std::pair<const char *, std::string>> figures() const {
     const Tally &q = tally;
     int sec = (int)q.secs;
-    return {{"Time on the street", sec >= 3600 ? fmt("%d:%02d:%02d", sec / 3600, sec / 60 % 60, sec % 60) : fmt("%d:%02d", sec / 60, sec % 60)},
+    return {{"Time played", fmt("%dh %02dm %02ds", sec / 3600, sec / 60 % 60, sec % 60)},
             {"Cash", "$" + commas(hero.cash)},
             {"Money made", "$" + commas(q.earned)},
             {"Best combo", commas(sk8.best)},
-            {"Biggest jump", fmt("%.1f s", q.air)},
+            {"Longest airtime", fmt("%.1f s", q.air)},
             {"Top speed", gTown.on ? fmt("%.0f km/h", q.top * 1.609f) : fmt("%.0f mph", q.top)},
             {"Rides taken", fmt("%d", q.stolen)},
             {"Crashes", fmt("%d", q.crashes)},
@@ -1388,7 +1409,7 @@ struct Front {
     for (int i = 0; i < 6; i++) {
       float yy = y + 34 + i * 29;
       ink.text(FN_BODY, 17, x + 18, yy, C(Ink::PAPER), f[pick[i]].first);
-      ink.text(FN_STEN, 20, x + w - 18, yy, C(0xffffff), f[pick[i]].second, 1);
+      ink.fit(FN_STEN, 20, x + w - 18, yy, C(0xffffff), f[pick[i]].second, w - 48 - ink.width(FN_BODY, 17, f[pick[i]].first), 1);
     }
     if (!gDash.task.empty()) {
       auto l = ink.wrap(FN_BODY, 18, gDash.task, w - 60);
@@ -1400,25 +1421,62 @@ struct Front {
   }
   void stats(float x, float y, float w) {
     auto f = figures();
-    ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "THE STORY SO FAR");
+    const auto &b = stamps.book;
+    const bool town = Cards::here();
+    if (town) {
+      ink.fit(FN_STEN, 24, x + 26, y + 28, C(Ink::CAB), "TIME PLAYED    " + f[0].second, w - 440);
+      for (int i = 0; i < 2; i++) {
+        const float u = x + w - 405 + i * 143;
+        ink.box(u, y + 12, 136, 32, 6, C(i == opt ? Ink::CAB : 0x12322b));
+        ink.text(FN_CAPS, 16, u + 68, y + 28, C(i == opt ? Ink::NIGHT : Ink::PAPER), i ? "RECORDS" : "LONDON", 0);
+        spots.push_back({u, y + 12, 136, 32, 101 + i});
+      }
+      if (!opt) {
+        int ride = -1, dial = -1;
+        for (int i = 0; i < VK_N; i++)
+          if (b.driving[i] > (ride < 0 ? 0 : b.driving[ride])) ride = i;
+        for (int i = 1; i < ST_LIVE + (int)liveStations().size(); i++)
+          if ((i < ST_TAPE || i >= ST_LIVE) && b.dial[i] > (dial < 0 ? 0 : b.dial[dial])) dial = i;
+        const int grams = sports.best(Sport::FISH), red = (int)b.lights;
+        const auto metres = [](double m) { return m < 1000 ? fmt("%.0f m", m) : far(m); };
+        f = {{"Stamps", fmt("%d / %d", stamps.count, (int)Stamps::N)},
+             {"Rank in town", Stamps::ranks[stamps.level()].name},
+             {"Streets driven", fmt("%d / %d   %.2f%%", stamps.driven, stamps.named, stamps.driven * 100. / std::max(1, stamps.named))},
+             {"Nights up", fmt("%d", b.nights)},
+             {"On the bus", metres(b.bus)},
+             {"Highest elevation", fmt("%.0f m", b.highest)},
+             {"By bicycle", metres(b.cycled)},
+             {"Longest jump", fmt("%.1f m", b.longest)},
+             {"At red lights", fmt("%dh %02dm %02ds", red / 3600, red / 60 % 60, red % 60)},
+             {"Poles down", fmt("%d", b.poles)},
+             {"Favourite ride", ride < 0 ? "None yet" : VEH[ride].name},
+             {"Swimming", metres(b.swum)},
+             {"Favourite station", dial < 0 ? "None yet" : dial < ST_LIVE ? ST_NAME[dial] : liveStations()[dial - ST_LIVE].name},
+             {"Fish caught", fmt("%d%s", b.fish, b.moreFish ? "+" : "")},
+             {"Good deeds", fmt("%d", karma.deeds)},
+             {"Biggest fish", grams ? fmt("%.3f kg", grams * .001) : "None yet"}};
+      } else f[0] = {"Best lap at Delaware", speedway.best > 0 ? fmt("%.2f s", speedway.best) : "None yet"};
+    } else ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "THE STORY SO FAR");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
-    float cw = (w - 56) / 2;
+    const float cw = (w - 30) / 2;
     for (size_t i = 0; i < f.size(); i++) {
-      float xx = x + 28 + (i % 2) * cw, yy = y + 92 + (i / 2) * 37;
-      ink.fit(FN_BODY, 18, xx, yy, C(Ink::PAPER), f[i].first, cw * .56f);
-      ink.text(FN_STEN, 24, xx + cw - 26, yy, C(0xffffff), f[i].second, 1);
+      const float xx = x + 28 + (i % 2) * cw, yy = y + 82 + (i / 2) * 37;
+      const float label = std::min(cw * .56f, ink.width(FN_BODY, 18, f[i].first));
+      ink.fit(FN_BODY, 18, xx, yy, C(Ink::PAPER), f[i].first, label);
+      ink.fit(FN_STEN, 22, xx + cw - 26, yy, C(0xffffff), f[i].second, cw - label - 38, 1);
       ink.box(xx, yy + 17, cw - 26, 1.2f, 0, C(Ink::DUST, .35f));
     }
-    float yy = y + 92 + (f.size() + 1) / 2 * 37 + 18;
+    float yy = y + 394;
+    double way[4] = {std::max(0., tally.way[0] - b.offFoot), tally.way[1], tally.way[2], tally.way[3]};
     double all = 1;
-    for (double q : tally.way) all += q;
+    for (double q : way) all += q;
     static const char *N[4] = {"On foot", "On the board", "At the wheel", "On two wheels"};
     static const unsigned K[4] = {0x86c8ff, Ink::GO, Ink::CAB, 0xff7a4a};
     static const int I[4] = {IC_WALK, IC_BOARD, IC_CAR, IC_MOTO};
     float xx = x + 28, bw = w - 56;
     ink.box(xx, yy, bw, 12, 6, C(0x34313b));
     for (int i = 0; i < 4; i++) {
-      float q = (float)(tally.way[i] / all) * bw;
+      float q = (float)(way[i] / all) * bw;
       if (q > 1) ink.box(xx, yy, q, 12, 3, C(K[i]));
       xx += q;
     }
@@ -1427,7 +1485,7 @@ struct Front {
       float px = x + 28 + i * qw;
       ink.icon(I[i], px + 11, yy + 40, 22, C(K[i]));
       ink.fit(FN_BODY, 15, px + 28, yy + 32, C(Ink::PAPER, .85f), N[i], qw - 34);
-      ink.text(FN_STEN, 18, px + 28, yy + 50, C(0xffffff), far(tally.way[i]));
+      ink.text(FN_STEN, 18, px + 28, yy + 50, C(0xffffff), far(way[i]));
     }
   }
 
@@ -1564,6 +1622,7 @@ struct Front {
       mapNeeds(false);
       chart.radar(s, v, dt, 28 + 84, ink.H - 28 - 84, 84, ink.dim);
       gps.draw(chart.route, chart.wayAt, s.pos, !hud.help && !missions.talking());
+      if (!trouble.want) stamps.show(dt);
     }
     if (play && places.dark() > 0) ink.box(0, 0, ink.W, ink.H, 0, Ink::C(0x000000, places.dark()));
     if (play && missions.roll > 5 && !missions.talking()) credits(missions.roll - 5);
@@ -1594,7 +1653,7 @@ void Net::report(bool file, bool now) {
   l.push_back(to);
   if (now) saves.flush(true);
   else saves.put(true, true);
-  sent.push_back({to, Saves::text(saves.held)});
+  sent.push_back({to, Saves::text(saves.held, Tag(), false)});
   if (sent.size() > 8) sent.pop_front();
   const std::string m = "{\"t\":\"save\",\"id\":\"" + to + "\",\"base\":" + base + ",\"text\":" + Js::quote(sent.back().second) + "}";
   if (now) say(m);
@@ -1655,7 +1714,7 @@ std::array<long, 16> Saves::marks() const {
           (long)missions.raced,
           (long)(missions.best * 100),
           w,
-          places.tapes,
+          places.tapes + stamps.count * 100L + stamps.book.eaten * 10000L,
           places.jumps,
           places.spent,
           gigs.rides + gigs.drops * 100000L,
@@ -1708,6 +1767,7 @@ SaveData Saves::take() const {
   d.skated = sk8.spots;
   d.hour = gEnv.live ? held.hour : replay.on && hour >= 0 ? hour : gEnv.hour;  // among others the clock is everybody's
   d.day = gEnv.live ? held.day : gEnv.day;
+  d.book = stamps.book, d.book.kept = true;
   d.secs = q.secs;
   std::copy(q.way, q.way + 4, d.way);
   d.earned = q.earned;
@@ -1765,6 +1825,7 @@ void Saves::apply(const SaveData &d) {
   work.day = d.shiftDay, work.shifts = d.shifts, work.last = (long long)d.shiftLast;
   std::copy(d.bank, d.bank + 2, bank.has), std::copy(d.bankNew, d.bankNew + 2, bank.grown), std::copy(d.bankWeek, d.bankWeek + Bank::WEEK, bank.week);
   bank.ever = d.bankEver, bank.own = d.bankOwn, bank.real = d.bankReal, bank.rest = d.bankRest, bank.luck = d.bankLuck, bank.days = d.bankDays, bank.seen = false;
+  stamps.load(d.book);
   gear.set(d.owned, d.worn, d.with), cards.reset(d.cards), thingsPage.sip = d.sip;
   fair.wonDay = d.fairDay;
   for (int i = 0; i < 3; i++) fair.won[i] = d.fairWon >> i & 1;
@@ -1777,6 +1838,7 @@ void Saves::apply(const SaveData &d) {
   speedway.best = d.oval, speedway.day = d.ovalDay, speedway.starts = d.ovalRuns, speedway.wins = d.ovalWins, speedway.top = d.ovalTop, speedway.ahead8 = d.ovalEight;
   sports.reset(d.sport);
   stories.load(d.tales);
+  if (Cards::here()) stamps.remember(d);
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;
   M.beaten = (uint32_t)d.spots;

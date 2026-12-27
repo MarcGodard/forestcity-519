@@ -68,6 +68,9 @@ struct Trades {
     return gDash.blip(b->p, 0x4aa8ff, BI_CAR, true), false;
   }
   void finish(int k, long sum, const std::string &word) {
+    if (k == HAUL) stamps.earn(Stamps::HAUL);
+    if (k == BINS) stamps.earn(Stamps::BINS);
+    if (k == FIRE) stamps.earn(Stamps::FIRE);
     done[k]++, care[k] = clampf(care[k] * .8f + shape * .2f, 0, 1), earned += sum;
     drop();
     missions.quit("");

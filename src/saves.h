@@ -9,6 +9,7 @@
 // ============================================================================
 
 struct SaveData {
+  Stamps::Book book;
   uint64_t jobs = 0, guns = 1, tapes = 0, jumps = 0, races = 0, spots = 0, list = 0, known = 0;
   long cash = 40, earned = 0, score = 0, combo = 0;  // sets of small numbers, a bit for each. list: what Lorraine still wants; known: lessons he needs no more
   int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, outfit = 0, hair = 0, prayed = 0, deeds = 0, stolen = 0, crashes = 0, wrecks = 0, cruisers = 0, armour = 0, birds = 0, army = 0, busts = 0, wipes = 0, told[Hud::L_N] = {}, coach[3] = {};
@@ -54,7 +55,7 @@ struct SaveData {
   bool begun() const { return jobs || secs >= 1; }
   // Every line of the file: written, read and compared through this one list, what matters most first.
   template <class V>
-  void each(V &v) {
+  void each(V &v, bool local = true) {
     v.name("title", title);
     v.name("city", city);
     v.num("played", played, 0, 1e11);
@@ -156,6 +157,25 @@ struct SaveData {
     v.num("edge", edge, 0, 1);
     v.row("pin", pin, 2, -30000, 30000);
     v.num("day", day, 0, 99999);
+    if (local) {  // the book stays on this computer, even when he plays online
+      v.row("stamps", book.day, Stamps::N, -1, 99999);
+      v.num("tarts_eaten", book.eaten, 0, Stamps::N);
+      v.num("book", book.kept, 0, 1);
+      v.num("poles", book.poles, 0, 99999999);
+      v.num("fish", book.fish, 0, 99999999);
+      v.num("earlier_fish", book.moreFish, 0, 1);
+      v.num("awake", book.nights, 0, 9999999);
+      v.num("cycled", book.cycled, 0, 1e11);
+      v.num("swum", book.swum, 0, 1e11);
+      v.num("bus_metres", book.bus, 0, 1e11);
+      v.num("red_seconds", book.lights, 0, 1e9);
+      v.num("off_foot", book.offFoot, 0, 1e10);
+      v.num("highest", book.highest, 0, 1e5);
+      v.num("longest", book.longest, 0, 1e5);
+      v.row("driving_seconds", book.driving, VK_N, 0, 1e10);
+      v.row("dial_seconds", book.dial, 96, 0, 1e10);
+      v.name("streets", book.streets, 16384);
+    }
   }
   // What fits by itself but not together.
   void mend() {
@@ -260,7 +280,7 @@ struct SaveOut {
   void names(const char *k, std::vector<std::string> &v, size_t = 0) {
     for (auto &q : v) put(k, " " + q);
   }
-  void name(const char *k, std::string &v) {
+  void name(const char *k, std::string &v, size_t = 80) {
     if (!v.empty()) put(k, " " + v);
   }
 };
@@ -321,12 +341,12 @@ struct SaveIn {
       if (*p >= 32 && *p < 127) o += *p;
     if (!o.empty() && v.size() < 200 && std::find(v.begin(), v.end(), o) == v.end()) v.push_back(o);
   }
-  void name(const char *k, std::string &v) {  // letters above 127 as well
+  void name(const char *k, std::string &v, size_t limit = 80) {  // letters above 127 as well
     if (!mine(k)) return;
     v = p;
     v.erase(0, std::min(v.size(), v.find_first_not_of(" \t")));
     v.erase(std::remove_if(v.begin(), v.end(), [](char c) { return (unsigned char)c < 32 || c == 127; }), v.end());
-    if (v.size() > 80) v.resize(80);
+    if (v.size() > limit) v.resize(limit);
   }
 };
 
@@ -382,12 +402,12 @@ struct Saves {
     }
     return h && *h == '/' ? std::string(h) + SAVE_DIR + (gTown.on ? "/" + gTown.file : "") : "";
   }
-  static std::string text(SaveData d, Tag t = Tag()) {
+  static std::string text(SaveData d, Tag t = Tag(), bool local = true) {
     SaveOut o;
     o.s = fmt("GRIDLOCK 02 SAVE %d\n# Written by the game while it runs. Lines it does not know are skipped; without this file it starts from the beginning.\n",
               VERSION);
     t.each(o);
-    d.each(o);
+    d.each(o, local);
     return o.s + "end\n";
   }
   static std::string text(Options q) {

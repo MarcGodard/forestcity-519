@@ -1137,11 +1137,24 @@ struct Leak {
 };
 static std::vector<Leak> gLeaks;  // broken petrol pumps: a jet of fire, then the big one, then it burns for a while
 static std::vector<int> gFell;  // props this player has knocked over since net.h looked last
+// Match cable ends as Wires::gone does, only on the fall that could earn the stamp.
+static bool wiredPole(vec3 p) {
+  const auto foot = [p](vec2 a) { return fabsf(p.x - a.x) < .3f && fabsf(p.z - a.y) < .3f; };
+  for (const auto &t : W.tile)
+    if (t->state == Tile::LIVE)
+      for (const Kit::Cable &l : t->cable)
+        if (!l.can && (foot(l.a) || (!l.house && foot(l.b)))) return true;
+  return false;
+}
 static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   const Prop q = W.props[pi];
   const PropDef &d = PROPS[q.kind];
   const bool heavy = d.mass > 50;
   if (by == DR_PLAYER && !q.broken && gFell.size() < 400) gFell.push_back(pi);
+  if (stamps.live && by == DR_PLAYER && !q.broken && (isPole(q.kind) || World::isLamp(q.kind) || isSignal(q.kind))) {
+    stamps.book.poles++;
+    if (!stamps.has(Stamps::POLE) && wiredPole(q.p)) stamps.earn(Stamps::POLE);
+  }
   W.breakProp(pi);
   holes.fell(q.p);
   if (gTown.outside(q.p) > 320) return;  // only its lines were left, see edge.h

@@ -31,6 +31,7 @@ struct Old86 {
     const float by = off(hero.p);
     if (by > 2.5f) rung = false;
     if (by > .45f || rung) return;
+    stamps.earn(Stamps::BELL);
     rung = true;
     for (float p : {.5f, .502f}) snd.at(SX_BELL, xform(X, {3.4f, 3.6f, 0}), .9f, p);
     gDash.hint("Engine 86, 1910. It once took four days to go one mile. Still beat the bus.", 4);

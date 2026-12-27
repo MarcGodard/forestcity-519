@@ -106,6 +106,7 @@
       if (!wingOn || M > 4) wingLast = q, wingOn = true;
       else if (M > .5f) fresh += swept.strip(wingLast, q, .85f, true), wingLast = q;
     }
+    if (fresh && as < 0) stamps.earn(Stamps::VOLUNTEER);
     if (snow) {
       c->v -= flat(c->fwd()) * (std::min(v, (.25f + .035f * v) * dt));  // what it pushes along
       if (fx.r.chance(.05f * v)) fx.tyre(c->recoil > .85f ? c->at({.8f, .15f, 2.8f}) : c->at({5.0f, .15f, 1.6f}), c->v * .45f + c->right() * (.8f + .18f * v), .5f + .05f * v, SF_SNOW);

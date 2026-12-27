@@ -503,6 +503,7 @@ struct Speedway {
         if (q.laps >= 0 && stage != PACE) {
           q.last = q.lapT;
           if (stage == GREEN || stage == QUALI) {
+            if (q.you && q.last > 12) stamps.earn(Stamps::LAP_TIME);
             if (q.best <= 0 || q.last < q.best) q.best = q.last;
             if (q.you && c->kind == VK_STOCK && q.last > 12 && (best <= 0 || q.last < best)) best = q.last;
           }
@@ -908,6 +909,7 @@ struct Speedway {
       if (sector == 0 && prevS > O.round * .7f) {
         if (rolling && c.p.y > -99) {
           lap = lapT;
+          if (lap > 12) stamps.earn(Stamps::LAP_TIME);
           const bool stock = c.kind == VK_STOCK;
           if (lapBest <= 0 || lap < lapBest) lapBest = lap;
           if (stock && lap > 12 && (best <= 0 || lap < best)) {

@@ -88,6 +88,7 @@ struct Work {
   }
   static void paid(long pay, const std::string &line) {
     places.pay(pay);
+    stamps.earn(Stamps::SHIFT);
     karma.add(2, "Honest work");
     gDash.say("SHIFT DONE", line, 0x7af08a, 3);
   }

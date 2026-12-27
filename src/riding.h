@@ -65,6 +65,7 @@ struct Riding {
     if (Transit::now() < paid || gear.on(Gear::PASS)) return true;
     const long d = coin ? 3 : 4;
     if (hero.cash < d) return gDash.talk("DRIVER", "Sorry, it's $3.50. There's a bank machine around the corner."), false;
+    stamps.earn(Stamps::FARE);
     hero.cash -= d, coin = !coin;
     snd.play(SX_CASH, .5f);
     paid = Transit::now() + GOOD;
@@ -328,7 +329,12 @@ struct Riding {
     if (at == o.size()) return gigs.open(missions.cur == Missions::GIG);
     const Buses::Halt h = *o[at];
     const TownStop *p = poleOf(wayOf(h), h.k);
-    places.dip([this, h, p] { rideTo(h.stop, h.arr, p); });
+    places.dip([this, h, p] {
+      // The rest of a ride he skips follows the route, even round the corners.
+      if (p && on && stamps.live)
+        if (const auto *b = bus()) stamps.book.bus += std::max(0.f, h.m - b->m);
+      rideTo(h.stop, h.arr, p);
+    });
   }
   // The ride is over and he stands at that stop. Alone the clock goes on by it; among others it is everybody's.
   void rideTo(int s, double when, const TownStop *p) {

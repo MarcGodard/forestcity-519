@@ -155,12 +155,15 @@
 //   slide=t  the sliding door of the minivan he sits in opens and closes, t: as in Vehicle::slid
 //   kinds  triangles of every kind of vehicle at each distance, and its size; how many of each stand and set out
 //   deck=k  the skateboard is put away (0) or taken along (1)
-//   things=t,k  opens the page GEAR, t 0 things, 1 cards, at row or card k    gear=k,on  gives him thing k of gear.h, on or in the pocket; -1: at home
+//   figures=k  the stats page, k 0 London or 1 records, second number 1 for sample figures
+//   things=t,k  opens the page GEAR, t 0 things, 1 cards, 2 stamps, at place k    gear=k,on  gives him thing k of gear.h, on or in the pocket; -1: at home
 //   wagon=m,x,v  m metres to the right of the nearest car of a train, x along it, running at v m/s    rail=1  how he rides, twice a second (give a span)
+//   book=n  n stamps in the book, -1 logs the book and save check, -2 walks up to the last line, -3 loads a game before stamps, -4 reloads it, -5 clears old talk and notices, -6 checks the older and online formats, -7 times the checks here
+//   first=k  sets up for stamp k (number in the save). No stamp until it happens in play. first=1,m rides the 2 for m minutes.
 //   feel=1  speed, breath, health, ice, the nearest car and what else gear changes, twice a second (give a span)
 //   spans=1  what hangs low over the tracks, by line and metre
 //   newest=k,on  a part of parts.h on or off, by its place there
-//   swim=1  into the nearest water    bridge=n  into the water before the n-th bridge of a street, facing it    swims  where he is, once a second (give a span)
+//   swim=1  into the nearest water    bridge=n,k  into the water before the n-th bridge of a street, facing it, k 1 with an officer on the bridge    swims  where he is, once a second (give a span)
 //   ace=1  plays the games of the fair well (give a span)
 //   arm=k  he finds a bat (3), pistol (4), submachine gun (5), see PickKind
 //   booth=k  before stall k of the fair (kit_fair.inc)
@@ -468,6 +471,7 @@ struct Take {
 #include "army.inc"
 #include "stroll.inc"
 #include "burgle.inc"
+#include "stamps.inc"
   static void nudge(int id, float v) {
     cars.v[id].v = cars.v[id].fwd() * v;
     if (Bike &b = gBikes[id]; cars.v[id].s().cls != VC_CAR && b.gen == cars.v[id].gen) b.s = v, b.lastV = cars.v[id].v;  // or it is taken for a blow
@@ -1163,9 +1167,11 @@ struct Take {
       gear.wear(Gear::ROSE, !gear.on(Gear::ROSE)), weather.jump = true, shopping.dress(shopping.outfit, shopping.hair);
     } else if (c.what == "deck") {
       gear.take(Gear::DECK, n[0] > 0);
+    } else if (c.what == "first" || c.what == "book" || c.what == "figures") {
+      stampWord(c);
     } else if (c.what == "things") {  // the page, its tab, the row or card
       game.mode = Game::PAUSE, front.openPause(), front.go(Front::THINGS);
-      thingsPage.tab = (int)n[0], (thingsPage.tab ? thingsPage.at : thingsPage.row) = (int)n[1];
+      thingsPage.tab = (int)n[0], (thingsPage.tab == 2 ? thingsPage.stamp : thingsPage.tab ? thingsPage.at : thingsPage.row) = (int)n[1];
     } else if (c.what == "gear") {  // gear=k,on
       gear.need((int)n[0]), gear.take((int)n[0], n[1] >= 0), gear.wear((int)n[0], n[1] > 0), shopping.dress(shopping.outfit, shopping.hair);
     } else if (c.what == "wagon") {
@@ -1211,6 +1217,7 @@ struct Take {
           const vec3 q = m - o * 14.f;
           ::W.stream(q, {0, 0, 0}, true);
           player.toFoot({q.x, gTown.waterAt(q.x, q.z) + .3f, q.z}, atan2f(o.z, o.x));
+          if (n[1]) police.person(AR_COP, m, 0, WP_PISTOL);
           fprintf(stderr, "bridge: %d at %.0f %.0f, %.1f m over the water\n", (int)n[0], m.x, m.z, up);
         }
       fprintf(stderr, "bridge: %d in all\n", k);

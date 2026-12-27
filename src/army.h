@@ -76,6 +76,7 @@ struct Army {
   // ---- calling them ----
   void radio(const char *s) { gDash.talk("DISPATCH", s), police.talkT = 5; }
   void home() {  // nobody looks for him any more
+    if (here && !hero.dead && !hero.busted) stamps.earn(Stamps::ARMY);
     if (here) radio("The army is going back to barracks. Thank you, everybody.");
     clock = -1, told = waves = 0, here = lost = false, police.back = false, spent = true;  // else wrecks of this fight count among the next three
     for (auto &q : u)
@@ -103,6 +104,7 @@ struct Army {
       if (q.on) unit(q, dt), left += q.on && !q.out;
     if (here && !left && again <= 0) {
       here = false, spent = true, clock = CALL - (lost ? 60 : AGAIN), told = 3, again = 0, waves += !lost;
+      if (!hero.dead && !hero.busted) stamps.earn(Stamps::ARMY);
       if (lost) return lost = false, radio("The army has lost him. They are looking, and they are a minute behind.");  // he got away from them, he did not beat them
       radio("That was all the army had here. The next ones are eight minutes out.");
       gDash.say("ARMY BEATEN BACK", "Eight minutes to get away", 0xffb52e, 4);
