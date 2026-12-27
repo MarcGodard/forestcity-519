@@ -484,15 +484,13 @@ struct WalkNet {
       for (int s = 0; s < 2; s++) {
         const int nd = s ? r.n1 : r.n0;
         e[s].road = (int)i;
-        e[s].ph = 0;
-        for (int l : gMap.node[nd].in)
-          if (gMap.lane[l].road == (int)i) e[s].ph = gMap.lane[l].phase;
+        e[s].ph = gMap.armPhase[i * 2 + s];
         leg[nd].push_back(e[s]);
       }
     }
     // One marked crossing can join sidewalks on different roads or
     // land on a refuge with no street running along it. Build it once,
-    // with the signal phase of the incoming road.
+    // with the signal phase of its road, also where cars only leave.
     struct Landing {
       vec3 p{};
       int walk = -1, at = -1;
@@ -509,9 +507,10 @@ struct WalkNet {
         const auto *q = r.line->stop[e].walk;
         if (!gMap.node[nd].signal || !q || !(q->flags & 1)) continue;
         auto &c = marked[band(*q)];
-        if (c.nd < 0) c.nd = nd;
-        for (int l : gMap.node[nd].in)
-          if (gMap.lane[l].road == &r - gTown.road.data()) c.nd = nd, c.ph = gMap.lane[l].phase;
+        const int me = (int)(&r - gTown.road.data());
+        bool comes = c.nd < 0;
+        for (int l : gMap.node[nd].in) comes |= gMap.lane[l].road == me;
+        if (comes) c.nd = nd, c.ph = gMap.armPhase[me * 2 + e];
       }
     index();
     const auto clear = [&](vec3 a, vec3 b) {

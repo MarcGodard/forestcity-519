@@ -563,6 +563,7 @@ enum Signal { SG_GREEN, SG_YELLOW, SG_RED };
 
 struct RoadMap {
   std::vector<Junction> node;
+  std::vector<uint8_t> armPhase;  // a town: road * 2 + end, which green that arm has, also where cars only leave
   std::vector<Road> road;
   std::vector<Lane> lane;
   std::vector<Block> block;
@@ -1443,6 +1444,13 @@ struct RoadMap {
       j.yellow = fast ? 4 : 3, j.clear = square > 1 ? 2 : 1;
     }
     bays();
+    armPhase.assign(gTown.road.size() * 2, 0);
+    for (int h = 0; h < (int)armPhase.size(); h++) {
+      const int n = h & 1 ? gTown.road[h >> 1].n1 : gTown.road[h >> 1].n0;
+      if (!node[n].signal) continue;
+      const vec2 d = axis(h);
+      armPhase[h] = dot(d, way[n][0]) >= dot(d, way[n][1]) ? 0 : 1;
+    }
     static const RoadKind kind[] = {RK_BRIDGE, RK_BRIDGE, RK_AVENUE, RK_STREET, RK_JERSEY, RK_JERSEY};
     for (auto &r : gTown.road) {
       auto offs = [&](int n, bool against = false) {
@@ -1454,9 +1462,7 @@ struct RoadMap {
       addRoad(gTown.text(r.name), kind[std::min(r.rank, 5)], r.p, r.hw, offs(r.fwd), offs(r.back, true), r.spd, r.n0, r.n1, r.line.get(), &open[(size_t)(&r - gTown.road.data()) * 2]);
       for (size_t i = l0; i < lane.size(); i++) {
         Lane &l = lane[i];
-        if (!node[l.n1].signal) continue;
-        const vec2 d = axis((int)(&r - gTown.road.data()) * 2 + !l.against);
-        l.phase = dot(d, way[l.n1][0]) >= dot(d, way[l.n1][1]) ? 0 : 1;
+        if (node[l.n1].signal) l.phase = armPhase[(size_t)(&r - gTown.road.data()) * 2 + !l.against];
       }
     }
     for (size_t i = 0; i < road.size(); i++) road[i].p = gTown.draped(road[i].p, i < gTown.road.size() && gTown.road[i].atop);
