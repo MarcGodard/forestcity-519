@@ -7,6 +7,7 @@
   tools/tour.py half [name ...]       as times, with a quarter of the points
   tools/tour.py wide [name ...]       as times, 5120 x 1440 on one wide screen; the game draws 4.2 million points of it at most
   tools/tour.py screen [name ...]     the same as the window does it at 120 Hz: sharpness and beat follow the card
+  tools/tour.py fast [name ...]       as screen, with the option Picture on FAST, SOFTER
   tools/tour.py table FILE [FILE]     prints what times wrote; two files side by side: before and after
   tools/tour.py hitches FILE          every picture over 25 ms and what it was busy with
 
@@ -173,7 +174,7 @@ def hitches(files):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("what", choices=["times", "pictures", "parts", "half", "wide", "screen", "table", "passes", "work", "hitches"])
+    p.add_argument("what", choices=["times", "pictures", "parts", "half", "wide", "screen", "fast", "table", "passes", "work", "hitches"])
     p.add_argument("names", nargs="*")
     p.add_argument("--bin", default=str(ROOT / "build/vm/gridlock"))
     p.add_argument("--label", default="now")
@@ -204,7 +205,7 @@ def main():
             STOPS[n] = (*STOPS[n][:7], min(STOPS[n][7], 17))
         lists = [t for n in names for k in [0, *OFF.values()] for t in takes([n], off=k)]
     else:
-        lists = takes(names, **{"half": dict(w=960, h=540), "wide": dict(w=5120, h=1440), "screen": dict(w=5120, h=1440, how="120,0,1")}.get(a.what, {}))
+        lists = takes(names, **{"half": dict(w=960, h=540), "wide": dict(w=5120, h=1440), "screen": dict(w=5120, h=1440, how="120,0,1"), "fast": dict(w=5120, h=1440, how="120,0,3")}.get(a.what, {}))
     play(a, lists, sink)
     table([sink])
 

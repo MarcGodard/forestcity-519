@@ -2491,7 +2491,7 @@ struct Take {
     measureWalk &= !test;
     Bench bench;
     for (auto &c : cue)
-      if (c.what == "bench") bench.beat = c.n[0], bench.own = c.n[2] > 0, bench.crisp = c.n[2] > 1;
+      if (c.what == "bench") bench.beat = c.n[0], bench.own = c.n[2] > 0, bench.crisp = std::max(0, (int)c.n[2] - 1);
     if (test) bench.start(w, h);
     static Pacer pc;
     float sum[3] = {};

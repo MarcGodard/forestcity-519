@@ -73,7 +73,8 @@ struct Front {
   bool renew = false;   // closes to put in the new version
   bool quit = false, title = true, direct = false, asked = false;
   Tally tally;  // asked: QUIT in the middle of a game wants a second press. direct: the map was opened from the game and closes back into it
-  bool shake = true, invert = false, sharp = false;
+  bool shake = true, invert = false;
+  int sharp = 0;  // the option "Picture": 0 smooth, 1 sharp, 2 fast
   int gain = 2, sky = 0, startDay = 0;
   float startHour = 17.1f;  // options
   bool hourHis = false, dayHis = false;  // he has set those himself on the title: they hold for whatever he starts
@@ -199,7 +200,7 @@ struct Front {
     if (static bool once = tell; once) once = false, startDay = gEnv.day = dayIn(atoi(tell) & 3);
     if (!gEnv.day) gEnv.day = startDay;
     gEnv.real = gTown.on;
-    speed.sharp = sharp;
+    speed.sharp = sharp == 1;
     report.step(dt, title);
     if (title && page == HOME && !later && report.asks()) go(ASK), opt = -1;  // neither answer is suggested
     if (title) gEnv.day = startDay, update.title();
@@ -283,7 +284,7 @@ struct Front {
         sim.manual = !sim.manual;
         break;
       case 9:
-        sharp = !sharp;
+        sharp = (sharp + (d < 0 ? 1 : 2)) % 3;
         break;
       case 10:
         update.ask = !update.ask;
@@ -333,7 +334,7 @@ struct Front {
            : i == 13 ? Gps::on ? "ON" : "OFF"
            : i == 12 ? rims.cur ? "SET IT UP" : rims.n ? "NEW: SET IT UP" : "NONE FOUND"
            : i == 10 ? !update.able() ? "NOT IN THIS BUILD" : update.ask ? "ON" : "OFF"
-           : i == 9 ? sharp ? "SHARP" : "SMOOTH"
+           : i == 9 ? sharp == 1 ? "SHARP" : sharp ? "FAST, SOFTER" : "SMOOTH"
            : i == 8 ? !sim.on ? "ARCADE: AUTOMATIC" : sim.manual ? "MANUAL" : "AUTOMATIC"
            : sky == 2 && gEnv.white > .5f ? "SNOW"
                     : S[sky];

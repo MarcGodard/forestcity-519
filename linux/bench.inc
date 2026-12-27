@@ -24,7 +24,7 @@ struct Bench {
   double tris = 0;
   float dt = 1 / 60.f, beat = 0;  // beat: at most so many pictures a second, as on a screen. The card then runs slower to save power, and each takes longer
   vec3 from{}, to{};
-  bool crisp = false;  // with the setting SHARP
+  int crisp = 0;  // the option "Picture": 0 smooth, 1 sharp, 2 fast
   bool own = false;  // the sharpness follows the card and the beat what can be kept up, as in the window on a screen of so many beats
   Pacer pc;
   double sharp = 0;
@@ -34,7 +34,7 @@ struct Bench {
     static bool warm = false;
     if (!warm) game.warm(0, w, h, std::min(1.f, sqrtf(4.2e6f / ((float)w * h)))), warm = true;  // as before the first picture of the window
     R.sharpness(1), R.lite = false, R.least = 1, R.budget = 1e6f, R.calm = 0;
-    if (own) pc = Pacer(), pc.screen(beat), pc.tell(!crisp);  // the stop before must not decide how this one begins
+    if (own) pc = Pacer(), pc.screen(beat), pc.tell(crisp != 1, crisp == 2);  // the stop before must not decide how this one begins
     R.spent.clear();
     R.bodyCalls = 0;
     R.skin.meshes = R.skin.poses = R.skin.oldBytes = R.skin.bodies = R.skin.native = 0;
@@ -85,7 +85,7 @@ struct Bench {
     Cost::on = R.prof = false;
     land(1);
     const double met = now();  // the window waits for the card in its swap, which is no work: Pacer is told the time until then
-    if (own) pc.cost((float)(a - last) * 1000, R.gpuMs), pc.tell(!crisp);
+    if (own) pc.cost((float)(a - last) * 1000, R.gpuMs), pc.tell(crisp != 1, crisp == 2);
     while (beat > 0 && now() < last + (own ? pc.each : 1) / beat) usleep(100);
     const double b = now();
     const float ms = (float)(b - last) * 1000;

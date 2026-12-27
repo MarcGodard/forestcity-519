@@ -1259,17 +1259,17 @@ struct Pacer {
     }
   }
   // Tells the renderer how long it may take. A place too heavy for every beat even at the lowest sharpness gets the sharp picture back, for ten seconds at first.
-  void tell(bool smooth_) {
+  void tell(bool smooth_, bool soft = false) {  // soft: much softer still, for every beat of a very wide screen
     if (smooth_ != smooth) smooth = smooth_, rest = 0, pause = 600;
-    const float P = (float)(1000 / hz);
+    const float P = (float)(1000 / hz), low = soft ? .6f : .72f;
     const bool able = hz > 90 && smooth && cpu < .65f * P;  // a processor too slow for it is not helped by fewer points
     // Not tried blindly: only where the card would keep up at a sharpness that is still allowed, told from what it needs now.
-    trying = each > 1 && able && rest <= 0 && tried <= 180 && R.gpuMs > 0 && R.fits(.86f * P) > (trying ? .66f : .75f);
+    trying = each > 1 && able && rest <= 0 && tried <= 180 && R.gpuMs > 0 && R.fits(.86f * P) > low + (trying ? -.06f : .03f);
     const bool fast = each == 1 ? hz > 90 && smooth : trying;
     if (tried > 0 && !fast) rest = pause, pause = std::min(pause * 2, 9600);  // given up, for whatever reason: the picture was soft for nothing
     tried = trying ? tried + 1 : 0;
     if (each == 1 && ++held > 3600) held = 0, pause = 600;
-    R.least = fast ? .72f : .55f;  // softer than that a sharp picture on every other beat is the better one
+    R.least = fast ? low : .55f;  // softer than that a sharp picture on every other beat is the better one
     R.budget = std::min(13.5f, P * (fast ? each == 1 ? .90f : .86f : hz > 90 ? 1.62f : .82f));
   }
   // Seconds to hold a finished picture back so that it goes out on the right beat. Whether handing it over waits for the screen differs from system to system:
