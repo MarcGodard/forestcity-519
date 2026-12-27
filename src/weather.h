@@ -104,7 +104,7 @@ struct Weather {
     Sky o = spell(gEnv.day, gEnv.hour);
     o.lies = sat((depth(gEnv.day, gEnv.hour) - .5f) / 3.5f);
     if (o.lies > .5f) o.temp = std::min(o.temp, 2.5f);
-    if (calm) o.fall = o.fog = 0, o.cloud = std::min(o.cloud, .5f);
+    if (calm) o.fall = o.fog = 0, o.cloud = std::min(o.cloud, .25f);
     if (option) o.fall = option == RAIN ? .85f : 0, o.fog = option == FOG ? .75f : 0, o.cloud = option == RAIN ? 1 : option == FOG ? .5f : .1f;
     if (option == RAIN && o.lies > .5f) o.white = 1, o.temp = std::min(o.temp, .9f);
     return o;

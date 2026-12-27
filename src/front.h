@@ -182,7 +182,7 @@ struct Front {
   }  // from the title into the game
 
   // The hour and date a game goes on with. New York lives in 2002.
-  static int dayOf(const SaveData &d) { return d.day > 0 && (d.day > Env::dayOf(2010, 1, 1)) == gTown.on ? d.day : today(); }
+  static int dayOf(const SaveData &d) { return d.day > 0 && (d.day > Env::dayOf(2010, 1, 1)) == gTown.on ? d.day : first(); }
   void sun(const SaveData &d) {
     if (!hourHis) startHour = d.hour;
     if (!dayHis) startDay = dayOf(d);
@@ -193,7 +193,7 @@ struct Front {
     t += dt;
     static const char *const tell = getenv("GRIDLOCK_SEASON");  // 0 .. 3, for pictures
     if (!startDay) {
-      startDay = today();
+      startDay = first();
       if (gTown.on && !hourHis) startHour = std::min(startHour, Env::daylight(startDay).y - 1.5f);  // a first look by daylight, in December too
     }
     if (static bool once = tell; once) once = false, startDay = gEnv.day = dayIn(atoi(tell) & 3);
@@ -206,7 +206,7 @@ struct Front {
     if (title && update.phase == Update::SET) quit = renew = true;
     gEnv.season = Env::seasonOf(gEnv.day);
     const bool rosy = !title && gear.on(Gear::ROSE);
-    weather.step(dt, sky, rosy, title || tally.secs < 900);
+    weather.step(dt, sky, rosy, title || tally.secs < 1800);
     shopping.weather();
   }
   // New York starts in the October it was built for, a town today; from there the days pass.
@@ -218,6 +218,7 @@ struct Front {
     }();
     return gTown.on ? day : Env::dayOf(2002, 10, 12);
   }
+  static int first() { return gTown.on ? dayIn(Env::SUMMER) : today(); }  // of a new game: a first look in summer, whatever it is like outside
   static int dayIn(int season) {  // the middle of it, but autumn from the days of the fair on (kit_fair.inc), or today when that is in it
     static const int at[][2] = {{4, 28}, {7, 15}, {9, 17}, {1, 20}};
     int y, m, d;
