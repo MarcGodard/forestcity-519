@@ -4886,16 +4886,17 @@ struct Mixer {
     chance(dt);
     part(P_CARS, [&] { vehicles(n); });
     part(P_REST, [&] { machines(n); });
-    part(P_THEIRS, [&] { theirs(n); });
-    shots(n);
     {  // radio and music have a volume of their own, before the echo, or its tail would come at the wrong loudness
-      float was[3], k[6][CH], *b[6] = {wl, wr, nl, nr, send, ech};
+      float was[3], rest[6][CH], tune[6][CH], *b[6] = {wl, wr, nl, nr, send, ech};
       for (int i = 0; i < 3; i++) was[i] = ease(volNow[i], powf(vol[i].load(std::memory_order_relaxed) * .1f, 1.7f), 10);
-      for (int i = 0; i < 6; i++) memcpy(k[i], b[i], sizeof k[i]), memset(b[i], 0, sizeof k[i]);
+      for (int i = 0; i < 6; i++) memcpy(rest[i], b[i], sizeof rest[i]), memset(b[i], 0, sizeof rest[i]);
       part(P_REST, [&] { mineOn = false, tunes(n, ease); });
+      for (int i = 0; i < 6; i++) memcpy(tune[i], b[i], sizeof tune[i]), memcpy(b[i], rest[i], sizeof rest[i]);
+      part(P_THEIRS, [&] { theirs(n); });  // after tunes(): the same station is copied from there
+      shots(n);
       for (int i = 0; i < n; i++) {
         const float u = (i + 1) * inv, r = was[1] + (volNow[1] - was[1]) * u, o = was[2] + (volNow[2] - was[2]) * u;
-        for (int j = 0; j < 6; j++) b[j][i] = b[j][i] * r + k[j][i] * o;
+        for (int j = 0; j < 6; j++) b[j][i] = tune[j][i] * r + b[j][i] * o;
       }
       volWas = was[0];
     }
@@ -6655,7 +6656,7 @@ struct Ears {
         t.current = byCurrent(c.kind, c.gen) && !mine && !cars.v[i].his && !cars.v[i].stolen;
         const float rev = m.cyl ? sat((t.rpm - m.idle) / (m.red - m.idle)) : 0, L = !c.engine ? 0 : t.current ? 58 : m.cyl ? Din::engine(c.kind, rev, t.load) : 0;
         float e = L > 0 ? Oct::up(L) * Din::both(Din::motorColour(cls == Din::LORRY), w).loud() / Din::motorColour(cls == Din::LORRY).loud() * mute : 0;
-        if (const float over = Oct::down(e + 1e-9f) - 62; !mine && over > 0) e *= Oct::up(-.65f * over);  // a bus or a tank that idles beside him: true to life it drowns everything else
+        if (const float over = Oct::down(e + 1e-9f) - 50; !mine && c.kind != VK_STOCK && over > 0) e *= Oct::up(-.7f * over);  // a bus or a tank that idles beside him: true to life it drowns everything else
         t.eng = sqrtf(e * msq);
         t.dB = t.road.loud() + e;
         if (const float L = Oct::down(t.dB); L > (mine || aboard ? 78 : 75)) {  // as pressed(): one that brushes past must not make a whisper of the whole street, and neither must a race car under him

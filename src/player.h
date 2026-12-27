@@ -2478,7 +2478,9 @@ struct Player {
       sportKeys(k);
     else if (hero.mode == PM_RAGDOLL)
       limp(k, dt);
-    if (hero.mode != PM_BOARD) pose(dt);
+    if (deckOut && (!hasDeck() || hero.weapon != WP_FISTS || hero.busted || hero.dead)) deckOut = false, onBack = true;  // a weapon taken from a page or the ground, water, a seat
+    if (hero.mode == PM_BOARD) onBack = false, stowT = 0;
+    else pose(dt);
   }
 
   // ---- the picture of him ----
@@ -2653,8 +2655,7 @@ struct Player {
     const bool busy =
         hero.mode != PM_FOOT || leverW > .2f || act == A_CLIMB || act == A_FENCE || act == A_ROLL || act == A_HIT || longArm() || hero.busted || aimW > .2f;
     stowT = busy && !(hero.mode == PM_ENTER && stage == S_WALK) ? .8f : stowT - dt;
-    if (hero.mode == PM_BOARD) onBack = false;
-    else if (stowT > 0 || deckOut) onBack = true;
+    if (stowT > 0 || deckOut) onBack = true;
     stow = damp(stow, onBack ? 1 : 0, 11, dt);
     if (hero.mode == PM_RAGDOLL) {
       sk = rag.skel(look);
@@ -2746,7 +2747,7 @@ struct Player {
     if (!board || !gear.on(Gear::DECK) || put || hero.mode == PM_BOARD || hero.mode == PM_SPORT || (hero.mode == PM_ENTER && (stage == S_IN || (stage == S_OUT && stT < .35f)))) return false;
     const vec3 *j = sk.j;
     vec3 up = norm(j[J_CHEST] - j[J_PELVIS]), rt = norm(j[J_SHR] - j[J_SHL]), f = norm(cross(up, rt));
-    if (deckOut) {  // by the tail, as drawItem() holds the bat
+    if (deckOut && act != A_CLIMB && act != A_FENCE) {  // by the tail, as drawItem() holds the bat
       const vec3 h = j[J_HAR], fd = norm(h - j[J_ELR]);
       vec3 pm = j[J_PMR] - h;
       pm = len(pm) < .05f ? restPalm(fd, up, rt, 1) : norm(pm);
@@ -2953,6 +2954,12 @@ struct Player {
   }
 };
 static Player player;
+inline int Pads::weapon() {
+  const int was = player.deckOut ? (int)WP_N : hero.weapon;  // the skateboard comes after the last of them
+  for (int i = 1; i <= WP_N; i++)
+    if (const int k = (was + i) % (WP_N + 1); k == WP_N ? player.hasDeck() : hero.has[k]) return K_1 + k;
+  return -1;
+}
 // ---- police and gangsters: how they act (what they are is in 53_police.inc) ----
 static float pilotRisk(int slot, vec3 &p, vec3 &v) {
   if (slot > NPC_ALL) return -1;
@@ -5671,6 +5678,11 @@ struct Lots {
         auto &k = traffic.spot[o[i].second];
         traffic.keepFree(k);
         spot.push_back({kind[i], k.p.x, k.p.z, k.p.y + 2, k.yaw, 0});
+      }
+      static const vec3 B[] = {{-4, 0, 3}, {5, 0, 1.5f}, {6.5f, 0, 3.5f}, {9, 0, -4}};  // a town without curbs or parking there
+      for (int i = 0; i < 4; i++) {
+        const int k = i ? kind[i - 1] : (int)VK_BMX;
+        if (std::none_of(spot.begin(), spot.end(), [&](const Spot &q) { return q.kind == k; })) spot.push_back({k, s.x + B[i].x, s.z + B[i].z, s.y + 2, .4f, 0});
       }
       held.resize(spot.size());
       return;

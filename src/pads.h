@@ -238,10 +238,6 @@ struct Pads {
     const float k = std::min(1.f, (l - z) / (top - z)) / l;
     return {x * k, y * k};
   }
-  static int weapon() {  // the next one he has
-    for (int i = 1; i < WP_N; i++)
-      if (const int k = (hero.weapon + i) % WP_N; hero.has[k]) return K_1 + k;
-    return -1;
-  }
+  static int weapon();  // the next one he has. In player.h
 };
 static Pads pads;
