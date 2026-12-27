@@ -110,7 +110,7 @@ def main():
     z = zlib.compress(body, 9)
     open(f"{HERE}/cities/world.sounds", "wb").write(struct.pack("<4sII", b"GRDS", 1, len(body)) + z)
     with open(f"{HERE}/cities/SOUNDS.md", "w") as f:
-        f.write("# Recordings\n\nCut and cleaned by `tools/sound_bake.py` from recordings on freesound.org that their makers gave to everybody (CC0 1.0), fetched from the data set FSD50K. CC0 asks for no credit; here it is, with thanks. Every other sound of the game is calculated.\n\n| Recording | By | Used for |\n| --- | --- | --- |\n")
+        f.write("# Recordings\n\nCut and cleaned by `tools/sound_bake.py` from recordings on freesound.org that their makers gave to everybody (CC0 1.0), fetched from the data set FSD50K. CC0 asks for no credit; here it is, with thanks. Every other sound of the game is calculated, apart from the voices.\n\n## Voices\n\nWhat people say in the street (`voices.sounds`) was written for the game and spoken by ElevenLabs, by ten people who do not exist: `tools/voices.json`. That file is not under the licence of the code: it is part of the game and may be passed on only with it. The game runs without it, then nobody speaks.\n\n## Who made the recordings\n\n| Recording | By | Used for |\n| --- | --- | --- |\n")
         for i in sorted(used):
             t, u = (" ".join(info[i][k].replace("|", "/").split()) for k in ("title", "uploader"))
             f.write(f"| [{t}](https://freesound.org/s/{i}/) | {u} | {', '.join(sorted(used[i])).lower().replace('_', ' ')} |\n")

@@ -1399,6 +1399,9 @@ struct Life {
     const char *say = nullptr;
     Look look;
     int rag = -1;
+    int voice = -1;     // of voices.h
+    uint32_t tone = 0;  // and how high he has it
+    bool aloud = false;  // what he says can be heard
     int pal = -1, mode = M_WALK, act = AC_NONE, lk = -1, link = -1, next = -1, mate = -1, site = -1, post = -1, car = -1, hold = HD_NONE, kit = 0, by = 0,
         pose = PK_NONE;
     bool ward = false;  // belongs into a hall: there is no pavement for him to go back to
@@ -2325,10 +2328,13 @@ struct Life {
     const char *w = nullptr;
     const bool cold = gEnv.season == Env::WINTER || gEnv.air() < 4, fair = !cold && gEnv.air() > 19 && gEnv.rain < .1f && gEnv.night() < .5f;
     const Kit::Past *past = &l == &L_CHAT || &l == &L_WALK || &l == &L_NIGHT || &l == &L_PARK ? Kit::pastNear({n.p.x, n.p.z}, 90) : nullptr;  // what stood here, for those who knew it
-    for (int k = 0; k < 12; k++) {
+    const Voices &vo = voices_();
+    voiced(n);
+    for (int k = 0; k < 14; k++) {
       const char *q = past && k < 3 && r.chance(.4f) ? past->say[r.i((int)past->say.size())] : gTown.on && l.here ? l.here[r.i(l.nHere)] : here(l.v[r.i(l.n)]);
       if ((*q == '*' && !cold) || (*q == '+' && !fair)) continue;
       q += *q == '*' || *q == '+';
+      if (vo.on() && k < 10 && !(past && k < 3) && vo.find(n.voice, q) < 0) continue;  // rather something he can say aloud
       bool old = false;
       for (const char *h : heard) old |= h == q;
       if (!old) {
@@ -2340,8 +2346,32 @@ struct Life {
     heard[heardAt++ & 31] = w;
     n.say = w;
     n.sayT = 1.5f + .034f * (float)strlen(w);
+    n.aloud = false;
+    if (const int c = vo.on() ? vo.find(n.voice, w) : -1; c >= 0) {
+      const Lines *calm[] = {&L_WALK, &L_CHAT, &L_PHONE, &L_THANKS, &L_STARE, &L_BIZ, &L_PAPER, &L_NIGHT, &L_PARK, &L_RAIN, &L_BRIDGE, &L_BUY, &L_DOG, &L_ROAD, &L_TOURIST, &L_WATCH, &L_COPS, &L_PIC, &L_LOOK, &L_JOG},
+                  *mid[] = {&L_NEAR, &L_BUMP, &L_GASP, &L_HORN, &L_RISE, &L_CRASH, &L_STUNT, &L_AIMED, &L_VEND, &L_DANCE};
+      float vol = 1;
+      for (auto *q : calm) vol = q == &l ? .22f : vol;
+      for (auto *q : mid) vol = q == &l ? .5f : vol;
+      aloud(n, c, vol);
+      n.sayT = std::max(n.sayT, vo.secs(c) + .3f), n.aloud = true;
+    }
   }
-  void shout(const Npc &n, float vol) { noiseAt(SX_SHOUT, n.p, vol, n.look.fem ? r.r(1.45f, 1.7f) : r.r(.85f, 1.05f)); }
+  static void voiced(Npc &n) {  // his for good
+    if (!voices_().on() || n.voice >= 0) return;
+    const float lum = dot(n.look.skin, vec3{.3f, .6f, .1f});
+    n.tone = (uint32_t)(n.look.seed * 31 + n.look.face * 7 + (int)(n.look.scale * 1000) + (int)(n.look.hair.x * 997));
+    n.voice = voices_().pick(n.look.fem, n.look.age, sat((lum - .2f) / .5f), n.tone);
+  }
+  static void aloud(const Npc &n, int clip, float vol) { snd.voice(clip, n.p + vec3{0, 1.6f, 0}, vol, .95f + .1f * (n.tone % 101) / 100.f, (uint32_t)n.id + 1); }
+  void shout(Npc &n, float vol) {
+    if (n.aloud && n.sayT > 0) return;  // he is saying something
+    voiced(n);
+    if (const int c = voices_().on() ? voices_().find(n.voice, r.chance(.5f) ? "Hey! Watch it!" : "Whoa, whoa, whoa!") : -1; c >= 0)
+      aloud(n, c, std::min(1.f, vol * 2));
+    else
+      noiseAt(SX_SHOUT, n.p, vol, n.look.fem ? r.r(1.45f, 1.7f) : r.r(.85f, 1.05f));
+  }
   void look(Npc &n, vec3 at, float t) {
     n.eye = at;
     n.eyeT = std::max(n.eyeT, t);

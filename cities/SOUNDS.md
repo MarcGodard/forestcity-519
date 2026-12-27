@@ -1,6 +1,12 @@
 # Recordings
 
-Cut and cleaned by `tools/sound_bake.py` from recordings on freesound.org that their makers gave to everybody (CC0 1.0), fetched from the data set FSD50K. CC0 asks for no credit; here it is, with thanks. Every other sound of the game is calculated.
+Cut and cleaned by `tools/sound_bake.py` from recordings on freesound.org that their makers gave to everybody (CC0 1.0), fetched from the data set FSD50K. CC0 asks for no credit; here it is, with thanks. Every other sound of the game is calculated, apart from the voices.
+
+## Voices
+
+What people say in the street (`voices.sounds`) was written for the game and spoken by ElevenLabs, by ten people who do not exist: `tools/voices.json`. That file is not under the licence of the code: it is part of the game and may be passed on only with it. The game runs without it, then nobody speaks.
+
+## Who made the recordings
 
 | Recording | By | Used for |
 | --- | --- | --- |

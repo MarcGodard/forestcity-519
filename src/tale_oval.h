@@ -740,7 +740,7 @@ static const Story S = {
              say({{YOU, "There's a name on this. D. Pinnegar."}, {EARL, "That's not mine. I'd remember a socket set like that. I'd have a photo of it."}}),
              leave(HEAP, TOOLBOX, "all of it", "Bring it all to Earl"),
              choose("Whose sockets are they?", {{"Keep them for D. Pinnegar", "box", 1}, {"Earl could use a set like that", "box", 0}}),
-             talk({{EARL, "Pinnegar. Number 8. You'll meet her. Lord help you, you'll meet her from behind.", is("box")},
+             talk({{EARL, "Pinnegar. Number 8. You'll meet her. Heaven help you, you'll meet her from behind.", is("box")},
                    {EARL, "You sure? Ah well. I'm old. I'll feel bad later.", !is("box")},
                    {EARL, "Give me a night. Then we go left."}}),
              coat(600),

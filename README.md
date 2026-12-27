@@ -197,4 +197,6 @@ Not covered by the MIT licence:
 - **People** (`src/people_data.inc`): bodies, faces, clothes, shoes and hair start from the base mesh, shapes and clothes of [MakeHuman](https://github.com/makehumancommunity/makehuman) (commit a8bc2d5) and its system assets pack, released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) by Data Collection AB, Joel Palmius and Jonas Hauquier. Reworked by `tools/people`. None of MakeHuman's program code is used, and no scan of a person.
 - **Recorded sounds** (`cities/world.sounds`): dogs, birds, doors, horns, thunder, footsteps and more, by people on [Freesound](https://freesound.org) who gave them to everybody ([CC0](https://creativecommons.org/publicdomain/zero/1.0/)), picked out of the set [FSD50K](https://zenodo.org/records/4060432). Every recording and who made it: [`cities/SOUNDS.md`](cities/SOUNDS.md). Thank you, all of you.
 
+- **Voices** (`cities/voices.sounds`): what people say in the street, made with ElevenLabs. Part of the game, to be passed on only with it, not on its own. The game runs without the file.
+
 - **Fonts** (`linux/fonts`) keep their own licences: SIL OFL, and Apache 2.0 for Permanent Marker and Luckiest Guy. All of them, with the texts: `linux/fonts/LICENCES.txt`.

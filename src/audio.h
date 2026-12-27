@@ -108,6 +108,7 @@ enum Sfx {
   SX_CHIME,   // before somebody speaks over the loudspeakers
   SX_RACKET,  // a tennis ball on strings
   SX_SQUEAK,  // rubber soles stopping on a hard court
+  SX_VOICE,   // somebody says a line, see voices.h
   SX_N
 };
 
@@ -178,6 +179,7 @@ static float osc(float cycles) {
 }  // sine of a phase in turns
 typedef std::vector<float> Wave;
 #include "recordings.h"
+#include "voices.h"
 
 // ---- one-shots, rendered once ----
 struct Foley {
@@ -4566,8 +4568,10 @@ struct Mixer {
     float vol, pan, pitch, dull;
     int wait;
     bool near;
+    uint32_t who = 0;
   };
   struct Voice {
+    uint32_t who = 0;
     const float *d = nullptr;
     int n = 0, wait = 0;
     float pos = 0, step = 1, gl = 0, gr = 0, last = 0, a = 1, lp = 0, echo = 0;
@@ -4771,11 +4775,15 @@ struct Mixer {
   float volFor(int s, float dB) const { return loud[s] > 0 ? ampOf(dB) / (loud[s] * .62f) : 0; }  // the volume at which its loudest moment has so many dBA
   float uni() { return .5f + .5f * nz(); }
   // Start a one-shot. If every voice is busy the one nearest its end is replaced and its last sample fades out instead of clicking.
-  void spawn(int t, float vol, float pan, float pitch, int wait = 0, int var = -1, float dull = 0, bool near = false) {
-    if (t < 0 || t >= SX_N || vol < .0012f || !up[t].load(std::memory_order_acquire) || bank[t].empty()) return;
+  void spawn(int t, float vol, float pan, float pitch, int wait = 0, int var = -1, float dull = 0, bool near = false, uint32_t who = 0) {
+    const bool says = t == SX_VOICE && var >= 0;  // var: the slot it lies in
+    if (t < 0 || t >= SX_N || vol < .0012f || !up[t].load(std::memory_order_acquire) || (bank[t].empty() && !says)) return;
     if (const int k = takes[t], voices = k ? (int)bank[t].size() / k : 1; voices > 1)  // var is whose voice: see Ears, SX_BARK
       var = (var >= 0 ? var : (int)(uni() * 1e4f)) % voices * k + (turn[t] = (turn[t] + 1 + (nz() > .3f)) % k);
-    const Wave &w = bank[t][var >= 0 ? var % bank[t].size() : (turn[t] = (turn[t] + 1 + (nz() > .3f)) % (int)bank[t].size())];
+    const Wave &w = says ? voices_().slot[var] : bank[t][var >= 0 ? var % bank[t].size() : (turn[t] = (turn[t] + 1 + (nz() > .3f)) % (int)bank[t].size())];
+    if (who)
+      for (auto &v : vs)
+        if (v.d && v.who == who) popL += v.last * v.gl, popR += v.last * v.gr, v.d = nullptr;
     Voice *b = &vs[0];
     float best = 1e9f;
     for (auto &v : vs) {
@@ -4798,8 +4806,9 @@ struct Mixer {
                                                                            : 0)));  // the rest of the world steps back for a moment
     *b = Voice();
     b->d = w.data();
-    b->n = (int)w.size() - 1;
-    b->step = clampf(pitch, .2f, 3);
+    b->n = (says ? voices_().len[var] : (int)w.size()) - 1;
+    b->who = who;
+    b->step = clampf(says ? pitch * Voices::RATE / SR : pitch, .2f, 3);
     b->wait = wait;
     b->gl = vol * (pan > 0 ? 1 - .75f * pan : 1);
     b->gr = vol * (pan < 0 ? 1 + .75f * pan : 1);
@@ -5862,6 +5871,8 @@ struct Audio : Mixer {
     float vol = 0, pan = 0, pitch = 1;
     int16_t sfx = 0;
     int8_t where = 0;
+    int16_t clip = -1;  // SX_VOICE: which
+    uint32_t who = 0;   // and who says it: whatever he said before ends there
   };
   enum { NOTES = 2048 };  // AT_SCREEN: menus and money, no place in the world and not part of a replay
   std::vector<Note> note = std::vector<Note>(NOTES);
@@ -5882,6 +5893,7 @@ struct Audio : Mixer {
   void at(int sfx, vec3 p, float vol = 1, float pitch = 1) {
     if (const float far = sfx == SX_LOCO ? 4000 : sfx == SX_CHURCH ? 1700 : 700; vol > .01f && dot(p - hero.p, p - hero.p) < far * far) jot({gTime, p, vol, 0, pitch, (int16_t)sfx, AT_PLACE});
   }
+  void voice(int clip, vec3 p, float vol, float pitch, uint32_t who) { jot({gTime, p, vol, 0, pitch, (int16_t)SX_VOICE, AT_PLACE, (int16_t)clip, who}); }  // vol 1: he shouts
   // Something that goes on: say it every tick as long as it does. amount: how fast or how hard, 0 .. 1. A few times a second it goes into the diary, so a replay and a clip have it too.
   void run(int kind, vec3 p, float amount) {
     if (amount <= .01f || dot(p - hero.p, p - hero.p) > 1500 * 1500) return;
@@ -6038,6 +6050,14 @@ struct Audio : Mixer {
             for (float &x : w) x *= by;
           }
       }
+      if ((k == SX_SHOUT || k == SX_SCREAM) && voices_().on())
+        if (auto o = voices_().bank(k == SX_SHOUT ? Voices::SHOUT : Voices::SCREAM, k == SX_SHOUT ? Noises::VOX : 4); o.size() == bank[k].size()) {
+          for (auto &w : o)
+            if (const float q = loudest(w); q > 0)
+              for (float &x : w) x *= loud[k] / q;
+          bank[k] = std::move(o);
+        }
+      if (k == SX_VOICE) loud[k] = Voices::LEVEL;
       up[k].store(true, std::memory_order_release);
       cost[k] = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - t0).count();
     }
@@ -6046,7 +6066,36 @@ struct Audio : Mixer {
   float cost[SX_N] = {};
   std::chrono::steady_clock::time_point born;
   // Many people talking at once (two loops, one for each ear) and one person talking to another (a low and a high voice). The words are nonsense.
+  // Fourteen at once out of what the voices of voices.h can say.
+  bool realMurmur(int half) {
+    const Voices &v = voices_();
+    Rng r(171 + half);
+    std::vector<std::vector<int>> mine(v.who.size());
+    for (size_t i = 0; i < v.clip.size(); i++)
+      if (v.clip[i].kind == Voices::CHAT) mine[v.clip[i].who].push_back((int)i);
+    Wave w((size_t)((19.3f - half * 1.7f) * SR), 0.f);
+    bool any = false;
+    for (int c = 0; c < 14 && v.on(); c++) {
+      const auto &a = mine[r.i((int)mine.size())];
+      int turn = r.i(99);
+      for (float t = r.r(0, 2.f); !a.empty() && t < w.size() / SR; any = true) {
+        const Wave x = v.wave(a[turn++ % a.size()]);
+        const float loud = r.r(.4f, 1);
+        for (size_t i = 0, i0 = (size_t)(t * SR); i < x.size(); i++) w[(i0 + i) % w.size()] += x[i] * loud;
+        t += x.size() / SR + r.r(.3f, 1.1f);
+      }
+    }
+    if (any) even(w), babble[half] = std::move(w);
+    return any;
+  }
+  static void even(Wave &w) {
+    float s = 0;
+    for (float x : w) s += x * x;
+    s = .11f / sqrtf(s / w.size() + 1e-9f);
+    for (float &x : w) x = tanhf(x * s * .9f);
+  }
   void murmur(int half) {
+    const bool real = realMurmur(half);
     static const char *B[] = {"b'a", "d'e", "g'o", "m'I", "n'U", "s'o", "t'e", "k'a", "l'u", "r'i",
                               "w'e", "y'a", "f'o", "T'I", "v'e", "h'A", "S'u", "z'O", "p'E", "C'i"};
     static const char *E[] = {"", "n", "s", "m", "t", "l", "N", "r", "", ""};
@@ -6065,7 +6114,7 @@ struct Audio : Mixer {
       size_t i0 = (size_t)(at * SR);
       for (size_t i = 0; i < x.size(); i++) w[(i0 + i) % w.size()] += x[i];
     };  // loops: what runs over the end begins again at the start
-    for (int k = 0; k < 2; k++) {
+    for (int k = real; k < 2; k++) {
       Mouth m(900 + half * 10 + k);
       Wave w((size_t)((k ? 13.f : 7.3f - half * .6f) * SR), 0.f);
       const float D = w.size() / SR;
@@ -6081,10 +6130,7 @@ struct Audio : Mixer {
           t += e + r.r(.25f, k ? 1.6f : .9f);
         }
       }
-      float s = 0;
-      for (float x : w) s += x * x;
-      s = .11f / sqrtf(s / w.size() + 1e-9f);
-      for (float &x : w) x = tanhf(x * s * .9f);
+      even(w);
       babble[k * 2 + half] = std::move(w);
     }
   }
@@ -6242,6 +6288,7 @@ struct Ears {
   static float life(int s) {
     switch (s) {
       case SX_HORN: return 88;
+      case SX_VOICE: return 66;  // a shout; who only talks is told so by vol
       case SX_LOCO: return 104;  // 96 dB at 30 m is the least the law asks for
       case SX_WHEELS: return 84;
       case SX_AIRBRAKE: return 80;
@@ -6329,7 +6376,7 @@ struct Ears {
       o->q = q;
       return;
     }
-    if (q.sfx != SX_SHOT && q.sfx != SX_SMG && q.where != Audio::AT_SCREEN) {
+    if (q.sfx != SX_SHOT && q.sfx != SX_SMG && q.sfx != SX_VOICE && q.where != Audio::AT_SCREEN) {
       for (Audio::Note &o : lately)
         if (o.sfx == q.sfx && fabsf(q.t - o.t) < .07f && dot(o.p - q.p, o.p - q.p) < 4) {
           if (q.vol < o.vol * 1.4f) {
@@ -6404,7 +6451,7 @@ struct Ears {
         v /= sqrtf(1 + busy);
         busy += v * v * 1.6f;
       }
-      snd.push({f, k, v, pa, pi, dull, (int)((wait + w) / slow * Audio::SR), !world});
+      snd.push({f, k, v, pa, pi, dull, (int)((wait + w) / slow * Audio::SR), !world, q.who});
     };
     switch (sfx) {
       case SX_CHEER:
@@ -6442,9 +6489,24 @@ struct Ears {
       case SX_BUSDOOR:  // the caller's pitch says who barks, so a dog keeps its voice; and 1 opens a bus door, .93 closes it
         go(sfx, vol, pn, lp, 0, (int)lroundf(pitch * 100));
         return;
+      case SX_VOICE:
+        if (q.clip < 0 || q.clip >= (int)voices_().clip.size()) return;
+        spoke[spokeAt++ & 7] = {q.p, gTime + voices_().secs(q.clip) + .3f};
+        go(sfx, vol, pn, lp, 0, voices_().load(q.clip));
+        return;
       default:
         go(sfx, vol, pn, lp, 0, var);
     }
+  }
+  struct Spoke {
+    vec3 p;
+    float till = -1;
+  } spoke[8];  // who is saying a line just now: he does not mumble or scream over it
+  int spokeAt = 0;
+  bool speaks(vec3 p) const {
+    for (const Spoke &o : spoke)
+      if (o.till > gTime && o.till < gTime + 10 && len(flat(o.p - p)) < 3) return true;
+    return false;
   }
 
   // A vehicle's state from two pictures of it. Cars on rails have no engine of their own, so they get a gearbox here.
@@ -6877,7 +6939,7 @@ struct Ears {
       said += (.12f + n.talk + 8 * n.cheer) / std::max(4.f, d * d);
       sum += k * (1 + .8f * n.talk + n.cheer);
       side += k * pan(h);
-      if (n.talk > .3f && d < 16 && n.pose == PK_NONE) {
+      if (n.talk > .3f && d < 16 && n.pose == PK_NONE && !voices_().on()) {  // else he says real words: Pedestrians::speak
         if (a < 0 || d < len(s.npc[a].p - eye)) {
           b = a;
           a = i;
@@ -6893,7 +6955,7 @@ struct Ears {
       }
       if (fear && w.cry < 0 && w.quiet < 0 && r.chance(dt * .3f)) w.cry = 0;
       if (w.cry >= 0 && (w.cry -= dt) < 0) {
-        if (w.quiet < 0 && screamT < 0 && d < 60 && state && voices.take(d < 10 ? 1.f : 0)) {
+        if (w.quiet < 0 && screamT < 0 && d < 60 && state && !speaks(n.p) && voices.take(d < 10 ? 1.f : 0)) {
           const bool hi = woman(i), loud = fear && r.chance(hi ? .75f : .35f);
           const int n4 = loud ? 4 : Noises::VOX;
           snd.push({loud ? SX_SCREAM : SX_SHOUT, (hi ? n4 : 0) + r.i(n4), (loud ? .85f : .6f) * fall(d, 24), pan(h), r.r(.94f, 1.08f) * slow, sat(d / 200),
