@@ -32,7 +32,8 @@ the farthest goes, in sight too. A blast far away does not reach the cars beside
 | Branch | What | Next |
 |---|---|---|
 | `views` | Cameras and mirrors of all vehicles, by Astra. Reviewed, fixed, measured (driver's seat of a car 10 % more, the rest the same) and merged into `final` | The owner drives it, then main |
-| `blocks` | Buildings over streets, cut off, missing or with their foot in the air, by Astra, 12 turns: worktree `gridlock-02-blocks`, `build/blockjob` | Review, merge, full bake |
+| `richmond` | Richmond Row from Dundas to Oxford redrawn from street photographs, by Astra: worktree `gridlock-02-rich`, `build/richjob` | Review, merge, full bake |
+| `shops` | Shop pictures for the website checked against the real fronts, by Astra: worktree `gridlock-02-shops`, `build/shopjob` | Fronts that were mended: review, merge |
 | `voice` | Players speak to each other, calls, radios. Server half: branch `voice` there. See `voice.md` | Never tried with a real microphone. Both need main merged and a new network version |
 | `traffic-next` | Signals on the far side, cars by the City's counts, lines at STOP signs | Started only |
 | `film-tools` | Words the trailer was filmed with, on 0.3 | Bring over when clips are made again |
@@ -40,7 +41,7 @@ the farthest goes, in sight too. A blast far away does not reach the cars beside
 | `photos` | One commit: the room behind a shop window reaches round the corner | Compare with `windowRoom` in main, probably mostly there |
 
 Citi Plaza really stands over King Street at Wellington (map and photograph agree); its walls stood too near the street and two of its bridges ended short of the south
-wall. Mended on `blocks`. An Astra job goes on after a stop with `bash build/blockjob/loop.sh N+1 >> build/blockjob/loop.log`, N the last turn that was "carried out".
+wall. Mended. An Astra job goes on after a stop with `bash build/richjob/loop.sh N+1 >> build/richjob/loop.log`, N the last turn that was "carried out".
 
 The data for paved and unpaved paths (`tools/city_surface.py`, `tools/cities/london-on.surfaces.json`) is not used by the bake yet.
 
@@ -63,6 +64,12 @@ The data for paved and unpaved paths (`tools/city_surface.py`, `tools/cities/lon
 - People walk, turn, sit and talk from recorded motion (`src/recorded.h`), the card bends their bodies (`src/skinning.h`). `GRIDLOCK_MOTION=0`, `GRIDLOCK_SKIN=0` for the old way. Known: a knee can jump when
   somebody changes speed fast. Eight full Rocketbox adults exist for scripted pictures only (`tools/people/rocket.md`, not in the repository); the owner has not chosen faces yet.
 - Overhead wires along the feeds the City has mapped.
+- Buildings clear of streets and sidewalks, whole, feet on the ground; 97 that were missing (branch `blocks`, merged).
+- The real radio on all three systems with a small ffmpeg of our own beside the game (`scripts/build-radio.sh`, `tools/radio_test.py`). Five stations (Corus music, Bell) let in Canada only: the test takes a refusal from abroad for an answer.
+- A new game alone starts on a sunny afternoon in July. The game's icon on Linux.
+
+The next release is **0.5** (owner, 2026-12-27); what older notes keep for 0.5 (racing with friends, bigger planes, stunt of the day) moves to 0.6. The city has changed, so 0.5 gets a new network version, server too.
+It waits for Richmond Row (branch `richmond`), the owner's play test and his word. The website describes the radio already; its page `/versions/` gets 0.5 with date and time at the release.
 
 ## Speed, measured on 26 December 2026 (GTX 1080, card awake)
 
