@@ -2331,7 +2331,7 @@ struct Take {
       std::sort(by.begin(), by.end());
       for (size_t k = 0; k < by.size() && k < 6; k++)
         if (const Prop &q = ::W.props[by[k].second]; true) fprintf(stderr, "pole %s at %.1f %.1f, %.0f m off\n", PROPS[q.kind].name, q.p.x, q.p.z, by[k].first);
-      if (n[1] > 0 && !by.empty()) topple(by[0].second, ::W.props[by[0].second].p + vec3{0, .5f, 0}, vec3{-1, 0, 0}, n[1], {n[1], 0, 0}, DR_NONE);
+      if (n[1] > 0 && !by.empty()) topple(by[0].second, ::W.props[by[0].second].p + vec3{0, .5f, 0}, vec3{-1, 0, 0}, n[1], {n[1], 0, 0}, DR_PLAYER);
       fprintf(stderr, "pole: %zu wires down\n", wires.all.size());
     } else if (c.what == "ledges") {  // where the low walls within n[0] m stand, and how many of them lie in rubble
       std::vector<std::pair<float, const Prop *>> by;
@@ -3935,7 +3935,7 @@ struct Take {
           for (auto &q : net.guest)
             fprintf(stderr, "  %d %s here %d car %d mode %d at %.2f %.2f %.2f v %.1f late %.3f\n", q.first, q.second.name.c_str(), q.second.here, q.second.car, q.second.now.mode, q.second.now.p.x, q.second.now.p.y, q.second.now.p.z, len(q.second.now.v), q.second.was.empty() ? 0 : net.clock - q.second.off - q.second.was.back().t);
           for (auto &q : net.junk)
-            fprintf(stderr, "  wreck %d house %d mine %d gone %d car %d\n", q.first, q.second.house, q.second.mine, q.second.gone, q.second.car);
+            fprintf(stderr, "  wreck %d house %d prop %d mine %d gone %d car %d\n", q.first, q.second.house, q.second.prop, q.second.mine, q.second.gone, q.second.car);
         } else if (c.what == "pace" || c.what == "smooth") {
           paced = true;
           beat = c.what == "smooth";

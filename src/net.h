@@ -56,7 +56,7 @@ struct Unpacker {
 };
 
 struct Net {
-  static const int VERSION = 10;
+  static const int VERSION = 11;
   static constexpr float LATE = .13f;  // seconds others are shown behind the time: two of their pictures and a little
   enum Phase { OFF, CALLING, SIGNIN, LOBBY, JOINING, IN, CHECKING, NAMING } phase = OFF;  // CHECKING, NAMING: signing in without the browser, see account.h
   struct World {
@@ -113,6 +113,7 @@ struct Net {
   // ---- what lies about ----
   struct Junk {
     bool house = false, mine = false, gone = false, fresh = false;
+    int prop = -1;  // which kind of pole, fence or sign. It stands again when its street is built anew
     uint32_t ref = 0;
     vec3 p;
     std::string body;
@@ -121,6 +122,8 @@ struct Net {
     float sink = 0, look = 0;
   };
   std::map<int, Junk> junk;
+  std::deque<std::pair<int, vec3>> felled;    // poles, fences and signs knocked over since the last report: kind and foot
+  float layT = 0;
   std::set<int> struck;                       // houses hit since the last report
   std::map<int, std::pair<uint32_t, float>> smashed;  // slot -> which car, and since when it has lain still
   std::set<uint32_t> told;                    // cars of his that the server knows
@@ -300,7 +303,7 @@ struct Net {
     }
     junk.clear();
     for (int id : gWrecks.hurt()) mend(id);  // every world has its own ruins
-    gWrecks.news.clear(), struck.clear(), smashed.clear();
+    gWrecks.news.clear(), struck.clear(), smashed.clear(), felled.clear(), gFell.clear();
     typing = false;
     entered = false;
   }
@@ -856,7 +859,21 @@ struct Net {
       if (!estate.veiled({p.x, 0, p.y})) struck.insert(id);  // what he breaks near home stays between him and his neighbours, for good
     }
     gWrecks.news.clear();
+    for (int i : gFell)
+      if (const Prop &q = W.props[i]; q.broken && !estate.veiled(q.p) && felled.size() < 400) felled.push_back({q.kind, q.p});
+    gFell.clear();
     if (!placed) return;  // the server takes it only from somebody it knows to be there: later
+    if (!felled.empty()) {
+      std::string all;
+      for (int k = 0; k < 16 && !felled.empty(); k++, felled.pop_front()) {
+        const auto &[kind, p] = felled.front();
+        Packer o;
+        o.u8(kind);
+        const uint32_t key = ((uint32_t)(int)lrintf(p.x * 10) * 73856093u) ^ ((uint32_t)(int)lrintf(p.z * 10) * 19349663u) ^ (uint32_t)kind * 83492791u;
+        all += fmt("%s[%u,%.2f,%.2f,\"", k ? "," : "", key, p.x, p.z) + Wire::pack64(o.s) + "\"]";
+      }
+      say("{\"t\":\"fell\",\"all\":[" + all + "]}");
+    }
     int n = 0;
     while (!struck.empty() && n++ < 1) {  // the server takes 40 in ten seconds
       const int id = *struck.begin();
@@ -892,15 +909,39 @@ struct Net {
       left[c.gen] = {c.p, o.s};
     }
   }
+  // A pole, fence or sign that another player knocked over, if its street is there by now.
+  static void fell(Junk &j) {
+    int hit = -1;
+    W.near(j.p.x, j.p.z, .5f, [&](int, const Solid &s) {
+      if (s.prop < 0) return false;
+      const Prop &q = W.props[s.prop];
+      return q.kind == j.prop && !q.broken && fabsf(q.p.x - j.p.x) < .03f && fabsf(q.p.z - j.p.z) < .03f && (hit = s.prop) >= 0;
+    });
+    if (hit < 0) return;
+    const Prop &q = W.props[hit];
+    if (j.fresh && len(q.p - hero.p) < 250) {
+      const float a = (j.ref & 255) * TAU / 256;
+      topple(hit, q.p + vec3{0, .5f, 0}, vec3{-cosf(a), 0, -sinf(a)}, 7, vec3{cosf(a), 0, sinf(a)} * 5.f, DR_NONE);
+    } else
+      W.breakProp(hit), W.props[hit].brokenAt = gTime - 60;  // long ago: its wires lie still
+    j.fresh = false;
+  }
   // Somebody else's: noted here, and put into the street once the player is near.
   void lie(const Js &w) {
     Junk &j = junk[w["id"].i(0, 1 << 30)];
     j.house = w["kind"].s == "house";
+    const bool prop = w["kind"].s == "prop";
     j.ref = (uint32_t)std::max(0., std::min(4294967295., w["ref"].n));
     j.p = {clampf((float)w["x"].n, -4e4f, 4e4f), 0, clampf((float)w["z"].n, -4e4f, 4e4f)};
     j.body = Wire::open64(w["body"].s);
     j.fresh = clock - joinT > 5;
     j.gone = j.mine = false;
+    if (prop) {
+      Unpacker r(j.body.data(), j.body.size());
+      j.prop = r.u8();
+      if (r.bad || j.prop >= PR_COUNT || PROPS[j.prop].mass <= 0) return void(junk.erase(w["id"].i(0, 1 << 30)));
+      return fell(j);
+    }
     if (!j.house) return;
     bool ok;
     const int id = houses((int)std::min(j.ref, 0x7fffffffu), ok);
@@ -935,8 +976,15 @@ struct Net {
   void rubbish() {
     int out = 0;
     for (auto &q : junk) out += q.second.car >= 0;
+    const bool lay = (layT += DT) > 1;  // now and then: a street may have come in
+    if (lay) layT = 0;
     for (auto i = junk.begin(); i != junk.end();) {
       Junk &j = i->second;
+      if (j.prop >= 0) {
+        if (lay && !j.gone && len(flat(j.p - hero.p)) < 700) fell(j);
+        i = j.gone ? junk.erase(i) : std::next(i);
+        continue;
+      }
       if (j.house) {
         if (j.gone) {  // put up again once nobody is about to be inside it
           bool ok;

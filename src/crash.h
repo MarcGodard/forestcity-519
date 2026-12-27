@@ -1136,10 +1136,12 @@ struct Leak {
   int by;
 };
 static std::vector<Leak> gLeaks;  // broken petrol pumps: a jet of fire, then the big one, then it burns for a while
+static std::vector<int> gFell;  // props this player has knocked over since net.h looked last
 static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   const Prop q = W.props[pi];
   const PropDef &d = PROPS[q.kind];
   const bool heavy = d.mass > 50;
+  if (by == DR_PLAYER && !q.broken && gFell.size() < 400) gFell.push_back(pi);
   W.breakProp(pi);
   holes.fell(q.p);
   if (gTown.outside(q.p) > 320) return;  // only its lines were left, see edge.h
