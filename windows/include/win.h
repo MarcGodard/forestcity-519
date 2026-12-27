@@ -42,7 +42,7 @@ struct passwd {
 inline unsigned getuid() { return 0; }
 inline passwd *getpwuid(unsigned) { return nullptr; }
 
-// ---- other programs: none are started, so clips and real radio stay off ----
+// ---- other programs: only the radio starts one, winRadioOpen below, so clips stay off ----
 #ifndef SIGKILL
 #define SIGKILL 9
 #endif

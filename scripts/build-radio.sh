@@ -9,6 +9,8 @@ sum() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a
 [ "$(sum "$T")" = $SUM ] || { echo "not the ffmpeg we know"; exit 1; }
 make_one() {  # folder, licence, options
   local d=$B/$1 lic=$2; shift 2; rm -rf "$d/src"; mkdir -p "$d/src"; tar -C "$d/src" --strip-components 1 -xf "$T"; cd "$d/src"
+  # Our one change. No certificate is asked for: these are public broadcasts, Radio Western sends half of its own, and every Linux keeps the known ones elsewhere. As an option it does not reach the parts of an HLS station.
+  perl -0pi -e 's/("(?:tls_)?verify",\s+"Verify the peer certificate",.*?\.i64 = )1/${1}0/g' libavformat/tls.h; [ "$(grep -c 'Verify the peer certificate.*i64 = 0' libavformat/tls.h)" = 2 ]
   local c=(--disable-everything --disable-autodetect --disable-doc --disable-debug --disable-ffplay --disable-ffprobe --disable-avdevice --disable-swscale --disable-x86asm --enable-small --enable-network
     --enable-protocol=http,https,tcp,tls,pipe,crypto --enable-demuxer=mp3,aac,hls,mpegts,mov --enable-parser=aac,aac_latm,mpegaudio --enable-decoder=mp3float,aac,aac_latm
     --enable-encoder=pcm_f32le --enable-muxer=pcm_f32le --enable-filter=aresample,aformat,anull "$@")
@@ -23,6 +25,7 @@ case $1 in
     x86_64-w64-mingw32-strip -o "$B/windows/radio.exe" "$B/windows/src/ffmpeg.exe" ;;
   linux) mkdir -p "$B/lib"; for l in ssl crypto; do cp "$(gcc -print-file-name=lib$l.a)" "$B/lib/"; done  # OpenSSL goes in: found here before the shared one
     make_one linux 3 --enable-version3 --enable-openssl --pkg-config-flags=--static --extra-ldflags="-L$B/lib" --extra-libs="-ldl -lpthread"
+    cp /usr/share/common-licenses/Apache-2.0 "$B/linux/"
     strip -o "$B/linux/radio" "$B/linux/src/ffmpeg" ;;
   mac) for a in arm64 x86_64; do ( make_one mac-$a 2.1 --enable-cross-compile --arch=$a --target-os=darwin --cc="clang -arch $a" --enable-securetransport --extra-cflags=-mmacosx-version-min=11.0 --extra-ldflags=-mmacosx-version-min=11.0 ); done
     mkdir -p "$B/mac"; lipo -create "$B/mac-arm64/src/ffmpeg" "$B/mac-x86_64/src/ffmpeg" -output "$B/mac/radio"; strip -x "$B/mac/radio" ;;

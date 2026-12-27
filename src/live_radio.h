@@ -97,8 +97,7 @@ struct Receiver {
   }
   void open(const std::string &url) {
     close_();
-    // The certificate is not asked for: it is a public broadcast, and Radio Western sends half of its own.
-    const char *arg[] = {radioProgram().c_str(), "-nostdin", "-hide_banner", "-nostats", "-v", "verbose", "-protocol_whitelist", "http,https,tcp,tls,crypto", "-tls_verify", "0", "-user_agent", "gridlock/1.0", "-rw_timeout", "10000000", "-analyzeduration", "1000000", "-probesize", "120000", "-i", url.c_str(), "-vn", "-ac", "2", "-ar", "44100", "-f", "f32le", "pipe:1", nullptr};
+    const char *arg[] = {radioProgram().c_str(), "-nostdin", "-hide_banner", "-nostats", "-v", "verbose", "-protocol_whitelist", "http,https,tcp,tls,crypto", "-user_agent", "gridlock/1.0", "-rw_timeout", "10000000", "-analyzeduration", "1000000", "-probesize", "120000", "-i", url.c_str(), "-vn", "-ac", "2", "-ar", "44100", "-f", "f32le", "pipe:1", nullptr};
 #ifdef _WIN32
     opened++;
     pid = winRadioOpen(arg);
@@ -170,13 +169,18 @@ struct Receiver {
     }
     if (text.size() > 1 << 16) text.clear();
   }
+  void failed(const std::string &url) {  // gone off the air, never on it, or its program does not start
+    if (++fails < 2) return;
+    lost = true;
+    if (url != mute && (mute = url, ++silent > 1)) reach = false;
+  }
   // Up to n stereo frames; 0: nothing yet.
   int read(const std::string &url, float *o, int n) {
     if (!pid) {
       if (now() < next) return 0;
       open(url);
       next = now() + std::min(30, 3 << std::min(fails, 4));
-      if (!pid) return 0;
+      if (!pid) return failed(url), 0;
     }
     listen();
     int have = 0;
@@ -187,11 +191,8 @@ struct Receiver {
         have += k;
         continue;
       }
-      if (k == 0) {  // gone off the air, or never on it
-        if (++fails > 1) {
-          lost = true;
-          if (url != mute && (mute = url, ++silent > 1)) reach = false;
-        }
+      if (k == 0) {
+        failed(url);
         close_();
         return 0;
       }
