@@ -106,7 +106,7 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | M | Open the city map. There, H makes the house under the cursor your home |
 | Z | Replay the last trick, stunt or crash |
 | 0 | Something is wrong here: a picture, your words and the facts, sent only if you say so |
-| Y | Save the last seconds (or the replay on screen) as a video. Hold it: your clips |
+| Y | Save the last seconds (or the replay on screen) as a video. Again while it says saved: send it to your phone. Hold it: your clips |
 | Tab | Show all controls |
 | Esc | Pause |
 

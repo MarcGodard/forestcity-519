@@ -121,6 +121,12 @@ struct ClipPage {
     on = true, mode = LIST, row = 0, note.clear();
     clips.fresh = true;  // the newest first
     list();
+    if (clips.send && !file.empty()) send();
+    clips.send = false;
+  }
+  void send() {
+    if (clips.phone.start(file[at], Clips::base(file[at]) + ".mp4", words())) mode = SEND, waitT = 0;
+    else note = clips.phone.why;
   }
   void close() {
     if (!on) return;
@@ -207,8 +213,7 @@ struct ClipPage {
     note.clear(), click(1.8f);
     switch (id[row]) {
       case A_SEND:
-        if (clips.phone.start(file[at], Clips::base(file[at]) + ".mp4", words())) mode = SEND, waitT = 0;
-        else note = clips.phone.why;
+        send();
         break;
       case A_PLAY:
       case A_FOLDER:
@@ -370,10 +375,10 @@ struct ClipPage {
     static float a = 0;
     std::string big, small_;
     float share = -1;
-    const bool sorry = clips.say == Clips::SORRY && clips.sayT < 8, saved = clips.say == Clips::SAVED && clips.sayT < 9, busy = clips.left > 0;
+    const bool sorry = clips.say == Clips::SORRY && clips.sayT < 8, saved = clips.say == Clips::SAVED && clips.sayT < Clips::SHOWN, busy = clips.left > 0;
     if (sorry) big = "NO CLIP", small_ = clips.news;
     else if (busy) big = clips.left > 1 ? fmt("SAVING %d CLIPS", (int)clips.left) : std::string("SAVING THE CLIP"), share = clips.share();
-    else if (saved) big = "CLIP SAVED", small_ = "Hold [Y] to send it to your phone";
+    else if (saved) big = "CLIP SAVED", small_ = "[Y] sends it to your phone";
     else if (clips.cueT > 0 && !tape && !missions.talking()) small_ = "[Y] saves that as a clip";
     const bool there = !big.empty() || !small_.empty();
     static std::string b_, s_;

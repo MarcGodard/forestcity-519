@@ -531,10 +531,12 @@ struct Clips {
   enum Say { QUIET, SAVED, SORRY };
   Say say = QUIET;
   float sayT = 0;
+  static constexpr float SHOWN = 9;  // seconds the corner says that a clip is saved
   std::string news, last;  // news: what went wrong; last: the newest clip
   std::atomic<int> left{0};  // jobs not done yet
   float held = 0;            // how long the key is down
   bool wants = false;        // the page should open
+  bool send = false;         // and with the newest clip on its way to the phone
   float grabMs = 0;
 
   // Where they go: the folder for videos of this computer. In tests GRIDLOCK_CLIPS names another one, and without it nothing is kept.
@@ -712,7 +714,10 @@ struct Clips {
       held += dt;
       if (held > .45f && held < 90) wants = true, held = 99;
     } else {
-      if (held > 0 && held < 90) save(tape);
+      if (held > 0 && held < 90) {
+        if (say == SAVED && sayT < SHOWN) wants = send = true;  // while the corner offers it
+        else save(tape);
+      }
       held = 0;
     }
     if (ClipCtl *c = ctl) c->play = playing || tape;
