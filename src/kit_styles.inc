@@ -274,7 +274,7 @@
       for (float z = d + .1f; z > 0; z -= .4f) {
         const vec3 p = xform(X, {lerp(a, b, (float)i / n), 0, z});
         const TownClass k = gTown.at(p.x, p.z);
-        if (k == TC_WALK || k == TC_PATH || k == TC_APRON) return false;
+        if (k == TC_WALK || k == TC_PATH || k == TC_APRON || k == TC_ROAD || k == TC_SETT) return false;
       }
     return true;
   }
@@ -293,18 +293,32 @@
     if (!stepRoom(m.X, a, b, d)) return 0;
     const float top = std::min(b0 + 2.55f, b0 + F - .12f), y = b0 - .03f;
     const bool turned = q.old && q.year < 1912 && r.chance(.55f), tapered = q.old && q.year >= 1905 && r.chance(.6f);
+    // On the side of a hill the ground can fall more than a storey below the landing.
+    const auto ground = [&](float u, float v) {
+      const vec3 p = xform(m.X, {u, 0, v});
+      return gTown.lift(p.x, p.z) - homeNow->base;
+    };
     if (fine || deep) {
+      const float bottom = std::min({-1.2f, ground(a, d) - .4f, ground(x, d) - .4f, ground(b, d) - .4f});
       m.st = kind == "porch" || kind == "half" ? S(0x7c766c, M_PLY, .8f) : stone;
-      m.bbox({a, kind == "porch" || kind == "half" ? y - .14f : -1.2f, 0}, {b, y, d}, 16 | 4);
-      if (kind == "porch" || kind == "half") m.st = base, m.bbox({a + .08f, -1.2f, 0}, {b - .08f, y - .14f, d - .12f}, 16 | 12);
-      hold(m, {a, 0, 0}, {b, y, d}, SF_CONCRETE, false);
+      m.bbox({a, kind == "porch" || kind == "half" ? y - .14f : bottom, 0}, {b, y, d}, 16 | 4);
+      if (kind == "porch" || kind == "half") m.st = base, m.bbox({a + .08f, bottom, 0}, {b - .08f, y - .14f, d - .12f}, 16 | 12);
+      hold(m, {a, bottom, 0}, {b, y, d}, SF_CONCRETE, false);
     }
-    const float g0 = fine ? std::min(0.f, homeLand(m, *homeNow, x, d + 1)) : 0;  // the ground may fall away before the house
-    int n = std::min(6, std::max(1, (int)ceilf((y - g0) / .2f) - 1));
+    int n = 0;
     if (fine) {
+      const float below = std::min(0.f, ground(x, d + 1));
+      const int want = std::max(1, (int)ceilf((y - below) / .2f) - 1);
+      n = std::min(6, want);
+      while (below < -.3f && n < std::min(12, want) && homeRoom(m.X, x - .75f, x + .75f, d + (n + 1) * .29f)) n++;
       while (n && !stepRoom(m.X, x - .75f, x + .75f, d + n * .29f)) n--;
+      const float end = d + n * .29f, g0 = std::min(0.f, ground(x, end));
+      const float bottom = std::min({-1.4f, ground(x, d) - .4f, ground(x - .7f, end) - .4f, ground(x + .7f, end) - .4f, g0 - .4f});
       m.st = stone;
-      for (int i = 1; i <= n; i++) m.bbox({x - .7f, -1.4f, d + (i - 1) * .29f}, {x + .7f, y - (y - g0) * i / (n + 1), d + i * .29f}, 16 | 4), hold(m, {x - .7f, g0 - .3f, d + (i - 1) * .29f}, {x + .7f, y - (y - g0) * i / (n + 1), d + i * .29f}, SF_CONCRETE, false);
+      for (int i = 1; i <= n; i++) {
+        const vec3 low{x - .7f, bottom, d + (i - 1) * .29f}, high{x + .7f, y - (y - g0) * i / (n + 1), d + i * .29f};
+        m.bbox(low, high, 16 | 4), hold(m, low, high, SF_CONCRETE, false);
+      }
       const vec3 foot = xform(m.X, {x, 0, d + n * .29f}), dir = xform(m.X, {x, 0, d + n * .29f + 1}) - foot;
       homeWay.push_back({homeNow, {foot.x, foot.z}, {dir.x, dir.z}});
       homeWelcome(m, q, *homeNow, x, b0, a, b, d, deep, top);
@@ -396,9 +410,9 @@
     if (fine && n && (kind == "rail" || (n > 2 && !deep))) {  // iron rails up the steps
       m.st = S(0x24262a, M_METAL, .5f, 0, .3f);
       for (float s : {-1.f, 1.f}) {
-        const float z = d + n * .29f;
-        m.cyl({x + s * .74f, y + .85f, .1f}, {x + s * .74f, y + .85f, d}, .02f, .02f, 4, false), m.cyl({x + s * .74f, y + .85f, d}, {x + s * .74f, .9f, z}, .02f, .02f, 4, false);
-        m.cyl({x + s * .74f, y, d}, {x + s * .74f, y + .85f, d}, .02f, .02f, 4, false), m.cyl({x + s * .74f, 0, z}, {x + s * .74f, .9f, z}, .02f, .02f, 4, false);
+        const float z = d + n * .29f, foot = ground(x + s * .74f, z);
+        m.cyl({x + s * .74f, y + .85f, .1f}, {x + s * .74f, y + .85f, d}, .02f, .02f, 4, false), m.cyl({x + s * .74f, y + .85f, d}, {x + s * .74f, foot + .9f, z}, .02f, .02f, 4, false);
+        m.cyl({x + s * .74f, y, d}, {x + s * .74f, y + .85f, d}, .02f, .02f, 4, false), m.cyl({x + s * .74f, foot, z}, {x + s * .74f, foot + .9f, z}, .02f, .02f, 4, false);
       }
     }
     return d;
@@ -512,7 +526,9 @@
       };
       const float front_ = dot(out, o0), z = dot(mid, o0);
       const int floors = T < 4.2f ? 1 : T < 7.3f ? 2 : 3;
-      const bool gate = (int)e == P.gate, door = (int)e == P.door, front = door || gate || (front_ > .75f && z > (B.z0 + B.z1) * .5f - 1);
+      // A mapped drive may only lead to a parking space. A garage door needs level access.
+      const bool gate = (int)e == P.gate && fabsf(homeLand(m, h, P.gx + P.gw * .5f, .3f)) < .5f;
+      const bool door = (int)e == P.door, front = door || gate || (front_ > .75f && z > (B.z0 + B.z1) * .5f - 1);
       const float b0 = floors == 1 && T - 2.62f > k.num("base", .45f) ? std::min(1.35f, T - 2.62f) : k.num("base", .45f), F = (T - b0) / floors;  // a raised bungalow stands on its cellar
       bool street = false;  // the side of a corner house is nobody's blind wall
       if (!front && front_ > -.75f && w > 4)
@@ -549,11 +565,13 @@
           const float x0 = i * U, dx = homeUnitDoor(w, units, i), s = i & 1 ? -1.f : 1.f;
           Rng c((uint32_t)(h.seed * 31 + i * 7 + e));
           if (front) {
-            const bool g = k.num("unit_garage", 0) > 0 && U > 5.4f && T > 4;
+            // The downhill end of a row can be a storey above the yard.
+            const float gateX = s > 0 ? x0 + U - 2.95f : x0 + .35f;
+            const bool g = k.num("unit_garage", 0) > 0 && U > 5.4f && T > 4 && fabsf(homeLand(m, h, gateX + 1.3f, .3f)) < .45f;
             homeLeaf(m, q, dx, b0, fine, homeInk(homePick(k, "paint", c.f(), "33271f")));
             const float D = homeEntry(m, q, entry, dx, U, b0, F, x0 + .1f, x0 + U - .1f, floors > 1, fine);
             if (g)
-              homeGate(m, q, s > 0 ? x0 + U - 2.95f : x0 + .35f, 2.6f, fine, panes);
+              homeGate(m, q, gateX, 2.6f, fine, panes);
             else
               homeWindow(m, q, x0 + U * (s > 0 ? .66f : .34f), b0 + .85f, 1.9f, 1.35f, .85f, cell + i * 3, fine, brick, false);
             if (fine && !g) bed.push_back({&h, a, b, out, x0 + .1f, x0 + U - .1f, {{dx - 1.1f, dx + 1.1f}}});
@@ -633,33 +651,33 @@
         const auto fromStreet = [&](float s) { return towards ? w - s : s; };
         if (flank && !sided && w > 5.5f && side < (old ? .6f : .4f)) {  // the side door, on a step or three
           const float x = fromStreet(w * (.38f + .3f * side));
-          if (homeLawn(m, x - .8f, x + .8f, .2f, 1.3f) || homeRoom(m.X, x - .7f, x + .7f, 1)) {
-            sided = true;
-            const int leaf = q.leaf;
-            HomeStyle g = q;
-            g.leaf = leaf == 3 ? 3 : 1, g.win = "sash";
-            homeLeaf(m, g, x, b0, true, own.chance(.5f) ? 0xe4e2da : q.paint);
-            shut_.push_back({x - .8f, x + .8f});
-            m.st = S(0x928e85, M_STONE, .9f, 0, 1);
-            const int k = std::max(1, (int)ceilf(b0 / .2f) - 1);
+          // Only put in a side entrance where a short flight can reach the yard.
+          const float land = homeLand(m, h, x, 1);
+          if (land < b0 - .08f && land > -.65f && homeLand(m, h, x, 0) < b0 &&
+              (homeLawn(m, x - .8f, x + .8f, .2f, 1.3f) || homeRoom(m.X, x - .7f, x + .7f, 1))) {
+            const int k = std::max(1, (int)ceilf((b0 - land) / .2f) - 1);
             const float run = (k - 1) * .27f;
-            if (stepRoom(m.X, x - .62f, x + .62f, .75f + run)) {
-              for (int i = 0; i < k; i++) m.bbox({x - .62f, -.8f, i ? .75f + (i - 1) * .27f : 0}, {x + .62f, (b0 - .04f) * (1 - (float)i / k), .75f + i * .27f}, 16 | 4);
-              hold(m, {x - .62f, 0, 0}, {x + .62f, b0 - .04f, .75f}, SF_CONCRETE, false);
-            } else if (k > 1) {  // Run down the wall to keep the walk clear.
-              for (float s : {1.f, -1.f}) {
-                const float a = x - .62f - (s < 0 ? run : 0), b = x + .62f + (s > 0 ? run : 0);
-                if (a < 0 || b > w || !stepRoom(m.X, a, b, .75f)) continue;
-                shut_.push_back({a, b});
-                for (int i = 0; i < k; i++) {
-                  const float u = i ? x + s * (.62f + (i - .5f) * .27f) : x, h = i ? .135f : .62f, y = (b0 - .04f) * (1 - (float)i / k);
-                  m.bbox({u - h, -.8f, 0}, {u + h, y, .75f}, 16 | 4);
-                  hold(m, {u - h, 0, 0}, {u + h, y, .75f}, SF_CONCRETE, false);
-                }
-                break;
+            for (float turn : {0.f, 1.f, -1.f}) {  // Straight out, or down the wall to keep the walk clear.
+              const float left = x - .62f - (turn < 0 ? run : 0), right = x + .62f + (turn > 0 ? run : 0);
+              if (left < 0 || right > w || !stepRoom(m.X, left, right, turn ? .75f : .75f + run)) continue;
+              const float foot = homeLand(m, h, x + turn * (.62f + run), turn ? .4f : .75f + run);
+              if (foot >= b0 || foot < land - .35f) continue;
+              sided = true;
+              HomeStyle g = q;
+              g.leaf = q.leaf == 3 ? 3 : 1, g.win = "sash";
+              homeLeaf(m, g, x, b0, true, own.chance(.5f) ? 0xe4e2da : q.paint);
+              shut_.push_back({std::min(left, x - .8f), std::max(right, x + .8f)});
+              m.st = S(0x928e85, M_STONE, .9f, 0, 1);
+              for (int i = 0; i < k; i++) {
+                const float u = i ? x + turn * (.62f + (i - .5f) * .27f) : x, half = turn && i ? .135f : .62f;
+                const vec3 low{u - half, std::min(-.8f, foot - .5f), turn || !i ? 0 : .75f + (i - 1) * .27f};
+                const vec3 high{u + half, lerp(b0 - .04f, foot, (float)i / k), turn ? .75f : .75f + i * .27f};
+                m.bbox(low, high, 16 | 4);
+                hold(m, low, high, SF_CONCRETE, false);
               }
+              break;
             }
-            if (own.chance(.5f) && T - drop > b0 + 2.95f) {
+            if (sided && own.chance(.5f) && T - drop > b0 + 2.95f) {
               m.st = q.roof;
               slope(m, {x - .8f, b0 + 2.42f, .7f}, {x + .8f, b0 + 2.42f, .7f}, {x + .8f, b0 + 2.72f, .02f}, {x - .8f, b0 + 2.72f, .02f});
               m.st = S(q.trim, M_PLAIN, .6f);

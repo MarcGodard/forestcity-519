@@ -416,14 +416,18 @@
     return o;
   }
   // One shop has the whole of a wide low wall: a portal in its colours with large letters, and doors under it.
-  void bigShop(MB &m, const Town::Shop &s, const Lot &l, float w, float H, float y0) {  // y0: of the ground at the doors
+  void bigShop(MB &m, const Town::Shop &s, const Lot &l, float w, float H, const TownHouse &h, vec2 start, vec2 end) {
     Fascia f = shopLook(s);
     if (worn.set) {  // a plain wall round the doors, the colour is in the letters
       const Fascia g = wornLook(f, s.trade < 'a');
       f.bg = worn.ink("face", 0xd8d0c0), f.trim = worn.ink("crown", 0xe4dfd2);
       f.fg = light(f.bg) > .5f ? light(g.bg) < .4f ? g.bg : 0x26262a : 0xf4f2ec;
     }
-    const float p = std::min(w * .42f, worn.set ? worn.num("pw", 12) * .5f : 8.f), c = clampf(s.x * w, p + .3f, w - p - .3f), top = H + (worn.set ? worn.num("raise", 1.8f) : 1.1f), door = y0 + std::min(3.f, H * .5f), z = .5f;
+    const float p = std::min(w * .42f, worn.set ? worn.num("pw", 12) * .5f : 8.f), c = clampf(s.x * w, p + .3f, w - p - .3f);
+    // The entrance stands in front of a solid wall. Set it at the pavement here, even uphill from the main floor.
+    const vec2 along = (end - start) * (1 / w), at = start + along * c + vec2{-along.y, along.x} * .3f;
+    const float y0 = h.y0 > 0 ? 0 : gTown.lift(at.x, at.y) - h.base;
+    const float door = y0 + std::min(3.f, H * .5f), top = std::max(door + 1.5f, H + (worn.set ? worn.num("raise", 1.8f) : 1.1f)), z = .5f;
     m.st = wallOf(l);
     flatWall(m, 0, w, 0, H);
     m.st = S(rgb(f.bg) * .8f, M_STONE, .75f, 0, .4f);  // its colour goes on along the wall
