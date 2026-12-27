@@ -19,7 +19,7 @@ sources:
 
 - **0.5** is the current release: tag `v0.5`, website, signed offer in `updates/stable.json`. Network version 11 (`src/net.h`, server `src/protocol.js`):
   the city has changed and what somebody knocks over falls for everybody, so online everybody needs 0.5. Old saves load.
-- Played by a person: Linux only. Nobody has reported from Windows or Mac yet. The self-update was tried on Linux up to 0.4.1, not yet to 0.5.
+- Played by a person: Linux only. Nobody has reported from Windows or Mac yet. The self-update was tried on Linux, the real 0.4.2 to the real 0.5 (virtual screen on the dev VM); on Windows and Mac only with the small test programs.
 - The owner's plan: 5 to 10 friends test now, then small updates. A release needs his yes each time. Old saves may break, but the notes must say so.
 
 New in 0.4.2, for whoever looks for a side effect: `VEH_MAX` 200 (was 72, wrecks filled it and all other cars were only drawn, so shots and
