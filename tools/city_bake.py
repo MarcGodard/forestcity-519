@@ -1002,7 +1002,7 @@ def tile(ij):
     rd = pick("road", M)
     low = rd
     def bufs(l, d=0): return [survey.strip(r, d, quad_segs=6) for r in l]
-    road = U(bufs(low))
+    road = U(bufs(low) + pick("mouth", M))
     road = road.buffer(3.2, quad_segs=4).buffer(-3.2, quad_segs=4)  # round kerbs where roads meet
     bulbs = pick("bulb", M)
     isles = U(pick("isle", M)); real = [shapely.make_valid(shapely.clip_by_rect(g, *M.bounds)) for g in pick("asphalt", M)]
@@ -1061,7 +1061,19 @@ def tile(ij):
     verge = less(verge, corner)
     paving = pick("pave", M)
     wk = [less(walk, verge), pads] + [l.buffer(w, quad_segs=3) for l, w in paving]
-    if ramps: wk.append(cut(U([l.buffer(1.3, quad_segs=3) for l in ramps]), rim.buffer(5, quad_segs=4)))
+    landing = Polygon()
+    if ramps:
+        # The mapped end can be at the kerb or part way up the sidewalk.
+        # Leave room for a level landing behind the slope and a flare on
+        # either side. Keep the cut on the outside, away from medians.
+        axes = []
+        for l in ramps:
+            a, b_ = np.asarray(l.coords)
+            u = (b_ - a) / l.length
+            axes.append(LineString([a - 2 * u, b_ + 2 * u]))
+        axis = shapely.MultiLineString(axes)
+        landing = cut(axis.buffer(2, quad_segs=3), rim.buffer(1.65, quad_segs=4))
+        wk.extend([landing, cut(U([l.buffer(1.3, quad_segs=3) for l in ramps]), rim.buffer(5, quad_segs=4))])
     walk = less(U(wk), kerbs)
     hub = pick("hub", M)
     if hub: walk = less(walk, U(hub))  # nobody walks round the island of a roundabout
@@ -1177,13 +1189,36 @@ def tile(ij):
     take(DECK, cut(cut(road, water), b)); 
     if not dk.is_empty: take(WALK, cut(cut(walk, water), b))
     if not dip.is_empty: take(GRAVEL, U([q.gravel for q in pick("cut", M) if hasattr(q, "raise_")])); take(ROAD, U([q.area(q.R) for q in pick("cut", M) if not hasattr(q, "raise_")])); take(WALK, dip)
+    flush = 1024
+    for circle in hub:
+        # The outside of the central island is a paved apron for trucks.
+        # Use the actual inner kerb, including any part of the island
+        # beyond the road strips. Larger circles have wider aprons.
+        centre = less(circle, road)
+        width = min(4, max(.8, (math.sqrt(circle.area / math.pi) - 9) * .3))
+        take(PAVED, less(centre, centre.buffer(-width)))
+        # The islands between entries and exits are concrete too. Where
+        # a turning vehicle swept part of one away keep the surface flush.
+        mouths = less(circle.buffer(18), circle)
+        take(PAVED, cut(cut(isles, kerbs), mouths))
+        tips = [g for g in pick("asphalt", M) if 3 < g.area < 180 and mouths.contains(g.centroid)]
+        if tips: take(APRON | flush, cut(cut(U(tips), mouths), road))
     if not isles.is_empty:
         if not refuge.is_empty: take(PAVED, cut(refuge, kerbs))
         for g in polys(cut(isles, kerbs)): take(PAVED if survey.width(g) < 2.3 else GRASS, g)
+    # Where the wheel tracks clipped a small refuge, keep that part
+    # concrete too, just above the tyre marks so nobody hits a kerb.
+    if ramps: take(APRON | flush, cut(U(pick("splitter", M)), road))
     if not dk.is_empty: take(DECK, cut(less(cut(serv, water), walk), b)); take(PATH, cut(span, b))
     take(WATER, water); take(APRON, cut(G.oval["slab"], track) if race else track); take(LOT, track); take(SETT, cut(road, U([LineString(r["p"]).buffer(r["hw"] + .1, cap_style=2) for r in low if r["sett"]]))) ; take(ROAD, road)
     # Both kinds of apron slope. The wide ones wear the asphalt of the lot.
-    slope = 256
+    slope, drop = 256, 512
+    if ramps:
+        # Separate the two flares from the middle so the lip has vertices
+        # at both ends of the flush part, even on a long straight kerb.
+        landing = cut(landing, walk)
+        take(APRON | drop, cut(landing, axis.buffer(1.2, quad_segs=3)))
+        take(APRON | drop, landing)
     take(LOT | slope, wide); take(APRON | slope, apron); take(WALK, walk); take(LOT | 128, high)
     take(LOT, serv); take(SAND, pit); take(LOT, less(lot, walled)); take(PATH, path); take(GRAVEL, gravel); take(BANK, bank); take(PAVED, pave)
     if slabs: take(PAVED, unary_union([g.buffer(.3, join_style=2) for g in slabs]))
@@ -1204,7 +1239,7 @@ def tile(ij):
     V = defaultdict(lambda: ([], [])); sunk = []; seen = defaultdict(dict)
     def corners(k, g, low_=False):
         v, ix = V[k, low_]; R = [np.array(g.exterior.coords)[:-1]] + [np.array(h.coords)[:-1] for h in g.interiors]; P = np.concatenate(R); e = np.cumsum([len(r) for r in R]).astype(np.uint32)
-        if low_ == slope:
+        if low_ in (slope, drop, flush):
             P = shapely.get_coordinates(shapely.constrained_delaunay_triangles(g)).reshape(-1, 4, 2)[:, :3].reshape(-1, 2)
             t = np.arange(len(P))
         elif low_ and k != LOT:  # from one side of a ring to the other, not along it: a triangle with all its corners on one line of a slope is a terrace. A long border is cut up, or a splinter beside it carries the depth of its far end along it: a crack
@@ -1245,7 +1280,7 @@ def tile(ij):
                 corners(GRASS if k == PAVED else k, p, 1 + f); sunk.append(p)  # a yard as the map has it ends where the bank begins
             for p in polys(g): corners(k, p)  # not simplified again: its corners along the bank would go, and leave a slit
             continue
-        if k != WALK or high.is_empty: g = g.simplify(.06, preserve_topology=True)
+        if k != WALK or (high.is_empty and landing.is_empty): g = g.simplify(.06, preserve_topology=True)
         for p in polys(g): corners(k, p)
     if sunk:
         a = unary_union(sunk); shapely.prepare(a); ras[shapely.intersects(a, shapely.box(cx - CELL / 2, cz - CELL / 2, cx + CELL / 2, cz + CELL / 2))] |= 128
@@ -1255,7 +1290,13 @@ def tile(ij):
         v, ix = lace(v, ix); v = np.array(v, "<i2"); out += struct.pack("<BII", k | bool(low_) << 7, len(v), len(ix)) + steps(v[:, 0]) + steps(v[:, 1])
         if low_ and k in (APRON, LOT):  # signed centimetres below road level
             depth = np.full(len(v), -14, "<i2")
-            if low_ == slope:
+            if low_ == flush:
+                depth.fill(-1)
+            elif low_ == drop:
+                P = shapely.points(np.array(v, float) / Q + (x0, z0))
+                rise = np.maximum(shapely.distance(P, kerbs) / 1.65, (shapely.distance(P, axis) - 1.2) / .8)
+                depth = -np.rint(14 * np.clip(rise, 0, 1)).astype("<i2")
+            elif low_ == slope:
                 P = shapely.points(np.array(v, float) / Q + (x0, z0))
                 d = shapely.distance(P, road)
                 to = np.minimum(6 - d, shapely.distance(P, walk)) if not walk.is_empty else 6 - d
@@ -1285,6 +1326,7 @@ def tile(ij):
     lots = unary_union([road, less(unary_union([less(drives, walk), high]), isles)])
     no_kerb = unary_union([gravel.buffer(.1) if not gravel.is_empty else gravel, dk.boundary.buffer(.1) if not dk.is_empty else dk])  # the side of a deck has its own wall
     if not dip.is_empty: no_kerb = unary_union([no_kerb, dip.buffer(.12)])  # it has walls
+    if not landing.is_empty: apron = unary_union([apron, landing])
     if not apron.is_empty: no_kerb = unary_union([no_kerb, cut(apron, road.buffer(.03)).buffer(.08)])
     soft = None if no_kerb.is_empty else less(box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41), no_kerb)
     nb = box(x0 - 41, z0 - 41, x0 + T + 41, z0 + T + 41)
@@ -1712,19 +1754,28 @@ def doors(c, B, roads, sid):
     return o
 
 
-def told(cfg, name):  # the text part of a pack: colours, words, fronts and looks of shops, arrows on the asphalt
+def arrows(name, buses):
     p = f"{ROOT}/tools/cities/{name}.arrows.json"; a = json.load(open(p))["arrows"] if os.path.exists(p) else []
+    # The observed turns take precedence over the map.
+    return buses + "".join(f"{x:.0f} {z:.0f} {d} {w};" for x, z, d, w in a)
+
+
+def told(cfg, name, buses=""):  # the text part of a pack: colours, words, fronts and looks of shops, arrows on the asphalt
+    a = arrows(name, buses)
     p = f"{ROOT}/tools/cities/{name}.speedway.json"; o = json.load(open(p)) if os.path.exists(p) else {}
     flat = lambda v: v if isinstance(v, str) else " ".join(f"{x:g}" for q in v for x in (q if isinstance(q, list) else [q])) if isinstance(v, list) else str(v)
     race = "".join(f"oval_{k}={flat(v)}\n" for k, v in o.items() if k not in ("note", "island", "gravel", "plaza", "pitback")) + "".join(f"oval_{k}{n}={flat(v)}\n" for k in ("island", "pitback") for n, v in enumerate(o.get(k, [])))
-    return "arrows=" * bool(a) + "".join(f"{x:.0f} {z:.0f} {d} {w};" for x, z, d, w in a) + "\n" * bool(a) + "".join(f"{k}={v}\n" for k, v in [*cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in cfg.get("words", {}).items()), *(("front", front(k, v)) for k, v in cfg.get("fronts", {}).items()), *(("style", front(k, v)) for k, v in cfg.get("looks", {}).items()), *(("street_" + k, v) for k, v in cfg.get("look_streets", {}).items()), *houses.told(cfg)]) + race
+    return (f"arrows={a}\n" if a else "") + "".join(f"{k}={v}\n" for k, v in [*cfg.get("look", {}).items(), *(("pal_" + k, " ".join(v)) for k, v in cfg.get("palette", {}).items()), *(("word", f"{k}|{v}") for k, v in cfg.get("words", {}).items()), *(("front", front(k, v)) for k, v in cfg.get("fronts", {}).items()), *(("style", front(k, v)) for k, v in cfg.get("looks", {}).items()), *(("street_" + k, v) for k, v in cfg.get("look_streets", {}).items()), *houses.told(cfg)]) + race
 
 
 def retell(name):
     """Only that text anew, in a second: for colours, plans and signs. What "w", "h", "rows", "G" and "row" do to the houses needs a bake."""
     p = f"{ROOT}/cities/{name}.city"; al = open(p, "rb").read(); m, v, n, z = struct.unpack_from("<4sIII", al); h = zlib.decompress(al[16:16 + z]); q = 0
     for _ in range(3): q += 2 + struct.unpack_from("<H", h, q)[0]
-    k = struct.unpack_from("<I", h, q)[0]; old = h[q + 4:q + 4 + k].decode(); t = (told(json.load(open(f"{ROOT}/tools/cities/{name}.json")), name) + "".join(l + "\n" for l in old.split("\n") if l.startswith(("bikes=", "week=", "noturn=", "walk=", "path=", "bulb=", "ramp=")))).encode()
+    k = struct.unpack_from("<I", h, q)[0]; old = h[q + 4:q + 4 + k].decode()
+    # Preserve the map's bus lanes on a text-only update without citydata.
+    buses = "".join(row + ";" for l in old.splitlines() if l.startswith("arrows=") for row in l[7:].split(";") if re.fullmatch(r"-?\d+ -?\d+ \d+ [TB]*B[TB]*", row))
+    t = (told(json.load(open(f"{ROOT}/tools/cities/{name}.json")), name, buses) + "".join(l + "\n" for l in old.split("\n") if l.startswith(("bikes=", "week=", "noturn=", "walk=", "path=", "bulb=", "ramp=")))).encode()
     kinds = lambda b: re.findall(rb"^house=([^|]*)", b, re.M)
     if kinds(h[q + 4:q + 4 + k]) != kinds(t)[:len(kinds(h[q + 4:q + 4 + k]))]: sys.exit("the kinds of houses are others or in another order, and the tiles know them by number: uv run tools/city_houses.py " + name)
     if v != VERSION: sys.exit("needs a bake")
@@ -2006,7 +2057,7 @@ def main():
     st = lambda s: struct.pack("<H", len(s.encode())) + s.encode()
     h = bytearray()
     h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL. Places (c) Overture Maps Foundation, CDLA Permissive 2.0. Heights at railway bridges and of houses, outlines of some buildings: Natural Resources Canada, contains information licensed under the Open Government Licence - Canada" + c.cfg.get("credit", ""))
-    t = (told(c.cfg, name) + bikes.text(roads) + "".join(f"{k}={v}\n" for k, v in survey.bulb_text(c.bulbs)) + "".join(f"{k}={v}\n" for k, v in walks.ramp_text(c)) + "".join(f"week={w}\n" for w in weeks)).encode(); h += struct.pack("<I", len(t)) + t  # grows with every front: more than 64 KB may come
+    t = (told(c.cfg, name, c.bus_arrows) + bikes.text(roads) + "".join(f"{k}={v}\n" for k, v in survey.bulb_text(c.bulbs)) + "".join(f"{k}={v}\n" for k, v in walks.ramp_text(c)) + "".join(f"week={w}\n" for w in weeks)).encode(); h += struct.pack("<I", len(t)) + t  # grows with every front: more than 64 KB may come
     h += struct.pack("<H", len(L)) + b"".join(st(s) for s in L)
     h += struct.pack("<H", len(things)) + b"".join(struct.pack("<Hfffff", *q) for q in things)
     h += struct.pack("<ddffIIff", *c.ll, c.x0, c.z0, c.nx, c.nz, sx, sz)

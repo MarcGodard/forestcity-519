@@ -61,7 +61,7 @@ struct TownRoad {
   bool core() const { return flags & 8; }   // down town
   bool plain() const { return flags & 128; }  // too quiet for a yellow line
   bool ring() const { return flags & 16; }  // roundabout
-  bool halt(bool end) const { return flags & (end ? 32 : 64); }  // a stop sign where it ends, or where it begins for those who come the other way
+  bool halt(bool end) const { return !ring() && (flags & (end ? 32 : 64)); }  // a stop sign on the approach, never for traffic already circulating
   bool high() const {
     for (auto &q : p)
       if (q.y > .03f) return true;
@@ -200,8 +200,21 @@ struct TownTile {
   bool known = false;
   std::vector<Fixed> fixed;
   std::vector<vec4> wire;  // from pole (x, y) to pole (z, w)
+  std::vector<vec4> movedPole;  // old and new foot, so the span in the next tile follows it
   std::vector<Wall> wall;
   std::vector<uint32_t> bin[32 * 32];  // triangles by 8 m cell: layer << 24 | first index / 3
+  bool clearOfHouses(vec2 q, float room) const {
+    for (auto &h : house) {
+      bool in = false;
+      for (size_t i = 0, n = h.p.size(); i < n; i++) {
+        const vec2 a = h.p[i], b = h.p[(i + 1) % n], e = b - a;
+        if ((a.y > q.y) != (b.y > q.y) && q.x < a.x + (q.y - a.y) * e.x / e.y) in = !in;
+        if (len(q - a - e * clampf(dot(q - a, e) / std::max(.01f, dot(e, e)), 0, 1)) < room) return false;
+      }
+      if (in) return false;
+    }
+    return true;
+  }
   // Outlines were rounded one by one, so hairlines lie between neighbours. Whoever stands in one stands on what is next to it: taken for road, a seam in the
   // pavement is a kerb down and up again, and a board rolling along it rattles without end.
   struct Shore {  // metres below the land, on dry ground; metres of water, also under a deck. And how both change
@@ -289,6 +302,15 @@ struct Town {
   };
   std::vector<std::vector<Ramp>> ramps;
   const std::vector<Ramp> &rampsAt(float x, float z) const { return ramps[(size_t)iz(z) * nx + ix(x)]; }
+  bool onCrossing(vec2 p, float beyond, bool marked) const {
+    for (auto &w : rampsAt(p.x, p.y)) {
+      if (marked && !(w.flags & 1)) continue;
+      const vec2 u = norm(w.b - w.a);
+      const float s = clampf(dot(p - w.a, u), -beyond, len(w.b - w.a) + beyond);
+      if (len(p - w.a - u * s) < 1.45f) return true;
+    }
+    return false;
+  }
   struct Place {
     int kind, name;
     vec2 p;
@@ -1205,7 +1227,44 @@ struct Town {
           if (const auto q = of.find(s.nth); q != of.end() && q->second < (int)weeks.size()) s.week = q->second;
     }
     sides.clear(*t);
+    clearCrossings(*t);
     return t;
+  }
+  // The surveyed poles can predate a corner rebuild. Once the actual kerbs
+  // are known, move obstructions to the nearest clear patch beside the ramp.
+  // During parse only this tile is available, even if a wire crosses its edge.
+  void clearCrossings(TownTile &t) const {
+    for (auto &f : t.fixed) {
+      if (f.kind > TownTile::FX_YIELD && f.kind != TownTile::FX_LAMP2) continue;
+      if (f.p.x >= t.x0 + T || f.p.y >= t.z0 + T || !onCrossing(f.p, 2, true)) continue;
+      const auto fits = [&](vec2 p) {
+        if (p.x < t.x0 + .3f || p.y < t.z0 + .3f || p.x > t.x0 + T - .3f || p.y > t.z0 + T - .3f) return false;
+        for (vec2 d : {vec2{0, 0}, vec2{.25f, 0}, vec2{-.25f, 0}, vec2{0, .25f}, vec2{0, -.25f}}) {
+          const TownClass k = t.at(p.x + d.x, p.y + d.y);
+          if (low(k) || k == TC_WATER || k == TC_HARD) return false;
+        }
+        if (onCrossing(p, 2, false)) return false;
+        for (auto &q : t.fixed)
+          if (&q != &f && len(p - q.p) < 1) return false;
+        return t.clearOfHouses(p, .6f);
+      };
+      bool found = false;
+      for (float r = .5f; r <= 7 && !found; r += .5f)
+        for (int i = 0; i < 16; i++) {
+          const float a = i * TAU / 16;
+          const vec2 p = f.p + vec2{cosf(a), sinf(a)} * r;
+          if (!fits(p)) continue;
+          if (f.kind == TownTile::FX_POLE || f.kind == TownTile::FX_POLELAMP) t.movedPole.push_back({f.p.x, f.p.y, p.x, p.y});
+          f.p = p;
+          found = true;
+          break;
+        }
+    }
+  }
+  vec2 wireEnd(vec2 p) const {
+    for (auto &q : get(ix(p.x), iz(p.y)).movedPole)
+      if (p.x == q.x && p.y == q.y) return {q.z, q.w};
+    return p;
   }
   TownClass at(float x, float z) const {
     if (!(x >= x0 && z >= z0 && x < x1 && z < z1)) {

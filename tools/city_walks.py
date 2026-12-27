@@ -16,7 +16,7 @@ import numpy as np
 import shapely
 from shapely import LineString, STRtree, union_all
 
-import city_cross
+import city_bus, city_cross
 import city_roads as survey
 from city_signs import Pack, ROOT
 
@@ -45,6 +45,15 @@ def legs(line):
         if i + 1 < len(p):
             u, v = p[i] - p[i - 1], p[i + 1] - p[i]
             if u @ v > .8 * math.hypot(*u) * math.hypot(*v): continue
+        length = math.dist(p[start], p[i])
+        # A rounded corner may turn a right angle in several small steps.
+        # Split at the elbow if cutting it off would skip metres of walk.
+        if i > start + 1 and length > 10:
+            def via(j): return math.dist(p[start], p[j]) + math.dist(p[j], p[i])
+            j = max(range(start + 1, i), key=via)
+            if via(j) > length * 1.15:
+                yield LineString([p[start], p[j]])
+                start = j
         if math.dist(p[start], p[i]) >= 2: yield LineString([p[start], p[i]])
         start = i
 
@@ -61,25 +70,76 @@ def paint(t):
     if k.startswith(("ladder", "zebra", "longitudinal_bars")): return "ladder"
 
 
-def observed(c, lines, signals, styles):
+def corners(c, center, arms):
+    # At some highway lights short sections of sidewalk serve only the
+    # crossings. Look between successive arms for all four corners.
+    tree, walks = c.tree["pave"]
+    if tree is None: return []
+    near = tree.query(center, predicate="dwithin", distance=40)
+    corners = []
+    for a, b in zip(arms, arms[1:] + arms[:1]):
+        angle = (b["to"] - a["to"]) % 360
+        if not 50 < angle < 130: return []
+        mid = a["to"] + angle / 2
+        candidates = []
+        for i in near:
+            l = walks[i][0]
+            if l.length > 20: continue
+            m = l.interpolate(.5, normalized=True)
+            d = math.degrees(math.atan2(m.x - center.x, center.y - m.y))
+            if abs((d - mid + 180) % 360 - 180) < angle * .36:
+                candidates.append(m)
+        if not candidates: return []
+        corners.append(min(candidates, key=center.distance))
+    bands = [LineString([corners[i - 1], p]) for i, p in enumerate(corners)]
+    if all(l.distance(center) > 8 and measured(c.tree["asphalt"][0], l) for l in bands):
+        return bands
+    return []
+
+
+def observed(c, lines, signals, styles, studs):
     # What was seen at this arm goes before an older marking on the map.
     data = city_cross.read(f"{ROOT}/tools/cities/{c.name}.crossings.json")
     tree = STRtree(lines)
     for q in data.get("places", []) + [dict(x=x, z=z, arms=[dict(cross="lines")]) for x, z in data.get("two_lines", [])]:
-        arms = [a for a in q["arms"] if a.get("cross")]
+        arms = [q] if q.get("cross") else [a for a in q["arms"] if a.get("cross")]
         if not arms: continue
         center = shapely.Point(q["x"], q["z"])
-        for i in tree.query(center, predicate="dwithin", distance=32):
-            if not signals[i]: continue
+        ring = q.get("kind") == "roundabout"
+        signal = not ring and q.get("kind") != "stop"
+        # A roundabout is measured from the centre of its island. The
+        # unsignalled walks are back past the flares of the exits.
+        reach = 52 if ring else 35 if signal else 18
+        nearby = tree.query(center, predicate="dwithin", distance=reach)
+        if not len(nearby) and q.get("kind") == "signals" and len(arms) == len(q["arms"]) == 4:
+            arms.sort(key=lambda a: a["to"])
+            for l, arm in zip(corners(c, center, arms), arms):
+                lines.append(l)
+                signals.append(True)
+                styles.append(arm["cross"])
+                studs.append(False)
+        for i in nearby:
             m = lines[i].centroid
-            if m.distance(center) > 35: continue
+            if m.distance(center) > reach: continue
+            # At pedestrian lights the walk across the side street may
+            # have no signal. Use an explicit sighting there too, keeping
+            # the more distant walks across slip roads separate.
+            if signals[i] != signal and not (signal and "cross" in q and m.distance(center) < 16): continue
             # A divided crossing can have a midpoint well to one side.
-            if len({a["cross"] for a in arms}) == 1:
+            if "to" not in q and len({a["cross"] for a in arms}) == 1:
                 styles[i] = arms[0]["cross"]
             else:
                 h = math.degrees(math.atan2(m.x - center.x, center.y - m.y))
                 d, style = min((abs((h - a["to"] + 180) % 360 - 180), a["cross"]) for a in arms)
-                if d < 35: styles[i] = style
+                if d >= 35: continue
+                styles[i] = style
+                # A pedestrian crossover can stand farther down the block
+                # than the walk round the corner. Keep the mapped skew.
+                if "back" in q:
+                    t = math.radians(q["to"])
+                    u = np.array([math.sin(t), -math.cos(t)])
+                    shift = q["back"] - np.dot(u, [m.x - center.x, m.y - center.y])
+                    lines[i] = LineString(np.asarray(lines[i].coords) + shift * u)
 
 
 def continuous(lines, markings):
@@ -109,6 +169,58 @@ def continuous(lines, markings):
     return refuges
 
 
+def splitters(c, links, lines, signals, markings):
+    # Three crossings meet on a small island: two at the lights and a
+    # shorter one across a slip lane. The road survey can be newer than
+    # the footways. Look for the original hole before wheel paths were
+    # cut out of it, even where there is no room left for a raised kerb.
+    road, surfaces = c.tree["asphalt"]
+    pave, walks = c.tree["pave"]
+    flat, gone, inferred = set(), set(), set()
+    islands = c.tree["isle"][0]
+    if road is not None and pave is not None and islands is not None:
+        ends = {p: i for i, l in enumerate(lines) for p in l.coords}
+        by_point = {}
+        for link in links:
+            if link.length < 5:
+                for p in link.coords: by_point.setdefault(p, set()).update(ends[v] for v in link.coords if v in ends)
+        for link in links:
+            if link.length > 8: continue
+            near = {ends[p] for p in link.coords if p in ends}
+            for p in link.coords: near.update(by_point.get(p, ()))
+            if len(near) != 3 or sum(signals[i] for i in near) != 2: continue
+            slip = next(i for i in near if not signals[i])
+            if slip in gone or lines[slip].length > 14: continue
+            m = link.centroid
+            holes = [i for i in road.query(m, predicate="dwithin", distance=3) if 3 < surfaces[i].area < 100]
+            if holes:
+                flat.add(min(holes, key=lambda i: surfaces[i].distance(m)))
+                continue
+            # Some road outlines run straight through the island, but a
+            # short strip of surveyed sidewalk still lies across its top.
+            refuge = [i for i in pave.query(m, predicate="dwithin", distance=1.5) if walks[i][0].length < 7]
+            if refuge:
+                inferred.add(min(refuge, key=lambda i: walks[i][0].distance(m)))
+                continue
+            # Both the survey and the sidewalks must agree that the only
+            # landing is now on the outside. Bring both walks to that corner.
+            a, b = sorted(lines[slip].coords, key=lambda p: m.distance(shapely.Point(p)))
+            if not len(road.query(m, predicate="within")) or len(pave.query(m, predicate="dwithin", distance=3)): continue
+            if len(islands.query(m, predicate="dwithin", distance=4)): continue
+            if not len(pave.query(shapely.Point(b), predicate="dwithin", distance=3)): continue
+            for i in near - {slip}:
+                u, v = sorted(lines[i].coords, key=lambda p: m.distance(shapely.Point(p)))
+                target = shapely.Point(np.asarray(u) + np.asarray(b) - a)
+                walk = walks[pave.nearest(target)][0]
+                lines[i] = LineString([walk.interpolate(walk.project(target)), v])
+            gone.add(slip)
+    for i in sorted(gone, reverse=True):
+        del lines[i], markings[i]
+    flats = [surfaces[i] for i in sorted(flat)]
+    flats.extend(walks[i][0].buffer(1.25, quad_segs=3) for i in sorted(inferred))
+    c.tree["splitter"] = (STRtree(flats) if flats else None, flats)
+
+
 def landings(c, links, lines):
     # Walks across a traffic island join two ramps. At the pointed end of
     # a splitter the mapped walk can miss the kerb on both sides. Move
@@ -133,13 +245,20 @@ def landings(c, links, lines):
                     # of meeting on the corner. Follow the island inland
                     # until the outside ramp has room on the sidewalk too.
                     road = c.tree["asphalt"][0]
-                    corners = [v for i in pair for v in lines[i].coords if v not in (a, b) and len(ends[v]) > 1]
+                    corners = [v for i in pair for v in lines[i].coords if v not in (a, b) and len(ends.get(v, ())) > 1]
                     if corners and road is not None:
-                        for step in np.arange(.25, 2.51, .25):
-                            offset = (q - p) * (1 + step / math.dist(p, q))
-                            if not room.covers(shapely.Point(p + offset)) or math.hypot(*offset) > 5: break
-                            if not any(len(road.query(shapely.Point(v + shift), predicate="dwithin", distance=1.2)) for v in corners): break
+                        for step in np.arange(.25, 4.51, .25):
+                            if not any(len(road.query(shapely.Point(v + shift), predicate="dwithin", distance=1.8)) for v in corners): break
+                            target = shapely.Point(q + (q - p) * (step / math.dist(p, q)))
+                            offset = np.asarray(shapely.shortest_line(target, room).coords[-1]) - p
+                            if math.hypot(*offset) > 6: break
                             shift = offset
+                        # The adjacent crossing at a shared corner must end
+                        # on the same landing, clear of the shifted stripes.
+                        for v in corners:
+                            for i in ends[v]:
+                                if i not in pair:
+                                    lines[i] = LineString([p + shift if p == v else p for p in lines[i].coords])
                     for i in pair: lines[i] = LineString(np.asarray(lines[i].coords) + shift)
                     link = LineString(np.asarray(link.coords) + shift)
                 # A small splitter carrying the walk is a concrete refuge.
@@ -150,11 +269,13 @@ def landings(c, links, lines):
 
 def crossings(c, base):
     # Saved states have no elements. Neighbouring files share ways.
-    ramps, nodes, links = {}, {}, {}
+    ramps, nodes, links, buses = {}, {}, {}, {}
     for p in sorted(glob.glob(f"{base}/*.json")):
         with open(p) as f:
             for q in json.load(f):
                 t = q.get("tags", {})
+                if q["type"] == "way" and t.get("name") and any(k.startswith("bus:lanes") for k in t) and len(q.get("geometry", [])) >= 2:
+                    buses[q["id"]] = q
                 if q["type"] == "node" and t.get("highway") == "crossing":
                     nodes[q["id"]] = q
                 if q["type"] == "way" and t.get("footway") == "traffic_island" and len(q.get("geometry", [])) >= 2:
@@ -164,6 +285,7 @@ def crossings(c, base):
                 shared = t.get("foot") == "designated" and "crossing" in (t.get("cycleway"), t.get("path"))
                 if q["type"] == "way" and (t.get("footway") == "crossing" or shared) and len(q.get("geometry", [])) >= 2:
                     ramps[q["id"]] = q
+    c.bus_arrows = city_bus.lanes(c, buses.values())
     lines, signals, styles, studs = [], [], [], []
     def record(l, t, at):
         lines.append(l)
@@ -175,11 +297,30 @@ def crossings(c, base):
     for q in ramps.values():
         points = [c.xy(g["lat"], g["lon"]) for g in q["geometry"]]
         on = [(shapely.Point(p), nodes[i]["tags"]) for i, p in zip(q.get("nodes", ()), points) if i in nodes]
-        for l in legs(LineString(points)):
+        parts = list(legs(LineString(points)))
+        for l in parts:
             at = [(p, t) for p, t in on if l.distance(p) < 1]
+            # A bend on the sidewalk between two arms is not a crossing.
+            asphalt = c.tree["asphalt"][0]
+            if len(parts) > 1 and not at and l.length < 8 and asphalt is not None and not measured(asphalt, l): continue
             record(l, q["tags"], min(at, key=lambda v: v[0].distance(l.centroid))[1] if at else {})
-    observed(c, lines, signals, styles)
+    observed(c, lines, signals, styles, studs)
     c.markings = [int(k != "no") + 2 * b + 4 * (k == "lines") for k, b in zip(styles, studs)]
+    # A plaza entrance can have signals and a marked walk even when its
+    # road is only a service way. Keep the asphalt level through the walk.
+    mouths = []
+    service, drives = c.tree["service"]
+    if service is not None:
+        for l, light, paint_ in zip(lines, signals, c.markings):
+            if not light or not paint_ & 1: continue
+            for i in service.query(l, predicate="crosses"):
+                drive, w = drives[i]
+                if w < 3: continue
+                p = drive.intersection(l)
+                if p.geom_type != "Point" or p.distance(l.centroid) > 3: continue
+                mouths.append(drive.intersection(p.buffer(12)).buffer(w, cap_style=2, quad_segs=3))
+    c.tree["mouth"] = (STRtree(mouths) if mouths else None, mouths)
+    splitters(c, links.values(), lines, signals, c.markings)
     refuges = landings(c, links.values(), lines)
     refuges.extend(continuous(lines, c.markings))
     c.tree["refuge"] = (STRtree(refuges) if refuges else None, refuges)

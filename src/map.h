@@ -699,7 +699,7 @@ struct RoadMap {
             return;
           }
           // On a skew crossing each lane reaches the bar at a different distance.
-          if (lead && nd == nb && j.signal && lead->stop[end].back > 0) {
+          if (lead && nd == nb && lead->stop[end].back > 0) {
             const auto &bar = lead->stop[end];
             for (size_t i = 1; i < w.size(); i++) {
               const float a = bar.distance(w[i - 1]), b = bar.distance(w[i]);

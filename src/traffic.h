@@ -386,7 +386,7 @@ inline void Traffic::survey() {
       if (gTown.on && gMap.crossed(l.n1) >= 0) geo[i].early = 2;  // the crosswalk lies over the end of his lane
       // A very short approach can start at the bar itself. Keep its lane for
       // steering and stop early by the part that could not be trimmed.
-      if (gTown.on && nd.signal && (size_t)l.road < gTown.road.size()) {
+      if (gTown.on && (nd.signal || geo[i].halt) && (size_t)l.road < gTown.road.size()) {
         const auto &line = gTown.road[l.road].line;
         if (line && line->stop[!l.against].back) {
           const auto &bar = line->stop[!l.against];

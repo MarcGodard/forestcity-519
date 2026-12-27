@@ -6,6 +6,38 @@ import csv, glob, io, re, zipfile
 from collections import Counter, defaultdict
 
 
+def lanes(c, ways):
+    """Bus lanes as rows of the existing lane letters. A way can cover several blocks
+    or end halfway along one. Match the street at the middle of each baked piece."""
+    import city_cross as cross
+    by_name = defaultdict(list)
+    for q in ways:
+        p = [c.xy(g["lat"], g["lon"]) for g in q["geometry"]]
+        t = q["tags"]
+        by_name[t["name"].upper()].append((p, t))
+    rows = []
+    for r in c.tree["road"][1]:
+        if r["name"] not in by_name or cross.length(r["p"]) < 13: continue
+        m = cross.cut(r["p"], cross.length(r["p"]) / 2)[0][-1]
+        d, p, t = min(((cross.near(m, p), p, t) for p, t in by_name[r["name"]]), key=lambda v: v[0])
+        if d > 5: continue
+        a, b = r["p"][0], r["p"][-1]
+        if (b[0] - a[0]) * (p[-1][0] - p[0][0]) + (b[1] - a[1]) * (p[-1][1] - p[0][1]) <= 0: continue
+        back = t.get("bus:lanes:backward", "")
+        for e, n in enumerate((r["b"], r["f"])):
+            if n < 2: continue
+            use = back if not e else t.get("bus:lanes:forward", t.get("bus:lanes", ""))
+            w = ["T"] * n
+            if use.split("|")[-1] == "designated": w[-1] = "B"
+            # A bus running against a one way street has the far left lane.
+            # The map counts it in the width but cars still go one way.
+            if not r["b"] and n >= 3 and back == "designated": w[0] = "B"
+            if "B" in w:
+                x, z = b if e else a
+                rows.append(f"{x:.0f} {z:.0f} {round(cross.bearing(r, e) + 180) % 360} {''.join(w)};")
+    return "".join(sorted(set(rows)))
+
+
 def lines(root, name):
     """[(sign, [(stop, lat, lon)])]: of every route and direction the way most of its buses go."""
     out = []

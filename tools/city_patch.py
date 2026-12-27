@@ -59,6 +59,8 @@ def main():
             sys.exit("fork has other ends in the pack: needs city_bake.py")
         c.head = c.head[:c.road_at[i]] + bake.road_bytes(r) + c.head[c.road_at[i + 1]:]
         print("  fork:", r["name"], i, r["f"], r["b"], "lanes,", r["hw"] * 2, "m")
+    # Like the walk and path tables, the lane labels are citywide.
+    if a := bake.arrows(name, G.bus_arrows): c.retell("arrows", [("arrows", a)])
     turns = {n: b for n, b in G.bulbs.items() if c.where(*c.nodes[n]) in tiles}
     start, size = c.text
     old = [("bulb", l[5:]) for l in c.head[start:start + size].decode().splitlines() if l.startswith("bulb=") and int(l[5:].split()[0]) not in turns]

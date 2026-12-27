@@ -331,12 +331,12 @@ struct WalkNet {
       const TownClass k = gTown.at(p.x, p.z);
       return k == TC_ROAD || k == TC_SETT;
     };
+    const auto paved = [](vec3 p) {
+      const TownClass k = gTown.at(p.x, p.z);
+      return k == TC_WALK || k == TC_PATH || k == TC_APRON || k == TC_PAVED;
+    };
     const auto cross = [&](int a, int b) {
-      for (int i : {a, b}) {
-        const vec3 p = node[i].p;
-        const TownClass k = gTown.at(p.x, p.z);
-        if (k != TC_WALK && k != TC_PATH) return -1;
-      }
+      if (!paved(node[a].p) || !paved(node[b].p)) return -1;
       return join(a, b, CROSS, -1.1f, 1.1f);
     };
     struct End {
@@ -422,6 +422,40 @@ struct WalkNet {
           while (p.size() > 1 && len(last - p.back()) < 3) p.pop_back();
           if (p.size() == 1 && len(last - p.back()) < 3.6f) return;
           p.push_back(last);
+          // Wait on the sidewalk in line with the ramp. A skew crossing
+          // meets the two sidewalks at different distances from the corner.
+          for (int h : {0, 1}) {
+            if (!(h ? final : first) || !r.line || r.dips) continue;
+            const Town::Ramp *q = r.line->stop[h].walk;
+            if (!q) continue;
+            const vec3 A{q->a.x, 0, q->a.y}, B{q->b.x, 0, q->b.y};
+            vec3 d;
+            way.at(h ? end : start, &d);
+            const bool towardB = dot(B - A, side(d)) * (s ? -1 : 1) > 0;
+            const vec3 rim = towardB ? B : A, out = norm(towardB ? B - A : A - B);
+            const vec3 tip = h ? p.back() : p.front();
+            if (len(flat(tip) - rim) > 11) continue;
+            // Follow the paint to dry land, leaving room at the kerb.
+            vec3 at = rim + out * clampf(dot(tip - rim, out), -1.f, 3.f);
+            while (dot(at - rim, out) < 4 && (!paved(at) || !paved(at - out * .8f))) at = at + out * .25f;
+            if (dot(at - rim, out) >= 4) continue;
+            at.y = gTown.height(at.x, at.z);
+            // Trim any short pieces behind the new end. Never cut the
+            // corner across a traffic lane to reach it.
+            const auto from = [&](size_t k) { return p[h ? p.size() - 1 - k : k]; };
+            const vec3 away = h ? -d : d;
+            size_t k = 1;
+            while (k < p.size() && dot(from(k) - at, away) < 3) k++;
+            if (k == p.size()) continue;
+            const vec3 v = from(k) - at, u = norm(v);
+            bool clear = true;
+            for (float x = .5f; x < std::min(12.f, len(v)); x += 1)
+              if (!paved(at + u * x)) { clear = false; break; }
+            if (!clear) continue;
+            if (h) p.resize(p.size() - k + 1);
+            else p.erase(p.begin(), p.begin() + k - 1);
+            (h ? p.back() : p.front()) = at;
+          }
           int prev = -1;
           for (size_t j = 1; j < p.size(); j++) {
             if (asphalt((p[j - 1] + p[j]) * .5f)) { prev = -1; continue; }
@@ -456,6 +490,82 @@ struct WalkNet {
         leg[nd].push_back(e[s]);
       }
     }
+    // One marked crossing can join sidewalks on different roads or
+    // land on a refuge with no street running along it. Build it once,
+    // with the signal phase of the incoming road.
+    struct Landing {
+      vec3 p{};
+      int walk = -1, at = -1;
+      bool dry = false;
+      Landing *island = nullptr;
+    };
+    struct Crossing { int nd = -1, ph = 0; Landing end[2]; bool joined = false; };
+    using Band = std::array<float, 4>;
+    const auto band = [](const Town::Ramp &q) { return Band{q.a.x, q.a.y, q.b.x, q.b.y}; };
+    std::map<Band, Crossing> marked;
+    for (const auto &r : gTown.road) if (r.line)
+      for (int e : {0, 1}) {
+        const int nd = e ? r.n1 : r.n0;
+        const auto *q = r.line->stop[e].walk;
+        if (!gMap.node[nd].signal || !q || !(q->flags & 1)) continue;
+        auto &c = marked[band(*q)];
+        if (c.nd < 0) c.nd = nd;
+        for (int l : gMap.node[nd].in)
+          if (gMap.lane[l].road == &r - gTown.road.data()) c.nd = nd, c.ph = gMap.lane[l].phase;
+      }
+    index();
+    const auto clear = [&](vec3 a, vec3 b) {
+      const int n = 1 + (int)(len(b - a) * 2);
+      for (int i = 1; i < n; i++) if (!paved(lerp(a, b, (float)i / n))) return false;
+      return true;
+    };
+    std::vector<Landing *> loose;
+    for (auto &[v, c] : marked) {
+      const vec3 p[] = {{v[0], 0, v[1]}, {v[2], 0, v[3]}};
+      for (int i : {0, 1}) {
+        Landing &e = c.end[i];
+        const vec3 d = norm(p[i] - p[!i]);
+        vec3 a = p[i];
+        while (len(a - p[i]) < 5 && (!paved(a) || !paved(a - d * .7f))) a = a + d * .25f;
+        if (len(a - p[i]) >= 5) continue;
+        a.y = gTown.height(a.x, a.z);
+        e.p = a, e.dry = true;
+        float best = 9;
+        near(a, 12, [&](int l) {
+          for (int j : {link[l].a, link[l].b}) {
+            const vec3 b = node[j].p;
+            const float dist = len(a - b);
+            if (dist < best && paved(b) && clear(a, b)) best = dist, e.walk = j;
+          }
+        });
+      }
+      for (int i : {0, 1})
+        if (c.end[i].walk < 0 && c.end[!i].walk >= 0 && c.end[i].dry) loose.push_back(&c.end[i]);
+    }
+    // Two crossings can meet across a short stretch of paved island.
+    for (auto *a : loose) for (auto *b : loose)
+      if (a != b && !a->island && !b->island && len(a->p - b->p) < 9 && clear(a->p, b->p))
+        a->island = b, b->island = a;
+    for (auto &[v, c] : marked) {
+      auto &a = c.end[0], &b = c.end[1];
+      if ((a.walk < 0 && !a.island) || (b.walk < 0 && !b.island)) continue;
+      const vec3 across = side(norm(flat(b.p - a.p)));
+      for (auto &e : c.end) {
+        if (e.walk >= 0 && (len(node[e.walk].p - e.p) < .85f ||
+            (len(node[e.walk].p - e.p) < 3.5f && fabsf(dot(across, node[e.walk].p - e.p)) < .1f))) e.at = e.walk;
+        else if (e.island && e.island->at >= 0 && len(e.p - e.island->p) < .85f) e.at = e.island->at;
+        else {
+          e.at = add(e.p);
+          const int n = e.walk >= 0 ? e.walk : e.island->at;
+          if (n >= 0) join(n, e.at, TOWN, -.4f, .4f);
+        }
+      }
+      const int l = cross(a.at, b.at);
+      if (l >= 0) {
+        for (int j : {l, l + 1}) link[j].nd = c.nd, link[j].ph = c.ph;
+        c.joined = true;
+      }
+    }
     for (size_t k = 0; k < leg.size(); k++) {
       auto &v = leg[k];
       std::sort(v.begin(), v.end(), [](const End &a, const End &b) { return a.a < b.a; });
@@ -477,6 +587,10 @@ struct WalkNet {
         if (v.size() == 2 && !lit) continue;
         if (const int own = gMap.crossed((int)k); own >= 0 && own != e.road) continue;
         const TownRoad &r = gTown.road[e.road];
+        if (lit && r.line) {
+          const auto *q = r.line->stop[r.n1 == (int)k].walk;
+          if (q && (q->flags & 1) && marked.at(band(*q)).joined) continue;
+        }
         int right = e.n[0], left = e.n[1];
         if (right < 0 || left < 0) {
           // A pavement round the corner can serve as the landing.
