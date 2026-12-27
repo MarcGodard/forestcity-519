@@ -1045,7 +1045,9 @@ struct Take {
         const vec3 e = p + vec3{0, VEH[kind].cy, 0} - m, d = norm(e);
         const float l = len(e);
         if (seen_ == 60 || l < 70 || l > 250 || W.ray(m, d, l, true) < l - 1) return;
-        seen_++, traffic.harden(m, d, 300), hit += carsRay(m, d, l + 3) < l + 3;
+        const vec3 o = m + vec3{0, 1.2f, 0}, g = norm(p + vec3{0, VEH[kind].cy, 0} - o);  // as the tank does it: along the cross first, then from the muzzle to what is there
+        seen_++, traffic.harden(o, g, 300);
+        hit += carsRay(m, norm(o + g * carsRay(o, g, 300) - m), l + 3) < l + 3;
       };
       for (auto &a : traffic.ag)
         if (a.on && a.car < 0) fire(a.kind, a.p);

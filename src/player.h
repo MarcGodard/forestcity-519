@@ -1937,7 +1937,7 @@ struct Player {
     const vec3 g = c.dir(qrot(gunQ(c.tilt), {1, 0, 0})), m = c.at(RING + qrot(qaxis({0, 1, 0}, -c.aim), GUN) + qrot(gunQ(std::max(c.tilt, TANK_LOW)), {light ? LAV_BARREL : TANK_BARREL, 0, 0}));
     const vec3 o = ring + markOff + g * std::max(0.f, dot(m - ring - markOff, g));  // beside the muzzle, on the line through the cross
     markAt = o + g * 300.f;
-    if (!light && (in.hit[K_FIRE] || in.hit[K_KICK]) && c.loadT <= 0) traffic.harden(m, norm(markAt - m), 300);
+    if (!light && (in.hit[K_FIRE] || in.hit[K_KICK]) && c.loadT <= 0) traffic.harden(o, g, 300);  // the line of the cross: the shell goes to what that meets
     float on = trains.ray(o, g, carsRay(o, g, W.ray(o, g, 300, true), nullptr, c.id));
     on = std::min(on, landRay(o, g, on));
     for (auto &n : life.npc)
