@@ -32,7 +32,7 @@ sources:
   with London, Ontario as the first (`cities/london-on.city`). Many feature
   commits since then: seasons and snow, fences and hedges from city open data,
   real shop names, public buildings, divided roads, the tank, radio.
-- **Now**: 0.4.2 is out; where work stands and what comes next is in [the handoff](handoff.md). This page keeps the background.
+- **Now**: 0.5 is out; where work stands and what comes next is in [the handoff](handoff.md). This page keeps the background.
 
 ## The London bus
 

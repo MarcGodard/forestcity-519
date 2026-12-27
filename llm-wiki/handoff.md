@@ -1,25 +1,25 @@
 ---
 type: Handoff
 title: Where Work Stands
-description: State after 0.4.2, unfinished branches and how to go on with each, the list for the next small update, and how a release is made.
+description: State after 0.5, unfinished branches and how to go on with each, the list for the next small update, and how a release is made.
 tags: [gridlock, state, handoff]
 status: draft
 generated:
   by: anthropic/claude-opus-5-6
-  at: "2026-12-26T20:30:00-05:00"
+  at: "2026-12-27T15:30:00-05:00"
 sources:
   - id: releases
     resource: https://github.com/MarcGodard/forestcity-519/releases
     title: Releases
 ---
 
-# Where Work Stands, 26 December 2026, evening
+# Where Work Stands, 27 December 2026, afternoon
 
 ## Out
 
-- **0.4.2** is the current release: tag `v0.4.2`, website, signed offer in `updates/stable.json`. 0.4.1 came the same day.
-  Network version 10 (`src/net.h`, server `src/protocol.js`), so 0.4.1 and 0.4.2 play together. The server did not change.
-- Played by a person: Linux only. Nobody has reported from Windows or Mac yet. The self-update was tried on Linux up to 0.4.1, not yet to 0.4.2.
+- **0.5** is the current release: tag `v0.5`, website, signed offer in `updates/stable.json`. Network version 11 (`src/net.h`, server `src/protocol.js`):
+  the city has changed and what somebody knocks over falls for everybody, so online everybody needs 0.5. Old saves load.
+- Played by a person: Linux only. Nobody has reported from Windows or Mac yet. The self-update was tried on Linux up to 0.4.1, not yet to 0.5.
 - The owner's plan: 5 to 10 friends test now, then small updates. A release needs his yes each time. Old saves may break, but the notes must say so.
 
 New in 0.4.2, for whoever looks for a side effect: `VEH_MAX` 200 (was 72, wrecks filled it and all other cars were only drawn, so shots and
@@ -31,9 +31,8 @@ the farthest goes, in sight too. A blast far away does not reach the cars beside
 
 | Branch | What | Next |
 |---|---|---|
-| `views` | Cameras and mirrors of all vehicles, by Astra. Reviewed, fixed, measured (driver's seat of a car 10 % more, the rest the same) and merged into `final` | The owner drives it, then main |
-| `richmond` | Richmond Row from Dundas to Oxford redrawn from street photographs, by Astra: worktree `gridlock-02-rich`, `build/richjob` | Review, merge, full bake |
-| `shops` | Shop pictures for the website checked against the real fronts, by Astra: worktree `gridlock-02-shops`, `build/shopjob` | Fronts that were mended: review, merge |
+| `shops` | Shop pictures for the website checked against the real fronts, by Astra: worktree `gridlock-02-shops`, `build/shopjob` | Fronts mended since `40536b6`: review, merge |
+| `posts` | Pictures and texts of more shops, churches and landmarks for the website, by Astra: worktree `gridlock-02-posts`, `build/postjob` | Same |
 | `voice` | Players speak to each other, calls, radios. Server half: branch `voice` there. See `voice.md` | Never tried with a real microphone. Both need main merged and a new network version |
 | `traffic-next` | Signals on the far side, cars by the City's counts, lines at STOP signs | Started only |
 | `film-tools` | Words the trailer was filmed with, on 0.3 | Bring over when clips are made again |
@@ -45,7 +44,7 @@ wall. Mended. An Astra job goes on after a stop with `bash build/richjob/loop.sh
 
 The data for paved and unpaved paths (`tools/city_surface.py`, `tools/cities/london-on.surfaces.json`) is not used by the bake yet.
 
-## Already in `final`, not in a release yet
+## New in 0.5, with what is known to be left
 
 - Cameras and mirrors of all vehicles.
 - Options, Sound: volume for everything, for radio and music, for the rest (0 to 10, saved). Radio only is about 10 dB under everything.
@@ -68,8 +67,10 @@ The data for paved and unpaved paths (`tools/city_surface.py`, `tools/cities/lon
 - The real radio on all three systems with a small ffmpeg of our own beside the game (`scripts/build-radio.sh`, `tools/radio_test.py`). Five stations (Corus music, Bell) let in Canada only: the test takes a refusal from abroad for an answer.
 - A new game alone starts on a sunny afternoon in July. The game's icon on Linux.
 
-The next release is **0.5** (owner, 2026-12-27); what older notes keep for 0.5 (racing with friends, bigger planes, stunt of the day) moves to 0.6. The city has changed, so 0.5 gets a new network version, server too.
-It waits for Richmond Row (branch `richmond`), the owner's play test and his word. The website describes the radio already; its page `/versions/` gets 0.5 with date and time at the release.
+- He swims under bridges (`Player::climbOut`). Tried at 24 of 50 bridges, words `bridge=n` and `swims`: at one, (-3453, 1372), he still climbs up on it from the east; a pier in the middle stops him until he swims around it.
+- Not looked at: old single-storey stores that became rows outside Richmond. New Apostolic's door cannot be walked through.
+
+What older notes keep for 0.5 (racing with friends, bigger planes, stunt of the day) is 0.6.
 
 ## Speed, measured on 26 December 2026 (GTX 1080, card awake)
 
