@@ -1859,7 +1859,7 @@ struct Life {
     n.dir = l.d;
     n.yaw = toYaw(l.d);
     cast(n);
-    n.sp = n.want;
+    n.sp = n.sp0 = n.want;  // walking already: no first step
     n.v = l.d * n.want;
     n.gy = p.y;
     if (n.jog || n.kit || n.tourist || !r.chance(.24f)) return i;
@@ -1881,7 +1881,7 @@ struct Life {
     o.want = n.want = std::min(n.want, 1.25f);
     pair(i, m, lat > 0 ? -.68f : .68f);
     o.v = n.v;
-    o.sp = n.sp;
+    o.sp = o.sp0 = n.sp;
     o.guts = r.f();
     o.lk = gWardrobe.put(o.look);
     if (gEnv.rain > .3f && r.chance(.6f)) shelter(o);
@@ -4419,7 +4419,7 @@ struct Life {
       n.yaw = n.face = toYaw(l.d);
       n.want = g.want;
       n.v = l.d * g.v;
-      n.sp = g.v;
+      n.sp = n.sp0 = g.v;
       n.phase = figPhase(g.kit, g.s, n.look);
       n.kit = g.kit & 15;
       n.jog = g.kit & FG_JOG;
