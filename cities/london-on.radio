@@ -1,4 +1,4 @@
-# Real stations that stream, one a line: name | what it plays | address. Lines starting with # are skipped. Needs ffmpeg.
+# Real stations that stream, one a line: name | what it plays | address. Lines starting with # are skipped. Received by the small ffmpeg that comes with the game, scripts/build-radio.sh.
 FM96 | ROCK, 95.9 FM | https://live.leanstream.co/CFPLFM-MP3
 980 CFPL | NEWS AND TALK, 980 AM | https://live.leanstream.co/CFPLAM-MP3
 VIRGIN 97.5 | HITS, 97.5 FM | https://playerservices.streamtheworld.com/api/livestream-redirect/CIQMFMAAC.aac

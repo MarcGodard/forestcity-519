@@ -29,7 +29,7 @@ ONLINE
 Pause, then Multiplayer. You need a free account.
 
 EXTRAS
-Video clips and the real London radio stations need ffmpeg:
+Saving video clips needs ffmpeg:
 
 sudo apt install ffmpeg
 

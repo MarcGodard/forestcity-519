@@ -65,7 +65,7 @@ checked: play by hand, the Linux build, frame rate.
 - Linux: `make` / `make run`; `make dev` is a quicker `-O1` build in
   `build/dev/`.
 - Windows: `make -f windows/Makefile` with MinGW (Fedora `mingw64-*`), system
-  calls in `windows/`. No clips and no real radio there.
+  calls in `windows/`. No clips there.
 - Packages to hand out, unsigned: `scripts/package-*.sh` (Windows setup, Mac disk
   image, Linux tar.gz, and the zips the updater loads), each with its
   `read-me-*.txt`. Mac on a Mac, Linux on Ubuntu 22.04 with `CXX=clang++`.

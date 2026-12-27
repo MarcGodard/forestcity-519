@@ -37,8 +37,7 @@ ONLINE
 Pause, then Multiplayer. You need a free account.
 
 NOT IN THIS VERSION
-Saving video clips. The real London radio stations play only if ffmpeg is
-installed.
+Saving video clips.
 
 Your progress is kept in Library/Application Support/GRIDLOCK 02 in your
 home folder.

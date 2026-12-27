@@ -133,6 +133,9 @@ int winGetsockopt(int, int, int, void *, socklen_t *);
 ssize_t winRecv(int, void *, size_t, int);
 ssize_t winSend(int, const void *, size_t, int);
 int pipe(int p[2]);  // two sockets
+int winRadioOpen(const char *const *arg);  // the program that receives a station, without a window; 0: it does not start
+int winRadioRead(int id, int log, void *b, int n, int ms);
+void winRadioClose(int id);
 inline int poll(pollfd *p, unsigned n, int ms) { return winPollRaw(p, n, ms); }
 inline int socket(int a, int b, int c) { return winSocketNew(a, b, c); }
 inline int connect(int s, const sockaddr *a, size_t n) { return winConnect(s, a, n); }

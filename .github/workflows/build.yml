@@ -85,7 +85,7 @@ jobs:
     container: ubuntu:22.04
     timeout-minutes: 60
     steps:
-      - run: apt-get update -q && apt-get install -y -q --no-install-recommends git ca-certificates g++ clang make pkg-config zlib1g-dev libegl-dev libcairo2-dev libfreetype-dev libfontconfig-dev libasound2-dev libx11-dev libxi-dev libxfixes-dev libxrandr-dev libgl-dev
+      - run: apt-get update -q && apt-get install -y -q --no-install-recommends git ca-certificates g++ clang make pkg-config zlib1g-dev libegl-dev libcairo2-dev libfreetype-dev libfontconfig-dev libasound2-dev libx11-dev libxi-dev libxfixes-dev libxrandr-dev libgl-dev libssl-dev curl xz-utils
       - uses: actions/checkout@v5
       - run: CXX=clang++ bash scripts/package-linux.sh
   windows:
@@ -93,7 +93,7 @@ jobs:
     container: fedora:43
     timeout-minutes: 60
     steps:
-      - run: dnf -y -q install --setopt=install_weak_deps=False git mingw64-gcc-c++ mingw64-cairo mingw64-freetype mingw64-fontconfig mingw64-zlib mingw64-openssl mingw64-winpthreads-static make findutils zip mingw32-nsis
+      - run: dnf -y -q install --setopt=install_weak_deps=False git gcc curl xz diffutils mingw64-gcc-c++ mingw64-cairo mingw64-freetype mingw64-fontconfig mingw64-zlib mingw64-openssl mingw64-winpthreads-static make findutils zip mingw32-nsis
       - uses: actions/checkout@v5
       - name: Compile
         shell: bash

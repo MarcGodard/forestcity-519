@@ -16,8 +16,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <csignal>
+#include <algorithm>
 #include <ctime>
+#include <mutex>
 #include <string>
+#include <vector>
 
 extern "C" {  // laptops with two graphics chips: the strong one
 __declspec(dllexport) DWORD NvOptimusEnablement = 1;
@@ -205,6 +208,75 @@ void winStart(const char *exe) {
 bool winShow(const char *url) {
   if (strncmp(url, "https://", 8) && strncmp(url, "http://", 7)) return false;
   return (intptr_t)ShellExecuteA(nullptr, "open", url, nullptr, nullptr, SW_SHOWNORMAL) > 32;
+}
+
+// ---- the radio's child, see src/live_radio.h ----
+static struct Child {
+  HANDLE job, of[2];  // sound, log
+} gChild[8];
+static std::mutex gChildLock;
+int winRadioOpen(const char *const *arg) {
+  std::wstring line;
+  for (const char *const *a = arg; *a; a++) {
+    wchar_t w[4096];
+    if (strchr(*a, '"') || !MultiByteToWideChar(CP_UTF8, 0, *a, -1, w, 4096)) return 0;
+    for (wchar_t *c = w; a == arg && *c; c++)
+      if (*c == L'/') *c = L'\\';
+    line += (line.empty() ? L"\"" : L" \"") + std::wstring(w) + L"\"";
+  }
+  Child c{};
+  SECURITY_ATTRIBUTES open{sizeof open, nullptr, TRUE};
+  HANDLE to[3] = {CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &open, OPEN_EXISTING, 0, nullptr), nullptr, nullptr};
+  bool ok = to[0] != INVALID_HANDLE_VALUE;
+  for (int i : {0, 1}) ok = ok && CreatePipe(&c.of[i], &to[i + 1], &open, 1 << 17) && SetHandleInformation(c.of[i], HANDLE_FLAG_INHERIT, 0);
+  // It dies with the game, however that ends.
+  JOBOBJECT_EXTENDED_LIMIT_INFORMATION l{};
+  l.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+  ok = ok && (c.job = CreateJobObjectW(nullptr, nullptr)) && SetInformationJobObject(c.job, JobObjectExtendedLimitInformation, &l, sizeof l);
+  // Only these three go to it, not the end of a pipe that another radio opens just now.
+  SIZE_T room = 0;
+  InitializeProcThreadAttributeList(nullptr, 1, 0, &room);
+  std::vector<char> list(room);
+  STARTUPINFOEXW s{};
+  s.StartupInfo.cb = sizeof s, s.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+  s.StartupInfo.hStdInput = to[0], s.StartupInfo.hStdOutput = to[1], s.StartupInfo.hStdError = to[2];
+  s.lpAttributeList = (LPPROC_THREAD_ATTRIBUTE_LIST)list.data();
+  const bool made = ok && InitializeProcThreadAttributeList(s.lpAttributeList, 1, 0, &room);
+  PROCESS_INFORMATION p{};
+  ok = made && UpdateProcThreadAttribute(s.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, to, sizeof to, nullptr, nullptr) &&
+       CreateProcessW(nullptr, &line[0], nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr, nullptr, &s.StartupInfo, &p);
+  if (made) DeleteProcThreadAttributeList(s.lpAttributeList);
+  if (ok) {
+    if (!AssignProcessToJobObject(c.job, p.hProcess)) TerminateProcess(p.hProcess, 1), ok = false;
+    ResumeThread(p.hThread);
+    CloseHandle(p.hThread), CloseHandle(p.hProcess);
+  }
+  for (HANDLE h : to)
+    if (h && h != INVALID_HANDLE_VALUE) CloseHandle(h);
+  if (ok) {
+    std::lock_guard<std::mutex> g(gChildLock);
+    for (int i = 0; i < 8; i++)
+      if (!gChild[i].job) return gChild[i] = c, i + 1;
+  }
+  for (HANDLE h : {c.job, c.of[0], c.of[1]})
+    if (h) CloseHandle(h);
+  return 0;
+}
+int winRadioRead(int id, int log, void *b, int n, int ms) {
+  const HANDLE h = gChild[id - 1].of[log];
+  for (;; ms -= 5) {
+    DWORD k = 0;
+    if (!PeekNamedPipe(h, nullptr, 0, nullptr, &k, nullptr)) return 0;
+    if (k) return ReadFile(h, b, std::min((DWORD)n, k), &k, nullptr) ? (int)k : 0;
+    if (ms <= 0) return -1;
+    Sleep(5);
+  }
+}
+void winRadioClose(int id) {
+  std::lock_guard<std::mutex> g(gChildLock);
+  Child &c = gChild[id - 1];
+  for (HANDLE h : {c.job, c.of[0], c.of[1]}) CloseHandle(h);  // the job is the last to hold it
+  c = {};
 }
 
 // ---- sockets ----

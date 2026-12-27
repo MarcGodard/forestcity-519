@@ -5,6 +5,8 @@ D=build/pack/Forest-City-Mac; A="$D/Forest City.app/Contents"
 rm -rf "$D"; mkdir -p "$A/MacOS" "$A/Resources"
 bash scripts/symbols.sh mac-arm64 "$1"; bash scripts/symbols.sh mac-x86_64 "$2"
 lipo -create "$1" "$2" -output "$A/MacOS/forest-city"; strip -x "$A/MacOS/forest-city"
+[ -e build/radio/mac/radio ] || bash scripts/build-radio.sh mac
+cp build/radio/mac/radio "$A/MacOS/"; bash scripts/radio-licence.sh mac-arm64 > "$A/Resources/RADIO LICENCE.txt"
 cp -R cities ads "$A/Resources/"; cp LICENSE "$A/Resources/"; rm -f "$A/Resources/cities/people.rigs"
 [ -f scripts/icon.png ] && { I=build/pack/icon.iconset; mkdir -p $I; for s in 16 32 128 256 512; do sips -z $s $s scripts/icon.png --out $I/icon_${s}x$s.png >/dev/null; sips -z $((s*2)) $((s*2)) scripts/icon.png --out $I/icon_${s}x${s}@2x.png >/dev/null; done; iconutil -c icns $I -o "$A/Resources/icon.icns"; rm -r $I; }
 cat > "$A/Info.plist" <<P

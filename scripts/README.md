@@ -2,6 +2,7 @@
 
 | Script | Does |
 |---|---|
+| `build-radio.sh windows\|linux\|mac`, `radio-licence.sh` | the small ffmpeg that receives the real stations, and the text that goes beside it. The packages build it when it is not there |
 | `package-linux.sh`, `package-mac.sh`, `package-windows.sh` | the packages for players; `GAME=0.2` before it names the version |
 | `dmg.py`, `dmg-tools.txt` | the window of the disk image, and what makes it, nailed down by checksum |
 | `build-flags.sh` | version and public update key for the compiler. No `GAME`: a "dev" build, which never looks for updates |

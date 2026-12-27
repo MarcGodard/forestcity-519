@@ -1,8 +1,10 @@
 // ============================================================================
 //  REAL RADIO
 //     The stations of a city as they are on the air right now. Beside a pack
-//     may lie a list of them, cities/<name>.radio. ffmpeg fetches and decodes
-//     one as a child process; the radio's own thread reads what comes out.
+//     may lie a list of them, cities/<name>.radio. A small ffmpeg that comes
+//     with the game (scripts/build-radio.sh), else the one of the computer,
+//     fetches and decodes one as a child process; the radio's own thread reads
+//     what comes out.
 // ============================================================================
 #include <fcntl.h>
 #include <poll.h>
@@ -15,17 +17,32 @@
 struct LiveStation {
   std::string name, style, url;
 };
+static const std::string &radioProgram() {  // empty: there is none, and the stations of the game itself play on
+  static const std::string p = [] {
+#ifdef _WIN32
+    const std::string own = Town::folder() + "/../radio.exe";
+#elif defined(__APPLE__)
+    const std::string own = Town::folder() + "/../../MacOS/radio";
+#else
+    const std::string own = Town::folder() + "/../radio";
+#endif
+    if (!access(own.c_str(), R_OK)) return own;
+#ifndef _WIN32
+    const std::string path = getenv("PATH") ? getenv("PATH") : "";
+    for (size_t a = 0, b; a <= path.size(); a = b + 1) {
+      b = std::min(path.find(':', a), path.size());
+      if (!access((path.substr(a, b - a) + "/ffmpeg").c_str(), X_OK)) return std::string("ffmpeg");
+    }
+#endif
+    return std::string();
+  }();
+  return p;
+}
 static const std::vector<LiveStation> &liveStations() {
   static const std::vector<LiveStation> all = [] {
     std::vector<LiveStation> o;
     if (!gTown.on) return o;
-    bool able = false;  // without ffmpeg the stations of the game itself play on
-    const std::string path = getenv("PATH") ? getenv("PATH") : "";
-    for (size_t a = 0, b; a <= path.size() && !able; a = b + 1) {
-      b = std::min(path.find(':', a), path.size());
-      able = !access((path.substr(a, b - a) + "/ffmpeg").c_str(), X_OK);
-    }
-    FILE *f = able ? fopen((Town::folder() + "/" + gTown.file + ".radio").c_str(), "r") : nullptr;
+    FILE *f = !radioProgram().empty() ? fopen((Town::folder() + "/" + gTown.file + ".radio").c_str(), "r") : nullptr;
     if (!f) return o;
     char line[1024];
     auto trim = [](std::string s) {
@@ -47,7 +64,7 @@ static const std::vector<LiveStation> &liveStations() {
 
 // One station being received. Everything but title() belongs to the radio's thread.
 struct Receiver {
-  int pid = 0, out = -1, log = -1;
+  int pid = 0, out = -1, log = -1;  // on Windows only pid, a number of windows/posix.cpp
   double next = 0;  // no new try before this
   int fails = 0;
   std::atomic<bool> reach{true}, lost{false};  // lost: this station does not answer. reach: false when two of them in a row did not. No network, most likely
@@ -68,7 +85,11 @@ struct Receiver {
     song = s;
   }
   void close_() {
+#ifdef _WIN32
+    if (pid > 0) winRadioClose(pid);
+#else
     if (pid > 0) kill(pid, SIGKILL), waitpid(pid, nullptr, 0);
+#endif
     for (int *f : {&out, &log})
       if (*f >= 0) ::close(*f), *f = -1;
     pid = 0;
@@ -76,6 +97,12 @@ struct Receiver {
   }
   void open(const std::string &url) {
     close_();
+    // The certificate is not asked for: it is a public broadcast, and Radio Western sends half of its own.
+    const char *arg[] = {radioProgram().c_str(), "-nostdin", "-hide_banner", "-nostats", "-v", "verbose", "-protocol_whitelist", "http,https,tcp,tls,crypto", "-tls_verify", "0", "-user_agent", "gridlock/1.0", "-rw_timeout", "10000000", "-analyzeduration", "1000000", "-probesize", "120000", "-i", url.c_str(), "-vn", "-ac", "2", "-ar", "44100", "-f", "f32le", "pipe:1", nullptr};
+#ifdef _WIN32
+    opened++;
+    pid = winRadioOpen(arg);
+#else
     static std::mutex one;  // two sets, two threads: between pipe and fork the ffmpeg of the other would inherit this end, and never hear that it is closed
     std::lock_guard<std::mutex> lock(one);
     opened++;
@@ -87,7 +114,6 @@ struct Receiver {
       return;
     }
     for (int f : {a[0], a[1], b[0], b[1]}) fcntl(f, F_SETFD, FD_CLOEXEC);
-    const char *arg[] = {"ffmpeg", "-nostdin", "-hide_banner", "-nostats", "-v", "verbose", "-protocol_whitelist", "http,https,tcp,tls,crypto", "-user_agent", "gridlock/1.0", "-rw_timeout", "10000000", "-analyzeduration", "1000000", "-probesize", "120000", "-i", url.c_str(), "-vn", "-ac", "2", "-ar", "44100", "-f", "f32le", "pipe:1", nullptr};
 #ifdef __linux__
     pid = vfork();  // fork copies the tables of five gigabytes and every page the game then writes: the picture stood still at each change of station. Until execvp the child may only make plain calls
 #else
@@ -109,11 +135,21 @@ struct Receiver {
     fcntl(out, F_SETFL, O_NONBLOCK);
     fcntl(log, F_SETFL, O_NONBLOCK);
     if (pid < 0) pid = 0, close_();
+#endif
+  }
+  // What the sound (0) or the log (1) has, waiting ms for it. 0: it is over, below 0: nothing yet.
+  int get(int log_, void *b, int n, int ms) {
+#ifdef _WIN32
+    return winRadioRead(pid, log_, b, n, ms);
+#else
+    pollfd p{log_ ? log : out, POLLIN, 0};
+    return poll(&p, 1, ms) > 0 ? (int)::read(p.fd, b, n) : -1;
+#endif
   }
   // Song titles travel with the sound and ffmpeg writes them down. They are somebody else's words: plain letters only, and nothing that looks like code.
   void listen() {
     char b[2048];
-    for (ssize_t n; (n = ::read(log, b, sizeof b)) > 0;) text.append(b, n);
+    for (int n; (n = get(1, b, sizeof b, 0)) > 0;) text.append(b, n);
     for (size_t e; (e = text.find('\n')) != std::string::npos; text.erase(0, e + 1)) {
       const std::string l = text.substr(0, e);
       size_t a = l.find("StreamTitle");
@@ -143,14 +179,12 @@ struct Receiver {
       if (!pid) return 0;
     }
     listen();
-    pollfd p{out, POLLIN, 0};
-    if (poll(&p, 1, 20) <= 0) return 0;
     int have = 0;
     const int want = n * 8;
     while (have < want) {  // a frame is never torn: what has begun is waited for
-      const ssize_t k = ::read(out, (char *)o + have, want - have);
+      const int k = get(0, (char *)o + have, want - have, !have ? 20 : have % 8 ? 50 : 0);
       if (k > 0) {
-        have += (int)k;
+        have += k;
         continue;
       }
       if (k == 0) {  // gone off the air, or never on it
@@ -161,9 +195,7 @@ struct Receiver {
         close_();
         return 0;
       }
-      if (errno != EAGAIN && errno != EINTR) return 0;
       if (have % 8 == 0) break;
-      poll(&p, 1, 50);
     }
     n = have / 8;
     if (n) fails = silent = 0, reach = true, lost = false, mute.clear();
