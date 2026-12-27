@@ -102,6 +102,7 @@ struct Bench {
         if (q.part.size() > 5) q.part.resize(5);
         hitch.push_back(q);
       }
+      speed.slow.picture(b, ms, cpu.back(), card.size() > 1 ? card[card.size() - 2] : 0, all.size() > 1, w, h, beat);
     }
     last = b, dt = std::min(.05f, ms / 1000), t += dt;
   }

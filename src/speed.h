@@ -108,7 +108,9 @@ struct Diary {  // the last things that happened, for a report he sends himself.
 };
 static Diary diary;
 
+#include "slowlog.h"
 struct Speed {
+  SlowLog slow;
   enum { ALL, DAY, NIGHT, WET, HIGHWAY, INSIDE, CROWD, ROWS };
   static const int FINE = 400, BINS = FINE + 500;  // a quarter of a millisecond each up to 100, then 10
   static constexpr double SLEPT = 5;               // longer than that the computer was away, not slow
@@ -135,6 +137,7 @@ struct Speed {
     last = t, pw = w, ph = h, hz = hz_;
     const bool on = count && was;
     was = count;
+    slow.picture(t, dt * 1000, ms, gpu, on && dt > 0 && dt < SLEPT, w, h, hz_);
     if (!on || dt <= 0 || dt > SLEPT) return;
     near(t);
     now[at++ % NOW] = (float)(dt * 1000);
