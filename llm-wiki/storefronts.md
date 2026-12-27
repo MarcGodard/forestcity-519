@@ -36,6 +36,12 @@ was not used.
 
 **107 storefronts confirmed, 80% match on average, 62 of them 80% or more.**
 
+The scores and remaining differences below predate the Richmond Row work
+of 2026-12-27. Between Dundas and Oxford, check the current fronts and shared
+shop rows in `tools/cities/london-on.json` and the baked street before relying
+on them. The newer comparisons used KartaView street views for the buildings
+and the City's 2026 aerials for changes on the ground. They were not rescored.
+
 ## Confirmed
 
 | Storefront | Street | Photo (source, year) | Match | What is still off |

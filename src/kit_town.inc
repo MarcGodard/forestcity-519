@@ -2102,16 +2102,19 @@
     return {g, std::max(w * .62f, g + 1.45f)};
   }
   // The way into a block of flats: glass under a slab. z: how far before the wall the glass is; well before it, a frame hides what is behind.
-  void flatsDoor(MB &m, float x, unsigned trim, int seed, float z) {
-    if (z > .1f) m.st = S(rgb(trim) * .8f, M_STONE, .7f, 0, 1), m.bbox({x - 1.55f, 0, 0}, {x + 1.55f, 2.7f, z - .03f}, 16);
+  // The transom can grow taller downhill while the handles stay at hand height.
+  void flatsDoor(MB &m, float x, unsigned trim, int seed, float z, bool canopy = true, float sill = 0) {
+    if (z > .1f) m.st = S(rgb(trim) * .8f, M_STONE, .7f, 0, 1), m.bbox({x - 1.55f, sill, 0}, {x + 1.55f, 2.7f, z - .03f}, 16);
     m.st = S(seed & 1 ? 0x2c3a42 : 0x34403c, M_PLAIN, .12f);
-    m.quad({x - 1.4f, 0, z}, {x + 1.4f, 0, z}, {x + 1.4f, 2.6f, z}, {x - 1.4f, 2.6f, z});
+    m.quad({x - 1.4f, sill, z}, {x + 1.4f, sill, z}, {x + 1.4f, 2.6f, z}, {x - 1.4f, 2.6f, z});
     m.st = S(0xb4b8ba, M_METAL, .4f);  // two leaves, a pane on either side, a light above
-    for (float a : {-1.4f, -.86f, -.04f, .78f, 1.32f}) m.bbox({x + a, 0, z}, {x + a + .08f, 2.6f, z + .06f}, 16);
-    m.bbox({x - 1.4f, 2.12f, z}, {x + 1.4f, 2.2f, z + .05f}, 16);
-    for (float a : {-.16f, .16f}) m.bbox({x + a - .02f, .85f, z + .02f}, {x + a + .02f, 1.35f, z + .1f}, 16);
-    m.st = S(trim, M_STONE, .7f, 0, 1);
-    m.bbox({x - 2, 2.7f, 0}, {x + 2, 2.95f, 1.8f}, 16);
+    for (float a : {-1.4f, -.86f, -.04f, .78f, 1.32f}) m.bbox({x + a, sill, z}, {x + a + .08f, 2.6f, z + .06f}, 16);
+    m.bbox({x - 1.4f, sill + 2.12f, z}, {x + 1.4f, sill + 2.2f, z + .05f}, 16);
+    for (float a : {-.16f, .16f}) m.bbox({x + a - .02f, sill + .85f, z + .02f}, {x + a + .02f, sill + 1.35f, z + .1f}, 16);
+    if (canopy) {
+      m.st = S(trim, M_STONE, .7f, 0, 1);
+      m.bbox({x - 2, 2.7f, 0}, {x + 2, 2.95f, 1.8f}, 16);
+    }
   }
   static Finish siding(unsigned c) { return S(c, M_CORRUGATE, .8f, 0, 1); }
   // What is before the door, by age: a small roof on two posts, a porch beside the garage, a skirt of roof between the storeys.
@@ -2312,11 +2315,25 @@
         plain = true;
     }
     const TownLook &look = gTown.looks[h.look];
+    // "shop_rows": one set of upper windows and a cornice across several
+    // shops. Below, use the same ground floor keys as a common shop look.
+    const bool row = h.kind == TB_ROW && look.has("rows");
+    const auto sloping = [](const TownLook &q) { return q.is("corn", "mansard") || q.has("mansard") || q.has("ridge") || q.has("crossroof"); };
+    bool pitched = row && sloping(look);
+    if (row) {
+      l.G = look.num("G", l.G);
+      l.wall = look.ink("wall", l.wall);
+      l.style = look.is("mat", "") || look.is("mat", "brick") ? 7 : 5;
+    }
     const bool lone = look.has("own");  // one house of a row, cut out of it by the bake: it is all that front's
     const std::vector<float> blind = look.nums("blind");  // walls against the house next door, by the corner they start from
+    const TownLook *wrap = nullptr, *gable = nullptr;
     if (lone)
       for (auto &s : h.shop)
         if (const TownLook *q = gTown.front(s.name)) {
+          if (q->has("all")) wrap = q;
+          if (q->has("ridge")) gable = q;
+          if (sloping(*q)) pitched = true;
           l.G = q->num("G", l.G);
           l.wall = q->ink("wall", l.wall);
           l.trim = q->ink("base", l.trim);
@@ -2356,15 +2373,16 @@
       const vec2 a = l.p[i], b = l.p[(i + 1) % n], d = b - a;
       const float w = len(d);
       if (l.face[i] < FC_STREET || w < 2.6f || h.kind == TB_CIVIC || h.kind == TB_STATION || !shopsOn(h, (2 * n - 2 - i) % n).empty()) return nullptr;
+      if (wrap) return wrap;
       for (auto &s : h.shop)
         if (const TownLook *q = gTown.front(s.name); q && q->has("all")) {
           const vec2 A = h.p[(s.wall + 1) % n], B = h.p[s.wall % n], c = A + (B - A) * s.x;
-          if (lone) return q;
           if (w < 1.7f * q->num("w", 8) && len(c - (a + d * sat(dot(c - a, d) / (w * w)))) < 14) return q;
         }
       return nullptr;
     };
     const auto rowed = [&](int i) {  // a wall made of fronts of their own
+      if (row) return len(l.p[(i + 1) % n] - l.p[i]) > 2.6f;
       if ((!l.floors && !lone) || h.kind == TB_CIVIC || h.kind == TB_STATION) return false;
       const auto s = shopsOn(h, (2 * n - 2 - i) % n);
       if (s.size() == 1 && !h.shop[s[0]].bays) return false;
@@ -2391,12 +2409,14 @@
       }
       if (((front && shops) || !own.empty()) && w > 2.6f) {
         const TownLook *const corner = l.floors || lone ? round(i) : nullptr;
+        const TownLook *const house = row ? &look : wrap;
+        const TownLook *const side = house && house->has("sidewall") && (2 * n - 2 - i) % n != h.main ? gTown.style(house->get("sidewall")) : nullptr;
         std::vector<Module> mods;
         if (h.kind == TB_ROW && own.empty()) {  // shop beside shop, whatever New York would do in a side street
           Rng q(h.seed * 17 + i);
           const char *tr = tradesAt((a + b) * .5f, true);
           int hand = q.i(89);
-          const int k = std::max(1, (int)roundf(w / 7.2f));
+          const int k = corner && corner->has("sidesign") ? 1 : std::max(1, (int)roundf(w / 7.2f));
           std::vector<float> at{0};
           for (int j = 1; j < k; j++) at.push_back((j + q.r(-.14f, .14f)) * w / k);
           at.push_back(w);
@@ -2419,17 +2439,36 @@
           if (const TownLook *q = shopNow && gTown.front(shopNow->name) ? gTown.front(shopNow->name) : corner) lo.trim = q->ink("base", q->ink("wall", l.trim));
           const TownLook *const own_ = shopNow ? gTown.front(shopNow->name) : corner;
           const uint32_t no = shopNow ? (uint32_t)shopNow->name * 7919u + h.seed : h.seed * 31u + i * 13u + (uint32_t)k;
-          worn = {own_, own_ ? own_->has("look") ? gTown.style(own_->get("look")) : nullptr : gTown.style(place(a, b), (a + b) * .5f, no), no, h.seed * 31u + 7};
+          worn = {own_, own_ ? own_->has("look") ? gTown.style(own_->get("look")) : nullptr : side ? side : row ? &look : gTown.style(place(a, b), (a + b) * .5f, no), no, h.seed * 31u + 7};
           wornWall = l.wall;
           wornBrick = wallOf(l).mat == M_BRICK;
           if (whole(i) && worn.set) lo.G = total;
+          if (shopNow && own_ && own_->has("deck")) {
+            const float rise = own_->num("deck", 0);
+            low_.st = S(0x55504a, M_STONE, .85f);
+            flatWall(low_, x0, x1, 0, rise);
+            low_.X = low_.X * mTrans({0, rise, 0});
+            lo.G -= rise;
+          }
           wornSide = corner != nullptr;
           wornOf = nullptr;
           for (auto &q : h.shop)
             if (corner && !wornOf && gTown.front(q.name) == corner) wornOf = &q;
+          if (wornOf) shopNow = wornOf;  // the same shop round the corner, not a vacant unit
           if (farView && (mods[k].kind != MD_SHOP || (!worn.own && !worn.set))) m.st = wallOf(l), flatWall(m, x0, x1, dy, l.G + dy);
           signTop = (whole(i) && worn.set) || worn.get("gcor") == "none" ? 1e9f : l.G - .08f - dy;
           module(low_, lo, mods[k], h.seed + (int)(i * 13 + k), 3.4f);
+          if (k && row && !l.floors && look.has("lamppiers")) {  // piers between shops rise clear of the parapet
+            const float r = std::min(.2f * (x1 - x0), look.num("pier", .4f)), y = total + look.num("up", .5f) + .55f;
+            m.st = S(look.ink("lamppiers", l.wall), M_BRICK, .85f, 0, .5f);
+            m.bbox({x0 - r, dy, -.33f}, {x0 + r, y, .27f}, 4);
+            m.st = S(look.ink("cor", l.trim), M_STONE, .8f);
+            m.bbox({x0 - r - .06f, y, -.39f}, {x0 + r + .06f, y + .14f, .33f}, 4);
+            if (fine) {
+              m.st = S(0xffebbd, M_PLAIN, .46f, .52f);
+              m.ball({x0, y + .34f, 0}, {.22f, .22f, .22f}, 7, 4);
+            }
+          }
           signTop = 1e9f;
           shopNow = wornOf = nullptr;
           if (fine && !(whole(i) && worn.set))
@@ -2443,10 +2482,28 @@
         std::vector<const TownLook *> known(mods.size());
         for (size_t k = 0; k < mods.size(); k++)
           if (mods[k].art < 0 && !own.empty()) known[k] = gTown.front(h.shop[-1 - mods[k].art].name);
-        if (corner)
-          knownFront(m, *corner, w, l.G, total, h.seed + i, fine);
+        vec2 joint{};
+        if (house && w > 5 && house->is("corn", "mansard") && !house->has("sidewall")) {
+          // The cut across a hip is the bisector of the two walls.
+          const auto hip = [&](int j) {
+            const vec2 d = l.p[(j + 1) % n] - l.p[j];
+            if (len(d) <= 5 || (l.face[j] < FC_STREET && shopsOn(h, (2 * n - 2 - j) % n).empty())) return 0.f;
+            const vec2 u = (b - a) * (1 / w), v = norm(d);
+            const float turn = j == (i + 1) % n ? cross2(u, v) : cross2(v, u);
+            return turn < -.65f && dot(u, v) > -.2f ? -turn / (1 + dot(u, v)) : 0.f;
+          };
+          joint = {hip((i + n - 1) % n), hip((i + 1) % n)};
+        }
+        if (side)
+          knownFront(m, *side, w, l.G, total, h.seed + i, fine);
+        else if (row)
+          knownFront(m, look, w, l.G, total, h.seed + i, fine, joint);
+        else if (corner)
+          knownFront(m, *corner, w, l.G, total, h.seed + i, fine, joint);
         else if (const auto f = std::find_if(known.begin(), known.end(), [](const TownLook *q) { return q; }); lone && f != known.end())
-          knownFront(m, **f, w, l.G, total, h.seed + i, fine);  // also over its guests
+          knownFront(m, **f, w, l.G, total, h.seed + i, fine, joint);  // also over its guests
+        else if (wrap && !own.empty())
+          knownFront(m, *wrap, w, l.G, total, h.seed + i, fine, joint);  // a different tenant round the corner, under the same roof
         else if (rowed(i))
           townRow(m, l, mods, known, w, total, h.seed + i, fine);
         else if (l.floors && !low)
@@ -2459,6 +2516,17 @@
       }
       if (h.kind == TB_FLATS && front && fine && w > 5) {  // way in
         flatsDoor(m, w * .5f, l.trim, h.seed, .05f);
+      }
+      if (gable) {  // the pitched roof meets the side wall without a parapet
+        edged[i] = true;
+        const float up = gable->num("up", .9f);
+        if (gable->is("mat", "wood")) {
+          m.st = siding(l.wall);
+          flatWall(m, 0, w, 0, total + up);
+          continue;
+        }
+        m.st = wallOf(l);
+        if (up > 0) flatWall(m, 0, w, total, total + up);
       }
       if (shut(i)) {
         m.st = S(rgb(l.wall) * .85f, M_BRICK, .9f, 0, .5f);
@@ -2495,10 +2563,11 @@
       }
     }
     if (fine) {
-      roofGear(h, CURB + total, h.seed);
+      // Chimney pots and vents set at flat roof height can poke through a slope.
+      if (!pitched) roofGear(h, CURB + total, h.seed);
       townSolid(h, 0, CURB + total);
       const TownBox b = townBox(h.p, 0);
-      if (b.a * b.b > 60)
+      if (!pitched && b.a * b.b > 60)
         for (int k = 0, c = std::min(5, 1 + (int)(b.a * b.b / 220)); k < c; k++) {  // air handlers
           const vec2 q = b.c + b.u * (b.a * r.r(-.55f, .55f)) + vec2{-b.u.y, b.u.x} * (b.b * r.r(-.45f, .45f));
           bool on = false;
@@ -3008,6 +3077,16 @@
           for (auto &c : townPosts(n))
             if (c.mast) mast.push_back(flat(c.p));
         }
+    // A run of banners down both sides of a street. Only on lamps facing across it.
+    const auto banner = [](vec2 p, float yaw) -> uint32_t {
+      for (auto &q : gTown.banners) {
+        const TownLook &k = gTown.looks[q.look];
+        const vec2 u{cosf(q.yaw), sinf(q.yaw)}, d = p - q.p;
+        if (fabsf(dot(d, u)) < k.num("d", 50) * .5f && fabsf(dot(d, vec2{-u.y, u.x})) < k.num("w", 24) * .5f && fabsf(cosf(q.yaw - yaw)) < .42f)
+          return 2;
+      }
+      return 0;
+    };
     for (auto &q : t.fixed) {
       const vec3 at{q.p.x, 0, q.p.y};
       const int own = abs((int)(q.p.x * 7) * 31 + (int)(q.p.y * 7) * 17);  // what is its own goes by its place
@@ -3018,12 +3097,17 @@
         const int k = mainPole(q.p) ? PR_POLE_MAIN : own % 3 ? PR_POLE : PR_POLE_NEW;
         bool stop = false;
         for (auto &s : mine) stop |= len(flat(s.p) - at) < 1.2f;
-        if (!stop) prop(k + (q.kind == TownTile::FX_POLELAMP), {q.p.x, CURB, q.p.y}, q.yaw, own / 3 % 4 == 0);
+        const bool lit = q.kind == TownTile::FX_POLELAMP;
+        if (!stop) prop(k + lit, {q.p.x, CURB, q.p.y}, q.yaw, (own / 3 % 4 == 0) | (lit ? banner(q.p, q.yaw) : 0));
         continue;
       }
       bool stop = false;
       for (auto &s : mine) stop |= len(flat(s.p) - vec3{q.p.x, 0, q.p.y}) < 1.2f;
-      if (q.kind < TownTile::FX_N && fk[q.kind] >= 0 && !stop) prop(q.kind == TownTile::FX_LAMP && len(q.p) > 850 ? PR_LAMPG : fk[q.kind], {q.p.x, CURB, q.p.y}, q.yaw);
+      if (q.kind < TownTile::FX_N && fk[q.kind] >= 0 && !stop) {
+        const bool lamp = q.kind == TownTile::FX_LAMP;
+        const uint32_t tag = lamp ? banner(q.p, q.yaw) : 0;
+        prop(lamp && !tag && len(q.p) > 850 ? PR_LAMPG : fk[q.kind], {q.p.x, CURB, q.p.y}, q.yaw, tag);
+      }
     }
     static const int tk[] = {PR_TREE_A, PR_TREE_B, PR_TREE_C};
     for (auto &q : t.tree)
@@ -3110,6 +3194,14 @@
     }
   }
   void townFences(const TownTile &t) {
+    // A patio supplies its own rail and gate. A surveyed panel may cross either.
+    const auto patio = [](vec2 p) {
+      for (auto &q : gTown.patios) {
+        const vec2 d = p - q.p;
+        if (fabsf(dot(d, q.out)) < q.depth * .5f + 1.35f && fabsf(cross2(d, q.out)) < q.width * .5f + 1.35f) return true;
+      }
+      return false;
+    };
     for (auto &q : t.fence) {
       if (walled(q)) continue;
       const vec2 d = q.b - q.a;
@@ -3117,7 +3209,7 @@
       const int n = std::max(1, (int)lroundf(L / 2.4f));  // the last bit short or over: panels must not stand through each other
       for (int i = 0; i < n; i++) {
         const vec2 p = q.a + d * ((i + .5f) / n);
-        if (doorstep(p) || oddClear(p)) continue;
+        if (doorstep(p) || oddClear(p) || patio(p)) continue;
         if (const TownClass on = gTown.at(p.x, p.y); on == TC_WALK || on == TC_PATH || on == TC_ROAD) continue;  // surveyed a metre off, or the gate is missing
         const vec2 u = d * (.5f / n);  // upright panels on a slope: down to the lower end
         prop(q.kind == 4 ? (int)PR_FENCE3 : PR_FENCE + q.kind % 4, {p.x, CURB + std::min(0.f, std::min(gTown.lift(p.x - u.x, p.y - u.y), gTown.lift(p.x + u.x, p.y + u.y)) - gTown.lift(p.x, p.y)), p.y}, yaw);

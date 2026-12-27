@@ -1094,6 +1094,8 @@ struct Trains {
           if ((fmodf(t, 1.f) < .5f) == (e > 0)) {
             b.st = S(0xff2018, M_GLOW, .3f, 1);
             b.cyl({.14f, 2.75f, e * .38f}, {.17f, 2.75f, e * .38f}, .15f, .15f, 10);
+            if (const float z = Kit::railArm(c.hw, c.post[s > 0]); !c.bare && z > 0)
+              b.cyl({.38f, 6.05f, z + e * .44f}, {.41f, 6.05f, z + e * .44f}, .17f, .17f, 10);
           }
       if (c.bare) {
         b.st = S(0xb4b8ba, M_METAL, .5f, 0, .4f);

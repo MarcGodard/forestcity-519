@@ -6,14 +6,46 @@
   // band pil    strips between floors, piers at both ends          cor   cornice, corn: flat bracket curve step gable mansard none; roof: of the mansard
   // up head     metres of wall over the roof, over the top row     panel  colour of a board over the top row
   // all          any value: the other walls on a street look the same
+  // sidewall     a named look for the other street walls of such a corner or shared row
+  // attic        width of the flat head of a gable with two windows. oriel: centre of a roofed bay as a fraction of the front. dormrise: peak over each dormer
+  // entry        x,z of the entrance, e.g. on a cut corner. With several tenants, depth limits how far back its roof goes
+  // ridge        depth of a pitched roof behind a full width gable, tall its rise. For a gable over a mansard give its width as gablew and the slope height as mansard
+  // crossroof    depth of a roof with its ridge parallel to the street. gableglass: glass colour for panes in a front gable
+  // bay          projecting window, depth given by projection. picture is a single broad pane
+  //              On a shared shop row, baysize is the usual ground floor shop width
   // bg fg trim font awn base say   board, letters, woodwork, type, awning, ground floor, what is on the board        w  how wide it is, kept unless what is left beside it is too narrow for a shop
   // in          metres of bare wall beside the upper windows, for each row from below: "0,1.4"          dorm  how many dormers in the mansard
-  // shut wawn   colour of shutters beside the upper windows, of awnings over them
+  // shut wawn   colour of shutters beside the upper windows, of awnings over them. wrows limits awnings to that many rows from below
   // The ground floor and the sign have keys of their own: kit_ground.inc. Ornament, stairs, flags and the like: kit_parts.inc
-  void knownWindow(MB &m, const std::string &kind, float x, float y, float w, float h, const TownLook &k, int cell, bool fine) {
+  void knownWindow(MB &m, const std::string &kind, float x, float y, float w, float h, const TownLook &k, int cell, bool fine, int row) {
     const unsigned trim = k.ink("trim", 0xd8ccb4), frame = k.ink("frame", 0x2a2a2c);
     const bool arched = kind == "arch", seg = kind == "seg";
     const float a = x - w * .5f, b = x + w * .5f, up = y + h - (arched ? w * .5f : 0), rev = reveal(kind);
+    if (kind == "bay" || kind == "picture") {
+      const bool bay = kind == "bay";
+      const float d = bay ? k.num("projection", .65f) : fine ? -.07f : .09f, bevel = std::min(.4f, .18f * w);
+      const vec3 p[] = {{a, y, .02f}, {a + bevel, y, d}, {b - bevel, y, d}, {b, y, .02f}};
+      const vec3 v{0, h, 0};
+      const float u = cell * 3.1f + .12f, t = 3.3f * (cell % 7) + .3f;
+      m.st = S(0xffffff, M_WINDOW, .1f);
+      if (bay) {
+        for (int j = 0; j < 3; j++)
+          m.quadUV(p[j], p[j + 1], p[j + 1] + v, p[j] + v, {u, t, u + len(p[j + 1] - p[j]), t + std::min(h, 2.8f)});
+      } else m.quadUV({a, y, d}, {b, y, d}, {b, up, d}, {a, up, d}, {u, t, u + 2.85f, t + 2.78f});
+      if (!bay && !fine) return;
+      m.st = S(frame, M_METAL, .42f);
+      for (int j = 0; j < 4; j += bay ? 1 : 3) {
+        const vec3 q = p[j];
+        m.bbox({q.x - .05f, y, q.z - .13f}, {q.x + .05f, up, q.z + .05f});
+      }
+      if (bay && fine) {
+        const vec3 bar = v * .68f;
+        for (int j = 0; j < 3; j++) strut(m, p[j] + bar, p[j + 1] + bar, .075f, .085f);
+      }
+      m.st = S(trim, M_METAL, .5f);
+      for (float yy : {y - .15f, up - .02f}) m.bbox({a - .08f, yy, -.14f}, {b + .08f, yy + .17f, d + .16f}, 16);
+      return;
+    }
     if (fine) {
       sashWindow(m, {0, 0, x, y, w, h, arched}, frame, rev, cell, k.is("bars", "steel") ? 3 : kind == "wide" ? 4 : k.has("bars") ? atoi(k.get("bars")) : (cell >> 2) % 3 == 0 ? 1 : 0, kind != "wide" && !arched && cell % 17 == 3 ? h * .16f : 0);
       if (kind != "wide") windowGear(m, {0, 0, x, y, w, h, arched}, rev, (uint32_t)cell * 37u);
@@ -30,7 +62,7 @@
       const float t = std::min(.42f, w * .36f);
       for (float q : {a - t - .06f, b + .06f}) m.bbox({q, y, 0}, {q + t, up, fine ? .07f : .1f}, 16);
     }
-    if (k.has("wawn")) {
+    if (k.has("wawn") && row < k.num("wrows", 99)) {
       m.st = S(k.ink("wawn", 0), M_CLOTH, .9f);
       const float p = a - .15f, q = b + .15f, t = up + .15f, u_ = up - .5f, d = .75f;
       m.quad({q, u_, d}, {p, u_, d}, {p, t, .03f}, {q, t, .03f});
@@ -55,7 +87,22 @@
     else if (arched)
       bow(m, x, up, w, w * .5f, .2f, .06f);
   }
-  void knownFront(MB &m, const TownLook &k, float w, float G, float total, int seed, bool fine) {
+  void dormers(MB &m, const TownLook &k, float w, float top, float h, int seed, float depth) {
+    const int dorm = (int)k.num("dorm", 0);
+    const float e = std::min(k.num("dormw", 1.24f) * .5f, w / std::max(1, dorm) * .36f), y0 = top + .3f, y1 = top + h * .74f;
+    for (int i = 0; i < dorm; i++) {  // little houses in the slope, a window in each
+      const float x = w * (i + .5f) / dorm;
+      m.st = S(k.ink("cor", 0x3c3632), M_PLAIN, .7f);
+      m.bbox({x - e, y0, -depth}, {x + e, y1, .26f}, 0);
+      m.bbox({x - e - .1f, y1, -depth}, {x + e + .1f, y1 + .14f, .36f}, 0);
+      if (const float rise = k.num("dormrise", 0); rise > 0)
+        ridge(m.X * mTrans({x, 0, 0}) * mYaw(PI / 2), -depth - .13f, .32f, 0, e, y1 + .14f, rise, S(k.ink("roof", k.ink("roofcol", 0x434443)), M_ROOF, .85f), m.st, .11f);
+      m.st = S(0xffffff, M_WINDOW, .1f);
+      const float a = x - e + .14f, b = x + e - .14f, u = ((seed * 7 + i) % 600) * 3.1f + .9f;
+      m.quadUV({a, y0 + .12f, .27f}, {b, y0 + .12f, .27f}, {b, y1 - .1f, .27f}, {a, y1 - .1f, .27f}, {u, .4f, u + b - a, .4f + y1 - y0 - .22f});
+    }
+  }
+  void knownFront(MB &m, const TownLook &k, float w, float G, float total, int seed, bool fine, vec2 joint = {}) {
     const Finish wall = townMat(k, k.ink("wall", 0xb8a884), "brick");
     const std::string corn = k.get("corn", "bracket");
     const unsigned cor = k.ink("cor", 0x3c3632);
@@ -100,7 +147,7 @@
       for (int i = 0, g = 0, left = part[0]; i < n; i++, left--) {
         if (gap > 0 && !left) left = part[++g];
         win.push_back({(int)r, i, edge + (i + .5f + (gap > 0 ? g * gap : 0)) * pitch, y + (F - high) * .52f, wide, high, kind == "arch"});
-        knownWindow(m, kind, edge + (i + .5f + (gap > 0 ? g * gap : 0)) * pitch, y + (F - high) * .52f, wide, high, k, (seed * 13 + (int)r * 31 + i) % 600, fine);
+        knownWindow(m, kind, win.back().x, win.back().y, wide, high, k, (seed * 13 + (int)r * 31 + i) % 600, fine, (int)r);
       }
     }
     if (fine) m.st = wall, piercedWall(m, 0, w, G, top, .02f, win, win.empty() ? 0 : win[0].w > 1.7f && !win[0].arch ? reveal("wide") : reveal("flat"), corn == "none" ? .55f : .4f);
@@ -114,6 +161,29 @@
       for (float x : {0.f, w - pil}) m.bbox({x + .02f, G, 0}, {x + pil - .02f, top - .3f, .14f}, 16 | 4);
     }
     frontParts(m, k, w, G, total, top, win, fine);
+    if (float d = k.num("crossroof", 0); d > 0)
+      ridge(m.X, 0, w, -.5f * d, .5f * d, top - .08f, k.num("tall", 2), S(k.ink("roof", 0x474649), M_ROOF, .9f), wall, .13f);
+    if (w > 5 && k.has("oriel")) {  // a hanging corner bay, with a pointed metal cap
+      const float x = w * k.num("oriel", 0), high = top + 2.55f;
+      const Finish metal = S(k.ink("orielcol", 0x313539), M_PLAIN, .55f);
+      m.st = metal;
+      m.cyl({x, G, 0}, {x, high, 0}, 1.13f, 1.13f, 8, true);
+      for (float y : {G, top - .65f, high - .19f}) m.cyl({x, y, 0}, {x, y + .19f, 0}, 1.24f, 1.24f, 8, true);
+      m.st = S(k.ink("roof", 0x663c2b), M_METAL, .6f);
+      m.cyl({x, high, 0}, {x, high + 1.94f, 0}, 1.49f, .06f, 8, true);
+      if (fine)
+        for (int i = 0; i < 4; i++) {
+          const float a = (i + .5f) * PI / 4;
+          MB q = m;
+          q.X = m.X * mTrans({x, 0, 0}) * mYaw(a - PI * .5f);
+          for (float y : {G + .67f, top - .12f}) {
+            q.st = S(0x74828a, M_PLAIN, .23f);
+            flatWall(q, -.32f, .32f, y, y + 1.96f, 1.07f);
+            q.st = metal;
+            flatWall(q, -.34f, .34f, y + 1.23f, y + 1.29f, 1.1f);
+          }
+        }
+    }
     if (fine) frontGear(m, w, G, total, top, win, (uint32_t)seed, wall.mat == M_BRICK);
     if (corn == "none") {
       m.st = boardMat(rgb(cor));
@@ -122,25 +192,22 @@
       return;
     }
     m.st = boardMat(rgb(cor));
-    if (corn == "mansard") {
-      const float h = k.num("tall", 2.3f);
+    if (corn == "mansard" || ((corn == "crest" || corn == "gable") && k.has("mansard"))) {
+      const float h = k.num("mansard", k.num("tall", 2.3f)), lip = corn == "mansard" ? .3f : .08f;
       m.bbox({.03f, top - .3f, 0}, {w - .03f, top, .4f}, 16);
       m.st = S(k.ink("roof", 0x3a3c40), M_PLAIN, .7f);
-      m.quad({.03f, top, .3f}, {w - .03f, top, .3f}, {w - .03f, top + h, -.7f}, {.03f, top + h, -.7f});
-      m.quad({w - .03f, total, -2}, {.03f, total, -2}, {.03f, top + h, -.7f}, {w - .03f, top + h, -.7f});
-      for (float s : {.03f, w - .03f}) m.quad({s, total, .3f}, {s, total, -2}, {s, top + h, -.7f}, {s, top + h, -.71f}), m.quad({s, total, -2}, {s, total, .3f}, {s, top + h, -.71f}, {s, top + h, -.7f});
-      const int dorm = h > 1.7f ? atoi(k.get("dorm", "0")) : 0;
-      const float e = std::min(.62f, w / std::max(1, dorm) * .36f), y0 = top + .3f, y1 = top + h * .74f;
-      for (int i = 0; i < dorm; i++) {  // little houses in the slope, a window in each
-        const float x = w * (i + .5f) / dorm;
-        m.st = S(k.ink("cor", 0x3c3632), M_PLAIN, .7f);
-        m.bbox({x - e, y0, -.65f}, {x + e, y1, .26f}, 0);
-        m.bbox({x - e - .1f, y1, -.65f}, {x + e + .1f, y1 + .14f, .36f}, 0);
-        m.st = S(0xffffff, M_WINDOW, .1f);
-        const float a = x - e + .14f, b = x + e - .14f, u = ((seed * 7 + i) % 600) * 3.1f + .9f;
-        m.quadUV({a, y0 + .12f, .27f}, {b, y0 + .12f, .27f}, {b, y1 - .1f, .27f}, {a, y1 - .1f, .27f}, {u, .4f, u + b - a, .4f + y1 - y0 - .22f});
+      // At a corner both slopes end on the same diagonal.
+      const auto left = [&](float y, float z) { return vec3{joint.x ? -joint.x * z : .03f, y, z}; };
+      const auto right = [&](float y, float z) { return vec3{joint.y ? w + joint.y * z : w - .03f, y, z}; };
+      m.quad(left(top, lip), right(top, lip), right(top + h, -.7f), left(top + h, -.7f));
+      m.quad(right(total, -2), left(total, -2), left(top + h, -.7f), right(top + h, -.7f));
+      for (float s : {.03f, w - .03f}) {
+        if (s < w * .5f ? joint.x : joint.y) continue;
+        const vec3 a{s, total, lip}, b{s, total, -2}, c{s, top + h, -.7f}, d{s, top, lip};
+        m.quad(a, b, c, d), m.quad(d, c, b, a);
       }
-      return;
+      if (h > 1.7f && k.has("dorm")) dormers(m, k, w, top, h, seed, .65f);
+      if (corn != "gable") return;
     }
     const float d = corn == "flat" ? .3f : .5f;
     if (corn == "curve" || corn == "step") {  // the wall goes on in the middle, under a bow or a square head
@@ -166,17 +233,56 @@
         return;
       }
     }
-    if (corn == "gable") {  // a pointed one in the middle
-      const float r = w * .24f, h = k.num("tall", 2), c = w * .5f;
+    if (const float head = k.num("attic", 0); corn == "gable" && head > 4 && head < w - 1) {
+      const float c = w * .5f, a = c - head * .5f, b = c + head * .5f, y = top + k.num("tall", 3.5f);
+      m.st = wall;
+      m.bbox({a, top, -.4f}, {b, y, .02f}, 16);
+      for (float z : {.02f, -.4f}) {
+        const float r = z < 0 ? -w * .5f : w * .5f, t = z < 0 ? -head * .5f : head * .5f;
+        m.quad({c - r, top, z}, {c - t, top, z}, {c - t, y - 1, z}, {c - t, y - 1, z});
+        m.quad({c + t, top, z}, {c + r, top, z}, {c + t, y - 1, z}, {c + t, y - 1, z});
+      }
+      m.st = boardMat(rgb(cor));
+      for (float d : {-1.f, 1.f}) strut(m, {c + d * w * .5f, top, -.18f}, {c + d * head * .5f, y - 1, -.18f}, .51f, .13f, true);
+      m.bbox({a - .09f, y, -.44f}, {b + .09f, y + .13f, .11f});
+      for (float x : {c - .26f * head, c + .26f * head}) {
+        m.st = S(k.ink("frame", 0x292525), M_METAL, .6f);
+        flatWall(m, x - .7f, x + .7f, top + .08f, y - .86f, .07f);
+        m.st = S(0x39404a, M_METAL, .16f, 0, .5f);
+        flatWall(m, x - .59f, x + .59f, top + .18f, y - 1, .1f);
+      }
+      return;
+    }
+    if (corn == "gable") {  // a pointed one in the middle, or the end of a pitched roof
+      const float ridge = k.num("ridge", 0), r = ridge > 0 ? w * .5f : std::min(w, k.num("gablew", w * .48f)) * .5f, h = k.num("tall", 2), c = w * .5f;
       m.st = wall;
       m.quad({c - r, top, .02f}, {c + r, top, .02f}, {c, top + h, .02f}, {c, top + h, .02f});
-      m.quad({c + r, top, -.3f}, {c - r, top, -.3f}, {c, top + h, -.3f}, {c, top + h, -.3f});
+      if (k.has("gableglass") && h > 1.6f && r > 2) {  // panes between the rafters
+        m.st = S(k.ink("gableglass", 0x37434b), M_PLAIN, .18f);
+        const int n = std::max(2, (int)roundf(r / 1.3f));
+        for (int i = -n; i < n; i++) {
+          const float a = r * .85f * i / n + .09f, b = r * .85f * (i + 1) / n - .09f;
+          const auto pane = [&](float x) { return vec3{c + x, top + h * (1 - fabsf(x) / r) - .17f, .07f}; };
+          m.quad({c + a, top + .06f, .07f}, {c + b, top + .06f, .07f}, pane(b), pane(a));
+        }
+      }
+      const float back = -std::max(.3f, ridge);
+      m.quad({c + r, top, back}, {c - r, top, back}, {c, top + h, back}, {c, top + h, back});
+      if (ridge > 0) {
+        m.st = S(k.ink("roof", 0x423d38), M_ROOF, .9f);
+        for (int i = 0; i < 2; i++) {
+          const vec3 a = i ? vec3{c, top + h, 0} : vec3{0, top, 0}, b = i ? vec3{w, top, 0} : vec3{c, top + h, 0};
+          const vec3 z{0, 0, back}, f{0, 0, .14f};
+          m.quad(a + f, b + f, b + z, a + z);
+        }
+      }
       m.st = boardMat(rgb(cor));
       for (float s : {-1.f, 1.f}) {
         const vec3 A{c + s * (r + .15f), top, 0}, B{c, top + h, 0}, U{0, .28f, 0}, f{0, 0, .28f}, b{0, 0, -.32f};
         const auto q = [&](vec3 a, vec3 b_, vec3 c_, vec3 d) { s < 0 ? m.quad(a, b_, c_, d) : m.quad(b_, a, d, c_); };
         q(A + f, B + f, B + f + U, A + f + U), q(A + f + U, B + f + U, B + b + U, A + b + U), q(B + b, A + b, A + b + U, B + b + U), q(B + f, A + f, A + b, B + b);
       }
+      if (ridge > 0) return;
     }
     m.st = boardMat(rgb(cor));
     if (!fine) return m.bbox({.03f, top - .32f, 0}, {w - .03f, top + .06f, d}, 0);

@@ -96,7 +96,7 @@ The first two were put off by the owner on 26 December 2026; the next small upda
 - Movement and faces of people: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT), 115 rigged figures and 417 recordings of
   movement. First only the walking, on our own people, side by side on one street. Never the figures of children. Surfaces by scan: ambientCG, Poly Haven (CC0).
   Found through hhaidar/toronto-simulator, whose own code must not be used: its licence forbids games like this one.
-- Streets redrawn one area at a time by Astra, each compared with photographs until it resembles the real one. Proposed first: Richmond Row, after the crosswalks (both change the same pack).
+- Streets redrawn one area at a time by Astra, each compared with photographs until it resembles the real one. First pass on Richmond Row from Dundas to Oxford, 27 December. Bake London again at merge.
   Photographs: KartaView (about 100 within 500 m there, nearly all of 2017; ask for 100 a page, 500 returns nothing), the City's aerial photographs of 2026, what Astra finds, best of all video
   filmed by the owner or friends. Mapillary: the owner looked on 26 December 2026, London is very sparse. Not Street View: Google's rules forbid software that analyzes its images.
 - Houses of Woodfield and Old East street by street from photographs (the research is private, for looking only); a planning program for signals (SUMO);
@@ -105,6 +105,7 @@ screens and controller; tests on Windows and Mac; a second city.
 ## What the owner decided and keeps
 
 - Realism before anything else. In sight the real London, out of sight may be invented; see `CONTRIBUTING.md`.
+- Leave seasonal and event decorations out of the permanent street, including road paint, banners and window displays. Keep the red banners on Richmond north of Central.
 - No children, no strollers, no wounds or blood, no jokes about homeless or sick people, no real shop shown as shady, no real person copied, shelters never marked.
 - Independent businesses by name, chains with invented names, no real logos. Tasks and ads of a business only after its yes (`NOT_YET`, `AGREED` in `src/tale_locals.h`).
 - Break-ins: nobody at home, no street addresses. No aim help. The army comes after ten minutes of five stars in a tank.

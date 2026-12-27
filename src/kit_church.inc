@@ -5,7 +5,7 @@
     TownFront T;
     bool whole = false, open = false;  // whole: the nave is all there is
     unsigned wall = 0, trim = 0, roof = 0;
-    float b = 0, eave = 0, rise = 0, aisle = 0, nx0 = 0, nx1 = 0, ts = 0, th = 0, sh = 0;
+    float b = 0, eave = 0, rise = 0, aisle = 0, nx0 = 0, nx1 = 0, ts = 0, th = 0, sh = 0, apse = 0;
     std::string tw, crown;
     float x0 = 0, x1 = 0, bi = 0, out = 0;  // the room: from the altar to the front, half its width
     struct Door {
@@ -40,6 +40,11 @@
     c.b = k.num("nave", c.whole ? T.b : std::min(T.b * .62f, 9.f)), c.eave = k.num("eave", clampf(c.b * .9f, 4.2f, 10)), c.rise = k.num("rise", c.b * 1.05f);
     c.aisle = k.num("aisle", c.whole ? c.eave : c.eave * .55f);
     c.nx0 = -T.a + (c.whole ? 0 : .3f), c.nx1 = T.a + (c.whole ? 0 : .1f);
+    // End the vaulted room before the roof slopes down over the apse.
+    if (k.has("apse") && !c.whole && c.eave > c.aisle + 4 && c.b > 4) {
+      c.apse = std::min(c.b * .59f, T.a * .3f);
+      c.nx0 += c.apse;
+    }
     c.tw = k.get("tower", h.p.size() > 0 && T.a * T.b * 4 < 260 ? "steeple" : r.chance(.45f) ? "front" : r.chance(.6f) ? (r.chance(.5f) ? "right" : "left") : "none");
     c.ts = k.num("ts", clampf(c.b * .42f, 1.8f, 3.6f)), c.th = k.num("th", c.eave + c.rise + c.ts * 1.6f), c.sh = k.num("sh", c.ts * 4.2f);
     c.crown = k.get("crown", r.chance(.5f) ? "spire" : r.chance(.6f) ? "battlement" : "pyramid");

@@ -460,11 +460,24 @@
   void shopBoards(const TownHouse &h, float up) {
     if (h.shop.empty() || farView || h.y0 > 0) return;
     const TownLook *k = &gTown.looks[h.look];
+    if (k->is("boards", "none")) return;
     if (!k->has("facade"))
       if (const TownLook *q = townUsual(h)) k = q;
     const float z = std::max(.1f, std::max(k->num("pd", 0), k->num("out", k->has("facade") ? .25f : 0)) + .06f), up_ = std::min(up, h.H - 1);
-    townWalls(h, [&](MB &m, float w, int e, vec3, vec3) {
+    townWalls(h, [&](MB &m, float w, int e, vec3, vec3 r) {
       float from = .2f, y = up_;
+      if (k->has("fascia") && w > 5 && townShows(h, *k, e, r)) {
+        const auto list = shopsOn(h, e);
+        const float bay = w / std::max(1, (int)list.size());
+        const float height = k->num("fasciaheight", 1);
+        const float y = k->num("G", 4.5f) - (k->has("awning") ? 1.06f : height * .5f);
+        int j = 0;
+        for (int i : list) {
+          const Town::Shop &s = h.shop[i];
+          shopName(m, gTown.text(s.name), 3, (j++ + .5f) * bay, y, k->num("awning", .36f) + .04f, bay * .85f, height * .56f, 0xeee4cf);
+        }
+        return;
+      }
       for (int i : shopsOn(h, e)) {
         const Town::Shop &s = h.shop[i];
         const Fascia f = shopLook(s);

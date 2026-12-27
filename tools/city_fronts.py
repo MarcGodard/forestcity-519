@@ -61,14 +61,31 @@ def cut(B, seats, fronts, cuttable):
         b = B[i]; known = [q for q in v if q[3] in fronts]
         if not known or b[1] & 63 not in cuttable or "facade" in b[11] or "type=" in b[11]: out[i] = v; continue
         s = b[0]; P = list(s.exterior.coords); n = len(P) - 1; pieces = []; rest = [s]
+        # A shop mapped inside a block can wind up on the wrong street.
+        # Project the described entrance onto the wall before dividing it up.
+        for shop in known:
+            f = fronts[shop[3]]
+            if "entry" not in f: continue
+            door = Point(f["entry"])
+            e = min((j for j in range(min(n, 32)) if math.dist(P[j], P[j + 1]) > 2.6),
+                    key=lambda j: LineString(P[j:j + 2]).distance(door), default=None)
+            if e is None: continue
+            if len(v) == 1:  # sole tenant, even on a chamfer too short for a shop bay
+                B[i] = (s, ROW | b[1] & ~63, height(f), rows(f) + 1, b[4], b[5] | 1 << e, e, *b[7:11], "own=1\n" + b[11])
+                out[i] = [(e, .5, *shop[2:])]; made += 1; break
+            u = LineString(P[e:e + 2]).project(door, normalized=True)
+            v = [(e, u, *q[2:]) if q == shop else q for q in v]
+        if i in out: continue
+        known = [q for q in v if q[3] in fronts]
         whole = b[1] & 63 in (HOUSE, SHED) and s.area < 260 and len(v) == 1
         for e in sorted({q[0] for q in known}):
             a, c = np.array(P[e]), np.array(P[e + 1]); L = math.dist(a, c); d = (c - a) / L; inn = np.array([-d[1], d[0]])
             Q = sorted((q for q in known if q[0] == e), key=lambda q: q[1]); deep = max(float((np.array(p) - a) @ inn) for p in P)
             back = any(q[0] != e for q in v)
-            D = deep + 1 if deep < 26 or (deep < 45 and not back) else 18
+            depth = deep + 1 if deep < 26 or (deep < 45 and not back) else 18
             want = [(q[1] * L, float(fronts[q[3]].get("w", 8))) for q in Q]
             for q, (t0, t1) in zip(Q, spans(L, want)):
+                D = fronts[q[3]].get("depth", depth)
                 if whole: t0, t1 = -99, 999
                 x0, x1 = (t0 if t0 > .01 else -99), (t1 if t1 < L - .01 else L + 99)
                 if t0 <= .01: x0 = min(0, *(float((np.array(p) - a) @ d) for p in P)) - 1 if D > deep else -.01  # to the end of the row: what bulges out behind it comes along
