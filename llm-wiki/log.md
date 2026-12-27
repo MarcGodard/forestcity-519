@@ -1,5 +1,12 @@
 # Knowledge Bundle Maintenance Log
 
+## 2026-12-27
+
+- Marked the older [storefront scores](storefronts.md) for Richmond Row and
+  added the routes for shared shop rows and street features to the
+  [codebase map](codebase-map.md). Recorded the owner's guidance on temporary
+  street decorations in the [handoff](handoff.md).
+
 ## 2026-12-26
 
 - [Handoff](handoff.md) and [play tests](playtest-findings.md) added, stale branch list and bus notes taken out of the project state; `scripts/dev/` holds the queues.

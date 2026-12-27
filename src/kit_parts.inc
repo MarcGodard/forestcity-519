@@ -17,6 +17,7 @@
   // awnk        round (a dome, awnsay on its front) or flat (a slab); awnt: awnsay that tall on the slope of a plain one     awnings=door only over the doors          wlamp  lamps on bent arms x:y
   // flag        Canadian ones x:y     tubs  planters x:colour   fold  folding gate over openings i,i or all          flowers  painted round opening i:colour:colour...
   // patio       iron fence x0:x1:depth, before windows only     paras  parasols x:colour, on the patio
+  // deck        height of a raised shop with steps to the door and a plinth under its patio
   // font        0 grotesque 1 slab 2 condensed 3 roman capitals; with small letters, so say wants them as they are: 4 round script 5 brush 6 comic 7 round 8 geometric 9 thin
   //             10 book roman 11 stencil 12 uncial 13 fat roman 14 felt pen
   static std::vector<std::vector<std::string>> partList(const std::string &s) {
@@ -42,6 +43,28 @@
     float x, y, w, h;
     bool arch;
   };
+  static void roundCrest(MB &m, float c, float top, float r, float h, unsigned col, bool fine, bool ornaments) {
+    const float s = std::min(h * .45f, .7f);
+    const int N = fine ? 8 : 4;
+    const auto at = [&](int i) { const float a = PI * lerp(.22f, .78f, (float)i / N), e = PI * .22f; return vec2{c - r * cosf(a) / cosf(e), top + s + (h - s) * (sinf(a) - sinf(e)) / (1 - sinf(e))}; };
+    m.st = S(col, M_STONE, .8f, 0, .5f);
+    flatWall(m, c - r, c + r, top, top + s, .12f);
+    m.quad({c + r, top, -.3f}, {c - r, top, -.3f}, {c - r, top + s, -.3f}, {c + r, top + s, -.3f});
+    for (float q : {-1.f, 1.f}) m.bbox({c + q * r - .02f, top, -.3f}, {c + q * r + .02f, top + s, .12f}, 48);
+    for (int i = 0; i < N; i++) {
+      const vec2 a = at(i), b = at(i + 1);
+      m.quad({a.x, top + s, .12f}, {b.x, top + s, .12f}, {b.x, b.y, .12f}, {a.x, a.y, .12f});
+      m.quad({b.x, top + s, -.3f}, {a.x, top + s, -.3f}, {a.x, a.y, -.3f}, {b.x, b.y, -.3f});
+    }
+    m.st = S(hex(rgb(col) * .82f), M_STONE, .8f, 0, .5f);
+    for (int i = 0; i < N; i++) {
+      const vec2 a = at(i), b = at(i + 1);
+      m.quad({a.x, a.y, .22f}, {b.x, b.y, .22f}, {b.x, b.y + .16f, .22f}, {a.x, a.y + .16f, .22f});
+      m.quad({a.x, a.y + .16f, .22f}, {b.x, b.y + .16f, .22f}, {b.x, b.y + .16f, -.32f}, {a.x, a.y + .16f, -.32f});
+    }
+    if (fine && ornaments)
+      for (float q : {-1.f, 1.f}) disc(m, c + q * (r + .22f), top + .24f, .24f, .1f, m.st, 10), m.bbox({c + q * (r + .22f) - .2f, top, -.3f}, {c + q * (r + .22f) + .2f, top + .3f, .06f}, 0);
+  }
   void frontParts(MB &m, const TownLook &k, float w, float G, float total, float top, const std::vector<Pane_> &win, bool fine) {
     const unsigned trim = k.ink("trim", 0xd8ccb4), wall = k.ink("wall", 0xb8a884), cor = k.ink("cor", 0x3c3632);
     const auto stone = [&](unsigned c) { m.st = S(c, M_STONE, .8f, 0, .5f); };
@@ -96,26 +119,7 @@
         else m.bbox({a - .05f, y + h, -.34f}, {w - a + .05f, y + h + .12f, .1f}, 4);
       }
     } else if (corn == "crest") {
-      const float r = w * k.num("crestw", .5f) * .5f, h = k.num("tall", 1.6f), c = w * .5f, s = std::min(h * .45f, .7f);
-      const int N = fine ? 8 : 4;
-      const auto at = [&](int i) { const float a = PI * lerp(.22f, .78f, (float)i / N), e = PI * .22f; return vec2{c - r * cosf(a) / cosf(e), top + s + (h - s) * (sinf(a) - sinf(e)) / (1 - sinf(e))}; };
-      m.st = S(k.ink("crestc", cor), M_STONE, .8f, 0, .5f);
-      flatWall(m, c - r, c + r, top, top + s, .12f);
-      m.quad({c + r, top, -.3f}, {c - r, top, -.3f}, {c - r, top + s, -.3f}, {c + r, top + s, -.3f});
-      for (float q : {-1.f, 1.f}) m.bbox({c + q * r - .02f, top, -.3f}, {c + q * r + .02f, top + s, .12f}, 48);
-      for (int i = 0; i < N; i++) {
-        const vec2 a = at(i), b = at(i + 1);
-        m.quad({a.x, top + s, .12f}, {b.x, top + s, .12f}, {b.x, b.y, .12f}, {a.x, a.y, .12f});
-        m.quad({b.x, top + s, -.3f}, {a.x, top + s, -.3f}, {a.x, a.y, -.3f}, {b.x, b.y, -.3f});
-      }
-      stone(hex(rgb(k.ink("crestc", cor)) * .82f));
-      for (int i = 0; i < N; i++) {
-        const vec2 a = at(i), b = at(i + 1);
-        m.quad({a.x, a.y, .22f}, {b.x, b.y, .22f}, {b.x, b.y + .16f, .22f}, {a.x, a.y + .16f, .22f});
-        m.quad({a.x, a.y + .16f, .22f}, {b.x, b.y + .16f, .22f}, {b.x, b.y + .16f, -.32f}, {a.x, a.y + .16f, -.32f});
-      }
-      if (fine)
-        for (float q : {-1.f, 1.f}) disc(m, c + q * (r + .22f), top + .24f, .24f, .1f, m.st, 10), m.bbox({c + q * (r + .22f) - .2f, top, -.3f}, {c + q * (r + .22f) + .2f, top + .3f, .06f}, 0);
+      roundCrest(m, w * .5f, top, w * k.num("crestw", .5f) * .5f, k.num("tall", 1.6f), k.ink("crestc", cor), fine, true);
     }
     if (k.has("turret"))
       for (float x : {.36f, w - .36f}) {
@@ -439,8 +443,22 @@
         for (float x : {a, b}) m.bbox({x - .025f, 0, z - .02f}, {x + .025f, H, z + .02f}, 16 | 12);
       }
     }
+    const float deck = k.own ? k.num("deck", 0) : 0;
+    const auto slab = [&](vec3 a, vec3 b) {
+      m.st = S(0x736e66, M_STONE, .9f);
+      m.bbox(a, b, 4);
+      hold(m, a, b, SF_BRICK, false);
+    };
+    if (deck > 0)
+      for (auto &q : bay)
+        if (q.k == 'd' || q.k == 't') {
+          const int n = std::max(1, (int)ceilf(deck / .17f));
+          for (int i = 0; i < n; i++)
+            slab({q.a - .12f, -deck, i ? .65f + (i - 1) * .32f : -.03f}, {q.b + .12f, -i * deck / n, .65f + i * .32f});
+        }
     for (auto &q : partList(k.get("patio"))) {
       const float a = x0 + partNum(q, 0, 0) * w, b = x0 + partNum(q, 1, 1) * w, d = std::min(2.f, partNum(q, 2, 1.5f));
+      if (deck > 0) slab({a - .04f, -deck, 0}, {b + .04f, 0, d + .05f});
       m.st = S(partInk(q, 3, 0x1c1d1f), M_METAL, .55f, 0, .3f);
       const auto side = [&](vec3 p, vec3 r) {
         const float L = len(r - p);

@@ -173,14 +173,14 @@ Trust the files over this table when they disagree.
 | `kit_west_side.inc`, `kit_east_side.inc` | Manhattan landmarks and Central Park |
 | `kit_river_bridge.inc` | the river, the bridge |
 | `kit_jersey.inc` | New Jersey terrain and roads |
-| `kit_town.inc` | one tile of a city pack: roads, paint, lamps |
+| `kit_town.inc` | one tile of a city pack including roads, crossings, lamp posts with red banners and the shared upper floors of shop rows |
 | `kit_yards.inc` | before the houses of a city pack: finding the driveway each has (cars on them: `Traffic::driveways`), shrubs, hedges and beds along the front |
 | `kit_docks.inc` | truck yards: worn asphalt or concrete bays round plants (`yardAt`), and at the places of `trades_places.inc` roller doors with numbers, bumpers, painted bays, tyre and oil marks |
 | `kit_styles.inc` | houses by the part of town they stand in: kinds of houses are data ("houses" in the city's JSON, keys in its top comment), storeys, roofs, garage, door and drive are each house's own (`TownHouse::plan`). Without that a house is drawn by `townHouse()` and `townOldHouse()` as before |
 | `kit_house_parts.inc` | what those houses are made of close by: holes in the wall with sashes, doors and garage doors in them (whole again from afar, `Vtx::lod`), gutters, porches and what stands on them, meters, coolers, bins, ivy, paths, drives, pumpkins and strings of light by the date (`homeTime()`) |
 | `kit_signs.inc` | road signs of Ontario: faces, one kind of prop for all, where they stand; those on the city's own map come through `tools/city_signs.py` |
 | `kit_fronts.inc` | known shop fronts in a city pack ("fronts" in its JSON, by name on the board); its top comment lists the keys |
-| `kit_landmarks.inc` | known buildings in a city pack; its top comment lists the JSON keys that shape them |
+| `kit_landmarks.inc` | known buildings and street features including patios and park gates. The top comment lists building keys |
 | `kit_plant.inc` | gate and water tower, and the keys of things a city's file can place: `vehicle` (tank, lav), `map` (name on the big map), `say` (a line on coming near) |
 | `kit_casino.inc` | the casino's hall: where each machine and table stands (also for `casino.h`), carpet, bar, lounge |
 | `kit_rail.inc` | railways: track, banks, plate bridges, level crossings, the low bridge on Talbot Street with its signs |
@@ -271,7 +271,7 @@ Trust the files over this table when they disagree.
 | `tools/city_ground.py` | looks for grooves, holes, steps and seams in the ground of a pack, and draws it from above; run it after a bake |
 | `tools/city_land.py` | federal lidar as height points every 16 m where the City has no contour lines |
 | `tools/city_houses.py` | year, kind, storeys, roof, garage, door and driveway of every house, out of the heritage register, the dates of the sewers, the lidar and the city's base map; used by the baker, or alone on the pack that is there |
-| `tools/city_bake.py` | build `cities/<name>.city`; `VERSION` must match the reader |
+| `tools/city_bake.py` | build `cities/<name>.city`. Applies `shop_rows` after cutting individual fronts, lays forecourts and plazas, and adds small `parking_lots` to the rows from `tools/city_lots.py`. `VERSION` must match the reader |
 | `tools/city_play.py` | lays out every playground and skate park inside its outline, used by the baker; what is known of a city's own in `tools/cities/<name>.play.json`; its `grounds`: yards measured by hand, with wood, clearings, slabs, trees, parked cars, things of wood |
 | `tools/ads.py` | checks, mends and previews the ads in `ads/`; its table of sizes is `Ads::form` in `src/ads.h` |
 | `tools/ads_art.py` | draws the made-up ads and the game's own |

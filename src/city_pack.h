@@ -338,6 +338,12 @@ struct Town {
   std::vector<TownLook> styles;    // common looks of shop fronts, see kit_ground.inc
   std::vector<TownLook> homely;    // kinds of houses, see kit_styles.inc
   std::vector<TownThing> thing;
+  std::vector<TownThing> banners;  // runs of decorated lamp posts
+  struct Patio {
+    vec2 p, out;
+    float depth, width;
+  };
+  std::vector<Patio> patios;  // ground floor only, where they replace surveyed fences
   std::vector<std::pair<int, int>> barred;  // turns that are not allowed, sorted: from which half of a road to which (road * 2 + direction), see tools/city_turns.py
   bool bars(int from, int to) const { return std::binary_search(barred.begin(), barred.end(), std::make_pair(from, to)); }
   std::vector<Week> weeks;         // opening hours, see hours.h
@@ -496,6 +502,8 @@ struct Town {
     for (int n = in.g<uint16_t>(); n > 0; n--) looks.emplace_back(in.s());
     if (looks.empty()) looks.emplace_back();
     thing.resize(in.g<uint16_t>());
+    banners.clear();
+    patios.clear();
     for (auto &q : thing) {
       q.look = in.g<uint16_t>();
       q.p.x = in.g<float>();
@@ -504,6 +512,9 @@ struct Town {
       q.len = in.g<float>();
       q.hw = in.g<float>();
       if (q.look >= (int)looks.size()) q.look = 0;
+      if (looks[q.look].is("type", "banners")) banners.push_back(q);
+      if (const TownLook &k = looks[q.look]; k.is("type", "patio") && k.num("y", 0) <= 1)
+        patios.push_back({q.p, {cosf(q.yaw), sinf(q.yaw)}, k.num("d", 8), k.num("w", 12)});
     }
     in.g<double>();
     in.g<double>();
@@ -972,7 +983,8 @@ struct Town {
           continue;
         }
       }
-      const int k = own && n == 1 && front(h.shop[s[0]].name) ? 1 : std::max(n, std::min(most, (int)roundf(w / (h.kind == TB_ROW ? 7.2f : 8.5f))));
+      const float bay = h.kind == TB_ROW ? std::max(3.2f, looks[h.look].num("baysize", 7.2f)) : 8.5f;
+      const int k = own && n == 1 && front(h.shop[s[0]].name) ? 1 : std::max(n, std::min(most, (int)roundf(w / bay)));
       struct Run {
         float at, w;  // bays from the left less the shops before it: the same for a run of neighbours, weighed
         int n;

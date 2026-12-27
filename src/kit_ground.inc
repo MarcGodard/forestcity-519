@@ -10,7 +10,9 @@
   // sign        any of: board letters (straight on the wall) box (lit) blade (hangs over the pavement) upright marquee none; "letters,blade"
   // sw sh sx sy how wide, how high, middle from 0 left to 1 right, height of its foot    bsay  words on the blade    bx  where the blade, upright hangs, 0..1    sz  how far letters stand off the wall
   // mlit blit   how much the face of a marquee and a blade glow at night, .1 and 0 if they do not say
+  // discblade   a round hanging sign, bw its diameter, colour of the rim
   // mark markc markx  round emblem of plain shapes: disc ring diamond leaf, its colour, where on the board    awn  colour, "shop" its own colours, "none"; awnings=each: one over each opening, win: over each window; stripe: its second colour
+  // sideawn     continue an awning on the other walls of a corner shop
   // eave eavec  a flat canopy that far out over the whole width, its colour    raise  metres the wall goes up over the roof behind the sign (houses of one floor)
   // base wall    the colour and the bricks of the house itself; sw up to 1: a share of the width
   // A look also has kind: row plaza box big office, the building it is for; a weight for each part of town (downtown richmond_row village hamilton_road main_road);
@@ -125,6 +127,28 @@
     MB o = m;
     o.X = m.X * q;
     return o;
+  }
+  static void bladeSign(MB &m, float x0, float w, const Dress &k, const std::string &bs, int font, unsigned bg, unsigned fg) {  // two sided, on an arm
+    const bool round = k.has("discblade");
+    const float bw = k.num("bw", .85f), bh = round ? bw : k.num("bh", .6f), by = k.num("by", 2.75f), bx = x0 + clampf(k.num("bx", .12f) * w, .15f, w - .15f);
+    m.st = S(0x1c1d1f, M_METAL, .5f, 0, .4f);
+    m.bbox({bx - .02f, by + bh + .06f, 0}, {bx + .02f, by + bh + .1f, bw + .25f}, 16);
+    const Finish paint = S(k.ink("bbg", bg), M_PLAIN, .5f, k.num("blit", 0));
+    if (round) {
+      const auto edge = [&](int i) { return vec3{bx, by + bh * (.5f + .5f * sinf(i * TAU / 16)), .18f + bw * (.5f + .5f * cosf(i * TAU / 16))}; };
+      const vec3 dx{.055f, 0, 0};
+      for (int i = 0; i < 16; i++) m.quad(edge(i) + dx, edge(i + 1) + dx, edge(i + 1) - dx, edge(i) - dx);
+      m.bbox({bx - .025f, by + bh - .04f, bw * .5f + .12f}, {bx + .025f, by + bh + .07f, bw * .5f + .24f}, 0);
+    } else m.st = paint, m.bbox({bx - .03f, by, .18f}, {bx + .03f, by + bh, .18f + bw}, 0);
+    for (float q : {-1.f, 1.f}) {
+      MB o = acrossWall(m, bx, by, q, false);
+      const float x = -q * (.18f + bw * .5f);
+      if (round) {
+        disc(o, x, bh * .5f, bw * .5f, .055f, S(k.ink("discblade", 0), M_METAL, .5f), 16);
+        disc(o, x, bh * .5f, bw * .46f, .066f, paint, 16);
+      }
+      shopName(o, bs.c_str(), font, x, bh * .5f, .08f, round ? bw * .79f : bw - .1f, bh * .6f, k.ink("bfg", fg), std::max(.06f, k.num("blit", 0) * 1.6f));
+    }
   }
   void groundFloor(MB &m, float x0, float w, float G, const Fascia &s, bool blank, unsigned trim, int seed, float u, int neon, const Dress &k, bool side) {
     Rng r(seed * 31 + 7);
@@ -246,8 +270,8 @@
         left(q.a, z, f, up), right(q.b, z, f, up);
         if (rise <= 0) m.quad({q.a, H, z}, {q.b, H, z}, {q.b, H, 0}, {q.a, H, 0});
         glass(q.a, q.b, f, H, z);
-        if (foot > .3f && !k.has("footc") && mat == "brick") {
-          m.st = wall;
+        if (foot > .3f && (k.has("stonefoot") || (!k.has("footc") && mat == "brick"))) {
+          m.st = k.has("stonefoot") ? S(k.ink("stonefoot", 0x978d81), M_BRICK, .9f, 0, 1) : wall;
           flatWall(m, q.a, q.b, 0, f);
           m.st = S(k.ink("trim", 0xb8b0a0), M_STONE, .8f, 0, .5f);
           m.bbox({q.a - .06f, f - .09f, z}, {q.b + .06f, f, .06f}, 16);
@@ -473,17 +497,7 @@
       if (!sub.empty()) shopName(m, sub.c_str(), (int)k.num("subf", 2), sx, sy + sh * .15f, z + .006f, sw - .4f, sh * (k.num("subf", 2) > 3 ? .19f : .25f), k.ink("subc", s.fg), em);
     }
     const std::string bs = k.get("bsay", s.name);
-    if (!blank && !side && has("blade")) {  // two sided, on an arm
-      const float bw = k.num("bw", .85f), bh = k.num("bh", .6f), by = k.num("by", 2.75f), bx = x0 + clampf(k.num("bx", .12f) * w, .15f, w - .15f);
-      m.st = S(0x1c1d1f, M_METAL, .5f, 0, .4f);
-      m.bbox({bx - .02f, by + bh + .06f, 0}, {bx + .02f, by + bh + .1f, bw + .25f}, 16);
-      m.st = S(k.ink("bbg", s.bg), M_PLAIN, .5f, k.num("blit", 0));
-      m.bbox({bx - .03f, by, .18f}, {bx + .03f, by + bh, .18f + bw}, 0);
-      for (float q : {-1.f, 1.f}) {
-        MB o = acrossWall(m, bx, by, q, false);
-        shopName(o, bs.c_str(), s.font, (q > 0 ? -1 : 1) * (.18f + bw * .5f), bh * .5f, .08f, bw - .1f, bh * .6f, k.ink("bfg", s.fg), std::max(.06f, k.num("blit", 0) * 1.6f));
-      }
-    }
+    if (!blank && !side && has("blade")) bladeSign(m, x0, w, k, bs, s.font, s.bg, s.fg);
     if (!blank && !side && has("upright")) {  // tall and narrow, out from the wall above the shop
       const float uw = k.num("uw", .8f), uh = k.num("uh", 4), uy = k.num("uy", G + .3f), ux = x0 + clampf(k.num("bx", .08f) * w, .2f, w - .2f);
       m.st = S(k.ink("bbg", s.bg), M_PLAIN, .45f);
@@ -503,7 +517,7 @@
         }
     }
     // awnings
-    const std::string aw = side ? "none" : k.get("awn", s.awn > 0 ? "" : "none");
+    const std::string aw = side && !k.has("sideawn") ? "none" : k.get("awn", s.awn > 0 ? "" : "none");
     if (!blank && aw != "none" && !marq) {
       const unsigned c0 = aw == "shop" ? s.bg : aw.empty() ? s.awn : (unsigned)strtoul(aw.c_str(), nullptr, 16);
       const float old = k.own ? .08f : .10f + .30f * (float)(k.seed >> 11 & 7) / 7;  // so far bleached

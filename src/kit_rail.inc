@@ -263,6 +263,9 @@
     }
   }
   // Crossbuck and lights on the right of both ways to it; the gates move, see trains.h.
+  // On a wide road a second pair of lights reaches over the traffic.
+  // The gate swings on the track side of the arm. trains.h lights the lenses.
+  static float railArm(float hw, float side) { return hw >= 6 && side > 4 ? std::min(5.f, side - 1.6f) : 0; }
   void townRailCross(const mat4 &X, const TownThing &q, bool fine) {
     for (float s : {-1.f, 1.f}) {
       const vec3 c{q.p.x, 0, q.p.y}, f = yawDir(q.yaw);
@@ -294,6 +297,23 @@
           m.cyl({.11f, 2.75f, e * .38f}, {.15f, 2.75f, e * .38f}, .13f, .13f, 12);
         }
       lump(Y, {.02f, 2.7f, -.4f}, {.08f, 2.8f, .4f}, K, 0);
+      if (const float z = railArm(q.hw, side); z > 0) {
+        m.st = M;
+        m.cyl({0, 4.1f, 0}, {0, 7.55f, 0}, .07f, .07f, 6);
+        m.bbox({0, 6.4f, -.08f}, {.32f, 6.54f, .08f});
+        m.bbox({.19f, 6.4f, 0}, {.32f, 6.54f, z + .65f});
+        strut(m, {.25f, 6.5f, z + .55f}, {0, 7.38f, 0}, .07f, .07f);
+        for (float e : {-1.f, 1.f}) {
+          const float a = z + e * .44f;
+          m.st = K;
+          m.bbox({.22f, 6.05f, a - .05f}, {.31f, 6.42f, a + .05f});
+          m.cyl({.2f, 6.05f, a}, {.34f, 6.05f, a}, .31f, .31f, fine ? 12 : 8);
+          if (fine) {
+            m.st = S(0x571318, M_PLAIN, .3f);
+            m.cyl({.34f, 6.05f, a}, {.39f, 6.05f, a}, .16f, .16f, 10);
+          }
+        }
+      }
       if (fine) lumpSolid(Y, {-.3f, 0, -.25f}, {.12f, 4, .25f}, SF_METAL);
     }
   }

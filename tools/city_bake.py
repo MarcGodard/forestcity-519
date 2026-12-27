@@ -166,11 +166,13 @@ def fill(c, p, ll):
     c.grown, c.high, F = set(), {}, c.cfg.get("fill")
     if not F: return
     if not os.path.exists(p + ".json"): sys.exit(f"{p}.json is missing: run tools/city_fill.py first")
+    gone = set(c.cfg.get("gone", []))  # demolition since the last height survey
     with open(p + ".json") as f: B = json.load(f)["b"]
     for k, h, x, z, *d in B:
         P = [(x, z)]
         for a, b in zip(d[::2], d[1::2]): P.append((P[-1][0] + a, P[-1][1] + b))
         k, h, i = k & 3, h / 10, -(abs(x) * 1000000 + abs(z) * 10 + (x > 0) + 2 * (z > 0)); u = rnd(i, "barn"); t = {"building": ("house", "shed", "barn", "yes")[k]}; q = {}
+        if i in gone: continue
         if k == 0: t["building:levels"] = 1 if h < 5.4 else 2
         else: t["height"] = max(2.2, h - (1.6 if k == 2 else .3))
         if k == 2:
@@ -555,6 +557,9 @@ def areas(c):
         else: A[k].append(g)
         if t.get("amenity") == "parking" and k == "lot": A["stalls"].append(g)
     for q in c.courts: A["paved"].append(Polygon(q["pad"]).buffer(0))
+    for q in c.cfg.get("plazas", []): A["paved"].append(Polygon(q["ring"]))
+    for q in c.cfg.get("parking_lots", []):
+        if "ring" in q: A["lot"].append(Polygon(q["ring"]))
     c.lu = lu; c.waste = [g for g, u in lu if u == "waste"]; c.dug = [LineString([c.xy(g["lat"], g["lon"]) for g in q["geometry"]]) for q in c.el if q["type"] == "way" and len(q.get("geometry", [])) > 1 and (q.get("tags", {}).get("highway") == "construction" or q.get("tags", {}).get("building") == "construction")]; c.parking = A["stalls"]; c.schools = [g for g in (geom(c, q) for q in c.el if q["type"] != "node" and q.get("tags", {}).get("amenity") in ("school", "kindergarten") and "building" not in q["tags"]) if g is not None]
     c.oval = oval(c, A)
     return A
@@ -862,6 +867,11 @@ def buildings(c, roads, A):
                 else: k = FLATS if u == "residential" else CIVIC if A < 2500 else PLANT
                 if k == STORE and (fl or 0) > 4: k = OFFICE  # a tower with shops at its foot
                 era = c.era(x, z); lk = {}
+                # A row of little shops on an old main street can share one large
+                # outline. A store with a parking lot out front stands further back.
+                if k == STORE and era == OLD and shops >= 2 and A < 1500 and b != "supermarket":
+                    if any(named[j]["rank"] <= 3 and s.distance(lines[j]) <= named[j]["hw"] + 6 for j in rt.query(s.buffer(24))):
+                        k = ROW
                 if k == CIVIC and "schools" in c.cfg and (b == "school" or len(learn.query(m, predicate="within"))):  # an ordinary school: low, of brick, single windows; what is tiny is a portable classroom
                     kind_ = "portable" if A < 130 else "old" if era == OLD else "new"; l_ = c.cfg["schools"][kind_]; lk = dict(l_[int(r * 7919) % len(l_)])
                     if fl is None: fl = 1 if A < 130 else 2 if A > 6500 or era == OLD or r < .2 else 1  # most are of one storey, as those we know
@@ -894,6 +904,11 @@ def buildings(c, roads, A):
                                 if k == HOUSE and len(yt.query(LineString([mid + o * .5, mid + v * (1 - (named[j]["hw"] + .5) / L)]) if L > named[j]["hw"] + 1.5 else Point(mid), predicate="intersects")): sc *= .3  # its back yard: many houses turn their backs to a main road
                                 if sc > best[0]: best = (sc, L, i)
                     if best[2] >= 0 and best[2] < 32: front |= 1 << best[2]
+                if k == ROW and "show" in lk:  # also round a corner set back behind a terrace
+                    show = lk["show"] if isinstance(lk["show"], list) else [lk["show"]]
+                    front = 0
+                    for i, (dx, dz) in enumerate((np.roll(P, -1, axis=0) - P)[:32]):
+                        if any(math.cos(math.atan2(dz, dx) - math.radians(a)) > .97 for a in show): front |= 1 << i
                 B.append((s, k | era << 6, H, min(255, int(fl)), int(r * 65535), front, max(0, best[2]), (t.get("name") or "")[:40].upper(), x, z, 0.0, look(lk)))
                 for p in (sp or {}).get("parts", []):
                     g2 = part(c, s, sp, p)
@@ -1034,7 +1049,10 @@ def shop_walk(buildings, walk, kerbs):
     if walk.is_empty or kerbs.is_empty: return pads
     for b in buildings:
         if b[10] > 0: continue
-        walls = {q[0] for q in G.seats.get(id(b), ())}
+        seats = G.seats.get(id(b), ())
+        walls = {q[0] for q in seats}
+        court = float(b[11].split("forecourt=")[1].split("\n")[0]) if "forecourt=" in b[11] else 0
+        if court: walls.add(b[6])
         if b[1] & 63 in (ROW, STORE):
             walls.add(b[6])
             walls.update(e for e in range(32) if b[5] >> e & 1)
@@ -1048,12 +1066,19 @@ def shop_walk(buildings, walk, kerbs):
             u = v / w
             n = np.array([u[1], -u[0]])
             mid = a + v * .5
-            ray = LineString([mid, mid + n * 10])
-            if not ray.intersects(kerbs) or not ray.intersects(walk) or LineString([a, a + v]).distance(walk) > 1.2: continue
+            # The survey gives a narrow path down the middle even on a shopping
+            # street paved wall to kerb. Keep lawns at houses and deep setbacks.
+            reach = max(10, court)
+            ray = LineString([mid, mid + n * reach])
+            if not ray.intersects(kerbs) or not ray.intersects(walk): continue
             end = Point(mid).distance(cut(ray, kerbs))
             if end < 1.2: continue
-            face = LineString([a - u * .2, a + v + u * .2])
-            pads.append(face.buffer(-min(10, end + 1.5), single_sided=True))
+            row = seats and b[1] & 63 in (ROW, STORE) and end <= 7
+            if not court and LineString([a, a + v]).distance(walk) > (3.2 if row else 1.2): continue
+            extra = .75 if row or court else .2
+            face = LineString([a - u * extra, a + v + u * extra])
+            depth = court if court and e == b[6] else min(10, end + 1.5)
+            pads.append(face.buffer(-depth, single_sided=True))
     return pads
 
 
@@ -1183,8 +1208,11 @@ def tile(ij):
         if not extra.is_empty: walk = unary_union([walk, less(extra, stop)])
         path = less(less(path, stop), walk)
         path = path.buffer(-.4, join_style=2).buffer(.4, join_style=2)
-    shop = shop_walk(pick("bld", M), walk, kerbs)
-    if shop: walk = unary_union([walk, less(U(shop), unary_union([kerbs, blds, water, serv]))])
+    fronts = shop_walk(pick("bld", M), walk, kerbs)
+    if fronts:
+        shop = less(U(fronts), unary_union([kerbs, blds, water, serv, *pick("lot", M)]))
+        walk = unary_union([walk, shop])
+        shapely.prepare(shop)
     slab = less(U(pick("slab", M)), unary_union([kerbs, serv, water, blds])); pit = less(U(pick("pit", M)), unary_union([road, serv, walk, water, blds]))  # of playgrounds and skate parks, city_play.py
     if not slab.is_empty: walk = unary_union([walk, slab])
     foot = unary_union([walk, path])
@@ -1467,7 +1495,9 @@ def tile(ij):
     street = U([LineString(r["p"]).buffer(r["hw"] + 4.8) for r in pick("road", M) if r["rank"] >= 2]) if known else Polygon(); shapely.prepare(street)
     for p in pick("tree", b):
         x, z = offroad(p.x, p.y, .7) if known else (p.x, p.y)
-        if (known or mapped) and shapely.contains_xy(tread, x, z) and not (G.core(x, z) and walk.contains(Point(x, z)) and 0 < road.distance(Point(x, z)) < 1.5):  # leave room to pass a trunk
+        on_path = (known or mapped) and shapely.contains_xy(tread, x, z)
+        in_walk = on_path and (G.core(x, z) and walk.contains(Point(x, z)) or fronts and shapely.contains_xy(shop, x, z)) and 0 < road.distance(Point(x, z)) < 1.5
+        if on_path and not in_walk:  # leave room to pass a trunk
             q = shapely.ops.nearest_points(tread.boundary, Point(x, z))[0]; e = math.hypot(q.x - x, q.y - z)
             if e > 2.6: continue
             if e > .01: x, z = q.x + (q.x - x) / e * .05, q.y + (q.y - z) / e * .05
@@ -1475,14 +1505,14 @@ def tile(ij):
         u = rnd(x, z); room_ = G.gap.get((p.x, p.y), 9); v = u * 7919 % 1  # to the next tree: a crown is about as wide as that
         if known and room_ < 2.2 and u < .5: continue
         grown = .62 if aged_.contains(Point(x, z)) else .34  # of those with room for it
-        s = 150 if not known or G.core(x, z) and walk.contains(Point(x, z)) else int(74 + v * 20) if room_ < 3.6 else int(78 + v * 34) if room_ < 5.5 else 135 + int(v * 110) if u * 104729 % 1 < grown else int(88 + v * 42)
+        s = 150 if not known or in_walk else int(74 + v * 20) if room_ < 3.6 else int(78 + v * 34) if room_ < 5.5 else 135 + int(v * 110) if u * 104729 % 1 < grown else int(88 + v * 42)
         k = int(u * 5)
         if known and s != 150:
             green, cm = G.kin.get((p.x, p.y), (-1, 0))
             if cm: s = 80 if cm < 12 else 100 if cm < 22 else 120 if cm < 35 else 165 if cm < 45 else 215 if cm < 52 else 240 if cm < 75 else 250  # from 233 on 17 m, from 246 on 21 m, see leafy() in src/kit_trees.inc
             if green < 0: green = 0 if isle_.contains(Point(p.x, p.y)) or rnd(int(x // 12), int(z // 12)) >= (.2, .1, .15, .16)[G.era(x, z)] or shapely.contains_xy(street, x, z) else 2 if v < .26 else 1  # in the yards, where nobody has written it down: so many are green on the spring aerial
             if green: k = 7 if green == 2 else 5 if (cm >= 25 if cm else s >= 112) else 6; s = {5: 165, 6: 100, 7: 80}[k]  # evergreen: high, half grown, a column
-        elif known and not G.core(x, z): s = 151
+        elif known and not in_walk: s = 151
         if (h := G.high.get((round(p.x, 1), round(p.y, 1)))) is not None:  # as high as the lidar saw it; which are green is a guess
             s = int(min(250, max(74, 74 + (h - 3) * 14.5))); k = int(u * 5)
             if v < .2: k = 5 if h > 11 else 6 if h > 6 else 7; s = {5: 165, 6: 100, 7: 80}[k]
@@ -1516,6 +1546,18 @@ def tile(ij):
     here = lambda x, z: x0 <= x < x0 + T and z0 <= z < z0 + T
     ours = unary_union([pit, slab])
     fx = [q for q in pick("fixed", b) if here(q[1], q[2]) and (deck.is_empty or not deck.contains(Point(q[1], q[2]))) and not ours.contains(Point(q[1], q[2]))]
+    # offroad knows the lane widths. The surveyed asphalt can reach past them.
+    # Move a lamp or hydrant just onto the walk, never a pole carrying wires.
+    if real and fx and not walk.is_empty:
+        for n, (k, x, z, a) in enumerate(fx):
+            if k not in (LAMP, LAMP2, POSTTOP, HYDRANT) or not shapely.contains_xy(road, x, z): continue
+            p = Point(x, z); lip = shapely.ops.nearest_points(road.boundary, p)[0]; d = lip.distance(p)
+            if not .001 < d < 2: continue
+            u, v = lip.x + (lip.x - x) * .55 / d, lip.y + (lip.y - z) * .55 / d
+            q = Point(u, v)
+            if not here(u, v) or not walk.contains(q) or bad.contains(q) or landing.contains(q) or ours.contains(q): continue
+            if any(i != n and math.hypot(u - t[1], v - t[2]) < .9 for i, t in enumerate(fx)) or any(q.distance(t) < 1 for t in pick("tree", q.buffer(1))): continue
+            fx[n] = (k, u, v, a)
     out += struct.pack("<BH", ij in G.known, len(fx)) + b"".join(struct.pack("<BhhB", k, *q16((x, z)), int(a / math.tau * 256) % 256) for k, x, z, a in fx)
     wr = [q for q in pick("wire", b) if here((q[0] + q[2]) / 2, (q[1] + q[3]) / 2)]
     out += struct.pack("<H", len(wr)) + b"".join(struct.pack("<hhhh", *q16(q[:2]), *q16(q[2:])) for q in wr)
@@ -1876,7 +1918,7 @@ def retell(name):
     os.rename(p + ".tmp", p); print(p, len(t), "bytes of text")
 
 
-def front(name, k): return f"{name}|" + ";".join(f"{a}={b}" for a, b in k.items() if a != "note")  # see kit_fronts.inc
+def front(name, k): return f"{name}|" + ";".join(f"{a}={b}" for a, b in k.items() if a not in ("note", "entry", "depth"))  # see kit_fronts.inc
 
 
 def road_bytes(r):
@@ -1977,6 +2019,16 @@ def main():
     if fronts: say("known fronts without a wall:", sorted(set(fronts) - {q[3] for v in seats.values() for q in v}))
     fronted.HOUSE, fronted.SHED, fronted.ROW = HOUSE, SHED, ROW
     seats, own, away = fronted.cut(B, seats, fronts, (HOUSE, SHED, ROW, STORE, OFFICE, FLATS, CIVIC)); say(own, "known fronts have a house of their own;", dict(away))
+    # A shared upper floor belongs to the building left after cutting out
+    # individual fronts. Its shops keep their separate names, bays and doors.
+    for f in c.cfg.get("shop_rows", []):
+        p = Point(f["m"])
+        i = next((i for i in seats if B[i][1] & 63 in (ROW, STORE) and B[i][0].contains(p) and
+                  not any(k in B[i][11] for k in ("own=", "type=", "facade="))), None)
+        if i is None:
+            print("  no shop row at", f["m"], f.get("name", "")); continue
+        b = B[i]
+        B[i] = (b[0], ROW | b[1] & ~63, fronted.height(f), 1 + fronted.rows(f), *b[4:11], look(f) + b[11])
     for i, v in seats.items():
         if "own=1" not in B[i][11] and any(q[2] in ("civic", "fire") for q in v) and B[i][1] & 63 in (HOUSE, SHED, STORE, PLANT, OFFICE, ROW, FLATS) and (len(v) == 1 or v[0][2] == "fire"): B[i] = (B[i][0], B[i][1] & ~63 | CIVIC, *B[i][2:])
     halls = 0; pews = [b[0] for b in B if b[1] & 63 == CHURCH and b[10] <= 0]; ct = STRtree(pews)
@@ -2058,6 +2110,13 @@ def main():
     else: c.gap = {}; c.kin = {}
     say("street furniture")
     with Pool(CORES) as pool: found = [r for l in pool.imap(stalls, A["stalls"], 16) for r in l]
+    # Small lots where a double row does not fit. From the corner at the
+    # aisle, along is a compass bearing, side 1 on the right. Keep the
+    # automatic rows first so other lots keep their choice of cars.
+    for lot in c.cfg.get("parking_lots", []):
+        for row in lot["rows"]:
+            a = math.radians(row["along"])
+            found.append([*row["p"], math.sin(a), -math.cos(a), row["side"], row["n"], 0])
     q = [lots.quads(*r[:5], [0], d1=lots.D, slim=.2)[0].union(lots.quads(*r[:5], [r[5] - 1], slim=.2)[0]).convex_hull for r in found]; t = STRtree(q); c.rows = []
     for n, r in enumerate(found):  # lots drawn over each other
         if not any(k < n for k in t.query(q[n], predicate="intersects")) and not any(g.area(g.W).intersects(q[n]) for g in c.cuts + c.bores): c.rows.append(r)

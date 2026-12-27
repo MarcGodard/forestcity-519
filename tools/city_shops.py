@@ -196,6 +196,9 @@ def name_all(L, cfg):
     out = []
     for t, g in zip(L, group):
         k = kind_of(t); p = private(t)
+        # Post offices are civic buildings, so they skip the usual chain aliases.
+        if t.get("amenity") == "post_office" and words_of(t.get("name", "")) in sure:
+            out.append((k, "POST OFFICE", True)); continue
         if g in new and not p: out.append((k, new[g][1], True)); continue
         if p: out.append((k, p, False)); continue
         n = latin(t.get("name", ""))
