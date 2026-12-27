@@ -33,6 +33,7 @@ import city_places as places
 import city_play as play
 import city_rail as railway
 import city_cross as crossings
+import city_feeds as feeds
 import city_roads as survey
 import city_shore as shore
 import city_under as under
@@ -1777,6 +1778,7 @@ def main():
     if "--chains" in sys.argv:
         for n, (k, m, real) in made.items(): print(f"{m:4} {k:12} {n:26}", " | ".join(real)[:150])
         print("own names:", " | ".join(sorted({s[1] for s in shown if s and not s[2]}))); return
+    lighting = feeds.required(name)
     nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] > 0 for n in nodes), "with signals")
     A = areas(c); c.lanes = list(A["service"]); c.era = ages(c); B = buildings(c, roads); grounds(c, A, B, roads); medians(c, A); forecourts(c, B, roads, A); say(len(B), "buildings; houses by age:", dict(Counter("suburb old new postwar".split()[b[1] >> 6] for b in B if b[1] & 63 == HOUSE)))
     c.play = play.lay(c, B, roads, A, geom, opened); why = Counter(w or "built" for w in c.play.told.values()); say("playgrounds and skate parks:", dict(why))
@@ -2031,7 +2033,9 @@ def main():
                 dirb += struct.pack("<III", at, len(d), raw); at += len(d); body.append(d)
         f.write(dirb); f.writelines(body)
     os.rename(p + ".tmp", p)
-    signs.put(name); overhead.put(name); walks.put(name); paths.put(name)
+    signs.put(name); overhead.put(name)
+    if lighting: feeds.put(name)
+    walks.put(name); paths.put(name)
     barred.put(name); transit.bake(name)  # into the pack as it is now, the last one beside it; each also works alone
     squeeze(f"{ROOT}/cities/{name}.city"); say("squeezed")
     say(p, f"{os.path.getsize(p) / 1e6:.1f} MB, header {len(z) / 1e6:.1f} MB")

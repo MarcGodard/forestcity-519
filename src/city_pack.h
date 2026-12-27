@@ -197,7 +197,8 @@ struct TownTile {
     int kind;
     std::vector<vec2> p;
   };
-  bool known = false;
+  enum { FX_BOX = 32, FX_TRANSFORMER = 33 };  // after signs
+  bool known = false, hydro = false;
   std::vector<Fixed> fixed;
   std::vector<vec4> wire;  // from pole (x, y) to pole (z, w)
   std::vector<Wall> wall;
@@ -1158,7 +1159,9 @@ struct Town {
       q.kind = in.g<uint8_t>();
       q.size = in.g<uint8_t>();
     }
-    t->known = in.g<uint8_t>();
+    const uint8_t surveys = in.g<uint8_t>();
+    t->known = surveys & 1;
+    t->hydro = surveys & 2;
     t->fixed.resize(in.g<uint16_t>());
     for (auto &q : t->fixed) q.kind = in.g<uint8_t>(), q.p = xy(), q.yaw = in.g<uint8_t>() * (TAU / 256);
     t->wire.resize(in.g<uint16_t>());

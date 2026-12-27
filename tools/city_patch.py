@@ -38,6 +38,7 @@ def seams(c, new):
 
 def main():
     state, path, *w = sys.argv[1:]; name = os.path.basename(path).split(".")[0]
+    lighting = bake.feeds.required(name)
     with open(state, "rb") as f: G = cloudpickle.load(f)
     bake.walks.surveyed(G)
     bake.raised(G)
@@ -67,6 +68,7 @@ def main():
             new[ij] = zlib.decompress(z); tight[ij] = z
             for r in range(32): o = at + (ij[1] * 32 + r) * M + ij[0] * 32; head[o:o + 32] = ras[r].tobytes()
         c.head = bytes(head); out = w[0] if w else path; print(len(new), "tiles,", sum(u != c.tile(*k) for k, u in new.items()), "changed (signs and wires come after);", seams(c, new), "loose kerbs"); c.save(new, out, tight); signs.put(name, out); overhead.put(name, out, set(jobs))
+        if lighting: bake.feeds.put(name, out)
         bake.walks.put(name, out); bake.paths.put(name, out)
         c = signs.Pack(name, out); got = {}
         if os.environ.get("QUICK"): return print(out, f"{os.path.getsize(out) / 1e6:.1f} MB, not squeezed")

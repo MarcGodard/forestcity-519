@@ -135,7 +135,7 @@ def put(name, path=None):
     o, lost = place([(*c.xy(a, b), k) for a, b, k in read(name)], c.roads); by = defaultdict(list); new = {}; n = 0
     for q in o: by[c.where(q[1], q[2])].append(q)
     for i, j, u in c.tiles():
-        s, e = fixed(u); k = struct.unpack_from("<H", u, s)[0]; old = [u[s + 2 + 6 * m:s + 8 + 6 * m] for m in range(k)]; keep = [q for q in old if q[0] < FIRST]
+        s, e = fixed(u); k = struct.unpack_from("<H", u, s)[0]; old = [u[s + 2 + 6 * m:s + 8 + 6 * m] for m in range(k)]; keep = [q for q in old if not FIRST <= q[0] <= LAST]
         l = keep + [struct.pack("<BhhB", k, *c.q16(i, j, x, z), int(w / math.tau * 256) % 256) for k, x, z, w in by.get((i, j), ())]; n += len(l) - len(keep)
         if l != old: new[i, j] = u[:s] + struct.pack("<H", len(l)) + b"".join(l) + u[e:]
     c.save(new, path); print(path, n, "signs; no road for", dict(lost))

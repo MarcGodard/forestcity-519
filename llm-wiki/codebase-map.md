@@ -254,6 +254,7 @@ Trust the files over this table when they disagree.
 | `tools/city_patch.py` | bakes some tiles, or all, into a pack that is there |
 | `tools/city_paths.py` | bicycle paths and trails for both maps, lines `path=` |
 | `tools/city_wires.py` | wires between hydro poles that all carry a light; used by the baker, or alone on the pack that is there |
+| `tools/city_feeds.py` | reconcile spans with streetlight feeds and pole use, place transformers after city_wires |
 | `tools/city_homes.py` | picks the houses that are for sale, used by the baker; prices per area in `tools/cities/<name>.json` |
 | `tools/city_heights.py` | heights of the houses out of the federal lidar, a patch of a metre a cell each, into `citydata/` |
 | `tools/city_fill.py` | buildings the map lacks, out of the federal lidar and the City's own outlines, made square, with their heights and the trees round them, into `tools/cities/<name>.fill.json` and `.fill.npz`; the baker treats them like mapped ones. `--split` only counts. Run it again when the map is fetched anew |

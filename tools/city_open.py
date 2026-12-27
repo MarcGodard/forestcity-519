@@ -11,6 +11,7 @@ import concurrent.futures as F, json, os, sys, time, urllib.parse, urllib.reques
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEEP = ("Elevation", "VolumeCount", "MaxSpeed", "WallType", "SignCode", "PublicCartoSymbolType", "SidewalkType", "Rotation", "PoleMaterial", "Year", "Diameter", "CommonName", "ConstructionDate", "FlowType", "YearBuilt", "ArchitecturalStyle", "Width", "Material", "From_Name", "To_Name")
 NAMED = {"quarter": "GIS_FeatureKey"}  # layers of which a name is kept as well
+LIGHTS = {"lamp": ("GIS_ID", "Use1"), "lamp_pole": ("GIS_ID", "PoleUse", "FeedSubtype"), "feed": ("FeedSubtype",), "hydro": ("SubHydroFeature",)}
 
 
 def ask(url, tries=5, **q):
@@ -31,7 +32,8 @@ def main():
     with open(f"{ROOT}/tools/cities/{name}.json") as f: layers = json.load(f).get("open", {})
     for k, url in layers.items():
         if sys.argv[2:] and k not in sys.argv[2:]: continue
-        d = f"{ROOT}/citydata/{name}/open/{k}.part"; os.makedirs(d, exist_ok=True)
+        cache = "lamp-id" if k == "lamp" else k  # earlier lamp pages lack GIS_ID
+        d = f"{ROOT}/citydata/{name}/open/{cache}.part"; os.makedirs(d, exist_ok=True)
         ids = sorted(ask(url, where="1=1", returnIdsOnly="true")["objectIds"]); key = ask(url, where="1=1", resultRecordCount=1, returnGeometry="false", outFields="*").get("objectIdFieldName") or "OBJECTID"
         def page(n):
             p = f"{d}/{n}.json"
@@ -43,7 +45,8 @@ def main():
                     m = len(part) // 2; return get(part[:m]) + get(part[m:])
             o = []
             for a in get(ids[n:n + 1000]):
-                g = a.get("geometry") or {}; t = {n: v for n, v in a["attributes"].items() if n in KEEP or n == NAMED.get(k)}
+                g = a.get("geometry") or {}; t = {n: v for n, v in a["attributes"].items() if n in KEEP or n == NAMED.get(k) or n in LIGHTS.get(k, ())}
+                if k == "lamp_pole": o.append([t, []])  # table joined to lamp by GIS_ID
                 for l in g.get("paths") or g.get("rings") or ([[[g["x"], g["y"]]]] if "x" in g else []): o.append([t, [[y, x] for x, y, *_ in l]])
             with open(p + "~", "w") as f: json.dump(o, f, separators=(",", ":"))
             os.replace(p + "~", p); return p

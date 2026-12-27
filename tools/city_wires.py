@@ -1,9 +1,13 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["shapely>=2.1", "numpy"]
+# ///
 """Overhead wires along streets whose poles all carry a light: the rows fixtures() of city_bake.py strings begin at a pole without one, so those streets had none.
 And poles with wires along country roads for which the city lists none. The last thing city_bake.py does; by itself this adds them to the pack that is there
 (once: what it finds is taken as given):
 
-  python3 tools/city_wires.py london-on [other.city]
+  uv run tools/city_wires.py london-on [other.city]
 """
 import math, struct, sys
 from collections import Counter, defaultdict
@@ -180,4 +184,8 @@ def put(name, path=None, only=None):  # only: tiles just baked anew, the others 
     c.save(new, path); print(path, len(poles), "poles,", len(row), "more in the country,", len(wires), "wires and", len(more), "more")
 
 
-if __name__ == "__main__": put(*sys.argv[1:])
+if __name__ == "__main__":
+    import city_feeds
+    lighting = city_feeds.required(sys.argv[1])
+    put(*sys.argv[1:])
+    if lighting: city_feeds.put(*sys.argv[1:])
