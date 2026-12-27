@@ -69,6 +69,8 @@ The branch also holds data for paved and unpaved paths (`tools/city_surface.py`,
   a small island of grass on Piccadilly Street; orange plates gone at some corners; parking lots 14 cm above the shoulder without a curb;
   a dark line on some river banks; Wellington at Exeter.
 - The sign on the side of Forest City Surplus and its glass corner.
+- King and Wellington (410, -17): the owner saw, on a picture from above, that a building seems to stand over the road. Look at the block west of Wellington,
+  where its edge runs across King Street: from the street, and against the City's aerial photograph (`tools/city_aerial.py`, place 36). Not checked yet whether the outline or the road is wrong.
 - A semi with trailer against a train is not tested. "Armies beaten back" in the stats was never seen with a real win.
 - When drivers make room for a siren.
 - [Play tests](playtest-findings.md) and [what looks least like London](realism-list.md).
