@@ -4,6 +4,7 @@
   // plan        from left to right, "win:3,wall:.5,door,win:2": wall win door two (a double door) adoor (under a round arch) gate (roller door). :n is how wide, windows take up what is left.
   //             A look is mirrored for every other shop, a front is not. side: the plan of the wall round the corner ("all"), else the same without doors
   // pier        wall at both ends    foot footc  height and colour under the windows, 0: glass to the ground    open  top of the openings
+  // blocks      glass blocks below the window, set into the foot    awnsay  one line for every awning or one per awning separated by commas
   // top         flat arch seg point   ring       colour of stones round an arch    deep  how far the door stands back, its sides go in at a slant where there is room
   // tran mull   height of the bar across a window, 0 none; metres between upright bars    panes  small panes above the bar    leaf  door of wood in that colour, else glass
   // base gmat   colour and kind of the wall: brick stone plain metal wood    gframe  of windows and doors    gcor  ledge over the ground floor, "none" none
@@ -278,7 +279,16 @@
         } else {
           m.st = boardMat(k.has("footc") ? rgb(k.ink("footc", 0)) : blank ? rgb(trim) * .6f : rgb(s.trim) * .8f);
           m.bbox({q.a, 0, z}, {q.b, f, -.03f}, 16 | 4 | 3);
-          if (f > .35f)
+          if (f > .35f && k.has("blocks")) {
+            const int rows = std::max(1, (int)roundf((f - .2f) / .24f)), cols = std::max(1, (int)roundf(W_ / .24f));
+            const float dx = W_ / cols, dy = (f - .2f) / rows;
+            for (int j = 0; j < rows; j++)
+              for (int i = 0; i < cols; i++) {
+                const float x = q.a + i * dx, y = .15f + j * dy;
+                m.st = S((i * 7 + j * 3) % 5 < 2 ? 0x536362 : 0x404948, M_PLAIN, .18f);
+                m.bbox({x + .012f, y + .012f, -.03f}, {x + dx - .012f, y + dy - .012f, .005f}, 16);
+              }
+          } else if (f > .35f)
             for (int i = 0, N = std::max(1, (int)roundf(W_ / 1.2f)); i < N; i++) {  // boards set into it
               const float p = lerp(q.a, q.b, (float)i / N) + .12f, e = lerp(q.a, q.b, (i + 1.f) / N) - .12f;
               if (e - p > .2f) m.bbox({p, .13f, -.03f}, {e, f - .1f, -.012f}, 16);
@@ -468,7 +478,12 @@
     const bool words = board || has("letters");
     vec2 inName{};  // where the emblem stands that is part of the name, and its size
     const std::string sub = blank ? "" : k.get("sub");
-    const float cy = sy + sh * (sub.empty() ? .5f : .62f), hi = sh * (board ? .7f : .95f) * (sub.empty() ? 1 : (board ? .8f : .62f) * (s.font > 3 ? .85f : 1));
+    const float beside = sub.empty() ? 0 : clampf(k.num("beside", 0), -.8f, .8f);
+    const bool below = !sub.empty() && !beside;
+    const float cy = sy + sh * (below ? .62f : .5f), hi = sh * (board ? .7f : .95f) * (below ? (board ? .8f : .62f) * (s.font > 3 ? .85f : 1) : 1);
+    const float small = tw * fabsf(beside);
+    tx -= tw * beside * .5f;
+    tw -= small;
     if (const char *at = strchr(s.name, '~'); at && !mark.empty()) {
       const Type &t = tType[s.font];
       const float q = std::min(hi * (1 + t.more), tw / typeW(t, s.name, 1)), gap = t.w['~' - 32] * q;
@@ -494,7 +509,10 @@
         o.X = m.X * t;
       }
       shopName(o, s.name, s.font, tx, cy, z, tw, hi, s.fg, em, sub.empty());
-      if (!sub.empty()) shopName(m, sub.c_str(), (int)k.num("subf", 2), sx, sy + sh * .15f, z + .006f, sw - .4f, sh * (k.num("subf", 2) > 3 ? .19f : .25f), k.ink("subc", s.fg), em);
+      if (beside)
+        shopName(o, sub.c_str(), (int)k.num("subf", 2), sx + (beside > 0 ? tw : -tw) * .5f, sy + sh * .35f, z + .006f, std::max(.1f, small - .15f), sh * .38f, k.ink("subc", s.fg), em, false);
+      else if (below)
+        shopName(m, sub.c_str(), (int)k.num("subf", 2), sx, sy + sh * .15f, z + .006f, sw - .4f, sh * (k.num("subf", 2) > 3 ? .19f : .25f), k.ink("subc", s.fg), em);
     }
     const std::string bs = k.get("bsay", s.name);
     if (!blank && !side && has("blade")) bladeSign(m, x0, w, k, bs, s.font, s.bg, s.fg);
@@ -552,6 +570,8 @@
       };
       const bool each = k.part("awnings", "each"), only = k.part("awnings", "door");
       const std::string kind = k.get("awnk");
+      const std::string words = k.get("awnsay");
+      size_t start = 0;
       const auto roof = [&](float p, float q) {
         hold(m, {p, y0 - .2f, .02f}, {q, y1, d}, SF_WOOD, false);  // not thin: the camera beside a kerbside car looks past thin things, and stood in the cloth
         if (kind == "flat") {  // a slab on two rods
@@ -581,7 +601,10 @@
           for (float x : {p, q}) m.quad({x, y0 - .3f, .02f}, {x, y0 - .3f, d}, {x, y0, d}, {x, y0, .02f}), m.quad({x, y0 - .3f, d}, {x, y0 - .3f, .02f}, {x, y0, .02f}, {x, y0, d});
         } else
           cloth(p, q);
-        if (const std::string t = k.get("awnsay"); !t.empty() && kind.empty() && k.has("awnt")) {  // large, on the slope
+        const size_t end = words.find(',', start);
+        const std::string t = words.substr(start, end - start);
+        if (end != std::string::npos) start = end + 1;
+        if (!t.empty() && kind.empty() && k.has("awnt")) {  // large, on the slope
           const vec3 r{1, 0, 0}, u = norm(vec3{0, y1 - y0, .02f - d}), n = norm(cross(r, u)), c = vec3{(p + q) * .5f, (y0 + y1) * .5f, (d + .02f) * .5f} + n * .03f;
           MB o = m;
           mat4 M = mTrans(c);

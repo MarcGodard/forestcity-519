@@ -1531,6 +1531,9 @@
     int room = NEUTRAL;
     if (s) {
       const TownLook *k = gTown.front(s->name);
+      if (k && k->is("display", "records")) return (1 + 14 * of) * 25.2f;  // sleeves on the back wall, bins in front
+      if (k && k->is("display", "books")) return (56 + BOOKS + 14 * of) * 25.2f;
+      if (k && k->is("display", "pottery")) return (56 + HOME + 14 * of) * 25.2f;
       const std::string n = std::string(gTown.text(s->name)) + " " + (k ? k->get("sub", "") : "");
       const auto says = [&](std::initializer_list<const char *> w) {
         for (const char *q : w)
