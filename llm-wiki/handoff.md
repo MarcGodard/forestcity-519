@@ -31,8 +31,7 @@ the farthest goes, in sight too. A blast far away does not reach the cars beside
 
 | Branch | What | Next |
 |---|---|---|
-| `shops` | Shop pictures for the website checked against the real fronts, by Astra: worktree `gridlock-02-shops`, `build/shopjob` | Fronts mended since `40536b6`: review, merge |
-| `posts` | Pictures and texts of more shops, churches and landmarks for the website, by Astra: worktree `gridlock-02-posts`, `build/postjob` | Same |
+| `posts` | Pictures and texts of more shops, churches and landmarks for the website, by Astra: worktree `gridlock-02-posts`, `build/postjob` | Fronts and buildings she mended: review, merge, new bake |
 | `voice` | Players speak to each other, calls, radios. Server half: branch `voice` there. See `voice.md` | Never tried with a real microphone. Both need main merged and a new network version |
 | `traffic-next` | Signals on the far side, cars by the City's counts, lines at STOP signs | Started only |
 | `film-tools` | Words the trailer was filmed with, on 0.3 | Bring over when clips are made again |
