@@ -71,6 +71,7 @@ struct Wires {
             write(q, std::vector<GVtx>(l.nv, GVtx{}));  // all its corners in one point: nothing of it is drawn
           }
           hang(q);
+          if (gTime > q.until) lay(q);
           all.push_back(std::move(q));
         } else if (r->loose[0] != a || r->loose[1] != b)
           r->loose[0] = a, r->loose[1] = b, r->until = std::max(a < NEVER ? a : 0, b < NEVER ? b : 0) + REST, r->lies = false, stir = true;
@@ -96,6 +97,24 @@ struct Wires {
     r.o = r.p, r.g.assign(n + 1, -1e9f);
     r.n = 0, r.now = r.start(), r.lies = false;
     r.until = std::max(r.loose[0] < NEVER ? r.loose[0] : 0, r.loose[1] < NEVER ? r.loose[1] : 0) + REST;
+  }
+  // As it lies when it came down long ago, without all the steps to there: from the end that still hangs straight down, and on along the ground.
+  static void lay(Rope &r) {
+    const int n = (int)r.p.size() - 1;
+    const bool pin[2] = {r.loose[0] == NEVER, n ? r.loose[1] == NEVER : false};
+    const vec3 to = r.p[n] - r.p[0], d = norm(flat(to));
+    for (int i = 0; i <= n; i++) {
+      const bool back = pin[1];
+      const vec3 top = back ? r.l.to : r.l.from;
+      const float s = r.seg * (back ? n - i : i);
+      if (pin[0] || back) {
+        const float h = top.y - terrainY(top.x, top.z, top.y);
+        r.p[i] = top + (s < h ? vec3{0, -s, 0} : d * ((back ? -1.f : 1.f) * (s - h)));
+      }
+      r.g[i] = terrainY(r.p[i].x, r.p[i].z, r.p[i].y + .5f) + r.l.r + .012f;
+      if ((!pin[0] && !back) || s >= top.y - r.g[i]) r.p[i].y = r.g[i];
+    }
+    r.o = r.p, r.now = r.until, r.lies = true;
   }
   static void step(Rope &r) {
     const int n = (int)r.p.size() - 1;
@@ -172,7 +191,7 @@ struct Wires {
     const bool here = !fx.past && end - r.now < .5f;  // else it is told of cars that stand elsewhere by now
     const float first = r.start(), second = std::max(r.loose[0], r.loose[1]);
     while (r.now + STEP <= end) {
-      if (second < NEVER && r.now > first + REST && r.now + STEP < second) r.now = second - STEP * .5f, r.o = r.p;  // it lay still until its other pole fell
+      if (second < NEVER && r.now + STEP > first + REST && r.now + STEP < second) r.now = second - STEP * .5f, r.o = r.p;  // it lay still until its other pole fell
       step(r);
       if (here) cover(r);
     }

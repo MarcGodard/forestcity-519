@@ -197,14 +197,17 @@
     block({c.x1, FL + DH, -w}, {c.nx1, up, w});
     if (c.tw == "front") block({c.x1, FL + DH, -w}, {xf, c.th, w});
     block({c.x0, up - .4f, -c.b}, {c.x1, up, c.b});  // what lands on the roof
+    if (c.apse > 0) block({c.nx0 - c.apse, c.aisle, -c.b * .41f}, {c.nx0, c.eave, c.b * .41f});
     if (!c.whole)
       for (auto &q : h.part)  // the aisles, what is left of the outline on both sides of the nave
-        for (float e : {1.f, -1.f}) {
+        for (float e : {1.f, -1.f, 0.f}) {  // 0: what stands behind the room
+          if (e == 0 && c.apse <= 0) continue;
           Poly in, out;
           for (uint8_t i : q) in.push_back(h.p[i]);
           for (size_t k = 0; k < in.size(); k++) {
             const vec2 u = in[k], v = in[(k + 1) % in.size()];
-            const float su = c.local({u.x, 0, u.y}).y * e - c.b, sv = c.local({v.x, 0, v.y}).y * e - c.b;
+            const vec2 lu = c.local({u.x, 0, u.y}), lv = c.local({v.x, 0, v.y});
+            const float su = e == 0 ? c.nx0 - lu.x : lu.y * e - c.b, sv = e == 0 ? c.nx0 - lv.x : lv.y * e - c.b;
             if (su >= 0) out.push_back(u);
             if ((su >= 0) != (sv >= 0)) out.push_back(u + (v - u) * (su / (su - sv)));
           }

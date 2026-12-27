@@ -523,7 +523,7 @@ struct Net {
     } else if (t == "clock")
       sky(m["clock"]);
     else if (t == "wreck")
-      lie(m["w"]);
+      lie(m["w"], m["now"].n > 0);
     else if (t == "wrecked") {  // one of his own, under the server's number
       Junk &j = junk[m["id"].i(0, 1 << 30)];
       j.mine = true;
@@ -927,7 +927,7 @@ struct Net {
     j.fresh = false;
   }
   // Somebody else's: noted here, and put into the street once the player is near.
-  void lie(const Js &w) {
+  void lie(const Js &w, bool now) {
     Junk &j = junk[w["id"].i(0, 1 << 30)];
     j.house = w["kind"].s == "house";
     const bool prop = w["kind"].s == "prop";
@@ -940,7 +940,10 @@ struct Net {
       Unpacker r(j.body.data(), j.body.size());
       j.prop = r.u8();
       if (r.bad || j.prop >= PR_COUNT || PROPS[j.prop].mass <= 0) return void(junk.erase(w["id"].i(0, 1 << 30)));
-      return fell(j);
+      j.fresh = now;
+      fell(j);
+      j.fresh = false;  // when its street comes in later, it lies there already
+      return;
     }
     if (!j.house) return;
     bool ok;

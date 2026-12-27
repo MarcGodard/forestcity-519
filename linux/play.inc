@@ -41,6 +41,7 @@
 //   plays  rolls round every playground on its concrete and up its slide, and tells what would stop a board
 //   letters, letters=1  the shops whose name is not on the building, hidden, cut or larger than its board, see letters.inc
 //   churches  walks in at every door of every church and up to the altar
+//   onward  shuts whatever page is open and plays: the first time online he is asked where he wants to live
 //   resume  goes on with the game saved in $GRIDLOCK_SAVES    games  the page of the saved games    game=i  plays the one in place i; game=i,1 a new one there    dump=n  all that one game could inherit from another, into $GRIDLOCK_SAVES/dumpn.txt
 //   rink=1  ice on every road    stop  how far his vehicle goes from here on until it stands (give a span)    icy=n  to the n-th place near here where ice lies, facing along the road; -1 how much of the roads round here can freeze
 //   suns  when the sun comes up and goes down over London through the year, and when the street lamps come on
@@ -1450,6 +1451,8 @@ struct Take {
             }
           }
       fprintf(stderr, "census: houses %d (%d not), rows %d (%d not), flats %d (%d not), %d with no lane near; wakes at the usual place %d, nearer %d %d %d, on asphalt %d\n", n_[TB_HOUSE], no[TB_HOUSE], n_[TB_ROW], no[TB_ROW], n_[TB_FLATS], no[TB_FLATS], far_, step[0], step[1], step[2], step[3], step[4]);
+    } else if (c.what == "onward") {
+      front.settle = 0, estate.asked = true, front.go(Front::HOME), game.mode = Game::PLAY;
     } else if (c.what == "title") {
       game.mode = Game::TITLE, front.title = true;
     } else if (c.what == "armed") {

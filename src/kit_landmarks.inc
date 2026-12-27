@@ -776,6 +776,10 @@
           else lancet(m, x, 1.5f, 1.2f, aisle - 2.6f, trim, fine, bars);
           if (paired && i && fine) {
             const float p = i * w / n;
+            const vec2 q = C.local(xform(m.X, {p, 0, 0}));
+            bool free = fabsf(q.y) > b || q.x < C.nx0 || q.x > C.x1;  // none in the room, none on a portal
+            for (auto &d : C.door) free &= len(q - d.p) > d.w * .5f + 1.25f;
+            if (!free) continue;
             m.st = W_;
             m.bbox({p - .4f, 0, 0}, {p + .4f, aisle - .55f, .48f}, 16);
             lumpSolid(m.X, {p - .4f, 0, 0}, {p + .4f, aisle - .55f, .48f});
