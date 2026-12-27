@@ -1546,19 +1546,23 @@ inline bool Traffic::set(Spot &k) {  // a parked car becomes real, unless someth
   slot[i] = k.id;
   return true;
 }
-// Before his shell or bullet flies: whatever it would meet far away and is only drawn becomes real, however far.
+// Before his shell or bullet flies: the first car it would meet that is only drawn becomes real, however far.
 inline void Traffic::harden(vec3 o, vec3 d, float far_) {
+  int driver = -1, space = -1;
   const auto meets = [&](int kind, vec3 p, float yaw) {
     const float t = dot(p - o, d);
-    if (t < 0 || t > far_ || len(p + vec3{0, VEH[kind].cy, 0} - o - d * t) > VEH[kind].half.x + 1) return false;
+    if (t < 0 || t > far_ + VEH[kind].half.x || len(p + vec3{0, VEH[kind].cy, 0} - o - d * t) > VEH[kind].half.x + 1) return false;
     Vehicle c;
     c.kind = kind, c.p = p, c.q = qaxis({0, 1, 0}, -yaw);
-    return carRay(c, o, d, far_) < far_;
+    const float l = carRay(c, o, d, far_);
+    return l < far_ && (far_ = l, true);
   };
   for (int i = 0; i < AG; i++)
-    if (Agent &a = ag[i]; a.on && a.car < 0 && meets(a.kind, a.p, atan2f(a.dir.z, a.dir.x))) wake(i);
+    if (const Agent &a = ag[i]; a.on && a.car < 0 && meets(a.kind, a.p, atan2f(a.dir.z, a.dir.x))) driver = i;
   for (int i : near_)
-    if (Spot &k = spot[i]; k.in && k.car < 0 && gTime - k.gone >= 900 && meets(k.kind, k.p, k.yaw)) set(k);
+    if (const Spot &k = spot[i]; k.in && k.car < 0 && gTime - k.gone >= 900 && meets(k.kind, k.p, k.yaw)) space = i;
+  if (space >= 0) set(spot[space]);
+  else if (driver >= 0) wake(driver);
 }
 inline void Traffic::parked(vec3 c) {
   const bool leap = fullAt < 0 || fabsf(wrapPi((gEnv.hour - fullAt) * PI / 12)) > .1f;  // slept, or started: everybody where he is at that hour
