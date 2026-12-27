@@ -32,26 +32,17 @@ the farthest goes, in sight too. A blast far away does not reach the cars beside
 | Branch | What | Next |
 |---|---|---|
 | `views` | Cameras and mirrors of all vehicles, by Astra. Reviewed, fixed, measured (driver's seat of a car 10 % more, the rest the same) and merged into `final` | The owner drives it, then main |
-| `crossings` | Crosswalks and intersections as on the City's aerial photographs, by Astra; Hamilton, Egerton and Trafalgar looks right since turn 4 | See below |
+| `blocks` | Buildings over streets, cut off, missing or with their foot in the air, by Astra, 12 turns: worktree `gridlock-02-blocks`, `build/blockjob` | Review, merge, full bake |
 | `voice` | Players speak to each other, calls, radios. Server half: branch `voice` there. See `voice.md` | Never tried with a real microphone. Both need main merged and a new network version |
 | `traffic-next` | Signals on the far side, cars by the City's counts, lines at STOP signs | Started only |
 | `film-tools` | Words the trailer was filmed with, on 0.3 | Bring over when clips are made again |
 | `playtest` | The game step by step without a window, for testers that see only pictures | Findings: [play tests](playtest-findings.md) |
 | `photos` | One commit: the room behind a shop window reaches round the corner | Compare with `windowRoom` in main, probably mostly there |
 
-### Going on with the crosswalks
+Citi Plaza really stands over King Street at Wellington (map and photograph agree); its walls stood too near the street and two of its bridges ended short of the south
+wall. Mended on `blocks`. An Astra job goes on after a stop with `bash build/blockjob/loop.sh N+1 >> build/blockjob/loop.log`, N the last turn that was "carried out".
 
-Astra had finished turn 5 of 16 when this was written. Task, notes and programs: `scripts/dev/astra-crossings/` on the branch; the working copy
-is the worktree `gridlock-02-streets`, folder `build/crossjob`, newer than the branch while the loop runs. The loop belongs to the session that started it.
-If it stopped, look at the last line of `loop.log`: after "turn N ended" the requests of `ask.txt` were not carried out yet, after "carried out" go on with
-
-    bash build/crossjob/loop.sh N+1 >> build/crossjob/loop.log 2>&1
-
-(for "turn N ended" run the `gather` step of N first). At the end: a full bake (25 minutes), the walk through the whole city of
-[streets](streets.md) against 0.4.1, traffic and people looked at, a review, pictures to the owner. Places he named: 33 and 124
-(Hamilton, Egerton, Trafalgar), 36 (King and Wellington), 54 (Adelaide and King).
-
-The branch also holds data for paved and unpaved paths (`tools/city_surface.py`, `tools/cities/london-on.surfaces.json`), not used by the bake yet.
+The data for paved and unpaved paths (`tools/city_surface.py`, `tools/cities/london-on.surfaces.json`) is not used by the bake yet.
 
 ## Already in `final`, not in a release yet
 
@@ -66,6 +57,13 @@ The branch also holds data for paved and unpaved paths (`tools/city_surface.py`,
   licence of the code: `cities/SOUNDS.md` and the README say so, and that notice has to stay. The clips that were paid for are in `~/Documents/Forest City files/voices/`, `voice_bake.py pack` makes the
   file from them. Not spoken yet: what is said about remembered places (`kit_remember.inc`), stories, jobs.
 
+- Crossings, stop lines, lights, poles and curb ramps found from the mapped walks, green bicycle crossings, red bus lanes (paint only: cars still drive there), an island at Hamilton and Trafalgar.
+  Known: lines or ladder is a guess where nothing is mapped; a stop sign on Attawandaron Gate (-4782, -3462) is rolled through, its bar lies before its lane; 18 road signs stand on
+  a landing (`clearCrossings` in `src/city_pack.h` moves poles, not signs); no crossing painted at 306, 990, 1080, 1081 of `tools/city_aerial.py`.
+- People walk, turn, sit and talk from recorded motion (`src/recorded.h`), the card bends their bodies (`src/skinning.h`). `GRIDLOCK_MOTION=0`, `GRIDLOCK_SKIN=0` for the old way. Known: a knee can jump when
+  somebody changes speed fast. Eight full Rocketbox adults exist for scripted pictures only (`tools/people/rocket.md`, not in the repository); the owner has not chosen faces yet.
+- Overhead wires along the feeds the City has mapped.
+
 ## Speed, measured on 26 December 2026 (GTX 1080, card awake)
 
 `python3 tools/tour.py times downtown-walk`: median 7.6 ms, 95% under 10.4 ms at 1920 x 1080, so the owner's goal (90 fps for 95%) is met there. `wide` (5120 x 1440, 4.2 million points): 12.2 and 16.4 ms,
@@ -78,8 +76,6 @@ hidden things are not worth work now. Never measure with a bare `bench` take: wi
   a small island of grass on Piccadilly Street; orange plates gone at some corners; parking lots 14 cm above the shoulder without a curb;
   a dark line on some river banks; Wellington at Exeter.
 - The sign on the side of Forest City Surplus and its glass corner.
-- King and Wellington (410, -17): the owner saw, on a picture from above, that a building seems to stand over the road. Look at the block west of Wellington,
-  where its edge runs across King Street: from the street, and against the City's aerial photograph (`tools/city_aerial.py`, place 36). Not checked yet whether the outline or the road is wrong.
 - A semi with trailer against a train is not tested. "Armies beaten back" in the stats was never seen with a real win.
 - When drivers make room for a siren.
 - [Play tests](playtest-findings.md) and [what looks least like London](realism-list.md).
