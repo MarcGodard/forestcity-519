@@ -32,11 +32,9 @@ sources:
   with London, Ontario as the first (`cities/london-on.city`). Many feature
   commits since then: seasons and snow, fences and hedges from city open data,
   real shop names, public buildings, divided roads, the tank, radio.
-- **This working copy**: a clone of origin. On 2026-12-22 local `main` was moved
-  up to origin's `3c5cb9d` (London's real hills, bridge piers, breakable
-  buildings) and the London bus was committed on top, not pushed.
+- **Now**: 0.4.2 is out; where work stands and what comes next is in [the handoff](handoff.md). This page keeps the background.
 
-## The London bus (committed locally, not yet on origin)
+## The London bus
 
 City packs get a bus modelled on London Transit's New Flyer Xcelsior XD40; New
 York keeps its own, and its pictures were byte-identical before and after.
@@ -59,16 +57,6 @@ Checked on macOS, on top of `3c5cb9d`: release build without warnings, pictures
 from several sides, a crash with a truck, breaking into a building, boarding with
 F, turning circle, braking, and five game minutes of traffic at two places. Not
 checked: play by hand, the Linux build, frame rate.
-
-## Branches on origin (as of 2026-12-22)
-
-| Branch | Relation to `main` | Notes |
-|---|---|---|
-| `look` | fully merged | visual work; merged into main repeatedly |
-| `playtest` | fully merged | nothing left to bring over |
-| `hills` | same commit as `main` | merged |
-
-Re-check with `git fetch` before relying on these figures.
 
 ## Building and running
 
@@ -100,8 +88,6 @@ Re-check with `git fetch` before relying on these figures.
 
 - There is no automated test suite. A successful build only shows that the code
   compiles; gameplay and visuals need a run or a `GRIDLOCK_SHOTS` take.
-- The ignored binary was rebuilt on 2026-12-22 with the bus and
-  origin's `3c5cb9d`.
 - `GRIDLOCK_SHOTS` scripted runs are implemented in `linux/play.inc` and are
   Linux-only. On macOS, a small program that defines `GAME_TEST`, includes
   `gridlock.cpp` and opens an off-screen OpenGL context can do the same. The two
@@ -109,12 +95,13 @@ Re-check with `git fetch` before relying on these figures.
 
 ## Cautions
 
-- How further work from this copy reaches origin is open; see [open questions](open-questions.md).
-- `cities/london-on.city` is about 38 MB of baked, tracked output. A change to
+- `cities/london-on.city` is about 87 MB of baked, tracked output. A change to
   `tools/city_bake.py` (its `VERSION`) or to `src/city_pack.h` can require a
   rebake.
 
-## Next step
+## Plans and ideas of the owner, 24 to 26 December
+
+In the order they were written; much of it is built. What is next: [handoff](handoff.md).
 
 A first test version for friends on Windows, Mac and Linux; nothing new goes in
 until it is out (owner, 2026-12-24). After it, in this order, agreed the same day:

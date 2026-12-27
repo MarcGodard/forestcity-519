@@ -2,6 +2,7 @@
 
 ## 2026-12-26
 
+- [Handoff](handoff.md) and [play tests](playtest-findings.md) added, stale branch list and bus notes taken out of the project state; `scripts/dev/` holds the queues.
 - [Sidewalks, paths, curbs and dead ends](streets.md) added: sidewalks where the City has surveyed them, people on
   them, round dead ends, driveways the sidewalk runs through, plates and zebras. `tools/city_walk.py` walks the whole
   city after a bake. Online version 10: people and cars follow the new pack.
