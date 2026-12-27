@@ -62,9 +62,9 @@ The branch also holds data for paved and unpaved paths (`tools/city_surface.py`,
 - The vehicles at the start stand on the sidewalk (BMX) and in real parking places, not in the street.
 - Idling tank, bus and truck beside the player are 6 to 12 dB quieter; cars as before. Rule in `src/audio.h`: everything over a knee is held down.
 - Recorded sounds instead of calculated ones: dogs, crow, gull, geese, jay, robin, church bell, thunder, breaking glass, horns, car door, feet on eight grounds, jackhammer, hammer, air brake, bus door. Still calculated: cardinal, chickadee, sparrow, pigeons, guns, crashes, engines, rain, wind, voices.
-- People in the street say their lines aloud: ten made-up voices, `src/voices.h`, `tools/voice_bake.py`. **`cities/voices.sounds` is not in git**: first ElevenLabs has to answer whether it may lie
-  in a public repository and be used after the subscription ends (the owner asks). Until then a build from GitHub is silent there. The clips that were paid for are in
-  `~/Documents/Forest City files/voices/`, `voice_bake.py pack` makes the file from them. Not spoken yet: what is said about remembered places (`kit_remember.inc`), stories, jobs.
+- People in the street say their lines aloud: ten made-up voices, `src/voices.h`, `tools/voice_bake.py`, `cities/voices.sounds`. Made with ElevenLabs on the owner's paid plan. The file is not under the
+  licence of the code: `cities/SOUNDS.md` and the README say so, and that notice has to stay. The clips that were paid for are in `~/Documents/Forest City files/voices/`, `voice_bake.py pack` makes the
+  file from them. Not spoken yet: what is said about remembered places (`kit_remember.inc`), stories, jobs.
 
 ## Speed, measured on 26 December 2026 (GTX 1080, card awake)
 
