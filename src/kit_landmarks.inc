@@ -793,7 +793,14 @@
         m.bbox({0, aisle - .35f, 0}, {w, aisle, .2f}, 16);
       });
       townRoof(h, CURB + aisle, roof);
-      ridge(T.X, -a + 1 + C.apse, a - .4f, 0, std::min(T.b, b * 1.75f) - .3f, aisle, (eave - aisle) * 1.35f, roof, W_, .2f);  // what leans on the nave; its upper half is inside
+      float back = -a + 1 + C.apse;
+      if (C.apse > 0) {  // behind the crossing the walls are no wider than the nave: nothing for it to lie on
+        float wide = a;
+        for (vec2 q : h.p)
+          if (const vec2 l = C.local({q.x, 0, q.y}); fabsf(l.y) > b + .5f) wide = std::min(wide, l.x);
+        back = std::max(back, wide + .3f);
+      }
+      ridge(T.X, back, a - .4f, 0, std::min(T.b, b * 1.75f) - .3f, aisle, (eave - aisle) * 1.35f, roof, W_, .2f);  // what leans on the nave; its upper half is inside
     }
     const float nx0 = C.nx0, nx1 = C.nx1, base = whole ? 0 : aisle - .2f;
     auto portal = [&](MB &q, float x, float w, float y, bool shut) {
