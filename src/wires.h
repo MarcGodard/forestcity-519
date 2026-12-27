@@ -220,14 +220,14 @@ struct Wires {
         if (r.loose[e] == NEVER || age > REST || r.p.empty()) continue;
         const bool first = live(age) && !live(age - dt);
         if (r.l.can) {
-          if (first && age < .4f) fx.arc(r.p[0], 2.2f), fx.smoke(r.p[0], {0, 1.5f, 0}, 1.6f, .8f, 3), noiseAt(SX_ARC, r.p[0], 1.2f, .7f);
+          if (first && age < .4f) fx.arc(r.p[0], 2.2f), fx.smoke(r.p[0], {0, 1.5f, 0}, 1.6f, .8f, 3), noiseAt(SX_ARC, r.p[0], .96f, .7f);
           break;
         }
         if (!r.l.hot || !live(age)) continue;
         const vec3 p = e ? r.p.back() : r.p[0];
         const bool low = p.y < (e ? r.g.back() : r.g[0]) + .35f;
         if (first) fx.arc(p, 1.4f);
-        if (first && r.l.lead) noiseAt(SX_ARC, p, 1, .92f + .16f * r.die(r.n));
+        if (first && r.l.lead) noiseAt(SX_ARC, p, .8f, .92f + .16f * r.die(r.n));
         for (int k = fx.rate(low ? 11 : 12, low ? 9 : 4, dt); k > 0; k--) fx.arc(p, low ? .8f : .5f);
       }
   }
