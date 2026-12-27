@@ -66,6 +66,12 @@ The branch also holds data for paved and unpaved paths (`tools/city_surface.py`,
   in a public repository and be used after the subscription ends (the owner asks). Until then a build from GitHub is silent there. The clips that were paid for are in
   `~/Documents/Forest City files/voices/`, `voice_bake.py pack` makes the file from them. Not spoken yet: what is said about remembered places (`kit_remember.inc`), stories, jobs.
 
+## Speed, measured on 26 December 2026 (GTX 1080, card awake)
+
+`python3 tools/tour.py times downtown-walk`: median 7.6 ms, 95% under 10.4 ms at 1920 x 1080, so the owner's goal (90 fps for 95%) is met there. `wide` (5120 x 1440, 4.2 million points): 12.2 and 16.4 ms,
+card-bound: walls and ground 6.5 ms, all shadows 0.8. 80 people close by: the processor takes 13.6 ms and sends 18 MB a picture. So the card has to move the bodies (Astra, branch `people`); shadows and
+hidden things are not worth work now. Never measure with a bare `bench` take: with the screens asleep the driver holds the card at 708 MHz and all is up to three times as slow. `tools/tour.py` keeps it awake.
+
 ## List for the next small update
 
 - Streets, of 0.4.1: 226 gaps in sidewalks (40 before), 3,216 crumbs of curb, 423 medians missing; a step at two gas stations ((-468, 552) and (-15104, 3056));
