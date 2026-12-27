@@ -31,7 +31,7 @@ jobs:
       - name: The radio, as it lies in the app
         if: always()
         run: |
-          R="build/pack/Forest-City-Mac/Forest City.app/Contents/MacOS/radio"; python3 tools/radio_test.py "$R" > r.txt 2>&1; a=$?
+          R="build/pack/Forest-City-Mac/Forest City.app/Contents/MacOS/radio"; a=0; python3 tools/radio_test.py "$R" > r.txt 2>&1 || a=$?
           codesign --verify --strict "$R" >> r.txt 2>&1 || a=1
           echo "::notice title=radio-mac::$a $(lipo -archs "$R") $(sed 's/%/%25/g' r.txt | awk '{printf "%s%%0A", $0}')"; exit $a
       - uses: actions/upload-artifact@v5
@@ -136,7 +136,7 @@ jobs:
       - name: The radio, as the setup puts it in
         if: always()
         run: |
-          export PYTHONUTF8=1; cmd //c "start /wait build\\pack\\Forest-City-Setup.exe /S"; python tools/radio_test.py "$LOCALAPPDATA/Programs/Forest City/radio.exe" > r.txt 2>&1; a=$?
+          export PYTHONUTF8=1; a=0; cmd //c "start /wait build\\pack\\Forest-City-Setup.exe /S"; python tools/radio_test.py "$LOCALAPPDATA/Programs/Forest City/radio.exe" > r.txt 2>&1 || a=$?
           echo "::notice title=radio-windows::$a $(tr -d '\r' < r.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit $a
       - name: The real one, put in and started; without a graphics card it can only say so
         if: always()
