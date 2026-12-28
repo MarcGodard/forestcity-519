@@ -455,13 +455,23 @@
     for (float k : {.1f, .5f, .9f}) low = std::min(low, homeLand(m, h, x0 + w * k, .12f));
     return low;
   }
-  // Concrete before the door: the asphalt of the map can end a foot short of the wall.
+  // The drive of the map can end a foot or two short of the wall. Concrete over the lawn between, which lies higher, and down to the drive.
   void homeApron(const MB &w_, float x0, float w) {
+    const auto at = [&](float x, float z) { const vec3 p = xform(w_.X, {x, 0, z}); return vec2{p.x, p.z}; };
+    float lawn = -9, z = .1f;
+    for (; z < 1.6f; z += .1f) {
+      const vec2 p = at(x0 + w * .5f, z);
+      if (gTown.past(p.x, p.y)) return;
+      float y = 0;
+      if (gTown.get(gTown.ix(p.x), gTown.iz(p.y)).at(p.x, p.y, &y) == TC_LOT) break;
+      lawn = std::max(lawn, y);
+    }
+    if (lawn < -1 || z >= 1.6f) return;
     MB m = mb();
     m.st = S(0x9a968c, M_SIDEWALK, .88f);
-    const auto at = [&](float x, float z) { const vec3 p = xform(w_.X, {x, 0, z}); return vec2{p.x, p.z}; };
-    const float lie = gTown.lotRise(at(x0 + w * .5f, 1.4f)) + .022f;
-    groundQuad(m, at(x0, .01f), at(x0 + w, .01f), at(x0 + w, .8f), at(x0, .8f), lie, lie);
+    const float top = lawn + .025f, low = gTown.lotRise(at(x0 + w * .5f, z + .4f)) + .012f;
+    groundQuad(m, at(x0, .01f), at(x0 + w, .01f), at(x0 + w, z + .06f), at(x0, z + .06f), top, top);
+    groundQuad(m, at(x0, z + .06f), at(x0 + w, z + .06f), at(x0 + w, z + .4f), at(x0, z + .4f), top, low);
   }
   void homeGate(MB m, const HomeStyle &q, float x0, float w, bool fine, bool panes, float foot = 0) {
     if (foot < 0) {

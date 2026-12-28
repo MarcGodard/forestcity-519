@@ -1404,6 +1404,7 @@ struct Town {
   // are known, move obstructions to the nearest clear patch beside the ramp.
   // During parse only this tile is available, even if a wire crosses its edge.
   void clearCrossings(TownTile &t) const {
+    std::vector<size_t> gone;
     for (auto &f : t.fixed) {
       const bool sign = f.kind >= TownTile::FX_SIGN && f.kind <= TownTile::FX_SIGN_END;
       if (f.kind > TownTile::FX_YIELD && f.kind != TownTile::FX_LAMP2 && !sign) continue;
@@ -1435,7 +1436,7 @@ struct Town {
         return t.clearOfHouses(p, .6f);
       };
       bool found = false;
-      for (float r = .5f; r <= 7 && !found; r += .5f)
+      for (float r = .5f; r <= (inRoad ? 16 : 7) && !found; r += .5f)
         for (int i = 0; i < 16; i++) {
           const float a = i * TAU / 16 + (inRoad ? f.yaw - PI * .5f : 0);
           const vec2 p = f.p + vec2{cosf(a), sinf(a)} * r;
@@ -1445,7 +1446,9 @@ struct Town {
           found = true;
           break;
         }
+      if (!found && inRoad && f.kind != TownTile::FX_POLE && f.kind != TownTile::FX_POLELAMP) gone.push_back(&f - t.fixed.data());
     }
+    for (; !gone.empty(); gone.pop_back()) t.fixed.erase(t.fixed.begin() + gone.back());
   }
   vec2 wireEnd(vec2 p) const {
     for (auto &q : get(ix(p.x), iz(p.y)).movedPole)
