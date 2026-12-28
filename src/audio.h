@@ -1970,7 +1970,7 @@ struct Noises : Foley {
   }
   std::vector<Wave> get(int kind) {
     if (kind >= SX_BUZZ && kind <= SX_TAP) return {handsetSound(kind)};
-    if (kind >= SX_ROBIN) return town(kind);
+    if (kind >= SX_ROBIN && kind != SX_STEP_STAIR) return town(kind);
     std::vector<Wave> o = city(kind);
     return o.empty() ? make(kind) : o;
   }
