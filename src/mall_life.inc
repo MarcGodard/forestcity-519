@@ -42,8 +42,13 @@
       }
       if (n.mode == M_FLEE || n.dread > 0 || n.mode == M_COWER) quietUntil = gTime + 22;
       bool here = fabsf(n.p.y - a->o.y) < 3.2f;
-      if (n.mall == GUARD) guards += here;
-      else if ((visiting->libraryRoom(n.p) ? !library : !walking || (!open && n.mall != CUSTOMER && !(coffee && n.mall == SERVER))) && !(games && visiting->gamesRoom(n.p)) && !(cinema && visiting->cinemaRoom(n.p)) && up(n) && !upset(n)) {
+      if (n.mall == GUARD) {
+        guards += here;
+        continue;
+      }
+      bool closed = visiting->libraryRoom(n.p) ? !library : !walking || (!open && n.mall != CUSTOMER && !(coffee && n.mall == SERVER));
+      if (visiting->seed == 37261 && visiting->privateArea(n.p)) closed = true;
+      if (closed && !(games && visiting->gamesRoom(n.p)) && !(cinema && visiting->cinemaRoom(n.p)) && up(n) && !upset(n)) {
         if (!seen(n.p)) {
           drop(i);
           continue;
@@ -205,6 +210,7 @@
       }
     }
     int want = p.quiet ? (open ? (p.rise ? 4 : 8) : 2) : (open || late) ? (seats > 15 ? 16 : 27) : 7;
+    if (p.seed == 37261) want = open ? 3 : 1;
     for (int j = 0; room > 0 && shoppers < want && j < (now ? 260 : 34); j++) {
       vec3 pt = vec3{me.x, a->o.y, me.z} + yawDir(r.r(0, TAU)) * r.r(3, 43);
       vec3 along = yawDir(r.r(0, TAU));

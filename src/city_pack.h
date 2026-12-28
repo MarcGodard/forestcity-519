@@ -275,6 +275,7 @@ struct TownTile {
 };
 
 #include "highway.h"
+#include "plaza_shops.h"
 struct Town {
   static constexpr float T = 256;
   using Shop = TownHouse::Shop;
@@ -285,6 +286,7 @@ struct Town {
   vec3 spawn;
   float spawnYaw = 0;
   std::vector<std::string> str;
+  std::vector<Plaza> plazas;
   struct Node {
     vec3 p;
     bool signal;
@@ -534,6 +536,7 @@ struct Town {
     spawn.z = in.g<float>();
     str.resize(in.g<uint32_t>());
     for (auto &s : str) s = in.s();
+    plazas = Plaza::survey(file, str);
     fronts.clear();
     styles.clear();
     for (size_t a = 0; (a = look.find("\nstyle=", a)) != std::string::npos; a++) {  // style=name|key=value;key=value;
@@ -951,6 +954,8 @@ struct Town {
   const char *text(int i) const { return str[i].c_str(); }
   // Shops of a wall get a bay each, as near where they are mapped as the others let them, those with a known front before the rest. Done once: walls, doors and the map go by the same x.
   void settle(TownHouse &h) const {
+    if (h.kind == TB_STORE || h.kind == TB_ROW)
+      for (auto &p : plazas) if (p.place(h)) return;
     if (h.kind == TB_CIVIC || h.kind == TB_STATION) return;
     const int c = (int)h.p.size();
     const bool own = looks[h.look].has("own");  // cut to the width of its front

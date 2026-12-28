@@ -35,7 +35,7 @@ struct Bank {
       vec3 pos = gTown.up({q.x, 1, q.z});
       if (auto m = Mall::nearby({q.x, q.z}))
         for (auto &c : m->counters)
-          if (c.sells == 'm' && c.hours == Mall::SHOP && !strcmp(c.name, q.name)) pos = c.p + c.out * 1.4f;
+          if (c.sells == 'm' && (c.hours == Mall::SHOP || c.hours == Mall::BRANCH) && !strcmp(c.name, q.name)) pos = c.p + c.out * 1.4f;
       chart.fixed.push_back({pos + vec3{0, 1, 0}, Shopping::GOLD, BI_BANK, false, q.name});
     }
   }

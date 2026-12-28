@@ -2917,10 +2917,14 @@
   }
 #include "kit_plazas.inc"
   void townBuilding(const TownHouse &h, bool fine) {
-    if (townArgyle(h, fine)) return;
+    if (townArgyle(h, fine) || townPlaza(h, fine)) return;
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) shopLawn(h);
     if (h.plan.style) return townStyled(h, fine);
-    if (h.kind != TB_POLICE && townKnown(h, fine)) return h.kind == TB_HOUSE ? void() : shopBoards(h, 3.25f);
+    if (h.kind != TB_POLICE && townKnown(h, fine)) {
+      if (h.kind != TB_HOUSE) shopBoards(h, 3.25f);
+      if (h.kind == TB_ROW) citiSouth(h, fine);
+      return;
+    }
     if (h.kind == TB_POLICE) return townPolice(h, fine);
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) return h.kind == TB_SHED ? homeShed(h, fine) : townHouse(h, fine);
     if (h.kind != TB_CANOPY) {

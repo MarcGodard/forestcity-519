@@ -64,3 +64,13 @@
     return k.get("rows");
   }
 #include "kit_argyle.inc"
+#include "kit_sherwood.inc"
+  bool townPlaza(const TownHouse &h, bool fine) {
+    if (h.kind != TB_STORE && h.kind != TB_ROW) return false;
+    for (auto &p : gTown.plazas) {
+      if (!p.fits(h) || h.shop.size() != p.front.size()) continue;
+      townSherwood(h, p, fine);
+      return true;
+    }
+    return false;
+  }

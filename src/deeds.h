@@ -275,7 +275,7 @@ struct Deeds {
     ladyT = std::max(0.f, ladyT - dt);
     if (!ladySt) {
       const bool late = gEnv.hour < 8 || gEnv.hour > 20.5f || gEnv.rain > .5f;  // the first one is out whatever the hour: he is to meet her early on
-      if (ladyT > 0 || hero.riding() || hero.heat > 0 || (late && gear.has(Gear::ROSE))) return;
+      if (ladyT > 0 || hero.riding() || hero.heat > 0 || (late && gear.has(Gear::ROSE)) || W.mallAt(hero.p)) return;
       ladyT = 4;
       return seat();
     }

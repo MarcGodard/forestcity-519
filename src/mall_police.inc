@@ -68,7 +68,7 @@ void Police::mallWatch(float dt) {
         n.sayT = 3.2f;
         n.aloud = false;
         gDash.hint("Walk up to an exit. The doors open from inside.", 5);
-      } else if (gTime - guardTime > 12 && guardIdle > 9) {
+      } else if (gTime - guardTime > 75 || (gTime - guardTime > 12 && guardIdle > 9)) {
         crime(.35f, 1, hero.p, true);
         guardTime = gTime;
         n.say = "Control, I need an officer here.";

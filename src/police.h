@@ -128,7 +128,7 @@ struct Police {
   void hear();
   void watch(float dt);
   const Mall *responding = nullptr;
-  float arrival = 0, mallDamage = 0, guardTime = 0, guardIdle = 0, guardCheck = 0, mallTrouble = 0;
+  float arrival = 0, mallDamage = 0, guardTime = 0, guardCheck = 0, guardIdle = 0, mallTrouble = 0;
   float mallWalkTime = 0;
   int approaches = 0;
   std::vector<vec3> mallRoute[LAW_N];

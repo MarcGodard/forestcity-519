@@ -5,7 +5,11 @@
     const Finish white = insideMall(0xebeef2, .042f), blue = insideMall(0xc3def8, 0, .74f);
     for (float s : {-1.f, 1.f}) {
       m.st = white;
-      m.box({s * a, (under + p.roof) * .5f, 0}, {.1f, (p.roof - under) * .5f, b});
+      float lo = -b, hi = b;
+      // The long galleries open onto the octagon at Citi Plaza.
+      if (sky.type == 6) lo = 5.35f - sky.at.y;
+      if (p.seed == 37261 && sky.type == 5 && sky.at.x * s < 0) hi = -3.61f;
+      m.box({s * a, (under + p.roof) * .5f, (lo + hi) * .5f}, {.1f, (p.roof - under) * .5f, (hi - lo) * .5f});
       m.box({0, (under + p.roof) * .5f, s * b}, {a, (p.roof - under) * .5f, .1f});
     }
     const Finish glassTop = S(0x58737d, M_METAL, .22f, 0, .51f), railTop = S(0x535b5c, M_METAL, .52f);
@@ -16,8 +20,9 @@
       solid(SOL_WEDGE, o, {span, 0, width}, p.yaw + sky.turn + (z < 0 ? PI / 2 : -PI / 2),
             o.y, o.y + low, o.y + high, SF_METAL);
     };
+    if (sky.type == 6) return citiLantern(m, a, b, p.roof, fine);
     if (sky.type == 5) {
-      const Finish steel = insideMall(0x48788b, .044f);
+      const Finish steel = p.seed == 37261 ? white : insideMall(0x48788b, .044f);
       int bays = int(ceilf(a * 1.6f)), rows = int(ceilf(b * 1.24f));
       for (float z : {-b, b}) {
         vec3 l{-a, p.roof, z}, r{a, p.roof, z}, u{-a, p.roof + sky.rise, 0}, v{a, u.y, 0};
@@ -178,13 +183,14 @@
         uint32_t start = (uint32_t)mesh.v.size();
         for (size_t i = 0; i < part.size(); i++) {
           vec2 pt = part[below ? i : part.size() - 1 - i];
-          m.vert({pt.x, y, pt.y}, {0, below ? -1.f : 1.f, 0}, pt);
+          m.vert({pt.x, y, pt.y}, {0, below ? -1.f : 1.f, 0}, p.seed == 37261 && !y ? pt * 1.7f : pt);
           if (i > 1) m.tri(start, start + (uint32_t)i - 1, start + (uint32_t)i);
         }
       }
     };
     Finish stone = p.seed == 15344 ? insideMall(0xe3d8c8, 0, .21f) : insideMall(0xded9ce, 0, .2f);
     if (p.seed == 50885) stone = insideMall(0x9d826e, 0, .28f);
+    if (p.seed == 37261) stone = insideMall(0xb1a590, 0, .2f);
     if (fine && !p.rise) faces(0, stone, false);
     if (p.above)
       for (auto &g : p.galleries) {

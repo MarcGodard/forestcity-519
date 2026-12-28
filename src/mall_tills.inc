@@ -77,7 +77,7 @@
         case 'c': sells = has("OUTDOORS") ? 's' : 'w'; break;
         case 'h': sells = 'i'; break;
         case 'n': if (salon(name)) sells = 'h'; break;
-        case 'g': if (has("VARIETY")) sells = 'l'; break;
+        case 'g': if (has("VARIETY")) sells = 'l'; else if (has("LOONIE LANE")) sells = 'g'; break;
         case 'x': sells = 'p'; break;
         case 'o':
           if (has("BANK") || has("TRUST") || has("SAVINGS")) sells = 'm';

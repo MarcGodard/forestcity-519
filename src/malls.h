@@ -1,7 +1,7 @@
 // Plans are in the units and orientation of the survey. Everything standing in
 // the city, including the furniture, uses ordinary world metres.
 struct Mall {
-  enum Hours { SHOP, HALL, NORTH, GAMES, GAMES_DOOR, GAMES_LINK, CINEMA, CINEMA_DOOR, CINEMA_LINK, COFFEE, LIBRARY, HOURS };
+  enum Hours { SHOP, HALL, NORTH, GAMES, GAMES_DOOR, GAMES_LINK, CINEMA, CINEMA_DOOR, CINEMA_LINK, COFFEE, LIBRARY, BOOKS, BRANCH, HOURS };
   struct Door {
     vec2 at;
     float width;
@@ -104,6 +104,10 @@ struct Mall {
     vec3 d = p - world(origin);
     float x = origin.x + dot(d, xdir(X, {1, 0, 0})) / scale;
     float z = origin.y + dot(d, xdir(X, {0, 0, 1})) / scale;
+    if (seed == 37261) {
+      if (x > 18 && x < 29 && z < -6 && !open(BOOKS)) return true;
+      if (x > 40 && z > 6 && z > 6 + (x - 46) * (17.f / 19) && x < 65 && !open(BRANCH)) return true;
+    }
     for (auto &q : staffRooms)
       if (x > q.a.x && x < q.b.x && z > q.a.y && z < q.b.y) return true;
     return false;
@@ -143,6 +147,13 @@ struct Mall {
   bool open(int which = SHOP, int later = 0) const {  // later: minutes from now
     int date = gEnv.day, now = int(gEnv.hour * 60) + later;
     int before = which == HALL ? 120 : 0, after = which == HALL ? 45 : 0;  // halls outlast shops, or a customer at the till turns intruder on the minute
+    if (seed == 37261) {
+      int day = Env::weekday(date);
+      if (Week::holiday(date)) return false;
+      if (which == BOOKS) return day && now >= 600 && now < (day == 6 ? 960 : 1020);
+      if (which == BRANCH) return day && day < 6 && now >= 570 && now < 1020;
+      before = 0;
+    }
     if (seed == 50885) {
       int y, m, d;
       Env::dateOf(date, y, m, d);
@@ -202,6 +213,7 @@ struct Mall {
   static const Mall &white();
   static const Mall &west();
   static const Mall &cherry();
+  static const Mall &citi();
   static const Mall &mason();
   static const Mall &masonUpper();
   mat4 gamesFrame() const { return along({411, 776}, {463, 828}); }
@@ -226,6 +238,7 @@ struct Mall {
     if (fabsf(pt.x - 2040) < 245 && fabsf(pt.y - 5809) < 245 && gTown.file == "london-on") return &white();
     if (fabsf(pt.x + 2368) < 240 && fabsf(pt.y + 4695) < 240 && gTown.file == "london-on") return &mason();
     if (fabsf(pt.x + 3478) < 205 && fabsf(pt.y - 3927) < 175 && gTown.file == "london-on") return &west();
+    if (fabsf(pt.x - 303) < 114 && fabsf(pt.y + 16) < 80 && gTown.file == "london-on") return &citi();
     if (fabsf(pt.x + 2076) < 165 && fabsf(pt.y + 756) < 115 && gTown.file == "london-on") return &cherry();
     return nullptr;
   }
@@ -308,3 +321,4 @@ struct Mall {
 #include "mall_mason.inc"
 #include "mall_west.inc"
 #include "mall_cherry.inc"
+#include "mall_citi.inc"
