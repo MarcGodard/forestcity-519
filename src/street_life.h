@@ -1749,6 +1749,7 @@ struct Life {
     uint32_t tone = 0;  // and how high he has it
     bool aloud = false;  // what he says can be heard
     int8_t feel = 0;     // Life::mood of his last words
+    bool other = false;  // lines: about somebody else, not the player
     int pal = -1, mode = M_WALK, act = AC_NONE, lk = -1, link = -1, next = -1, mate = -1, site = -1, post = -1, car = -1, hold = HD_NONE, kit = 0, by = 0,
         pose = PK_NONE;
     int mall = 0, seatProp = -1;
@@ -2727,10 +2728,12 @@ struct Life {
     n.voice = voices_().pick(n.look.fem, n.look.age, sat((lum - .2f) / .5f), n.tone);
   }
   static void aloud(const Npc &n, int clip, float vol) { snd.voice(clip, n.p + vec3{0, 1.6f, 0}, vol, .95f + .1f * (n.tone % 101) / 100.f, (uint32_t)n.id + 1); }
-  void shout(Npc &n, float vol) {
-    if (n.sayT > 0 && (n.aloud || n.feel > 0)) return;  // he is saying something, or has nothing against him
+  void shout(Npc &n, float vol, bool him = false) {  // him: at the player, so by his karma
+    if (n.aloud && n.sayT > 0) return;  // he is saying something
+    const int feel = him ? mood() : 0;
+    if (feel > 0 || (him && n.sayT > 0 && n.feel > 0)) return;
     voiced(n);
-    if (const int c = voices_().on() ? voices_().find(n.voice, r.chance(.5f) ? "Hey! Watch it!" : "Whoa, whoa, whoa!") : -1; c >= 0)
+    if (const int c = voices_().on() ? voices_().find(n.voice, feel < 0 || (!(him && gTown.on) && r.chance(.5f)) ? "Hey! Watch it!" : "Whoa, whoa, whoa!") : -1; c >= 0)
       aloud(n, c, std::min(1.f, vol * 2));
     else
       noiseAt(SX_SHOUT, n.p, vol, n.look.fem ? r.r(1.45f, 1.7f) : r.r(.85f, 1.05f));
@@ -3039,7 +3042,7 @@ struct Life {
           for (auto &n : folk())
             if (up(n) && !upset(n) && len(n.p - e.p) < 9 && ++c < 5) {
               startle(n, e.p, len(n.p - e.p) < 5 ? .6f : .2f);
-              if (n.link >= 0 && at(n.link).kind == WalkNet::CROSS && r.chance(.3f)) speak(n, L_HORN);
+              if (n.link >= 0 && at(n.link).kind == WalkNet::CROSS && r.chance(.3f)) speak(n, L_HORN, false, e.by == DR_PLAYER);
             }
           break;
         }
@@ -3115,7 +3118,7 @@ struct Life {
       n.stun = .5f;
       n.react = 1;
       speak(n, L_DODGE, false, e.by == 0);
-      shout(n, .3f);
+      shout(n, .3f, e.by == 0);
       if (!upset(n)) {
         n.dread = .4f;
         n.from = c->p;
@@ -3459,7 +3462,7 @@ struct Life {
           n.act = AC_NONE;
           n.slide = n.dir * 1.2f;
           speak(n, L_DODGE, true, by == DR_PLAYER);
-          shout(n, .4f);
+          shout(n, .4f, by == DR_PLAYER);
           if (by == DR_PLAYER) gEvents.push(EV_PED_SCARED, n.p, v, i, 0);
         } else if (wild && t < 1.5f && n.cool <= 0 && len(c.v) > 4) {
           vec3 out = rt * (fabsf(o) > .1f ? sgn(o) : 1.f);
@@ -3470,12 +3473,12 @@ struct Life {
           if (W.ray(n.p + vec3{0, .8f, 0}, out, 1.6f, true) > 1.3f && W.ground(n.p.x + out.x, n.p.z + out.z, n.p.y + .4f).y > n.p.y - .4f)
             n.slide = out * clampf((w + .9f - fabsf(o)) * 3.4f, 1.f, 5.5f);
           if (r.chance(.5f)) speak(n, L_DODGE, false, by == DR_PLAYER);
-          if (r.chance(.4f)) shout(n, .3f);
+          if (r.chance(.4f)) shout(n, .3f, by == DR_PLAYER);
           if (c.p.y > n.p.y - .05f && r.chance(.6f)) {
             n.dread = .5f;
             n.from = c.p;
             n.fuss = 5;
-            n.lines = &L_DODGE;
+            n.lines = &L_DODGE, n.other = by != DR_PLAYER;
           }
         }
       }
@@ -3819,7 +3822,7 @@ struct Life {
     if (n.dread > 0 && (n.dread -= dt) <= 0 && up(n) && !upset(n)) {
       const Lines *l = n.lines;
       flee(i, n.from, n.fuss);
-      if (r.chance(.5f)) speak(n, l ? *l : L_FLEE);
+      if (r.chance(.5f)) speak(n, l ? *l : L_FLEE, false, !n.other);
       if (r.chance(.3f)) shout(n, .35f);
     }
     if (slot_ && (tick + i) % 12 == 0 && d < 14 && hero.aim > .3f && up(n) && !upset(n) && hero.weapon >= WP_PISTOL && !hero.dead &&
@@ -4219,7 +4222,7 @@ struct Life {
         n.cool = 1.7f;
         look(n, me, 3);
         speak(n, L_NEAR);
-        shout(n, .2f);
+        shout(n, .2f, true);
       }
     }  // hops off the ledge before the board arrives
     if (!bailed && level && fast && n.stun <= 0 && n.mode != M_SIT && n.mode != M_DIVE && n.mode != M_FIGHT && spd > 2.4f && d < 9) {
@@ -4243,7 +4246,7 @@ struct Life {
         if (n.mode == M_GO || n.mode == M_ACT) resume(n);
         if (r.chance(.65f)) {
           speak(n, L_NEAR);
-          shout(n, .22f);
+          shout(n, .22f, true);
         }
       }
     }
@@ -4256,7 +4259,7 @@ struct Life {
       if (n.mode != M_SIT) n.slide = norm(sd + norm(to + sd * .01f) * .7f) * std::min(4.8f, 2.6f + spd * .28f);
       if (n.mode == M_GO || n.mode == M_ACT) resume(n);
       speak(n, L_BUMP, true);
-      shout(n, .34f);
+      shout(n, .34f, true);
     }
 
     // ---- move
