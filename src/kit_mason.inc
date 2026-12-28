@@ -62,8 +62,9 @@
       m.st = light;
       m.box({0, 4.627f, side * 6.14f}, {10.9f, .018f, .03f});
     }
-    for (vec2 pt : {vec2{755, 425}, {770, 440}, {806, 374}, {821, 389}})
-      mallAmenity(p, pt, -PI / 4, 0);
+    // Keep the cross aisle between the escalators and the end tables clear.
+    for (vec2 pt : {vec2{760, 407}, {787, 380}, {789, 434}, {816, 407}})
+      mallAmenity(p, pt, pt.x + pt.y < 1195 ? -PI / 4 : PI * .75f, 0);
     // Tray return at the closed end of the room.
     m.X = p.along({819, 325}, {844, 350});
     m.st = quartz;
