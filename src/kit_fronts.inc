@@ -580,6 +580,25 @@
       m.st = S(0x979291, M_METAL, .53f);
       for (float a : {-1.f, 1.f}) for (float b : {-1.f, 1.f})
         strip(m, {x + a * .77f, y, .25f}, {x, y + b * .77f, .25f}, {0, 0, 1}, .017f);
+      if (fine) {
+        // A profile in relief with waves of hair on the bronze diamond.
+        const auto line = [&](vec2 a, vec2 b) {
+          strip(m, {x + a.x, y + a.y, .264f}, {x + b.x, y + b.y, .264f}, {0, 0, 1}, .024f);
+        };
+        const vec2 outline[] = {{-.21f, .48f}, {-.24f, .27f}, {-.42f, .11f}, {-.34f, .08f},
+                                {-.35f, -.05f}, {-.28f, -.16f}, {-.11f, -.17f}, {-.22f, -.44f}};
+        for (int j = 1; j < 8; ++j) line(outline[j - 1], outline[j]);
+        line({-.17f, .21f}, {-.06f, .17f});
+        line({-.11f, -.17f}, {.08f, -.07f});
+        for (int j = 0; j < 4; ++j) {
+          const float start = .54f - j * .15f, end = -.56f + j * .15f;
+          const auto wave = [&](int i) {
+            const float t = i / 16.f;
+            return vec2{.08f + j * .145f + .04f * sinf(t * 5 * PI), lerp(start, end, t)};
+          };
+          for (int i = 0; i < 16; ++i) line(wave(i), wave(i + 1));
+        }
+      }
       m.st = S(0x55555a, M_METAL, .6f);
       m.bbox({0, top - .14f, -.32f}, {w, top, .08f}, 16);
       return;
