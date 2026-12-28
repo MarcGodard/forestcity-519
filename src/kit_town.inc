@@ -2917,7 +2917,12 @@
   }
   void townBuilding(const TownHouse &h, bool fine) {
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) shopLawn(h);
-    if (h.plan.style) return townStyled(h, fine);
+    if (h.plan.style) {
+      mesh.house.push_back(h.p[h.main]), mesh.now = (uint16_t)mesh.house.size();
+      townStyled(h, fine);
+      mesh.now = 0;
+      return;
+    }
     if (h.kind != TB_POLICE && townKnown(h, fine)) return h.kind == TB_HOUSE ? void() : shopBoards(h, 3.25f);
     if (h.kind == TB_POLICE) return townPolice(h, fine);
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) return h.kind == TB_SHED ? homeShed(h, fine) : townHouse(h, fine);

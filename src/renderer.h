@@ -51,6 +51,7 @@ struct Vtx {
   uint8_t c[4];
   uint8_t m[4];
   uint8_t lod = 0;  // 1: only in the finest level, 2: only in the coarser ones, whole. See cook()
+  uint16_t house = 0;  // of Mesh::house, from 1 on
 };  // m = material, roughness, emissive, parameter
 struct Finish {
   vec3 col{.8f, .8f, .8f};
@@ -60,9 +61,12 @@ struct Finish {
 struct Mesh {
   std::vector<Vtx> v;
   std::vector<uint32_t> i;
+  std::vector<vec2> house;  // where each stands that changes between near and far as one (Vtx::lod)
+  uint16_t now = 0;         // the one being built
   void clear() {
     v.clear();
     i.clear();
+    house.clear(), now = 0;
   }
 };
 struct Ring {
@@ -105,6 +109,7 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
     v.m[2] = b8(st.emis);
     v.m[3] = b8(st.param);
     v.lod = lod;
+    v.house = out->now;
     out->v.push_back(v);
     return (uint32_t)out->v.size() - 1;
   }
@@ -2119,6 +2124,7 @@ struct Chunk {
   vec3 c, h;
   uint32_t first[LODS], n[LODS];
   Fam fam;
+  vec3 at, reach;  // the box its level goes by: with houses in it that of all families in the cell, so that wall, door and glass change together
 };  // centre, half size, index range of each level
 struct Cooked {
   std::vector<GVtx> v;
@@ -2223,7 +2229,9 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
   for (size_t t = 0; t < nt; t++) {
     const Vtx &a = m.v[m.i[t * 3]];
     if (a.lod == 2 && !levels) continue;
-    key.push_back((uint64_t)((uint32_t)famOf(a.m[0]) << 20 | (grain > 0 ? cell(a.p.x) << 10 | cell(a.p.z) : 0)) << 32 | (a.lod == 2 ? COARSE : 0) | (uint32_t)t);
+    // Each cell picks its level by itself. With a wall in one and what stands for it from afar in the next, both were gone at some distances.
+    const vec2 at = a.lod && a.house ? m.house[a.house - 1] : vec2{a.p.x, a.p.z};
+    key.push_back((uint64_t)((uint32_t)famOf(a.m[0]) << 20 | (grain > 0 ? cell(at.x) << 10 | cell(at.y) : 0)) << 32 | (a.lod == 2 ? COARSE : 0) | (uint32_t)t);
   }
   nt = key.size();
   o.i.resize(nt * 3);
@@ -2237,8 +2245,10 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
     for (uint64_t k : key) t[at[k >> 52]++] = k;
     key.swap(t);
   }
+  std::vector<std::pair<uint32_t, size_t>> homes;  // cell, part
   for (size_t t = 0; t < nt;) {
     size_t e = t, fine = 0;
+    bool home = false;
     uint64_t k0 = key[t] >> 32;
     vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
     Chunk c{};
@@ -2246,6 +2256,7 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
       const uint32_t *w = &m.i[(size_t)((uint32_t)key[e] & ~COARSE) * 3];
       fine += !((uint32_t)key[e] & COARSE);
       const Vtx &va = m.v[w[0]], &vb = m.v[w[1]], &vc = m.v[w[2]];
+      home |= va.lod && va.house;
       bool rev = lod && dot(cross(vb.p - va.p, vc.p - va.p), va.n + vb.n + vc.n) < 0;
       for (int j = 0; j < 3; j++) {
         uint32_t q = o.i[e * 3 + j] = w[rev ? 2 - j : j];
@@ -2257,6 +2268,8 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
     c.c = (lo + hi) * .5f;
     c.h = (hi - lo) * .5f;
     c.fam = (Fam)(k0 >> 20);
+    c.at = c.c, c.reach = c.h;
+    if (home) homes.push_back({(uint32_t)(k0 & 0xfffff), o.ch.size()});
     for (int l = 0; l < LODS; l++) {
       c.first[l] = (uint32_t)t * 3;
       c.n[l] = (uint32_t)(l ? e - t : fine) * 3;
@@ -2265,6 +2278,16 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
     o.lo = {std::min(lo.x, o.lo.x), std::min(lo.y, o.lo.y), std::min(lo.z, o.lo.z)};
     o.hi = {std::max(hi.x, o.hi.x), std::max(hi.y, o.hi.y), std::max(hi.z, o.hi.z)};
     t = e;
+  }
+  std::sort(homes.begin(), homes.end());
+  for (size_t a = 0, b; a < homes.size(); a = b) {
+    vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+    for (b = a; b < homes.size() && homes[b].first == homes[a].first; b++) {
+      const Chunk &c = o.ch[homes[b].second];
+      const vec3 p = c.c - c.h, q = c.c + c.h;
+      lo = {std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)}, hi = {std::max(hi.x, q.x), std::max(hi.y, q.y), std::max(hi.z, q.z)};
+    }
+    for (size_t k = a; k < b; k++) o.ch[homes[k].second].at = (lo + hi) * .5f, o.ch[homes[k].second].reach = (hi - lo) * .5f;
   }
   for (size_t t = 0; t < nt && lod; t++) {
     const Vtx &a = m.v[o.i[t * 3]], &b = m.v[o.i[t * 3 + 1]], &c = m.v[o.i[t * 3 + 2]];
@@ -2368,6 +2391,7 @@ static void brew(const Mesh &m, Cooked &o) {
       Chunk c{};
       c.c = (o.lo + o.hi) * .5f;
       c.h = (o.hi - o.lo) * .5f;
+      c.at = c.c, c.reach = c.h;
       c.fam = (Fam)f;
       for (int l = 0; l < LODS; l++) {
         c.first[l] = at[f];
@@ -4031,7 +4055,7 @@ struct Renderer : Targets {
       if (!m->n || cu.out(m->c, m->h) || (maxD < 1e8f && gap(m->c, m->h) > maxD) || (veil && veil->hides(m->c, m->h))) continue;
       for (auto &q : m->ch) {
         if (m->ch.size() > 1 && (cu.out(q.c, q.h) || (veil && veil->hides(q.c, q.h)))) continue;
-        int l = level(std::max(fine, small * gap(q.c, q.h)));
+        int l = level(std::max(fine, small * gap(q.at, q.reach)));
         uint32_t n = q.n[l], at = q.first[l];
         if (!n) continue;
         auto &r = runs[q.fam];
