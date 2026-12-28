@@ -167,7 +167,7 @@
       m.st = S(0x8a9092, M_METAL, .5f);
       m.tube({{0, 6.9f, 0}, {.8f, 7.6f, 0}, {1.9f, 7.8f, 0}}, .035f, 6);
       m.box({2.2f, 7.8f, 0}, {.36f, .07f, .15f});
-      m.st = S(0xffd8a0, M_GLOW, .5f, .5f);
+      m.st = streetLampGlass(.5f, 0xffd8a0);
       m.box({2.24f, 7.72f, 0}, {.26f, .02f, .1f});
       emit.push_back({6, xform(m.X, {2.24f, 7.7f, 0})});
     }

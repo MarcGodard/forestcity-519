@@ -2453,6 +2453,10 @@
       const vec3 rr{(b.x - a.x) / w, 0, (b.y - a.y) / w};
       MB m = facade({a.x, CURB, a.y}, rr, cross(rr, vec3{0, 1, 0}));
       const std::vector<int> own = h.kind == TB_CIVIC || h.kind == TB_STATION ? std::vector<int>() : shopsOn(h, (2 * n - 2 - i) % n);
+      if (row && look.is("entrance", "mill") && w > 18 && rr.x < -.85f && rr.z > .2f) {
+        millEntrance(m, w, total, fine);
+        continue;
+      }
       const bool front = l.face[i] >= FC_STREET, low = h.kind == TB_STORE || plain;
       const auto whole = [&](int i) { return !rowed(i) && (low || !l.floors); };  // one floor: shop and wall are one
       const TownLook *const alone = low && own.size() == 1 && w > 17 ? gTown.style(place(a, b), (a + b) * .5f, h.shop[own[0]].name * 7919u + h.seed) : nullptr;

@@ -595,7 +595,7 @@
       m.st = S(0x1f2a26, M_METAL, .5f, 0, .2f);
       if (!nr) {
         m.cyl(p, p + vec3{0, h - .5f, 0}, .09f, .06f, 3, false);
-        m.st = lit(0xffe6b8, .35f);
+        m.st = streetLampGlass(.35f, 0xffe6b8);
         m.cyl(p + vec3{0, h - .5f, 0}, p + vec3{0, h, 0}, .13f, .19f, 4, false);
         return;
       }
@@ -603,7 +603,7 @@
       m.cyl(p, p + vec3{0, .55f, 0}, .19f, .12f, sg, false);
       m.cyl(p + vec3{0, .55f, 0}, p + vec3{0, h - .65f, 0}, .065f, .05f, sg, false);
       m.cyl(p + vec3{0, h - .65f, 0}, p + vec3{0, h - .5f, 0}, .06f, .15f, sg, false);
-      m.st = lit(0xffe6b8, .35f);
+      m.st = streetLampGlass(.35f, 0xffe6b8);
       m.cyl(p + vec3{0, h - .5f, 0}, p + vec3{0, h - .08f, 0}, .13f, .19f, sg, false);
       m.st = S(0x1f2a26, M_METAL, .5f, 0, .2f);
       m.cyl(p + vec3{0, h - .08f, 0}, p + vec3{0, h + .12f, 0}, .22f, .06f, sg);

@@ -763,7 +763,7 @@
     vec3 o3{out.x, 0, out.y}, tip = vec3{0, 9.0f, 0} + o3 * 2.1f;
     m.cyl({0, 8.3f, 0}, tip, .04f, .032f, 7, false);
     m.roundBox(tip + o3 * .3f - vec3{0, .03f, 0}, {.32f, .08f, .32f}, .05f);
-    m.st = S(0xffd9a0, M_GLOW, .5f, .5f);
+    m.st = streetLampGlass(.5f, 0xffd9a0);
     m.box(tip + o3 * .3f - vec3{0, .12f, 0}, {.22f, .02f, .22f});
     const Junction &j = gMap.node[c.node];
     int st = (int)roundf(47 - j.p.z / ST_P), av = (int)roundf((j.p.x - AV_X0) / AV_P);
@@ -1541,12 +1541,14 @@
       const int trade = s->trade | 32;
       // The first slot after the four sets of fourteen interiors is an artist's studio.
       if (k && k->has("studio")) return 112 * 25.2f;
+      if (k && k->has("camping")) return 113 * 25.2f;
       // Banks share a trade with other services. Clinics share one with pharmacies.
       if ((k && k->has("lobby")) ||
           (trade == 'o' && says({" BANK", "BANK OF ", "VERSABANK", "CREDIT UNION", "CREDIT CO.", " TRUST", "OFFICE", "FINANCIAL", "INSURANCE", "ACCOUNTANT", "REAL ESTATE"})) ||
           (trade == 'o' && !strcmp(gTown.text(s->name), "BANK")) ||
           (trade == 's' && says({"HEARING CLINIC"})))
         room = LOBBY;
+      else if (k && k->has("dining")) room = TABLES;
       else if (k && k->has("books")) room = BOOKS;
       else if (says({"LIQUIDATION"})) room = DISPLAY;
       else switch (trade) {
@@ -1578,6 +1580,7 @@
     // Reserve slot 11 for the door of room 3, with the same view but no display shelf.
     if (u < 56 * 25.2f) return u;
     const int room = (int)(u / 25.2f) % 14;
+    if ((int)(u / 25.2f) == 113) return u + 25.2f;  // camping goods stay in the windows
     if (room == 13) return u - 4 * 25.2f;  // ordinary store behind the doors, no goods on the threshold
     return room == 3 ? u + 8 * 25.2f : u;
   }
