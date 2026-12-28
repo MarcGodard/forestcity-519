@@ -917,7 +917,10 @@ struct Ink {
     if ((pine = gTown.on)) PAPER = 0xf4f8f6, CAB = 0xa8debf;
   }
   void brush(float x, float y, float w, float h, vec4 c, float seed = .3f, float dry = .92f) {
-    if (pine) return box(x + 22, y, std::max(0.f, (w - 44) * std::min(1.f, dry / .97f)), h, 5, c);  // a clean plate, as far from the text at one end as at the other
+    if (pine) {  // clean plate, as far from text at one end as at other. Fades in whole: one growing from the left let its words hang out
+      c.w *= sat(dry / .97f);
+      return box(x + 22, y, w - 44, h, 5, c);
+    }
     local(6, x + w * .5f, y + h * .5f, w * .5f, h * .5f, 1, w * .5f * tf.k, h * .5f * tf.k, 0, dry, seed, c, c, c);
   }  // one stroke of a wide dry brush, left to right
   void spray(float x, float y, float r, vec4 c, float seed = .1f) { local(7, x, y, r, r, 0, r * tf.k, 0, 0, 0, seed, c, c, c); }

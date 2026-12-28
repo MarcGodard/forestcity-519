@@ -1087,6 +1087,7 @@ struct Net {
       if (o.inside && noCabin(o.veh.kind)) continue;
       drawPerson(b, o.sk, g.plain ? wintered(g.look, g.shorn) : g.look, lodFor(L));
       if (!o.inside && L < 90) player.drawItem(o.sk, o.item, o.aim);
+      if (!o.item && L < 25) HandsetWorld::guest(b, o.sk, o.mode == PM_CAR);
       if (o.inside && VEH[o.veh.kind].cls != VC_CAR && o.veh.kind != VK_BMX) drawHelmet(o.sk, o.veh.col, L > 14);
     }
   }
@@ -1111,7 +1112,7 @@ struct Net {
   void talk() const {  // the last lines, over the map in the corner
     if (!on()) return;
     float y = ink.H - 250 - hud.gps;
-    if (typing) {
+    if (typing && to.empty()) {
       const std::string s = "Say: " + typed + (fmod(clock, 1) < .5 ? "_" : "");
       const float w = std::max(320.f, ink.width(FN_BODY, 18, s) + 28);
       ink.plate(20, y - 16, w, 32, .8f, 6);

@@ -4432,7 +4432,6 @@ struct BusLook {  // of a bus that runs by the timetable, by its number: kept a 
 static std::unordered_map<uint32_t, BusLook> gBusLook;
 static uint32_t gRideGen = 0;  // the bus he rides
 static bool gRideOut = false;  // its doors are open for him
-static bool gRideList = false;  // on board: the list of stops has the keys
 static bool gBusOffer = false;  // a bus stands there with open doors and he can get on
 static vec3 riderAt(int s) {  // hips of who sits on seat s of a town's bus: the front ones two by two on either side, then the rear ones two steps up
   const float side = s & 1 ? 1.f : -1.f, in = s >> 1 & 1 ? .20f : -.20f;
@@ -5703,6 +5702,7 @@ static const int HOUSE_N = 40;
 struct Snap {
   float t = 0, hour = 17, rail = 17;  // rail: the hour trains go by, see Env
   Skel sk;
+  float phoneLift = 0, phoneFold = 0;
   vec3 boardP;
   quat boardQ;
   vec3 pos, vel, up{0, 1, 0};
@@ -5738,6 +5738,8 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
   o.up = norm(lerp(a.up, b.up, t));
   o.heading = lerpAng(a.heading, b.heading, t);
   o.shake = lerp(a.shake, b.shake, t);
+  o.phoneLift = lerp(a.phoneLift, b.phoneLift, jump);
+  o.phoneFold = lerp(a.phoneFold, b.phoneFold, jump);
   o.flags = n.flags;
   o.mode = n.mode;
   o.veh = n.veh;
@@ -6727,6 +6729,7 @@ struct Dash {
   struct Line {
     std::string who, text;
     float dur;
+    int caller = -1;  // the cover follows the subtitle, even when it waited in line
   };
   std::deque<Big> big;
   std::deque<Line> line;
@@ -6738,8 +6741,8 @@ struct Dash {
   void say(const std::string &a, const std::string &b = "", unsigned col = 0xffc020, float dur = 4) {
     if (big.size() < 6) big.push_back({a, b, col, dur});
   }  // MISSION PASSED / $500
-  void talk(const std::string &who, const std::string &text, float dur = 0) {
-    if (line.size() < 24) line.push_back({who, text, dur > 0 ? dur : 1.6f + text.size() * .055f});
+  void talk(const std::string &who, const std::string &text, float dur = 0, int caller = -1) {
+    if (line.size() < 24) line.push_back({who, text, dur > 0 ? dur : 1.6f + text.size() * .055f, caller});
   }  // subtitles, phone and pager
   float ownT = -1;
   bool owned() const { return ownT == gTime; }  // in this tick E is spoken for, and the words with it

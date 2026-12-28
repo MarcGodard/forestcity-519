@@ -790,7 +790,7 @@ struct Saves {
   void mark() const {  // a small tape under the bars at the upper right
     if (markT > 1.9f || missions.talking()) return;
     Ink::Dim d(ink, .85f * sat(markT * 6) * sat((1.9f - markT) * 2.5f));
-    const float x = ink.W - 28, y = hud.cornerY + 14, w = ink.width(FN_CAPS, 12.5f, "SAVED", .06f);
+    const float x = ink.W - 28 - hud.phoneRoom, y = hud.cornerY + 14, w = ink.width(FN_CAPS, 12.5f, "SAVED", .06f);
     Ink::Fx f = Hud::ol(1.8f);
     f.track = .06f;
     ink.text(FN_CAPS, 12.5f, x, y, Ink::C(Ink::PAPER), "SAVED", 1, f);

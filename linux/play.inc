@@ -12,6 +12,7 @@
 //   stall  puts him in the middle of the nearest row of a parking lot, facing in
 //   sale=i,k  before the door of house i for sale; k 1: it is his, and he lives elsewhere
 //   home=i,k  into house i for sale, before its k-th bed or toilet
+//   mouse=buttons,wheel  mouse buttons through Held (1 left, 2 right) and wheel notches in play
 //   notch=n  all weapons in his pockets, and the mouse wheel turned by n
 //   legend=k  clicks the switch of BlipIcon k on the open map; legend=k,1  drags the map and lets go there
 //   live=x,z,k  opens the map with the cursor there, k pixels a metre (h moves in)    lives  tells where he lives    title  back to the title    load=n  goes on from $GRIDLOCK_SAVES/n.txt, load=n,1 as if his account had sent it    quit  the last word of the save file, as on the way out    bye  takes leave of the server    rim=m,a  so far outside, at angle a, the circle round his home in which others do not see him    seen=0/1  the switch for that    burn  the last thing put is a wreck    lobby  the page of the menu    census  counts the dwellings one can move to
@@ -120,9 +121,9 @@
 //     ball machine; 3 puts him where game s is asked for; 4 what is going on, once a second (give a span); 5 the toboggan hill, with him near it; 6 a machine has the keys while he plays (s 1); 7 he stands on rung s of every ladder
 //   hide  he himself is not in the picture, from then on
 //   stand=x,z,up  the picture is taken from that place, so high over the ground, and follows him (give a span)
-//   from=ahead,right,up  the picture is taken from there, looking at him (give a span)
+//   from=ahead,right,up,height  the picture is taken from there, looking at him (give a span, height optional)
 //   stick=right,forward, wheel=turn,seconds  a stick or a steering wheel instead of the keys, -1 to 1; seconds: from side to side in that time. pedals=gas,brake,clutch,handbrake  with either (give spans)
-//   plug=1  plugs in a virtual pad, through the kernel where /dev/uinput lets us; 2 one of Sony's, 3 one of Nintendo's, 0 pulls it out. pad=lx,ly,rx,ry  its sticks, pull=left,right  its triggers, btn=a+rb  its buttons: a b x y lb rb view menu l3 r3 up down left right (give spans)
+//   plug=1  plugs in a virtual pad, through the kernel where /dev/uinput lets us; 2 one of Sony's, 3 one of Nintendo's, 4 a scripted pad without a device, 0 pulls it out. pad=lx,ly,rx,ry  its sticks, pull=left,right  its triggers, btn=a+rb  its buttons: a b x y lb rb view menu l3 r3 up down left right (give spans)
 //   hints  what the pad is taken to be doing and the line of advice on the screen (give a span)
 //   beam=x,z,k  as a click on the map there after Shift+T, see beam.h; k 1: on the gas station nearest to it, with a fifth of a tank    tap  a click of the mouse where it is on the map    beamno  every reason why not, by turns
 //   beamrun=n,seed,k  n random places of the whole map, k 0 on foot, else in a car, on a bike, in a truck by turns: where he ends and whether he gets away from there
@@ -147,6 +148,10 @@
 //   floor=v  whoever walks nearest is hit as by a car at v m/s, seen from the side
 //   person=n  the n-th surprise is his character (0: tells who he is)    page  opens the page CHARACTER from the game
 //   guests=n,first  n other players made up on the spot, in a row on either side of him, each read as from the line (give a span)
+//   inbox=k  offline text (1), thread (2), clear the sample contacts (0)    phonecheck=s  hand pose in the recording s seconds ago
+//   handset=seed  put away the phone and start a new sequence of offers (takes in a list share one game)
+//   storycall=key  play the call of the next chapter    phonecheck=s,1  also time drawing, 2 also round trip a clip tape
+//   navup navdown navleft navright touch back  phone arrows and mouse buttons    busseat=1  seat him on a passing bus    buspole=code  stand at a stop
 //   gig=as,how  goes online as 1 driver, 2 courier and lets the next offer come at once; how 1: with an order of two, 2: with a rating of 3    gigtwin=1  a second order to the one on offer    gigto=m,k  his vehicle m metres before the stop of the job on its lane, k 1: on foot before its door
 //   gigrun=v,k  takes his vehicle to the stop of the job (of the phone, a cab or a bus) at v m/s; k 1: with the keys, as a person would (give a span)    giglog=s  what the job is doing, every s seconds (give a span)
 //   gigtry=n  n offers all over the city, by car: is there a way, can one stand there, is the door open to the street    gigrow=h  the hour's offers: 40 of them at h o'clock, by kind and pay
@@ -251,6 +256,7 @@ struct Take {
   }
   static int key(const std::string &s) {
     static const std::pair<const char *, int> k[] = {
+        {"navup", K_NAVU}, {"navdown", K_NAVD}, {"navleft", K_NAVL}, {"navright", K_NAVR}, {"touch", K_TOUCH}, {"back", K_BACK},
         {"w", K_UP},   {"s", K_DOWN},  {"a", K_LEFT}, {"d", K_RIGHT},     {"space", K_OLLIE}, {"j", K_KICK}, {"k", K_HEEL}, {"l", K_SHOVE},
         {"u", K_TRE},  {"i", K_HARD},  {"o", K_IMP},  {"n", K_INDY},      {"m", K_METHOD},    {"z", K_REPLAY}, {"c", K_CAM}, {"r", K_RESET},
         {"f", K_ENTER}, {"g", K_BOARD}, {"h", K_HORN}, {"e", K_ACT},      {"q", K_Q},         {"x", K_X},    {"v", K_V},    {"t", K_T},
@@ -2271,7 +2277,104 @@ struct Take {
       gEnv.rain = n[0], gEnv.wet = n[1] > 0 ? n[1] : n[0];
     else if (c.what == "heat")
       n[0] > 0 ? police.crime(n[0], (int)n[0], hero.p, true) : police.clear();
-    else if (c.what == "gig") {
+    else if (c.what == "handset") {
+      front.go(Front::HOME), game.mode = Game::PLAY;
+      riding.end(), riding.stop = -1, busPage.stopIt();
+      busPage.on = busPage.wants = false;
+      gigs.reset(Gigs::FIRST, 0, 0, 0);
+      gigs.r = Rng((uint32_t)n[0]);
+      missions.failT = missions.restT = 0;
+      handset = Handset();
+      gDash.line.clear(), gDash.lineT = 0, missions.call.clear();
+      hud.phoneRoom = 0, hud.phoneKeys = hud.phoneBack = hud.phoneWrite = hud.phoneOffer = false;
+    } else if (c.what == "phonecheck" && recd.count - recd.low > 2) {
+      static Snap frame;
+      recd.sample(recd.count - 2.5 - n[0] / DT, frame);
+      const auto *j = frame.sk.j;
+      const vec3 h = j[J_HAR], palm = j[J_PMR] - h;
+      fprintf(stderr, "phonecheck: mode %d lift %.3f fold %.3f grip %.4f wrist error %.4f face %.2f sounds %.4f %.4f %.4f\n", frame.mode, frame.phoneLift, frame.phoneFold, len(palm),
+              len(h - HandsetWorld::target(frame.sk, frame.mode == PM_CAR, frame.phoneFold)), dot(norm(palm), norm(j[J_HEAD] - h)), snd.loud[SX_BUZZ], snd.loud[SX_HINGE], snd.loud[SX_TAP]);
+      fprintf(stderr, "phonecheck: bus %d list %d row %zu, page %s at %zu of %zu, pin %d, stamps %zu\n", riding.on, riding.open, riding.at,
+              gigs.title.c_str(), gigs.at, gigs.row.size(), gDash.pinOn, stamps.pending.size());
+      fprintf(stderr, "phonecheck: offers %zu orders %zu pad %d capture %d speed %.1f hand %d yaw %.3f look %.2f fire %d aim %d writing %d letters %zu scroll %d fade %.2f\n",
+              gigs.offer.size(), gigs.job.size(), pads.on, pads.at.phone, len(hero.v), hero.veh >= 0 && cars.v[hero.veh].in.hand, mcam.yaw, mcam.freeT,
+              game.in.down[K_FIRE], game.in.down[K_AIM], friends.writing(), net.typed.size(), handset.scroll, places.dark());
+      if (n[1] > 0) {
+        const size_t busy = hud.busy.size(), base = ink.vb.size();
+        const double start = Cost::ms();
+        for (int j = 0; j < 200; j++) {
+          ink.vb.resize(base), hud.busy.resize(busy);
+          handset.draw();
+        }
+        fprintf(stderr, "phonecheck: %.3f ms CPU to draw the handset in %zu vertices\n", (Cost::ms() - start) / 200, ink.vb.size() - base);
+        ink.vb.resize(base), hud.busy.resize(busy);
+      }
+      if (n[1] > 1 && recd.count > recd.oldest() + 122) {
+        auto source = std::make_unique<ClipTape>(), copy = std::make_unique<ClipTape>();
+        ClipTape &tape = *source, &back = *copy;
+        tape.grab(recd.count - 1, recd.count - 1, nullptr);
+        tape.gather();
+        TapeOut out;
+        tape.each(out);
+        TapeIn input{out.o.data(), out.o.data() + out.o.size()};
+        back.each(input);
+        int same = 0, lit = 0, half = 0;
+        for (const auto &tick : back.tick) {
+          const Snap &s = recd.head(back.a + same);
+          if (tick.head + Recorder::HEAD > back.data.size() || memcmp(&s, &back.data[tick.head], Recorder::HEAD)) break;
+          lit += s.phoneLift > .9f;
+          half += s.phoneFold > 0 && s.phoneFold < 1;
+          same++;
+        }
+        fprintf(stderr, "phonecheck: clip tape read %d, %d of %zu heads identical, %d raised, %d folding\n", input.ok, same, tape.tick.size(), lit, half);
+      }
+    } else if (c.what == "storycall") {
+      stories.init();
+      for (int i : stories.rows()) {
+        const auto *ch = stories.next(i);
+        if (ch && ch->call && stories.book()[i]->key == c.text)
+          missions.phone(Stories::id(i, std::max(0, ch->who)), ch->call);
+      }
+    } else if (c.what == "inbox" && net.wire.state == Wire::IDLE && !net.again) {
+      if (n[0] == 1 && net.phase == Net::OFF) {
+        net.phase = Net::LOBBY;
+        friends.there = true;
+        friends.card = {{"0000000000000001", "Nico", "Downtown", true, 2},
+                        {"0000000000000002", "Sasha", "Old North", true},
+                        {"0000000000000003", "Lou", "", false}};
+        friends.hear(Js::read(R"({"t":"text","ref":"0000000000000001","text":"Meet at the bridge? I saved you a seat."})"));
+      } else if (n[0] == 2 && friends.who == "Nico") {
+        friends.card[0].fresh = 0;
+        friends.add(false, "Still coming?", 244);
+        friends.add(true, "Just got off the 13.", 186);
+        friends.add(false, "Meet at the bridge? I saved you a seat.", 12);
+      } else if (!n[0] && net.phase == Net::LOBBY) {
+        friends.close(), friends = Friends(), net.phase = Net::OFF;
+      }
+    } else if (c.what == "buspole" || c.what == "busseat") {
+      for (const auto &s : townStops())
+        if (s.of >= 0 && transit.stop[s.of].code == (n[0] > 1 ? (int)n[0] : 1501)) {
+          BusTake::stand(s);
+          break;
+        }
+      if (c.what == "busseat") {
+        for (int i = 0; i < 60 * 90; i++) {
+          game.advance(1 / 60.f, true);
+          if (riding.on) {
+            if (riding.does != Riding::WALK && riding.bus() && !riding.bus()->here) break;
+            continue;
+          }
+          for (auto &q : buses.run)
+            if (q.on && q.to() && !q.to()->last && Riding::car(q) && len(traffic.ag[q.ag].p - hero.p) < 65) {
+              const Vehicle &bus = *Riding::car(q);
+              hero.p = bus.at({5, .44f, .5f});
+              riding.enters(q, bus);
+              break;
+            }
+        }
+        fprintf(stderr, "busseat: aboard %d at %.0f %.0f\n", riding.on, hero.p.x, hero.p.z);
+      }
+    } else if (c.what == "gig") {
       gigs.as = (int)n[0], gigs.nextT = 0, missions.restT = 0;
       if (n[1] == 1) gigs.rating = 4.9f, gigs.drops = 20;
       if (n[1] == 2) gigs.rating = 3;
@@ -2360,7 +2463,7 @@ struct Take {
         if (w <= 0) continue;
         const float limit = std::max(d * 1.25f, w) / 7 + 40, go = w / 8.5f + 6;
         n_++, secs += go + 3 + 85 * 1.6f / 8.5f + 12;
-        for (int k = 0; k < 3; k++) pay[k] += (16 + d * .09f) * (1 + .15f * (k == 0 ? 1 : k == 1 ? 4 : 10)) + std::max(0.f, limit - go);
+        for (int k = 0; k < 3; k++) pay[k] += Missions::cabFare(d) * (1 + .15f * (k == 0 ? 1 : k == 1 ? 4 : 10)) + std::max(0.f, limit - go);
       }
       fprintf(stderr, "taxirow: %d fares, %.0f s each, $ a minute: first %.1f, fourth in a row %.1f, tenth %.1f\n", n_, secs / n_, pay[0] / secs * 60, pay[1] / secs * 60, pay[2] / secs * 60);
     } else if (c.what == "pole") {  // the pole or lamp nearest to him within n[0] m gives way as if a car at n[1] m/s had hit it; 0: only tells where the nearest six are
@@ -2564,7 +2667,9 @@ struct Take {
     int with = -1;
     uint32_t withGen = 0;
     int snaps = 0;
-    bool quick = false;
+    bool quick = false, scriptPad = false;
+    uint32_t heldButtons = 0;
+    Held mouse;
     for (auto &c : cue) snaps += c.what == "snap", quick |= c.what == "snap" && c.n[0] > 0;
     for (int i = 0, shot = 0; test ? bench.t < secs : i < secs * 60; i++) {
       const float t = test ? (float)bench.t : i / 60.f, dt = test ? bench.dt : 1 / 60.f;
@@ -2577,6 +2682,7 @@ struct Take {
       }
       Input &in = game.in;
       bool want[K_COUNT] = {};
+      int clicks = 0;
       in.still();
       const int make = hold.make;
       hold = PlatPad(), hold.make = make;
@@ -2594,6 +2700,10 @@ struct Take {
           hold.lt = c.n[0], hold.rt = c.n[1];
         } else if (c.what == "btn") {
           hold.down |= buttons(c.text);
+        } else if (c.what == "plug" && !c.done && (c.n[0] == 4 || scriptPad)) {
+          scriptPad = c.n[0] == 4;
+          hold.make = PAD_XBOX;
+          if (!scriptPad) pads.letGo(), pads.p = PlatPad(), pads.on = false;
         } else if (c.what == "plug" && !c.done) {
           plugged = c.n[0] > 0, hold.make = std::max(0, (int)c.n[0] - 1);
           PlatPad one;
@@ -3958,7 +4068,7 @@ struct Take {
           if (i % 30 == 0) fprintf(stderr, "account t %.1f page %d row %d busy %d phase %d key %d: %s | %s\n", t, account.page, account.at, account.busy(), net.phase, !net.token.empty(), account.note.c_str(), net.note.c_str());
         } else if (c.what == "friends") {
           static std::string was;
-          std::string o = fmt("there %d page %d asks [%s] who [%s] note [%s] hint [%s]\n", friends.there, front.page == Front::PHONE && game.mode == Game::PAUSE, friends.asks.c_str(), friends.who.c_str(), friends.note.c_str(), gDash.tipT > 0 ? gDash.tip.c_str() : "");
+          std::string o = fmt("there %d page %d asks [%s] who [%s] note [%s] hint [%s]\n", friends.there, friends.live, friends.asks.c_str(), friends.who.c_str(), friends.note.c_str(), gDash.tipT > 0 ? gDash.tip.c_str() : "");
           int k = 0;
           for (auto &r : friends.rows()) o += fmt("  %c %s%s | %s\n", k++ == friends.at ? '>' : ' ', r.head.empty() ? "" : (r.head + ": ").c_str(), r.a.c_str(), r.b.c_str());
           if (o != was) fprintf(stderr, "friends t %.1f ", t), fputs(o.c_str(), stderr), was = o;
@@ -4350,6 +4460,9 @@ struct Take {
         } else if (c.what == "listen") {
           hears = true;
           if (!c.done) heard.done(), heard.name = c.text.substr(0, c.text.find(',')), heard.parts = c.text.find(',') == std::string::npos ? 0 : atoi(c.text.c_str() + c.text.find(',') + 1);
+        } else if (c.what == "mouse") {
+          clicks |= (int)c.n[0];
+          in.wheel += c.n[1];
         } else if (c.what == "look") {
           in.mx += c.n[0] * dt;
           in.my += c.n[1] * dt;
@@ -4359,9 +4472,23 @@ struct Take {
           act(c);
         c.done = true;
       }
+      for (int src : {SRC_LEFT, SRC_RIGHT}) {
+        const bool down = clicks & (src == SRC_LEFT ? 1 : 2);
+        if (down != mouse.on[src]) {
+          Input event;
+          mouse.set(src, down, event);
+        }
+        if (down) want[mouse.bound[src]] = true;
+      }
       if (plugged) platPadTest(&hold);
       if (rimmed) platRimTest(&rhold);
-      if (padded || plugged || rimmed) {
+      if (scriptPad) {
+        hold.id = 1;
+        hold.hit = hold.down & ~heldButtons;
+        heldButtons = hold.down;
+        bool lost = false;
+        pads.step(in, want, dt, game.doing(), true, &lost, &hold);
+      } else if (padded || plugged || rimmed) {
         const Input was = in;
         game.feed(want, 1 / 60.f, true);
         if (!in.felt()) in = was;
@@ -4391,7 +4518,7 @@ struct Take {
       } else if (from) {
         const vec3 f = hero.veh >= 0 ? norm(flat(cars.v[hero.veh].fwd())) : yawDir(hero.yaw);
         v = View();
-        v.at = hero.p + vec3{0, .5f, 0}, v.eye = hero.p + f * from->n[0] + vec3{-f.z, 0, f.x} * from->n[1] + vec3{0, from->n[2], 0};
+        v.at = hero.p + vec3{0, from->n[3] && from->what == "from" ? from->n[3] : .5f, 0}, v.eye = hero.p + f * from->n[0] + vec3{-f.z, 0, f.x} * from->n[1] + vec3{0, from->n[2], 0};
         if (from->what == "towcam") towCam(v, from->n);
         if (from->what == "stand") v.at = hero.p + vec3{0, .9f, 0}, v.eye = {from->n[0], (gTown.on ? gTown.lift(from->n[0], from->n[1]) : 0) + from->n[2], from->n[1]}, v.fov = clampf(3.4f / std::max(3.f, len(v.eye - v.at)), .07f, .9f);
       }

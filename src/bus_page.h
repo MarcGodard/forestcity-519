@@ -513,17 +513,24 @@ struct BusPage {
   }
   void toggle() { on = !on, route = stop = -1, asked = false, plan.clear(); }
   // For the phone: the stops around him, nearest first, each with its next bus.
-  std::vector<std::string> close() {
+  struct Nearby {
+    int stop;
+    float metres;
+    int way;
+    double when;
+  };
+  std::vector<Nearby> nearby;
+  int requested = -1;
+  void close() {
     std::vector<std::pair<float, int>> o;
     for (size_t i = 0; i < transit.stop.size(); i++)
       if (const float d = len(transit.stop[i].p - vec2{hero.p.x, hero.p.z}); d < 900 && !transit.stop[i].routes.empty()) o.push_back({d, (int)i});
     std::sort(o.begin(), o.end());
-    std::vector<std::string> r;
-    for (size_t i = 0; i < o.size() && r.size() < 5; i++) {
+    nearby.clear();
+    for (size_t i = 0; i < o.size() && nearby.size() < 5; i++) {
       const auto c = transit.next(o[i].second, Transit::now(), 1);
-      r.push_back(fmt("%d  %.0f m  ", transit.stop[o[i].second].code, o[i].first) + (c.empty() ? "no bus" : transit.way[transit.trip[c[0].trip].way].no + " " + Transit::clock(c[0].t)) + "  " + transit.stop[o[i].second].name);
+      nearby.push_back({o[i].second, o[i].first, c.empty() ? -1 : transit.trip[c[0].trip].way, c.empty() ? 0 : c[0].t});
     }
-    return r;
   }
 };
 static BusPage busPage;
@@ -533,8 +540,3 @@ static bool busPress(const Chart &c) { return busPage.press(c.view(), c.cur); }
 static bool busShown() { return busPage.on; }
 static bool busCan() { return transit.on; }
 static void busToggle() { busPage.toggle(); }
-static std::vector<std::string> busPhone(int what) {
-  if (what == 1) busPage.wants = true;
-  if (what == 3) busPage.stopIt();
-  return what == 0 ? busPage.close() : what == 2 && busPage.follows ? std::vector<std::string>{busPage.now_()} : std::vector<std::string>();
-}

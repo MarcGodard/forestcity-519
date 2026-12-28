@@ -1046,7 +1046,7 @@ struct Missions {
   // ---- what is on offer while nothing is running ----
   CastMember host[DEF_N];
   uint32_t told = 0;
-  float callT = 0, awake = -1, bell = 0, rangT = -9, giftT = 0;
+  float callT = 0, awake = -1, bell = 0, giftT = 0;
   Slot gift;
   std::vector<uint32_t> bought_;  // the cars he owns, as they have stood outside his place
   bool his(const Vehicle &c) const { return std::find(bought_.begin(), bought_.end(), c.gen) != bought_.end(); }
@@ -1086,6 +1086,7 @@ struct Missions {
     streak = 0;
   }
   vec3 kerb(vec3 c, float r0, float r1);
+  static float cabFare(float metres) { return 16 + metres * .09f; }
   void taxi(float dt);
   void fareLeaves();
   struct BusRun {
@@ -2583,7 +2584,7 @@ void Missions::taxi(float dt) {
       const auto w = gMap.route(hero.p, mark[0], c->fwd());
       for (size_t i = 1; i < w.size(); i++) way += len(w[i] - w[i - 1]);
       num[0] = std::max(d * 1.25f, way) / 7 + 40;
-      num[1] = 16 + d * .09f;
+      num[1] = cabFare(d);
       num[2] = c->health;
       num[3] = std::max(way, d);
       num[4] = 0;
@@ -3314,9 +3315,7 @@ void Missions::step(float dt) {
   if (!call.empty() && !talking()) {  // the next key would wipe it away unread
     call.front().t -= dt;
     if (call.front().t <= 0 && gDash.line.size() < 3) {
-      if (fabsf(gTime - rangT) > 5) snd.play(SX_PAGER, .5f);
-      rangT = gTime;
-      gDash.talk(castName(call.front().who), call.front().text);
+      gDash.talk(castName(call.front().who), call.front().text, 0, call.front().who);
       call.erase(call.begin());
     }
   }

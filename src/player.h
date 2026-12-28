@@ -2877,6 +2877,7 @@ struct Player {
       const vec3 back = qrot(s.veh >= 0 ? s.veh_[s.veh].q : quat(), {-.55f, -.55f, 0});  // and low, or his cap stands in the inside mirror
       k.j[J_HEAD] += back;
       drawPerson(b, k, look, 0);
+      HandsetWorld::draw(b, s.sk, s.phoneLift, s.phoneFold);
       return;
     }
     if (s.mode == PM_CAR && s.veh >= 0 && noCabin(s.veh_[s.veh].kind)) return;  // inside
@@ -2884,6 +2885,7 @@ struct Player {
     if (hide || denAt(s.pos) || len(over) < .42f || (s.mode == PM_FOOT && over.y > 0 && over.y < .9f && len(flat(v.eye - s.pos)) < .25f)) return;  // the last: he crouches in a room and sees out of his own eyes
     drawPerson(b, s.sk, look, 0);
     drawItem(s.sk, s.item, s.aim);
+    HandsetWorld::draw(b, s.sk, s.phoneLift, s.phoneFold);
     lit(b, s);
     if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM && s.mode != PM_RIDE) fx.feet(s.sk, len(s.pos - v.eye));
   }
