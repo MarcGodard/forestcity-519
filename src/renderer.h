@@ -341,6 +341,7 @@ float indoorLight(vec3 at){
 #define uTime uSunT.w
 #define uSunCol uSunC.rgb
 #define uExp uSunC.a
+#define uStreetLamps uSky.w      // same switch and dusk fade for glass, light on the road and distant points
 #define uNight uEnvA.x
 #define uWet uEnvA.y
 #define uRain uEnvA.z
@@ -422,7 +423,7 @@ vec3 wire(vec3 p,vec3 e,int kind,vec2 uv){
 }
 #endif
 // The city's street lamps beyond the reach of real lights: pools along the kerbs, seen from afar as strings of orange. x: strength at p
-float lampGlow(vec3 p){ float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d)*power(p.xz); if(f<=0.||uNight<=.01) return 0.; vec2 q=p.xz; float in_=PACK?1.:step(-478.,q.x)*step(q.x,1908.),lo=PACK?0.:in_>0.?p.y:q.x<-1370.?p.y-40.:p.y-2.; f*=mix(.14,1.,in_); float r=(.55+.45*cos(q.x*.2417))*(.55+.45*cos(q.y*.2417)); return (PACK?.55:1.)*f*uNight*exp(-max(lo-1.,0.)*.13)*mix(.45,.35+r,exp(-d*.0018)); }
+float lampGlow(vec3 p){ float d=length(p.xz-uCam.xz),f=smoothstep(120.,175.,d)*power(p.xz); if(f<=0.||uStreetLamps<=0.) return 0.; vec2 q=p.xz; float in_=PACK?1.:step(-478.,q.x)*step(q.x,1908.),lo=PACK?0.:in_>0.?p.y:q.x<-1370.?p.y-40.:p.y-2.; f*=mix(.14,1.,in_); float r=(.55+.45*cos(q.x*.2417))*(.55+.45*cos(q.y*.2417)); return (PACK?.55:1.)*f*uStreetLamps*exp(-max(lo-1.,0.)*.13)*mix(.45,.35+r,exp(-d*.0018)); }
 // ---- rain lying on the ground. x: damp, y: standing water, z: depth ----
 vec3 pools(vec2 p){ if(uWet<.01) return vec3(0.); float n=nsl(p*.021,1.)*.55+nsl(p*.093+.31,1.)*.45; return vec3(uWet,smoothstep(.565,.625,n+uWet*.055)*smoothstep(.15,.7,uWet),clamp((n-.55)*6.,0.,1.)); }
 // ---- ice, as Snow::ice() has it: which squares of 2 m it forms on, how far it has, and the patches it comes in ----
@@ -858,6 +859,39 @@ vec4 bouquet(vec2 q,float seed,float fw){
   }
   return a;
 }
+// Army surplus. Webbing on canvas rucksacks, bedrolls and field cases.
+// The same goods deeper in the shop sit on a second tier of shelves.
+vec4 campGear(vec2 p,float f){
+  float bay=floor(p.x/.79),x=mod(p.x,.79)-.395,a=abs(x),y=p.y;
+  float id=h11(bay+17.);
+  vec3 trim=vec3(.085,.082,.055),brass=vec3(.77,.63,.34);
+  vec3 cloth=mix(vec3(.20,.27,.13),vec3(.52,.41,.23),id),c=cloth;
+  float edge;
+  if(mod(bay,3.)<1.){
+    // Rucksack, top flap, pouch and two buckles.
+    edge=length(max(vec2(a-.17,abs(y-.35)-.23),0.))-.12;
+    if(y>.52) c*=1.3;
+    if(y<.5&&abs(a-.218)<.024) c=trim;
+    if(a<.157&&abs(y-.238)<.14) c*=y>.31?1.3:.72;
+    if(abs(a-.123)<.025&&y>.39) c=abs(y-.442)<.027?brass:trim;
+    if(abs(y-.518)<.012||y<.068) c=trim;
+  }else if(mod(bay,3.)<2.){
+    // Two rolled sleeping bags with compression straps.
+    float row=step(.29,y),v=y-.29*row;
+    edge=length(max(vec2(a-.267,abs(v-.145)-.048),0.))-.094;
+    if(row>.5) c=mix(vec3(.81,.26,.07),vec3(.13,.32,.42),step(.48,id));
+    c*=.55+.54*sin(v*10.);
+    if(abs(a-.216)<.023) c=trim;
+  }else{
+    edge=max(a-.331,abs(y-.213)-.208);
+    c*=.74+.26*step(.3,fract(x*9.));
+    if(y>.32) c=cloth*1.2;
+    if(abs(y-.32)<.014||abs(y-.055)<.016||a>.308) c=trim;
+    if(abs(a-.228)<.032&&abs(y-.318)<.069) c=brass;
+    if(a<.104&&abs(y-.204)<.036) c=trim;
+  }
+  return vec4(c*(.97-.56*x),1.-smoothstep(-f,f,edge));
+}
 // Framed landscapes, with a different sky and hills on each canvas.
 vec3 studioWall(vec2 p,float f){
   float id=floor(p.x/1.68),s=h11(id+3.7);
@@ -882,6 +916,8 @@ vec3 interior(vec3 N,vec3 V,vec2 uv,float dist,float fw,float sh,vec3 hrs){
   float si=floor(uv.x/25.2),i=mod(si,14.); if(si>55.5) i+=20.; vec3 p=vec3(uv.x-si*25.2,uv.y,0.);
   bool displayFlowers=i==23., lobby=i==32.;
   bool displayStock=i==33., studio=si==112.;
+  bool camping=si==113.||si==114., campWindow=si==113.;
+  if(camping){ i=29.; si=113.; }
   if(displayStock){ i=29.; si-=4.; }
   if(i==31.){ i=23.; si-=8.; } // florist's door
   float sd=h11(si+4.7),D=5.4+1.8*sd;
@@ -893,6 +929,11 @@ vec3 interior(vec3 N,vec3 V,vec2 uv,float dist,float fw,float sh,vec3 hrs){
   float f=fw*(dist+k)/dist;
   if(k==tb){ vec2 q=h.xy; c=wall;                  // back wall, dressed for the trade
     if(studio) c=studioWall(q,f);
+    else if(camping&&q.y<2.4){
+      vec2 shelf=vec2(q.x+floor(q.y/.8)*1.58,mod(q.y,.8));
+      vec4 gear=campGear(shelf,f);
+      c=shelf.y>.738?vec3(.48,.45,.39):mix(vec3(.08,.075,.064),gear.rgb,gear.a);
+    }
     else if(lobby){
       // Brushed steel elevator doors, a lit floor indicator and a call button.
       float x=mod(q.x,6.6)-3.3,a=abs(x);
@@ -997,6 +1038,13 @@ vec3 interior(vec3 N,vec3 V,vec2 uv,float dist,float fw,float sh,vec3 hrs){
       float tw=mix(.145,.215,smoothstep(.86,1.30,u.y))-.15*smoothstep(1.33,1.48,u.y),up_=max(abs(u.x)-tw,max(u.y-1.48,.86-u.y)),lg=max(abs(abs(u.x)-.085)-.073,u.y-.88),hd=length((u-vec2(0.,1.585))/vec2(.082,.115))-1.; if(min(up_,min(lg,hd))>0.) continue;
       float brow=1.635-.018*fract(o*91.)-.045*smoothstep(.044,.078,abs(u.x));      // the hair curves down at the temples, clear of both eyes
       vec3 sk=mix(vec3(.50,.33,.24),vec3(.20,.11,.07),step(.7,fract(o*13.))); c=hd<0.?(u.y>brow?mix(vec3(.05,.035,.025),vec3(.24,.16,.09),fract(o*71.)):sk*(1.-.75*step(abs(abs(u.x)-.031),.011)*step(abs(u.y-1.594),.006))*(1.-.35*step(abs(u.x),.024)*step(abs(u.y-1.527),.005))):up_<0.?mix(pack(fract(o*41.)),vec3(.24),.45):vec3(.045,.05,.065); if(up_<0.&&abs(u.x)>tw-.055&&u.y<1.12) c=sk; c*=.72+.40*sqrt(max(0.,1.-u.x*u.x*18.)); c=mix(behind,c,crowd); glow=before*(1.-crowd); h=mix(h,a,crowd); k=mix(k,tp,crowd); } }
+  if(campWindow){
+    float tw=.49/d.z; vec3 w=p+d*tw;
+    if(tw<k&&w.y<1.74){
+      vec4 gear=w.y<.98?vec4(vec3(.31,.25,.17)*(w.y>.92?1.6:.85),1.):campGear(vec2(w.x,w.y-.98),fw*(dist+tw)/dist);
+      if(gear.a>.01){ c=mix(c,gear.rgb,gear.a); glow=mix(glow,.35,gear.a); h=w; k=tw; }
+    }
+  }
   if(displayFlowers){
     float tw=.31/d.z; vec3 w=p+d*tw;
     if(tw<k&&w.y<2.06){
@@ -1487,7 +1535,7 @@ void main(){
   } else if(pane<.996&&brick){                            // running bond, each brick with a fire and an age of its own. par over .9: split stone; .7 to .8: painted over
     vec2 sz=par>.9?vec2(.47,.15):vec2(.215,.075), b=uv/sz, fb=f2/sz; float rowf=floor(b.y); b.x+=.5*mod(rowf,2.); vec2 c=vec2(floor(b.x),rowf); float far=smoothstep(.30,.85,fb.y);
     float m=max(pline(b.y,.075,fb.y),pline(b.x,.028,fb.x))*(1.-.6*far); float v=mix(h21(c),.5,far),v2=mix(h21(c+9.),.5,far),v3=mix(h21(c+23.),.5,far),grit=texture(uNoise,uv*2.3).b;
-    float buff=smoothstep(.20,.34,(alb.g-alb.b)/max(alb.r,.01))*(fac||par<.65?1.:0.),paint=!fac&&par>.69&&par<.81||par<.9&&(alb.r-alb.b)/max(alb.r,.01)<.30?1.:0.; vec2 pq=uv+vec2(ns(uv*.11),ns(uv*.13+.4))*.9; float fix_=smoothstep(.70,.715,h21(floor(pq/vec2(2.7,1.9))+3.))*smoothstep(.52,.56,ns(pq*.043+.17))*(1.-paint);      // fix_: pointed again
+    float buff=smoothstep(.20,.34,(alb.g-alb.b)/max(alb.r,.01))*(fac||par<.65?1.:0.),paint=!fac&&par>.69&&par<.81||par<.9&&(lum(alb)<.023||(alb.r-alb.b)/max(alb.r,.01)<.30)?1.:0.; vec2 pq=uv+vec2(ns(uv*.11),ns(uv*.13+.4))*.9; float fix_=smoothstep(.70,.715,h21(floor(pq/vec2(2.7,1.9))+3.))*smoothstep(.52,.56,ns(pq*.043+.17))*(1.-paint);      // fix_: pointed again
     float patchy=ns(uv*.09),blot=ns(uv*.31+.6),soot=ns(uv*vec2(.35,.035));
     vec3 a0=desat(alb,mix(.70,.70,buff)),bc=a0*mix(.72+.50*v,.70+.46*v,buff); bc*=mix(mix(vec3(1.06,.96,.92),vec3(.92,1.02,1.06),v2),mix(vec3(1.06,.98,.90),vec3(.90,.97,1.10),v2),buff);
     float burnt=mix(step(.95,v2),smoothstep(.86,.93,v3+.22*(patchy-.5)),buff)*(1.-far)+far*mix(.05,.10,buff); bc*=mix(1.,mix(.55,.60,buff),burnt); bc=mix(bc,bc*vec3(1.08,.92,.82),smoothstep(.16,.10,v3)*(1.-far)*buff);      // yellow London brick: grey, pink and black ones in it
@@ -1502,8 +1550,20 @@ void main(){
         bc=mix(bc,vec3(.135,.086,.057),.65*chip);
       }
     }
-    float wide_=1.-.35*smoothstep(.12,.5,fb.y); alb=mix(bc,mort,m); alb*=1.+(.40*patchy-.20)*wide_; alb*=mix(1.,mix(.80,.66,buff),smoothstep(.48,.78,soot)*(1.-paint*.6)*wide_); alb*=mix(1.,.80,smoothstep(.55,.75,blot)*.7*(1.-paint)*wide_); alb=mix(alb,alb*vec3(1.12,1.08,1.04)+.012,smoothstep(.62,.8,ns(uv*vec2(.22,.11)+.4))*.6);
-    if(!fac&&par<.9){ float foot=smoothstep(.95,.0,uv.y+(blot-.5)*.9)*step(-.3,uv.y); alb*=1.-.34*foot; alb=mix(alb,vec3(.36,.35,.32),.22*foot*smoothstep(.45,.85,nsl(uv*vec2(.21,.37)+.8,1.))*(1.-far)); }      // damp and salt at the foot of the wall: v counts from the pavement
+    // Paint covers the mineral bloom and pavement salt. Keep the brick relief under it.
+    float wide_=1.-.35*smoothstep(.12,.5,fb.y);
+    alb=mix(bc,mort,m);
+    if(paint<.5){
+      alb*=1.+(.40*patchy-.20)*wide_;
+      alb*=mix(1.,mix(.80,.66,buff),smoothstep(.48,.78,soot)*wide_);
+      alb*=mix(1.,.80,smoothstep(.55,.75,blot)*.7*wide_);
+      alb=mix(alb,alb*vec3(1.12,1.08,1.04)+.012,smoothstep(.62,.8,ns(uv*vec2(.22,.11)+.4))*.6);
+      if(!fac&&par<.9){
+        float foot=(1.-smoothstep(.0,.95,uv.y+(blot-.5)*.9))*step(-.3,uv.y);
+        alb*=1.-.34*foot;
+        alb=mix(alb,vec3(.36,.35,.32),.22*foot*smoothstep(.45,.85,nsl(uv*vec2(.21,.37)+.8,1.))*(1.-far));
+      }
+    }
     rough=.92; if(hi) N=bump(N,(v*.32+grit*.35)*(1.-m)-m*mix(1.,.35,max(fix_,paint*.7)),.0042*(1.-far)*(1.-smoothstep(.10,.28,fb.y))*(1.-smoothstep(.03,.12,fw)));
   } else if(pane<.996&&stone){                     // cut stone; param = block size
     alb=desat(alb,1.-.35*smoothstep(.45,.8,(alb.r-alb.b)/max(alb.r,.01)));      // no stone is as red as a brick
@@ -1782,7 +1842,10 @@ void main(){
     alb=desat(alb,.86)*(.62+.55*gr)*(id==8?.82+.3*h11(k+2.):1.); float j=pline(uv.y/w,.004/w,f2.y/w); alb*=1.-.65*j; rough=id==8?.75:.55; if(hi) N=bump(N,gr*close-j,.0016);
     if(id==9){ float sc=smoothstep(.56,.72,texture(uNoise,uv*vec2(.12,1.9)).r); alb=mix(alb,alb*.58,sc*.5); alb*=1.-.35*smoothstep(.55,.8,ns(uv*.17+.2)); } }
   } else if(id==11){ float w=ns(uv*2.3); alb=desat(alb,.94)*(.88+.10*w+.08*ns(uv*7.1)); wrap=.30; rough=.95; spec=.03;           // cloth
-  } else if(id==16){ emi=alb*(em+1.5*uGain); if((vId>>26&1)!=0) emi*=power(vP.xz);             // neon, lamps
+  } else if(id==16){                               // neon, lamps
+    emi=alb*(em+1.5*uGain);
+    if(par>.99){ emi*=uStreetLamps*power(vP.xz); alb=vec3(.28,.30,.31); }      // streetLampGlass: dull diffuser under the light
+    else if((vId>>26&1)!=0) emi*=power(vP.xz);
   } else if(id==17){                               // car paint under clear coat. Some colours carry flakes, all carry dust near the sills and streaks where the rain ran down
     vec3 b=vB; float sat_=max(alb.r,max(alb.g,alb.b)),fl=(vId>>24&1)!=0?step(sat_,.62):0.; clear=1.; rough=max(rough,.42); alb=desat(alb,.94)*(.80+.08*ns(vP.xz*.5));
     float dust=smoothstep(.85,.22,b.y)*(.45+.55*ns(b.xy*vec2(.7,1.3)+b.z)),run=smoothstep(.50,.95,ns(vec2(b.x*2.1+b.z*1.7,b.y*.16+.3)))*smoothstep(.55,.25,abs(N.y)); dust=max(dust,run*.30)*mix(.45,1.,smoothstep(.02,.22,lum(alb)));
@@ -1872,7 +1935,7 @@ void main(){
   if(uWet>0.){ float k=uWet*smoothstep(.1,.7,Ng.y+.12); alb*=1.-.35*k; rough=mix(rough,min(rough,.42),k); }
 #endif
 #if defined(TOWN)&&!defined(P_BODY)&&!defined(P_PANE)
-  if(uNight>.01&&dist>120.&&uCityK.z>0.) far_=clamp(textureLod(uCover,(vP.xz-uCityK.xy)*uCityK.zw,4.).g*6.,.04,1.);      // no lamps, no light: fields and woods lie dark
+  if(uStreetLamps>0.&&dist>120.&&uCityK.z>0.) far_=clamp(textureLod(uCover,(vP.xz-uCityK.xy)*uCityK.zw,4.).g*6.,.04,1.);      // no lamps, no light: fields and woods lie dark
 #endif
   float ndl=dot(N,uSun);
   bool sunlight=ndl>-wrap&&uSunCol.g>.002;
@@ -2044,7 +2107,7 @@ void main(){ float r=length(vQ),a,k=vK.x,sd=vK.y; vec3 c=vC.rgb;      // vapour 
 // dimmer, or they would run into one bright line towards the horizon.
 static const char *VS_LAMP = R"GLSL(
 layout(location=0) in vec4 aL; uniform mat4 uVP; out vec3 vC;
-void main(){ float d=distance(aL.xyz,uCam),on=smoothstep(110.,190.,d)*smoothstep(.22,.60,uNight)*power(aL.xz),k=d/2200.; float up=smoothstep(12.,72.,uCam.y-aL.y); on*=mix(1.,clamp(abs(uCam.y-aL.y)/d*25.,.2,1.),smoothstep(900.,1800.,d)); gl_Position=on>0.?uVP*vec4(aL.xyz,1.):vec4(0.,0.,-2.,1.);
+void main(){ float d=distance(aL.xyz,uCam),on=smoothstep(110.,190.,d)*uStreetLamps*power(aL.xz),k=d/2200.; float up=smoothstep(12.,72.,uCam.y-aL.y); on*=mix(1.,clamp(abs(uCam.y-aL.y)/d*25.,.2,1.),smoothstep(900.,1800.,d)); gl_Position=on>0.?uVP*vec4(aL.xyz,1.):vec4(0.,0.,-2.,1.);
   vec4 n=uVP*vec4(mix(aL.xyz,uCam,min(mix(1.5,16.,up)/d,.3)),1.); if(on>0.) gl_Position.z=n.z/n.w*gl_Position.w;      // seen from above they shine through the crowns, as lamps do
   float near=smoothstep(2600.,250.,d); gl_PointSize=max(mix(2.9,4.6,near)*max(uRes.y/1080.,.6),1.1*uRes.y/d);
   vC=(aL.w>.5?vec3(1.,.55,.22):vec3(1.,.88,.68))*uGain*on*mix(1.25,2.6,near)*(1.-hazeAmt(aL.xyz))/(1.+k*k); }
@@ -3488,7 +3551,7 @@ struct Renderer : Targets {
   void lampLights(vec3 eye) {
     for (const vec4 &b : bulbs) {
       const vec3 p{b.x, b.y, b.z};
-      if (float k = smooth(185, 125, len(flat(p - eye))) * smooth(.22f, .60f, gEnv.night()) * power(p); k > 0) light(p, (b.w > .5f ? vec3{2.5f, 1.43f, .60f} : vec3{1.95f, 1.72f, 1.36f}) * k, 22, {0, -1, 0}, .26f);
+      if (float k = smooth(185, 125, len(flat(p - eye))) * fr.sky.w * power(p); k > 0) light(p, (b.w > .5f ? vec3{2.5f, 1.43f, .60f} : vec3{1.95f, 1.72f, 1.36f}) * k, 22, {0, -1, 0}, .26f);
     }
     bulbs.clear();
   }  // farther away lampGlow in the shaders takes over
@@ -4277,7 +4340,7 @@ struct Renderer : Targets {
     fr.sunT = {sun.x, sun.y, sun.z, gTime};
     fr.sunC = {sunCol.x, sunCol.y, sunCol.z, ex};
     const vec3 seen = gEnv.real ? o.body[Heaven::SUN].d : s;
-    fr.sky = {seen.x, seen.y, seen.z, 0};
+    fr.sky = {seen.x, seen.y, seen.z, gEnv.lamps() ? smooth(.22f, .60f, nt) : 0.f};
     fr.moon = {mo.x, mo.y, mo.z, smooth(-1, -9, e) * smooth(-.01f, .06f, mo.y) * full * (1 - .97f * grey)};
     const float air = 1 / (std::max(mo.y, 0.f) + .07f);
     night.moonCol = vec3{expf(-.045f * air), expf(-.085f * air), expf(-.17f * air)} * (.31f * smooth(-.012f, .01f, mo.y) * (1 - grey));

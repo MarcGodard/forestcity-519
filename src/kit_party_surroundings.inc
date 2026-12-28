@@ -370,7 +370,7 @@
         m.st = S(0xb0b6b8, M_METAL, .5f, 0, .35f);
         m.cyl({0, 0, 0}, {0, 5.6f, 0}, .075f, .05f, 8, false);
         m.cyl({0, 5.6f, 0}, {0, 5.95f, 0}, .07f, .16f, 8, false);  // a funnel
-        m.st = S(0xffe2b0, M_GLOW, .5f, .55f);
+        m.st = streetLampGlass();
         m.cyl({0, 5.93f, 0}, {0, 5.96f, 0}, .27f, .27f, 8);
         m.st = S(0xa4aaac, M_METAL, .5f, 0, .3f);  // and a saucer on it, bright below
         m.cyl({0, 5.95f, 0}, {0, 6.05f, 0}, .36f, .33f, 12);
@@ -406,7 +406,7 @@
           m.st = S(0x9aa0a2, M_METAL, .5f, 0, .5f);
           m.tube({{.1f, 7.2f, 0}, {.9f, 7.65f, 0}, {2, 7.86f, 0}}, .035f, 6);
           m.box({2.3f, 7.9f, 0}, {.38f, .07f, .14f});
-          m.st = S(0xffe2b0, M_GLOW, .5f, .55f);
+          m.st = streetLampGlass();
           m.box({2.32f, 7.82f, 0}, {.28f, .02f, .1f});
         }
         solid(SOL_CYL, {0, 0, 0}, {.16f, 0, .16f}, 0, 0, 9.8f, 9.8f, SF_WOOD, true);
@@ -498,7 +498,7 @@
           m.st = S(0x4a4e50, M_METAL, .5f, 0, .2f);
           m.box({s * .3f, 8.9f, 0}, {.24f, .03f, .03f});
           m.box({s * .78f, 8.9f, 0}, {.275f, .05f, .15f});
-          m.st = S(0xffe2b0, M_GLOW, .5f, .55f);
+          m.st = streetLampGlass();
           m.box({s * .78f, 8.84f, 0}, {.22f, .015f, .11f});
         }
         solid(SOL_CYL, {0, 0, 0}, {.3f, 0, .3f}, 0, 0, .8f, .8f, SF_CONCRETE, true);

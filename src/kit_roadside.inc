@@ -447,7 +447,7 @@
         const float a = TAU * i / n, c = cosf(a), s = sinf(a), k = fine ? .24f : .42f;
         m.st = S(0x5c6264, M_METAL, .5f, 0, .4f);
         m.box({c * 1.3f, H - .5f, s * 1.3f}, {k, .13f, k});
-        m.st = S(0xffe2b0, M_GLOW, .5f, .5f);
+        m.st = streetLampGlass(.5f);
         m.box({c * 1.3f, H - .66f, s * 1.3f}, {k * .8f, .03f, k * .8f}, 8);
       }
       if (!fine) continue;

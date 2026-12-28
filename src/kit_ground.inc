@@ -7,7 +7,7 @@
   // blocks      glass blocks below the window, set into the foot    awnsay  one line for every awning or one per awning separated by commas
   // top         flat arch seg point   ring       colour of stones round an arch    deep  how far the door stands back, its sides go in at a slant where there is room
   // tran mull   height of the bar across a window, 0 none; metres between upright bars    panes  small panes above the bar    leaf  door of wood in that colour, else glass
-  // base gmat   colour and kind of the wall: brick stone plain metal wood    gframe  of windows and doors    gcor  ledge over the ground floor, "none" none
+  // base gmat   colour and kind of the wall: brick painted stone plain metal wood siding    gframe  of windows and doors    gcor  ledge over the ground floor, "none" none
   // sign        any of: board letters (straight on the wall) box (lit) blade (hangs over the pavement) upright marquee none; "letters,blade"
   // sw sh sx sy how wide, how high, middle from 0 left to 1 right, height of its foot    bsay  words on the blade    bx  where the blade, upright hangs, 0..1    sz  how far letters stand off the wall
   // mlit blit   how much the face of a marquee and a blade glow at night, .1 and 0 if they do not say
@@ -121,6 +121,8 @@
   unsigned wornWall = 0;  // of the house
   static Finish boardMat(vec3 c) { return S(c, M_STONE, .85f, 0, .033f); }  // painted wood or sheet out in the weather
   static Finish groundMat(const std::string &s, unsigned c) {
+    if (s == "siding") return siding(c);
+    if (s == "painted") return S(c, M_BRICK, .9f, 0, .75f);
     return s == "brick" ? S(c, M_BRICK, .9f, 0, .5f) : s == "metal" ? S(c, M_METAL, .45f, 0, .25f) : s == "plain" ? S(c, M_STONE, .85f, 0, .055f) : s == "wood" ? S(c, M_WOOD, .75f) : S(c, M_STONE, .85f, 0, .5f);
   }
   // Frame of a sign that stands out from the wall: x away from it, y up, z along it to the right (side 1) or the left. turned: the words run upwards.
@@ -211,7 +213,11 @@
     const auto glass = [&](float p, float q, float y0, float y1, float z, bool window = false) {
       m.st = pane_;
       const float start = window ? u : doorRoom(u);
-      m.quadUV({p, y0, z}, {q, y0, z}, {q, y1, z}, {p, y1, z}, {start + p - x0, y0, start + q - x0, y1});
+      // A wide shop can span several 25.2 m rooms. Keep each opening
+      // in the same trade, restarting after a solid pier if needed.
+      const float origin = floorf(start / 25.2f) * 25.2f;
+      const float left = start + q - x0 > origin + 25.15f ? origin + 2.7f : start + p - x0;
+      m.quadUV({p, y0, z}, {q, y0, z}, {q, y1, z}, {p, y1, z}, {left, y0, std::min(origin + 25.15f, left + q - p), y1});
     };
     if (farView) {  // side by side in one plane: the coarse levels would let layers fight
       const bool b = board && sy + sh < bandy - .02f && sy >= H;
@@ -243,6 +249,18 @@
     flatWall(m, x0, x0 + pier, 0, H), flatWall(m, x0 + w - pier, x0 + w, 0, H);
     for (auto &q : bay)
       if (!q.open()) flatWall(m, q.a, q.b, 0, H);
+    if (mat == "siding" && k.has("stonefoot")) {
+      const auto baseCourse = [&](float a, float b) {
+        m.st = S(k.ink("stonefoot", 0x978d81), M_BRICK, .9f, 0, 1);
+        flatWall(m, a, b, 0, foot + .19f, .014f);
+        m.st = S(trim, M_STONE, .8f, 0, .5f);
+        m.bbox({a, foot + .19f, 0}, {b, foot + .25f, .05f}, 16);
+      };
+      baseCourse(x0, x0 + pier);
+      baseCourse(x0 + w - pier, x0 + w);
+      for (const auto &q : bay) if (!q.open()) baseCourse(q.a, q.b);
+      m.st = wall;
+    }
     const auto left = [&](float x, float z, float y0, float y1) { m.quad({x, y0, 0}, {x, y0, z}, {x, y1, z}, {x, y1, 0}); };  // the sides of a hole, left one looks right
     const auto right = [&](float x, float z, float y0, float y1) { m.quad({x, y0, z}, {x, y0, 0}, {x, y1, 0}, {x, y1, z}); };
     const float mid = x0 + w * .5f;
@@ -284,7 +302,7 @@
         m.st = wall;
         left(q.a, -.2f, 0, H), right(q.b, -.2f, 0, H);
         m.quad({q.a, H, -.2f}, {q.b, H, -.2f}, {q.b, H, 0}, {q.a, H, 0});
-        m.st = S(k.ink("leaf", 0xb4b6b4), M_PLAIN, .5f);
+        m.st = S(k.ink("gatecol", k.ink("leaf", 0xb4b6b4)), M_PLAIN, .5f);
         flatWall(m, q.a, q.b, 0, H, -.18f);
         for (int i = 1; i < 5; i++) m.bbox({q.a, H * i / 5 - .02f, -.18f}, {q.b, H * i / 5 + .02f, -.15f}, 16);
         continue;
@@ -312,6 +330,16 @@
           for (int i = 0; i < 40; i++) strip(m, rim(i), rim(i + 1), {0, 0, 1}, .018f);
           shopName(m, "Artisan", 4, c, y + .035f, z + .04f, .93f, .27f, 0xeee9dc);
           shopName(m, "BAKERY", 8, c + .11f, y - .16f, z + .04f, .51f, .092f, 0xeee9dc);
+        }
+        if (!side && !blank && k.has("cellar") && f > .9f) {
+          // Jack's, shallow basement lights below the orange panels.
+          m.st = S(0x22232b, M_PLAIN, .46f);
+          m.bbox({q.a, 0, z}, {q.b, .51f, .012f}, 16);
+          m.st = S(0x343744, M_PLAIN, .24f);
+          for (int i = 0; i < 3; ++i)
+            flatWall(m, q.a + i * W_ / 3 + .036f, q.a + (i + 1) * W_ / 3 - .036f, .065f, .46f, .025f);
+          m.st = frame;
+          m.box({c, 2.29f, z + .061f}, {.5f * W_, .032f, .022f});
         }
         if (!side && !blank && k.has("railwindow") && n + 1 == bay.size()) {
           // First & Third. Divided lights above a single large pane, iron railing along the sill.
@@ -440,7 +468,8 @@
           m.bbox({x - .13f, -.2f, -.03f}, {x + .13f, H, .13f}, 0);
         m.bbox({q.a - .13f, H, -.03f}, {q.b + .13f, H + .23f, .13f}, 0);
       }
-      m.st = frame;
+      const Finish jamb = k.has("doorframe") ? S(k.ink("doorframe", 0), M_PLAIN, .45f) : frame;
+      m.st = jamb;
       m.bbox({a, head - .05f, z}, {b, head + .05f, z + .09f}, 19);
       for (float x : {a, b - .06f}) m.bbox({x, 0, z}, {x + .06f, rise > 0 ? curve(x) : H, z + .09f}, 28);
       const int leaves = q.k == 't' ? 2 : 1;
@@ -454,7 +483,7 @@
           glass(p + .14f, e - .14f, 1.02f, y1 - .16f, z + .058f);
         } else {
           glass(p, e, .2f, y1, z + .02f);
-          m.st = frame;
+          m.st = jamb;
           for (float x : {p, e - .07f}) m.bbox({x, .02f, z}, {x + .07f, y1, z + .05f}, 28);
           m.bbox({p, .02f, z}, {e, .24f, z + .05f}, 19);
           m.bbox({p, y1 - .08f, z}, {e, y1, z + .05f}, 19);
@@ -464,7 +493,15 @@
         m.bbox({hx - .015f, .92f, z + .05f}, {hx + .015f, 1.3f, z + .1f}, 16);
         if (!side && !i) doorPapers(m, p + .07f, e - .07f, y1, z + (k.has("leaf") ? .064f : .026f), (uint32_t)seed + openNo, blank);
       }
-      if (!side) {  // small things on the wall beside it
+      if (!side && k.own && k.own->is("corn", "winks")) {
+        // A pair of chalkboards flank the entry. The specials change daily.
+        for (float x : {q.a - .49f, q.b + .49f}) {
+          m.st = jamb;
+          m.bbox({x - .32f, .86f, 0}, {x + .32f, 2.12f, .065f}, 16);
+          m.st = S(0x23252b, M_PLAIN, .92f);
+          flatWall(m, x - .28f, x + .28f, .9f, 2.08f, .072f);
+        }
+      } else if (!side) {  // small things on the wall beside it
         const bool l = n > 0 && !bay[n - 1].open(), g = n + 1 < bay.size() && !bay[n + 1].open();
         if (g || n + 1 == bay.size()) doorGear(m, q.b, 1, H, (uint32_t)seed, g ? bay[n + 1].b - bay[n + 1].a : pier);
         else if (l || !n) doorGear(m, q.a, -1, H, (uint32_t)seed, l ? bay[n - 1].b - bay[n - 1].a : pier);
@@ -615,7 +652,25 @@
         t.m[0] = c, t.m[1] = n, t.m[4] = -n, t.m[5] = c, t.m[12] = tx - tx * c + cy * n, t.m[13] = cy - tx * n - cy * c;
         o.X = m.X * t;
       }
-      shopName(o, s.name, s.font, tx, cy, z, tw, hi, s.fg, em, sub.empty());
+      if (k.has("fishboard") && sw > 4) {
+        // Kipps Lane: a fish separates the street name and the two short lines.
+        shopName(o, "KIPPS LANE", s.font, sx - sw * .18f, cy, z, sw * .55f, sh * .60f, s.fg, em, false);
+        for (int j = 0; j < 2; ++j)
+          shopName(o, j ? "CHIPS" : "FISH &", s.font, sx + sw * .354f, cy + (j ? -.193f : .193f) * sh, z, sw * .214f, sh * .305f, s.fg, em, false);
+        const float x = sx + .17f * sw, r = std::min(.33f * sh, .05f * sw);
+        m.st = S(0x266c68, M_PLAIN, .5f, .07f);
+        for (int j = 0; j < 10; ++j) {
+          const auto pt = [&](int i, float a) {
+            return vec3{x - .14f * r - .81f * r * cosf(PI * i / 10), cy + a * .58f * r * sinf(PI * i / 10), z};
+          };
+          m.quad(pt(j, -1), pt(j + 1, -1), pt(j + 1, 1), pt(j, 1));
+        }
+        m.quad({x + r * .48f, cy, z + .01f}, {x + r, cy - r * .51f, z + .01f},
+               {x + r, cy + r * .51f, z + .01f}, {x + r * .48f, cy, z + .01f});
+        disc(m, x - r * .61f, cy + r * .12f, r * .121f, z + .014f, S(0xf1eee0), 10);
+      } else if (k.own && k.own->is("corn", "saffron") && !side) {
+        shopName(o, s.name, s.font, sx - .106f * sw, cy, z, .49f * sw, hi, s.fg, em, false);
+      } else shopName(o, s.name, s.font, tx, cy, z, tw, hi, s.fg, em, sub.empty());
       if (beside)
         shopName(o, sub.c_str(), (int)k.num("subf", 2), sx + (beside > 0 ? tw : -tw) * .5f, sy + sh * .35f, z + .006f, std::max(.1f, small - .15f), sh * .38f, k.ink("subc", s.fg), em, false);
       else if (!sub.empty())

@@ -536,7 +536,13 @@
       const float x = x0 + partNum(q, 0, .1f) * w, z = .5f;
       m.st = S(partInk(q, 1, 0x3a3c40), M_PLAIN, .8f);
       m.bbox({x - .27f, 0, z - .27f}, {x + .27f, .56f, z + .27f}, 4);
-      for (vec3 o : {vec3{0, .84f, 0}, vec3{-.16f, .72f, .1f}, vec3{.17f, .74f, .06f}}) m.crown({x + o.x, o.y, z + o.z}, {.3f, .28f, .3f}, rgb(0x4a6a34), x + o.x * 5);
+      // These are seen from a few steps away. Use the sprigs from a porch
+      // pot instead of crossing whole tree crowns at eye level.
+      Rng plant(seed + (uint32_t)fabsf(101.f * x));
+      m.st = S(0x3b2e22, M_PLAIN, .95f);
+      m.box({x, .56f, z}, {.24f, .008f, .24f});
+      leaves(m, {x, .56f, z}, .46f, false, plant);
+      for (float a : {-.13f, .13f}) leaves(m, {x + a, .56f, z + .1f}, .31f, false, plant);
       if (q.size() > 2) {
         m.st = S(partInk(q, 2, 0xd84a5a), M_PLAIN, .8f);
         for (int i = 0; i < 6; i++) m.box({x - .25f + i * .1f, .82f + .07f * (i * 5 % 3), z + .22f + .03f * (i % 2)}, {.035f, .035f, .02f}, 16);

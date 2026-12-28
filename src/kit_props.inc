@@ -718,6 +718,9 @@
     });
   }
 
+  static Finish streetLampGlass(float glow = .55f, unsigned colour = 0xffe2b0) {
+    return S(colour, M_GLOW, .5f, glow, 1);  // parameter 1 follows the street lights, including a power cut
+  }
   void greyLamp(int arms, unsigned col = 0xa8b0b4) {  // nine metres of galvanised steel, an arm over the road or one to each side
     MB m = mb();
     const Finish G = S(col, M_METAL, .5f, 0, .4f);
@@ -730,7 +733,7 @@
       m.st = G;
       m.tube(a, .035f, 6);
       m.box({s * 2.3f, 8.9f, 0}, {.38f, .07f, .14f});
-      m.st = S(0xffe2b0, M_GLOW, .5f, .55f);
+      m.st = streetLampGlass();
       m.box({s * 2.32f, 8.82f, 0}, {.28f, .02f, .1f});
     }
     solid(SOL_CYL, {0, 0, 0}, {.12f, 0, .12f}, 0, 0, 8, 8, SF_METAL, true);
@@ -748,7 +751,7 @@
     }
     m.tube(a, .04f, 8);
     m.box({2.3f, 7.9f, 0}, {.38f, .07f, .14f});
-    m.st = S(0xffe2b0, M_GLOW, .5f, .55f);
+    m.st = streetLampGlass();
     m.box({2.32f, 7.82f, 0}, {.28f, .02f, .1f});
     if (x != 0 || z != 0) emit.push_back({6, xform(m.X, {2.32f, 7.7f, 0})});
     solid(SOL_CYL, {x, 0, z}, {.12f, 0, .12f}, 0, 0, 7, 7, SF_METAL, true);
