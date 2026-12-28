@@ -652,7 +652,7 @@
 #include "kit_citi.inc"
 
   void mallDoor(MB m, float w, const Mall::Door &d, bool fine, bool low, int porch) {
-    float a = w * .5f, top = d.freight ? 4.5f : low ? 6.53f : 8.85f, h = d.freight ? 3.7f : 2.76f;
+    float a = w * .5f, top = d.freight ? 5.26f : low ? 6.53f : 8.85f, h = d.freight ? 3.7f : 2.76f;
     const Finish steel = S(0x33363c, M_METAL, .35f, 0, .83f), cap = S(0xdededa, M_METAL, .44f);
     if (porch == -3) citiPorch(m, a, fine, !strcmp(d.sign, "CLARENCE"));
     else if (porch == -2) cherryPorch(m, a, fine);

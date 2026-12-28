@@ -2941,13 +2941,14 @@
         if (std::any_of(gTown.thing.begin(), gTown.thing.end(), [&](const TownThing &s) {
               return len(q.p - s.p) < 12 && gTown.looks[s.look].is("type", "cenotaph");
             })) continue;
-        prop(q.kind == TownTile::FX_BOARD ? PR_BOARD : PR_BOARD_S, {q.p.x, gTown.lift(q.p.x, q.p.y) + CURB, q.p.y}, q.yaw, (tile << 12 | (uint32_t)i) + 1);
+        vec3 foot{q.p.x, gTown.lift(q.p.x, q.p.y) + CURB, q.p.y};
+        if (gTown.file == "london-on" && len(q.p - Plaza::southBoard) < 2) {
+          for (const auto &p : gTown.plazas) if (p.site == Plaza::SOUTHDALE) southdaleBoard(p, foot, q.yaw);
+        } else prop(q.kind == TownTile::FX_BOARD ? PR_BOARD : PR_BOARD_S, foot, q.yaw, (tile << 12 | (uint32_t)i) + 1);
       }
   }
   void townBoard1(const TownTile::Fixed &q) {  // one of them, where it stands at the origin
     {
-      if (gTown.file == "london-on" && len(q.p - vec2{2971.42f, 4351.73f}) < 2)
-        for (const auto &p : gTown.plazas) if (p.site == Plaza::SOUTHDALE) return southdaleBoard(p);
       const bool big = q.kind == TownTile::FX_BOARD;
       const TownHouse *who = nullptr;
       float best = 60;

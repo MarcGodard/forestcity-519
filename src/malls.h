@@ -142,7 +142,9 @@ struct Mall {
   struct Staff {
     vec2 grill, dock, turn, corridor;
     vec2 security{}, bags[4]{};
+    float turnAngle = 0;
   } staff{};
+  vec3 courtOffset(vec3 d) const { return xdir(X * mYaw(staff.turnAngle), d); }
   Week hours{"600-1020;600-1260;600-1260;600-1260;600-1260;600-1260;600-1200;"};
   bool open(int which = SHOP, int later = 0) const {  // later: minutes from now
     int date = gEnv.day, now = int(gEnv.hour * 60) + later;

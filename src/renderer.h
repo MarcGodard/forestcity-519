@@ -502,6 +502,8 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
   vN=vec4(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n),amt); vec3 c=aC.rgb; if(m==17&&aTint.w>0.) c*=aTint.rgb; c=pow(c,vec3(2.2)); c*=.94-.30*pow(dot(c,vec3(.33)),1.5); vC=vec4(c,m==12||m==1||m==14?aC.a:aM.y);      // brick and stone: how clean, see Kit::stained()
 #ifdef P_BODY
   vU=aC.a;
+#elif defined(P_RICH)
+  if(m==5) vC.r=aC.r;      // trading days, without colour correction
 #endif
       // leaves: how much light reaches them inside the crown
 
@@ -911,7 +913,14 @@ vec3 studioWall(vec2 p,float f){
 }
 // hrs: when it opens and closes, and a number of its own, see Kit::shopGlass(); opening at 0: always lit
 vec3 interior(vec3 N,vec3 V,vec2 uv,float dist,float fw,float sh,vec3 hrs){
-  float on_=1.; if(hrs.x>0.){ float o=hrs.x*24.,e=hrs.y*32.,t=uPal[17].w; if(t<e-24.) t+=24.; on_=smoothstep(o-.4,o-.2,t)*(1.-smoothstep(e+.1,e+.3,t)); on_=max(on_,hrs.z<.45?.015:hrs.z<.8?.09:.30); }
+  float on_=1.,o=hrs.x*24.,e=hrs.y*32.,t=uPal[17].w;
+  int day=int(uPal[15].w);
+  if(hrs.x>0.){
+    if(t<e-24.){ t+=24.; day=(day+6)%7; }
+    on_=smoothstep(o-.4,o-.2,t)*(1.-smoothstep(e+.1,e+.3,t));
+    on_=max(on_,hrs.z<.45?.015:hrs.z<.8?.09:.30);
+  }
+  if((int(vC.r*255.+.5)&(1<<day))==0) on_=.015;
   vec3 R=normalize(cross(vec3(0,1,0),N)+vec3(1e-5,0.,0.)),d=vec3(dot(-V,R),-V.y,max(dot(V,N),.03)); vec3 sl=vec3(dot(uSun,R),uSun.y,-dot(uSun,N));
   float si=floor(uv.x/25.2),i=mod(si,14.); if(si>55.5) i+=20.; vec3 p=vec3(uv.x-si*25.2,uv.y,0.);
   bool displayFlowers=i==23., lobby=i==32.;
@@ -4359,7 +4368,7 @@ struct Renderer : Targets {
     if (gLawn) c[PA_DOWN] += (c[PA_UP] * .34f + sunCol * (.13f * std::max(sun.y, 0.f))) * gEnv.snow;  // snow throws the light back up: no wall in shade is dark above it
     for (int i = 0; i < PA_SUN; i++) fr.pal[i] = {c[i].x, c[i].y, c[i].z, 0};
     vec3 d = c[PA_SUN] * 8.f * smooth(-3, 0, e) / (o.covered > 0 ? powf(1 - o.covered + .0004f, .4f) : 1);
-    fr.pal[15] = {d.x, d.y, d.z, 0};
+    fr.pal[15] = {d.x, d.y, d.z, float(Env::weekday(gEnv.day))};
     float day = lum(c[PA_UP]) / .70f, gain = .94f / ex * lerp(1, 1.2f, nt);
     fr.pal[16] = {.16f * day + .012f, .145f * day + .008f, .135f * day + .005f, day};
     fr.pal[17] = gLawn ? vec4{.53f * gain, .41f * gain, .28f * gain, hr} : vec4{.62f * gain, .36f * gain, .155f * gain, hr};

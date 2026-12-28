@@ -1,11 +1,12 @@
 #include "kit_mason_store.inc"
 #include "kit_mason_games.inc"
 #include "kit_mason_cinema.inc"
+#include "kit_mason_service.inc"
   // EllisDon describes white stone, timber, marbled tile and new fixtures
   // in 2024. The tables and pendants are estimates within the counter lines.
   void masonDining(const Mall &p) {
     MB m = mb();
-    float yaw = p.yaw - PI / 4;
+    float yaw = p.yaw + p.staff.turnAngle;
     m.X = mAt(p.at(p.court), yaw);
     Finish quartz = insideMall(0xedeae5, .035f, .195f), bronze = insideMall(0x937352);
     Finish light = insideMall(0xffe8bc, .86f), oak = insideMall(0xc7956d, 0, 1), trim = insideMall(0x413c38);
@@ -285,6 +286,7 @@
       fern(1.85f, .58f);
       mallAmenity(p, {544, 538}, 0, 2);
       masonDining(p);
+      masonService(p);
       masonStore(p);
       rest({464, 758}, -PI / 4);
       mallAmenity(p, {521, 708}, PI / 4, 2);

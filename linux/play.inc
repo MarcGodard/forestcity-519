@@ -525,7 +525,7 @@ struct Take {
       mallPeople();
     } else if (c.what == "mallbag" && mallWork.site) {
       int i = mallWork.find;
-      vec3 q = MallWork::place(*mallWork.site, i, false), u = xdir(mallWork.site->X, {i & 1 ? 1.f : -1.f, 0, 0});
+      vec3 q = MallWork::place(*mallWork.site, i, false), u = mallWork.site->courtOffset({i & 1 ? 1.f : -1.f, 0, 0});
       player.toFoot(q + u * 1.31f, Life::toYaw(-u));
       mcam.yaw = cam.yaw = hero.yaw;
     } else if (c.what == "mallalarm") {

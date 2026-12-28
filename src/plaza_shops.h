@@ -38,6 +38,7 @@ struct Plaza {
   static constexpr vec2 highbury{2858.59f, -3802.95f};
   static Plaza sherwood();
   static Plaza southdale();
+  static constexpr vec2 southBoard{2971.42f, 4351.73f};
   static Plaza gibraltar(std::vector<Week> &weeks);
   static void oakridge(std::vector<Plaza> &rows);
   static void northland(std::vector<Plaza> &rows, std::vector<TownLook> &looks, std::vector<TownThing> &things);
@@ -53,6 +54,8 @@ struct Plaza {
   }
   // The trees of that grass go with it: the real lots have none, and one in bare asphalt is only hit.
   static void fell(TownTile &t) {
+    if (near(t, southBoard))
+      t.tree.erase(std::remove_if(t.tree.begin(), t.tree.end(), [](const TownTile::Tree &q) { return len(q.p - southBoard) < 3.2f; }), t.tree.end());
     bool ox = near(t, oxCorner);
     if (!ox && !near(t, oakCorner)) return;
     auto paved = [&](vec2 p) {

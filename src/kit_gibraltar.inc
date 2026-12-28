@@ -33,7 +33,8 @@
       if (e != 1) return;
       const Finish blue = S(0x115272, M_PLAIN, .74f);
       m.st = blue;
-      m.bbox({0, -.31f, .03f}, {w, 4.92f, .115f});
+      m.X = m.X * mTrans({0, 0, .1f});  // in front of the baked letters, which stand .13 out and showed under the fascia
+      m.bbox({0, -.31f, -.07f}, {w, 4.92f, .115f});
       m.box({w/2, 4.61f, .21f}, {w/2, .55f, .19f});
       shopName(m, "FOREST CITY SURPLUS", 11, w/2, 4.6f, .44f, w-2.2f, .89f, 0xefece4);
       glassWall(m, .92f, 8.9f, .56f, 4.04f, .14f, 3, .56f, 3.48f, 5);
@@ -148,7 +149,7 @@
         if ((e == 15 && x < 12) || (e == 10 && x < 16)) {
           if (e == 15 ? x < 7 : x > 5 && x < 8) gibraltarEntry(m, h, h.shop[i], e == 15 ? 6.2f : 8.4f, e == 15, fine);
           if (!fine) continue;
-          float u = e == 15 ? (x < 7 ? 4.07f : 8.33f) : x;
+          float u = e == 15 && x < 7 ? 4.07f : x;
           m.st = S(f.panel, M_PLAIN, .84f);
           m.box({u, 1.73f, .38f}, {.79f, .49f, .027f});
           shopName(m, f.name, 0, u, 1.73f, .43f, 1.39f, .76f, f.ink);
