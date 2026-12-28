@@ -132,7 +132,7 @@
     snd.play(SX_PAGER, .8f), snd.play(SX_BELL, .6f);
     static const char *S[][2] = {{"A car, engine compartment, nobody in it. They have moved the other cars.", "Vehicle fire. The owner says it always did run hot."},
                                  {"Dumpster behind the store. It is close to the wall.", "Dumpster fire. An actual one, this time."},
-                                 {"Grass along the road, and the wind is getting up.", "Grass fire. Somebody has flicked a cigarette. Again."},
+                                 {"Grass along the road, and the wind is getting up.", "Grass fire. Somebody left a barbecue to look after itself. Again."},
                                  {"Smoke from a kitchen window. Everybody is out and counted, the cat too.", "Kitchen fire. Everybody is out on the lawn. Supper is not."}};
     gDash.talk("FIRE DISPATCH", hallName() + ". " + alarm.street + ". " + S[alarm.kind][r.i(2)]);
     gDash.hint("H: siren, hold it: horn. Cars make way for you", 6);
