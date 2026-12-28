@@ -2524,7 +2524,8 @@ struct Moments {
       return;
     }
     if (!fall.on) {
-      if (vy < -2.5f) fall.on = true, fall.t0 = t - 26, fall.top = y;
+      // Sprinting down a flight of stairs is fast enough to look like a fall.
+      if (vy < -2.5f && !(hero.mode == PM_FOOT && player.ground)) fall.on = true, fall.t0 = t - 26, fall.top = y;
       return;
     }
     if (vy < -2.5f && hero.mode != PM_SWIM) return;

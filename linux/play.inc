@@ -96,7 +96,8 @@
 //   free  no story job (the first one keeps the police away); free=1 no chase of the police after others either
 //   mallpeople  count the crowd and log the shift. mallbag  go to the lost bag. mallalarm  startle them
 //   mallrun=sprint,x,z,x,z,...  follow points on the plan, on foot (give a span)
-//   malls  routes from the food court to every store and exit on this floor
+//   malls  routes from the food court to every store and exit on each floor
+//   malllevel=1  start an interior take on the upper floor
 //   bank=h  at the foot of the nearest raised road that is h m up, facing it
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   online=n  signs in with $GRIDLOCK_TOKEN and goes into world n; plays in real time    say=n, type  says something    net  who is about, twice a second (give a span)
@@ -499,6 +500,10 @@ struct Take {
     } else if (c.what == "malls") {
       mallWalk(hero.p);
       mallPeople();
+    } else if (c.what == "malllevel") {
+      auto m = Mall::nearby({hero.p.x, hero.p.z});
+      if (m && n[0] > 0) m = m->above;
+      if (m) player.toFoot({hero.p.x, m->world(m->origin).y, hero.p.z}, hero.yaw);
     } else if (c.what == "mallpeople") {
       mallPeople();
     } else if (c.what == "mallbag" && mallWork.site) {

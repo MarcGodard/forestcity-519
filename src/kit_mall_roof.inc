@@ -149,13 +149,13 @@
         }
       }
     };
-    Finish stone = insideMall(p.seed == 62131 ? 0xded9ce : 0xd7d7d8, 0, .2f);
+    Finish stone = p.seed == 15344 ? insideMall(0xe3d8c8, 0, .21f) : insideMall(0xded9ce, 0, .2f);
     if (fine && !p.rise) faces(0, stone, false);
     if (p.above)
       for (auto &g : p.galleries) {
         vec2 d = g.b - g.a;
         lightsAbove.push_back({(g.a + g.b) * .5f, len(d) * p.scale * .5f, g.half, 0, 4, atan2f(d.y, d.x)});
-        if (fine) mallGallery(p, g, under);
+        if (fine && g.kind != Mall::Gallery::VOID_ROOM) mallGallery(p, g, under);
       }
     for (auto &r : p.stairs) {
       mallStair(p, r, fine);
@@ -211,7 +211,7 @@
     }
     if (!p.above || fine) faces(p.roof, p.above ? stone : S(0x625f58, M_ROOF, .92f, 0, .1f), false);
     if (fine) {
-      faces(under, insideMall(0xf6f5f2, .06f, .4f), true);
+      faces(under, p.seed == 15344 ? insideMall(0xfff4e7, .035f, .38f) : insideMall(0xf6f5f2, .06f, .4f), true);
       if (!p.rise) townSolid(h, 0, o.y);
       if (p.stairs.empty() && !p.above) townSolid(h, o.y + under, o.y + p.roof);
     }

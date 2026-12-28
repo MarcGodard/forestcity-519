@@ -47,7 +47,7 @@ struct MallPaths {
     return x > 0 && x < N - 1 && z > 0 && z < N - 1 ? z * N + x : 0;
   }
   vec3 point(int i) const { return o + vec3{step * (i % N - N / 2), 0, step * (i / N - N / 2)}; }
-  bool inside(vec3 p) const { return p.y > o.y - .8f && p.y < o.y + mall->roof - .2f && hops[cell(p)] != outside; }
+  bool inside(vec3 p) const { return p.y > o.y - .8f && p.y < o.y + mall->roof - (mall->above ? .025f : .2f) && hops[cell(p)] != outside; }
   MallPaths(const Kit &k, const Kit::Arcade &site) : mall(site.plan), o(mall->world(mall->origin)), hops(N * N, outside), house(site.house), gates(site.gates) {
     auto paint = [&](const Solid &s, bool floor) {
       vec2 e = s.reach();
@@ -75,16 +75,22 @@ struct MallPaths {
     for (const Solid &s : k.sol)
       if (s.y0 < o.y + 1.75f && s.yb > o.y + .25f && (s.prop < 0 || k.props[s.prop].kind != PR_GRILLE)) paint(s, false);
     shelter();
+    bool dock = std::any_of(gates.begin(), gates.end(), [](auto d) { return d.freight; });
     auto flood = [&](std::vector<int16_t> &dist, bool service) {
       std::vector<int> queue;
-      for (auto &d : gates) {
-        if (service && !d.freight) continue;
-        int from = cell(d.p - d.out * .38f);
+      auto start = [&](vec3 p) {
+        int from = cell(p);
         for (int z = -1; z <= 1; z++)
           for (int x = -1; x <= 1; x++) {
             int i = from + N * z + x;
             if (from && dist[i] == isolated) queue.push_back(i), dist[i] = 0;
           }
+      };
+      for (auto &d : gates)
+        if (!service || d.freight || (!dock && d.hours == Mall::HALL) || d.hours == Mall::GAMES_DOOR || d.hours == Mall::CINEMA_DOOR) start(d.p - d.out * .38f);
+      if (mall->rise && mall->gamesStair.b.x) {
+        vec3 b = mall->world(mall->gamesStair.b);
+        start(b + norm(b - mall->world(mall->gamesStair.a)) * .82f);
       }
       for (size_t j = 0; j < queue.size(); j++) {
         int i = queue[j];
@@ -92,10 +98,13 @@ struct MallPaths {
           if (dist[a] == isolated) dist[a] = dist[i] + 1, queue.push_back(a);
       }
     };
-    if (std::any_of(gates.begin(), gates.end(), [](auto d) { return d.freight; })) {
+    if (mall->gamesStair.b.x || dock) {
       night = hops;
-      for (const Solid &s : k.sol)
-        if (s.prop >= 0 && k.props[s.prop].kind == PR_GRILLE) paint(s, false);
+      for (const Solid &s : k.sol) {
+        if (s.prop < 0 || s.y0 >= o.y + 1.75f || s.yb <= o.y + .25f) continue;
+        auto &q = k.props[s.prop];
+        if (q.kind == PR_GRILLE && q.tag != Mall::GAMES_DOOR && q.tag != Mall::CINEMA_DOOR && (dock || q.tag != Mall::HALL)) paint(s, false);
+      }
       hops.swap(night);
       flood(night, true);
     }
@@ -122,6 +131,13 @@ struct MallPaths {
     return k;
   }
   vec3 escape(vec3 p, bool closed) const {
+    // Aim down the open flight until the lobby floor takes over.
+    if (mall->gamesStair.b.x && mall->gamesRoom(p)) {
+      vec3 a = mall->world(mall->gamesStair.a), b = mall->world(mall->gamesStair.b);
+      vec3 u = norm(b - a), d = flat(p - a);
+      if (dot(d, u) > -.4f && dot(d, u) < len(b - a) + 1.4f && fabsf(dot(d, vec3{-u.z, 0, u.x})) < 1.45f)
+        return a - u * 2;
+    }
     auto &dist = routes(closed);
     int k = aisle(p, dist);
     if (!k) return p;

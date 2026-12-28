@@ -3977,7 +3977,7 @@ struct Life {
         turnTo = true;
         arm = n.act == AC_PAPER && n.a > .95f ? 1.f : 0.f;
         if (n.act == AC_PAPER) n.hold = HD_PAPER;
-        if (n.mall && (n.seatProp < 0 || n.seatProp >= (int)W.props.size() || W.props[n.seatProp].broken)) {
+        if (n.mall && n.seatProp != -2 && (n.seatProp < 0 || n.seatProp >= (int)W.props.size() || W.props[n.seatProp].broken)) {
           flee(i, me, 10);
           break;
         }

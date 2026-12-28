@@ -44,6 +44,11 @@ static void mallFloor(const Mall *m) {
   fprintf(stderr, "mall %s hour %.2f trading %d doors %d reached %.0f square metres from dining room\n", m->name, gEnv.hour, m->open(), m->open(Mall::HALL), todo.size() * step * step);
   for (auto &d : m->doors)
     fprintf(stderr, "mall %s %.1f %.1f route %.1f m\n", d.sign, d.at.x, d.at.y, walk(m->world(d.at), 1.2f));
+  int screen = 0;
+  for (auto &s : m->screens) {
+    vec3 aisle = xform(s.frame(m->cinemaFrame()), {1 - (s.right - s.left) / 2, m->base, s.south ? -12.f : -16.f});
+    fprintf(stderr, "mall screen %d front aisle route %.1f m\n", ++screen, walk(aisle, .59f));
+  }
   int shops = 0, missed = 0;
   for (auto &b : m->bays) {
     char t = b.store.trade | 32;

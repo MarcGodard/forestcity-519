@@ -2598,7 +2598,7 @@
       if (s == "court") townCourt(X, k, fine);
       if (s == "helipad") townHelipad(X, k, fine);
       // The new entrance has its own canopy and lettering.
-      if ((s == "board" || s == "entrance") && gTown.file == "london-on" && len(q.p - vec2{-2266, -4642}) < 5) continue;
+      if ((s == "board" || s == "entrance") && Mall::nearby({-2266, -4642}) && len(q.p - vec2{-2266, -4642}) < 5) continue;
       if (s == "board") townBoard(X, k, fine);
       if (s == "patio") townPatio(X, k, fine);
       if (s == "entrance") townEntrance(X, k, fine);
