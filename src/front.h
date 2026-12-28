@@ -508,11 +508,6 @@ struct Front {
     bank.open(name);
     direct = true;
   }
-  void openTales() {  // out of his phone
-    openPause();
-    go(TALES);
-    direct = true;
-  }
   void openCustom() {  // in the bay of the custom shop
     openPause();
     go(CUSTOM);
@@ -522,11 +517,6 @@ struct Front {
   void openThings() {
     openPause();
     go(THINGS);
-    direct = true;
-  }
-  void openPhone() {  // out of his pocket
-    openPause();
-    go(PHONE);
     direct = true;
   }
   void openMap(bool fromGame) {
@@ -1608,7 +1598,7 @@ struct Front {
       hud.live(sk8, s, v, dt);
       estate.draw(hud.help);
       casino.draw(hud.help);
-      gigs.draw(hud.help);
+      handset.draw();
       stories.card(hud.help);
       tale::plays.draw(hud.help);
       riding.show(hud.help);
@@ -1616,7 +1606,6 @@ struct Front {
       burgle.show(hud.help);
       speedway.show(hud.help);
       sports.show(hud.help);
-      if (ink.blank.empty()) friends.draw(hud.help);
       hud.take(20, ink.H - 206, 184, 206);
       Ink::Dim d(ink, (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
       mapNeeds(false);

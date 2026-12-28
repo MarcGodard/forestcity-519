@@ -90,7 +90,7 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Shift | Sprint, manual or wheelie |
 | On a bicycle (with Options, Driving, Realistic) | W pedals, Shift with it sprints and tires, S brakes safely, S with Shift brakes hard, X is the manual, G gets off to push and back on |
 | E | Talk, buy something or answer the phone |
-| T | Take out your phone: drive people or bring them their supper for money (on a pad: LB in a car, D-pad right on two wheels, D-pad left on foot). Online also your contacts |
+| T | Take out the phone or put it away. On a job offer, T declines and E accepts without opening it |
 | X or Ctrl | Crouch, sneak |
 | J or left mouse button, K | Punch or fire, kick |
 | Q or right mouse button | Aim |
@@ -111,6 +111,10 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Y | Save the last seconds (or the replay on screen) as a video. Again while it says saved: send it to your phone. Hold it: your clips |
 | Tab | Show all controls |
 | Esc | Pause |
+
+With the phone open, choose with the **arrows** and press **E**, or point and click. **WASD** still moves or steers. At a bus stop **E** opens departures. On board, **T** opens the stops. Use the same arrows and **E** in either list and **T** to close it.
+
+On a pad, bring the phone up with **left on the cross** on foot, **right** on a board or two wheels, or **LB** in a car. **View + LB** also works, including with manual gears. Use the cross to choose, **A** to select and **B** to go back or close. The left stick still moves or steers. With just an offer showing, use **X** to accept on foot or in a car, **left on the cross** on a board or two wheels. The phone button declines.
 
 The map legend's **Paths and trails** switch shows or hides paths on both the city map and the radar.
 
@@ -143,7 +147,7 @@ Xbox, PlayStation and Switch Pro pads work when they are plugged in or paired, a
 | Y | Get in | Get out | Get off, get in |
 | LB, RB | Sprint, kick | Gear down, up (Gearbox, Manual). RB in a tank: fire | LB with A, B, X, Y: four more tricks. RB: manual, wheelie. Bicycle: RB sprints and brakes hard, LB with RB is the manual |
 | Down on the cross | Skateboard | Next radio station | Step off the board; get off the bicycle and push it; radio on a motorcycle |
-| Left, right on the cross | Try again, next weapon | Turn signals | Left: talk, fill up, start a race or a contest |
+| Left, right on the cross | Phone or retry, next weapon | Turn signals | Left to talk, fill up or start a race. Right for phone |
 | Up on the cross | Camera | Camera | Camera |
 
 Menu pauses. View opens the map: there up and down on the cross go to the switches of the legend, A turns one on or off. On the page CHARACTER LB and RB change between person and clothes, and the right stick turns him. View held makes other buttons mean: A all controls, B back on the wheels, X save a clip, Y replay, LB try again. In a helicopter the triggers climb and sink; in a plane the left stick pulls up and pushes down.

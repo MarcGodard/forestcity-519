@@ -9,9 +9,8 @@
 //     network. City packs only.
 // ============================================================================
 
+#include "handset_route.h"
 static void tradeTake(int k);  // trades.h: he takes the k-th job of the page
-static std::vector<std::string> busPhone(int what);  // bus_page.h: 0 stops near him, 1 opens the map, 2 the trip he is on, 3 ends it
-static bool storyPhone(int what);  // stories.h: 0 whether there are any, 1 opens their page, 2 leaves the chapter he is in
 struct Gigs {
   enum { OFF, DRIVER, COURIER };
   enum { HOUSE, FOOD, BAR, CAFE, SHOP, CORNER, CAMPUS, HOSPITAL, STATION, AIRPORT, ARENA, KINDS };
@@ -28,6 +27,8 @@ struct Gigs {
     long pay = 0;
     float way = 0, heat = 1, shape = 1, frail = 1;  // metres; how hot and how whole the goods are; what a knock does to them
     bool hot = false, food = false, done = false;
+    std::shared_ptr<const JobMap> map;
+    float surge = 1;
   };
 
   // ---- kept in the save ----
@@ -55,8 +56,9 @@ struct Gigs {
     as = OFF, stop();
     last = hpOf = ride = Missions::Slot(), nextT = tipT = clock = soft = 0, stars = 5, hp = 1;
   }
-  void stop() {
-    job.clear(), offer.clear(), find = Find(), row.clear();
+  void stop(bool keepPage = false) {
+    job.clear(), offer.clear(), find = Find();
+    if (!keepPage) row.clear();
     aboard = errand = chased = false;
     offerT = out = bye = waitT = knockT = 0;
     fareOut();
@@ -229,7 +231,7 @@ struct Gigs {
     Order o;
     float near_ = 0;
   } find;
-  std::future<vec2> job_;  // the ways of what is being looked for
+  std::future<std::shared_ptr<JobMap>> job_;  // the ways of what is being looked for
   static float length(const std::vector<vec3> &w) {
     float l = 0;
     for (size_t i = 1; i < w.size(); i++) l += len(w[i] - w[i - 1]);
@@ -263,18 +265,17 @@ struct Gigs {
       const Vehicle *c = missions.mine();
       const vec3 head = c ? c->fwd() : vec3{0, 0, 0};
       job_ = std::async(std::launch::async, [me = hero.p, a = o.from.road, b = o.to.road, head] {  // takes up to 20 ms over the whole city
-        const float l = length(gMap.route(me, a, head));
-        return vec2{l, l > 0 ? length(gMap.route(a, b)) : 0};
+        return std::make_shared<JobMap>(me, a, b, head);
       });
       find.step = 3;
     } else {
       if (!job_.valid()) return find = Find(), false;
       if (job_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return false;
-      const vec2 w = job_.get();
-      find.near_ = w.x, o.way = w.y;
-      if (w.x <= 0 || w.x > 6000) return find = Find(), false;
+      o.map = job_.get();
+      find.near_ = o.map->near_, o.way = o.map->way;
+      if (find.near_ <= 0 || find.near_ > 6000) return find = Find(), false;
       if (o.way < 80 || o.way > 6 * len(flat(o.to.p - o.from.p)) + 600) return find = Find(), false;
-      price(o, find.near_, as == DRIVER ? 30 : 65);
+      price(o, find.near_, 65);
       near_ = find.near_, offer = {o};
       if (as == COURIER && rating >= 4.5f && drops >= 5 && m != LEGS && r.chance(.4f)) second();
       find = Find();
@@ -293,12 +294,13 @@ struct Gigs {
         return;
       }
   }
-  // What it pays: the minutes it takes by what he goes with, the way there and the stops included, at a little under what a minute of a taxi shift earns. Rush hours, snow,
-  // stars and tips bring it past that. Money is meant to come easily; a real fare in Ontario would be a tenth of it.
+  // A passenger pays the cab rate between kerbs. Deliveries pay for the time, including pickup and stops.
   static constexpr float MINUTE = 50;
   void price(Order &o, float fetch, float stops) {
-    const float x = rush(as).x * (rating >= 4.8f ? 1.15f : rating < 4 ? .9f : 1.f);
-    o.pay = std::max(10L, lroundf((eta(o.way) + eta(fetch) + stops) / 60 * MINUTE * x));
+    o.surge = rush(as).x;
+    const float x = o.surge * (rating >= 4.8f ? 1.15f : rating < 4 ? .9f : 1.f);
+    const float base = as == DRIVER ? Missions::cabFare(len(flat(o.to.road - o.from.road))) : (eta(o.way) + eta(fetch) + stops) / 60 * MINUTE;
+    o.pay = std::max(10L, lroundf(base * x));
     static const char *F[] = {"Priya", "Fatima", "Olivia", "Hannah", "Chloe", "Sophie", "Mei", "Aisha", "Doreen", "Emma", "Brenda", "Nadia"}, *M[] = {"Liam", "Noah", "Mateo", "Omar", "Dev", "Tyler", "Gord", "Lucas", "Kwame", "Yusuf", "Diego", "Wayne"};
     o.seed = r.next();
     o.who = (castLook(C_FARE, o.seed).fem ? F : M)[r.i(12)];
@@ -338,16 +340,16 @@ struct Gigs {
     int does;
     std::string s;
     const char *no;
+    int item = -1;
   };
-  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP, BOOK, BUSES, BUSMAP, BUSEND, TALES, TALEEND, TRADE = 100 };  // TRADE and on: a page of trades.h, from + 30 in the middle of a job
-  static bool book(std::string &s);  // friends.h: the contacts, when he plays with others. True: something new
-  static void bookOpen();
+  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP, CONFIRM, BOOK, BUSES, BUSMAP, BUSEND, TALES, TALEEND, CHAPTER, PLAN, WALLET, ALBUM, FILMS, HOME, TRADE = 100 };  // TRADE and on: a page of trades.h, from + 30 in the middle of a job
   std::vector<Row> row;  // the page that is open, empty: none
   std::string title;     // of a page that is not his own
   size_t at = 0;
-  float pageT = 0, cardA = 0, tipT = 0;
+  float pageT = 0, tipT = 0;
   bool yes = false, no = false;
   static const char *app(int as_) { return as_ == COURIER ? "CHIPMUNK" : "CANOE"; }
+  bool inBook() const { return row.size() == 1 && row[0].does == BOOK; }
   bool phone() const { return !row.empty() || !offer.empty(); }
   static bool sitting() { return casino.at >= 0 || estate.idle.kind || hero.mode == PM_SPORT; }  // at a table, in bed or at a game the keys mean something else
   // Before the shops, beds and churches: while the phone asks, or at the door of an order, the keys are for that.
@@ -362,66 +364,15 @@ struct Gigs {
     if (!gTown.on || hero.dead || hero.busted || places.busy()) return;
     if (sitting()) return offer.clear(), row.clear();
     missions.ask = phone() || errand;
+    if (phone() && gKeys.retry) no = true, gKeys.retry = false;
     if (!offer.empty() && row.empty() && offerT > THINK - .8f) return;  // it has only just come up: that E was meant for something else
     if ((phone() || errand) && gKeys.act) yes = true, gKeys.act = false;
-    if (phone() && gKeys.retry) no = true, gKeys.retry = false;
   }
-  void open(bool trip) {
-    row.clear(), title.clear();
-    if (missions.cur == Missions::STORY) row = {{AWAY, "Keep going", nullptr}, {TALES, "What was I doing?", nullptr}, {TALEEND, "Leave it for another day", nullptr}, {AWAY, "Put it away", nullptr}};
-    else if (trip) row = {{DROP, !aboard ? "Cancel this trip" : as == DRIVER ? "Let " + job[0].who + " out here" : "Give up the order", nullptr}, {AWAY, "Keep going", nullptr}};
-    else {
-      if (as) row.push_back({GO_OFF, "Go offline", nullptr});
-      if (as != DRIVER) row.push_back({GO_DRIVE, "CANOE: drive people", bar(DRIVER)});
-      if (as != COURIER) row.push_back({GO_BRING, "CHIPMUNK: deliver", bar(COURIER)});
-      if (transit.on) row.push_back({BUSES, "Buses near here", nullptr}), row.push_back({BUSMAP, "Bus routes and trips", nullptr});
-      if (busPhone(2).size()) row.push_back({BUSEND, "End the bus trip", nullptr});
-      if (storyPhone(0)) row.push_back({TALES, "Stories", nullptr});
-      row.push_back({AWAY, "Put it away", nullptr});
-    }
-    std::string s;
-    const bool news = book(s);
-    if (!s.empty()) row.insert(row.end() - 1, {BOOK, s, nullptr});
-    at = news ? row.size() - 2 : 0, pageT = 0;
-    while (row[at].no) at++;
-    snd.play(SX_CLICK, .5f, 0, 1.4f);
-  }
-  void page(float dt) {
-    if ((pageT += dt) > 9) return row.clear();
-    if (no) {
-      do at = (at + 1) % row.size();
-      while (row[at].no);
-      pageT = 0;
-      snd.play(SX_CLICK, .4f, 0, 1.6f);
-    }
-    if (!yes) return;
-    const int does = row[at].does;
-    row.clear();
-    snd.play(SX_CLICK, .6f, 0, 1.2f);
-    if (does >= TRADE) return tradeTake(does - TRADE);
-    if (does == GO_OFF) as = OFF, offer.clear(), find = Find(), gDash.say("OFFLINE", "The phone goes back in the pocket", 0xe8e4da, 2);
-    if (does == GO_DRIVE || does == GO_BRING) {
-      if (const char *q = bar(does == GO_DRIVE ? DRIVER : COURIER)) return gDash.hint(std::string("Not now: ") + q, 2.5f);
-      as = does == GO_DRIVE ? DRIVER : COURIER;
-      offer.clear(), find = Find(), nextT = 3;
-      gDash.say(app(as), as == DRIVER ? "Online. Keep the jokes short" : "Online. Hands off the fries", colour(as), 2.6f);
-    }
-    if (does == DROP) giveUp();
-    if (does == BUSMAP) busPhone(1);
-    if (does == TALES) storyPhone(1);
-    if (does == TALEEND) storyPhone(2);
-    if (does == BUSEND) busPhone(3);
-    if (does == BUSES) {
-      for (auto &s : busPhone(0)) row.push_back({BUSMAP, s, nullptr});
-      if (row.empty()) row.push_back({AWAY, "No stop within 900 m", nullptr});
-      else row.push_back({AWAY, "Put it away", nullptr});
-      at = 0, pageT = 0;
-    }
-    if (does == BOOK) bookOpen();
-  }
+  void open(bool trip);  // handset.h
+  void page(float dt);
 
   // Every tick while no job is running.
-  void idle(float dt) {
+  void idle(float dt, bool choosingStop) {
     if (!gTown.on) return;
     track(dt);
     if (bye > 0 && (bye -= dt) <= 0) missions.act[0].on = false;
@@ -433,9 +384,10 @@ struct Gigs {
     }
     if (!row.empty()) return quiet(), page(dt);
     if (offer.empty()) {
+      if (choosingStop) return;  // an order must not take E from the bus list
       if (gKeys.retry.hit && missions.failT <= 0 && !sitting() && !missions.talking()) return gKeys.retry = false, open(false);
       if (!as || sitting() || missions.restT > 0 || hero.heat > 0 || bar(as) || (nextT -= dt) > 0) return;
-      if (seek()) offerT = THINK, snd.play(SX_PAGER, .6f);
+      if (seek()) offerT = THINK, snd.play(SX_BUZZ, .6f);
       return;
     }
     quiet();
@@ -519,7 +471,7 @@ struct Gigs {
     else bring(dt);
   }
   void end() {
-    stop();
+    stop(inBook());  // A drop-off can come halfway through writing a text.
     missions.quit("");
     rest();
     if (as == OFF) return;
@@ -806,84 +758,7 @@ struct Gigs {
   // ---- on the screen ----
   static unsigned colour(int as_) { return as_ == COURIER ? 0xd07a2e : 0x3f9ab0; }
   static std::string dist(float m) { return m < 950 ? fmt("%d m", (int)roundf(m / 10) * 10) : fmt("%.1f km", m / 1000); }
-  void draw(bool help) {
-    if (!gTown.on) return;
-    const bool big = phone() && !missions.talking() && !hero.dead && !hero.busted;
-    cardA = damp(cardA, big ? 1.f : 0.f, 11, 1 / 60.f);
-    if (help || missions.talking() || hero.dead || hero.busted) return;
-    const float w = 312, X = ink.W - 28;
-    const vec4 dark = Ink::C(0x24282c), soft = Ink::C(0x6a665c), paper = Ink::C(0xf6f1e4);
-    if (!big) {
-      if (!as || missions.cur >= 0) return;
-      const std::string s = std::string(app(as)) + (bar(as) ? std::string(": ") + bar(as) : hero.heat > 0 ? ": lose the police" : ": waiting for an order");
-      const float q = ink.width(FN_BODY, 15, s) + 40, y = hud.cornerY + 30;
-      ink.plate(X - q, y, q, 26, .74f, 7);
-      ink.icon(IC_PHONE, X - q + 15, y + 13, 15, Ink::C(colour(as)));
-      ink.text(FN_BODY, 15, X - q + 28, y + 13.5f, Ink::C(Ink::PAPER), s);
-      return hud.take(X - q, y, q, 26);
-    }
-    Ink::Dim dim(ink, cardA);
-    const bool ask = !row.empty();
-    const Rush u = rush(as);
-    const float H = ask ? 92 + row.size() * 34 + (missions.cur < 0 ? bank.has[0] + bank.has[1] ? 50 : 30 : 6) : 226 + (offer.size() > 1 ? 22 : 0), x = X - w, y = ink.H * .5f - 130 + 30 * (1 - cardA);
-    const unsigned col = ask && !as ? 0x3a4450 : colour(as);
-    ink.shade(x - 6, y - 2, w + 12, H + 14, 20, 16, Ink::C(0, .5f));
-    ink.box(x, y, w, H, 20, Ink::C(0x121417));
-    ink.box(x + 7, y + 7, w - 14, H - 14, 14, paper);
-    ink.box(x + 7, y + 7, w - 14, 36, 14, Ink::C(col)), ink.box(x + 7, y + 26, w - 14, 17, 0, Ink::C(col));
-    ink.icon(as == COURIER ? IC_JOB : as ? IC_CAR : IC_PHONE, x + 28, y + 25, 19, Ink::C(Ink::PAPER));
-    ink.text(FN_CAPS, 18, x + 46, y + 25.5f, Ink::C(Ink::PAPER), ask && !title.empty() ? title.c_str() : as ? app(as) : "PHONE");
-    ink.text(FN_CAPS, 15, x + w - 20, y + 25.5f, Ink::C(Ink::PAPER), fmt("%.1f", rating), 1);
-    ink.icon(IC_STAR, x + w - 24 - ink.width(FN_CAPS, 15, "4.9") - 8, y + 24.5f, 15, Ink::C(0xffd84a));
-    hud.take(x, y, w, H);
-    float q = y + 64;
-    if (ask) {
-      for (size_t i = 0; i < row.size(); i++, q += 34) {
-        if (i == at) ink.box(x + 14, q - 15, w - 28, 30, 7, Ink::C(col, .2f));
-        ink.fit(FN_BODY, 18, x + 26, q, row[i].no ? Ink::C(0xa8a396) : dark, row[i].no ? row[i].s + "  (" + row[i].no + ")" : row[i].s, w - 52);
-      }
-      q += 2;
-      if (missions.cur < 0) ink.text(FN_BODY, 14, x + 26, q, soft, fmt("%d rides, %d deliveries, $%s", rides, drops, commas(earned).c_str())), q += 28;
-      if (missions.cur < 0 && bank.has[0] + bank.has[1]) q -= 8, ink.text(FN_BODY, 14, x + 26, q, soft, "In the bank: $" + commas(bank.has[0] + bank.has[1])), q += 28;
-      float k = x + 26;
-      k += ink.key(k, q, "E", 14, Ink::CAB) + 7;
-      ink.text(FN_BODY, 16, k, q, dark, "Choose");
-      k += ink.width(FN_BODY, 16, "Choose") + 22;
-      k += ink.key(k, q, "T", 14) + 7;
-      ink.text(FN_BODY, 16, k, q, dark, "Next");
-      return;
-    }
-    const Order &o = offer[0];
-    float way = o.way;
-    long pay = o.pay;
-    if (offer.size() > 1) way += offer[1].way, pay += offer[1].pay;
-    ink.text(FN_CAPS, 33, x + 22, q + 6, Ink::C(0x2f7a48), "$" + commas(pay));
-    ink.text(FN_BODY, 17, x + w - 22, q - 2, dark, dist(way) + fmt(", %d min", std::max(1, (int)roundf(eta(way) / 60))), 1);
-    ink.text(FN_BODY, 14, x + w - 22, q + 17, u.x > 1.05f ? Ink::C(0xb0521a) : soft, u.x > 1.05f && *u.why ? fmt("%s, x%.1f", u.why, u.x) : "plus tip", 1);
-    q += 44;
-    const auto line = [&](unsigned c, const std::string &a, const std::string &b) {
-      ink.disc(x + 28, q, 5, Ink::C(c));
-      ink.fit(FN_BODY, 17, x + 42, q, dark, a, w - 64);
-      if (!b.empty()) q += 19, ink.fit(FN_BODY, 14, x + 42, q, soft, b, w - 64);
-      q += 24;
-    };
-    line(col, o.from.name, (as == COURIER ? o.what + ", " : o.who + ", ") + dist(near_) + " from here");
-    line(0x24282c, o.to.name, "");
-    if (offer.size() > 1) q -= 2, line(0x24282c, offer[1].to.name, "");
-    q += 3;
-    ink.box(x + 22, q - 3, w - 44, 5, 2, Ink::C(0xddd6c4));
-    ink.box(x + 22, q - 3, (w - 44) * sat(offerT / THINK), 5, 2, Ink::C(offerT < 5 ? 0xc8402a : col));
-    q += 24;
-    float k = x + 22;
-    k += ink.key(k, q, "E", 15, Ink::CAB) + 7;
-    ink.text(FN_BODY, 18, k, q, dark, "Accept");
-    k += ink.width(FN_BODY, 18, "Accept") + 24;
-    k += ink.key(k, q, "T", 15) + 7;
-    ink.text(FN_BODY, 18, k, q, dark, "Decline");
-    ink.text(FN_CAPS, 17, x + w - 22, q, soft, fmt("%d", (int)ceilf(offerT)), 1);
-  }
 };
 static Gigs gigs;
 void Missions::gig(float dt) { gigs.trip(dt); }
-void Missions::gigIdle(float dt) { gigs.idle(dt); }
 void Missions::gigOver(bool dead) { gigs.over(dead); }
