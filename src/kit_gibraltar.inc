@@ -33,7 +33,7 @@
       if (e != 1) return;
       const Finish blue = S(0x115272, M_PLAIN, .74f);
       m.st = blue;
-      m.X = m.X * mTrans({0, 0, .1f});
+      m.X = m.X * mTrans({0, 0, .1f});  // in front of the baked letters, which stand .13 out and showed under the fascia
       m.bbox({0, -.31f, -.07f}, {w, 4.92f, .115f});
       m.box({w/2, 4.61f, .21f}, {w/2, .55f, .19f});
       shopName(m, "FOREST CITY SURPLUS", 11, w/2, 4.6f, .44f, w-2.2f, .89f, 0xefece4);

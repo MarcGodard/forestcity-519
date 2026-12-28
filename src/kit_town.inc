@@ -405,15 +405,61 @@
       }
     }
   }
+  // The ledge on the river side returns into the abutment under the walk.
+  void bowSteps(const TownFlight &s, bool fine) {
+    const float foot = gTown.waterAt(s.head.x, s.head.y) - 1.8f, R = s.half;
+    MB m = mb();
+    m.X = mAt({s.head.x, 0, s.head.y}, atan2f(s.along.y, s.along.x));
+    const auto height = [&](float z) {
+      const vec2 p = s.head + s.down * z;
+      return gTown.plain(p.x, p.y) + CURB - s.fall * sat(z / s.run);
+    };
+    const auto stone = [&](float lo, float hi, float a, float b, float y, bool wall) {
+      m.st = S(wall ? 0x6c665c : 0x797267, M_STONE, .9f, 0, .55f);
+      m.bbox({lo, foot, a}, {hi, y - .06f, b}, 4);
+      m.st = S(wall ? 0x948c7e : 0x867e71, M_STONE, .88f, 0, .48f);
+      m.bbox({lo - .018f, y - .064f, a}, {hi + .018f, y, b + .016f}, 0);
+      if (wall && fine) solidIn(m.X, {lo, foot, a}, {hi, y, b}, SF_CONCRETE);
+    };
+    stone(-R - 4.8f, R + .88f, -1.88f, .015f, height(0) - .135f, false);
+    const int n = 3 * (int)ceilf(s.fall / .6f);
+    for (int j = 0; j < n; j++) {
+      const float a = s.run * j / n, y = height(a) + .045f;
+      stone(-R, R, a, s.run * (j + 1) / n, y, false);
+      if (j % 3) continue;
+      const float b = s.run * (j + 3) / n;
+      stone(-R - 1.25f, -R, a, b, y + .26f, true);
+      stone(R, R + 1.18f, a, b, y + .26f, true);
+    }
+    if (fine) for (float x : {-R, R}) handrail(m.X, {x, height(0), 0}, {x, height(s.run), s.run}, 1.12f, S(0x284e40, M_METAL, .65f));
+  }
   void townLand(const TownTile &t, bool fine) {
     Mark from = mark();
     MB m = mb();
     const auto &ids = gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)];
     bool wet[32 * 32] = {};  // water, or a bank that goes down to it
     const auto pits = playPits(t);
+    const auto bows = bowsAt(t);
+    const auto iron = [&](vec2 p) {
+      return std::any_of(bows.begin(), bows.end(), [&](const Bow &w) { return w.spans(p); });
+    };
     auto lay = [&](const TownLayer &l) {
       m.st = townGround(l.stone ? TC_GRAVEL : l.k);
       const float y = townY(l.k);
+      if (l.k == TC_SOFFIT && !bows.empty()) {
+        // Keep the paved surface and its heights. The iron bridge carries it on
+        // shallow floor beams. Other crossings in the same tile keep their slab.
+        for (size_t i = 0; i + 2 < l.i.size(); i += 3) {
+          const vec2 centre = (l.v[l.i[i]] + l.v[l.i[i + 1]] + l.v[l.i[i + 2]]) * (1.f / 3);
+          const bool thin = iron(centre);
+          m.st = thin ? S(0x354039, M_METAL, .74f) : townGround(l.k);
+          for (int j = 0; j < 3; j++) {
+            const vec2 a = l.v[l.i[i + j]];
+            mesh.i.push_back(m.vert({a.x, thin ? -.13f : y, a.y}, {0, -1, 0}, a));
+          }
+        }
+        return;
+      }
       if (l.k == TC_PAVED && l.dip.empty()) {  // triangle by triangle: a yard or a plaza
         const Finish usual = m.st;
         std::vector<vec2> circle;
@@ -524,11 +570,15 @@
       for (k = i + 1; k < E.size() && E[k].x == E[k - 1].z && E[k].y == E[k - 1].w; k++) run += len(vec2{E[k].z - E[k].x, E[k].w - E[k].y});
       if (run < 3 && !rim(E[i].x, E[i].y) && !rim(E[k - 1].z, E[k - 1].w)) std::fill(ditch.begin() + i, ditch.begin() + k, 1);
     }
-    const auto bows = bowsAt(t);
     std::vector<vec4> plank;
     for (size_t at_ = 0; at_ < ditch.size(); at_++) {
       const vec4 e = t.edge[2][at_];
       const vec2 a{e.x, e.y}, b{e.z, e.w}, u = norm(b - a), in = (a + b) * .5f + vec2{-u.y, u.x} * .25f;
+      if (iron((a + b) * .5f)) {
+        m.st = S(0x334e41, M_METAL, .66f);
+        wall(e, -.13f, CURB, 0);
+        continue;  // the truss carries its own railing and footway
+      }
       if (t.hit(in.x, in.y) == TC_PATH) {  // a path over a creek: planks on two beams, and a rail
         plank.push_back(e), ditch[at_] = 2;
         continue;
@@ -583,6 +633,8 @@
     for (vec4 e : t.edge[4]) culvert({e.x, e.y}, {e.z, e.w}, fine);
     if (fine) bankSide(t);
     ovalRubber(from.v);
+    for (const auto &s : gTown.flights)
+      if (s.head.x >= t.x0 && s.head.x < t.x0 + Town::T && s.head.y >= t.z0 && s.head.y < t.z0 + Town::T) bowSteps(s, fine);
     for (int k : {1, 3}) {  // from the bed up to the land, or to the deck that rests there
       for (size_t j = 0; j < t.edge[k].size(); j++) {
         const vec4 e = t.edge[k][j];
@@ -593,7 +645,7 @@
         m.st = k == 3 || wing ? S(0xa8a49a, M_STONE, .85f, 0, .5f) : built ? S(0x9d998c, M_STONE, .88f, 0, .5f) : S(0x5e5c44, M_ROCK, .95f);
         if (built && fine) quayTop(A, A + d, brim.x < -.015f);
         townPieces(A, {e.z, e.w}, [&](vec2 a, vec2 b) {
-          const auto top = [&](vec2 q) { return gTown.plain(q.x, q.y) + (k == 1 ? CURB : -.1f) - lerp(brim.x, brim.y, len(q - A) / std::max(.01f, len(d))); };
+          const auto top = [&](vec2 q) { return gTown.plain(q.x, q.y) + (k == 1 ? CURB : iron(q) ? -.06f : -.1f) - lerp(brim.x, brim.y, len(q - A) / std::max(.01f, len(d))); };
           const float a0 = gTown.waterAt(a.x, a.y) - 2, b0 = gTown.waterAt(b.x, b.y) - 2, a1 = top(a), b1 = top(b);
           m.quad({a.x, a0, a.y}, {b.x, b0, b.y}, {b.x, b1, b.y}, {a.x, a1, a.y});
           m.quad({b.x, b0, b.y}, {a.x, a0, a.y}, {a.x, a1, a.y}, {b.x, b1, b.y});
@@ -762,7 +814,7 @@
     return n;
   }
   // Clip a mark to the actual asphalt, including the gaps in a median.
-  static bool townPaint(MB &m, vec3 a, vec3 b, vec3 c, vec3 d) {
+  static bool townPaint(MB &m, vec3 a, vec3 b, vec3 c, vec3 d, bool lot = false) {
     const float x0 = std::min({a.x, b.x, c.x, d.x}), x1 = std::max({a.x, b.x, c.x, d.x});
     const float z0 = std::min({a.z, b.z, c.z, d.z}), z1 = std::max({a.z, b.z, c.z, d.z});
     const float area = cross(c - a, d - b).y;
@@ -781,14 +833,20 @@
         parts.erase(std::unique(parts.begin(), parts.end()), parts.end());
         for (uint32_t q : parts) {
           const TownLayer &l = t.layer[q >> 24];
-          if (l.k != TC_ROAD && l.k != TC_SETT && l.k != TC_DECK) continue;
+          if (lot ? l.k != TC_LOT : l.k != TC_ROAD && l.k != TC_SETT && l.k != TC_DECK) continue;
           const uint32_t *ix = &l.i[(q & 0xffffff) * 3];
           vec3 p[12] = {a, b, c, d};
           const vec2 face[] = {l.v[ix[0]], l.v[ix[1]], l.v[ix[2]]};
           bool whole = true;
           const int n = townClip(p, face, whole);
-          if (whole) return m.quad(a, b, c, d), true;
+          if (whole && l.up.empty()) return m.quad(a, b, c, d), true;
           if (n < 3) continue;
+          if (!l.up.empty()) {  // The lot can slope up from the road.
+            const auto at = [&](int i) { return vec3{face[i].x, l.up[ix[i]] * CURB / 255, face[i].y}; };
+            const vec3 o = at(0), normal = cross(at(1) - o, at(2) - o);
+            if (normal.y < .0001f) continue;
+            for (int k = 0; k < n; k++) p[k].y += o.y - dot(flat(p[k] - o), normal) / normal.y;
+          }
           const uint32_t first = (uint32_t)m.out->v.size();
           for (int k = 0; k < n; k++) m.vert(p[k], {0, 1, 0}, {p[k].x, p[k].z});
           for (int k = 2; k < n; k++) {
@@ -845,7 +903,8 @@
     float end[2] = {};
     for (int e = 0; e < 2; e++) {
       const vec2 n = along * (e ? 1.f : -1.f);
-      end[e] = kerb(mid, n, reach, !guessed);
+      // A raised approach can cover a verge or a pair of walks at ground level.
+      end[e] = deck ? reach - 4 : kerb(mid, n, reach, !guessed);
       if (deck || !(flags & 2) || !end[e]) continue;
       const vec2 edge = mid + n * end[e];
       for (float off = .04f; off < .85f; off += .05f) {
@@ -883,6 +942,20 @@
         break;
       }
     }
+    // Campus lanes and parking aisles have no road kerbs. Stay between the mapped ends.
+    bool lot = false;
+    if (!deck && !guessed && (flags & 1) && !end[0] && !end[1]) {
+      const float half = reach - 4;
+      int length = 0;
+      for (float x = -half + .25f; x < half; x += .5f) {
+        length = at(mid + along * x) == TC_LOT ? length + 1 : 0;
+        if (length >= 5) {
+          lot = true;
+          end[0] = end[1] = half;
+          break;
+        }
+      }
+    }
     const float span = end[0] + end[1];
     if (!(flags & 1) || span < 2) return;
     if (guessed) {  // Do not invent a crossing from a sidewalk into a field.
@@ -898,7 +971,7 @@
     m.st = S(0xd8d8d2, M_PAINT, .7f);
     const auto stripe = [&](vec3 a, vec3 b, vec3 c, vec3 d) {
       if (!deck) {
-        townPaint(m, a, b, c, d);
+        townPaint(m, a, b, c, d, lot);
         return;
       }
       for (auto &f : *deck) {
@@ -951,7 +1024,7 @@
       if (lines || L < 1) return rail(offset - w, offset + w);
       rail(-1.32f, -1.17f);
       rail(1.17f, 1.32f);
-      const float slope = townRungs(mid, along, side, reach - 4);
+      const float slope = lot ? 0 : townRungs(mid, along, side, reach - 4);
       const float spacing = sqrtf(1 + slope * slope), shift = 1.17f * slope, width = .48f * spacing;
       const float room = L - width - 2 * fabsf(shift);
       if (room < 0) return;
@@ -1075,7 +1148,7 @@
         };
         if (misses(u, reach + .2f) || misses(v, 1.5f)) continue;
         const vec3 at = (a + b + c) * (1.f / 3);
-        if (fabsf(at.y - gTown.lift(at)) < .6f) faces.push_back({a, b, c});
+        if (fabsf(at.y - gTown.lift(at)) < 1.25f) faces.push_back({a, b, c});
       }
       if (!faces.empty()) townCrosswalk(m, p, u, reach, q.flags, q.flags & 4, false, &faces);
     }
@@ -1149,6 +1222,8 @@
   // Pillars in the water under a long bridge.
   void townPiers(const TownTile &t, const TownRoad &r, bool fine) {
     if (!r.bridge()) return;
+    for (const auto &bow : bowsAt(t))
+      if (bow.road == &r) return;  // the iron trusses span the river from bank to bank
     const bool up = r.high();  // clear of what passes below
     townAlong(t, r.p, 9, 9, 24, [&](const TownRun &q, float, int) {
       const vec3 n{-q.d.z, 0, q.d.x};
@@ -1489,7 +1564,7 @@
         const auto &line = l.stop[e];
         if (!j.signal && !line.back) continue;
         const int nd = e ? r.n1 : r.n0, own = gMap.crossed(nd);
-        if ((!line.walk && L < j.rx + 10) || (j.rx < 1 && own < 0)) continue;
+        if ((!line.walk && L < j.rx + 10) || (!line.back && j.rx < 1 && own < 0)) continue;
         if (own < 0 && gTown.uncrossed(r, L)) continue;
         const float mid_ = own < 0 ? j.rx + 2.6f : 0;
         const TownRun z = spot(e ? L - mid_ : mid_, 0);
@@ -1597,8 +1672,7 @@
       // ---- between lanes of one direction: white, unbroken for the last metres before a light ----
       for (int d = 0; d < 2; d++) {
         const auto &C = l.cut[d];
-        const auto &row = r.arrows[d];
-        const auto bus = [&](size_t i) { return C.size() == row.size() + 1 && row[i] == 'B'; };
+        const auto bus = [&](size_t i) { return busLane(r, d, i); };
         // The red surface ends under the stop bar. Keep it under the
         // white paint and let it taper with the two edges of the lane.
         for (size_t i = 0; i + 1 < C.size(); i++) if (bus(i)) {
@@ -1758,9 +1832,9 @@
     }
     return full;
   }
-  void townDeck(const TownTile &t, const TownRoad &r, bool fine, bool tracks = false) {  // tracks: the bank of a railway, see kit_rail.inc
+  void townDeck(const TownTile &t, const TownRoad &r, bool fine, bool tracks = false, float margin = 0) {  // tracks: the bank of a railway, see kit_rail.inc
     MB m = mb();
-    auto inTile = [&](vec3 q) { return q.x >= t.x0 && q.z >= t.z0 && q.x < t.x0 + Town::T && q.z < t.z0 + Town::T; };
+    auto inTile = [&](vec3 q) { return q.x >= t.x0 - margin && q.z >= t.z0 - margin && q.x < t.x0 + Town::T + margin && q.z < t.z0 + Town::T + margin; };
     const size_t n = r.p.size();
     auto nrm = [&](size_t i) {
       if (r.line && (!i || i + 1 == n)) return i ? r.line->n.back() : r.line->n[0];  // as the road it runs on into has it, else one deck juts out beside the other
@@ -1806,8 +1880,9 @@
         if (i && r.p[i].y < .02f && r.p[i - 1].y < .02f && !r.atop) last = n;
         const vec3 out = norm(nrm(i)) * (side ? -1.f : 1.f), along{-out.z, 0, out.x};
         if (!r.walks[side].empty()) {
-          const float off = r.walk(side, at) - half(i);
-          if (off >= 0 && off <= 5) width[i] = std::max(1.8f, off + .9f);
+          // A deck widened to meet its approaches carries the walk out with it.
+          const float walk = r.walk(side, at), off = walk - half(i);
+          if (walk > 0 && off <= 5) width[i] = std::max(1.8f, off + .9f);
         }
         for (float o = -1.5f; o <= 5; o += .25f) {
           const vec3 p = r.p[i] + out * (half(i) + o);
@@ -2400,6 +2475,10 @@
       const vec3 rr{(b.x - a.x) / w, 0, (b.y - a.y) / w};
       MB m = facade({a.x, CURB, a.y}, rr, cross(rr, vec3{0, 1, 0}));
       const std::vector<int> own = h.kind == TB_CIVIC || h.kind == TB_STATION ? std::vector<int>() : shopsOn(h, (2 * n - 2 - i) % n);
+      if (row && look.is("entrance", "mill") && w > 18 && rr.x < -.85f && rr.z > .2f) {
+        millEntrance(m, w, total, fine);
+        continue;
+      }
       const bool front = l.face[i] >= FC_STREET, low = h.kind == TB_STORE || plain;
       const auto whole = [&](int i) { return !rowed(i) && (low || !l.floors); };  // one floor: shop and wall are one
       const TownLook *const alone = low && own.size() == 1 && w > 17 ? gTown.style(place(a, b), (a + b) * .5f, h.shop[own[0]].name * 7919u + h.seed) : nullptr;
@@ -2858,6 +2937,11 @@
     for (size_t i = 0; i < t.fixed.size() && i < 4096; i++)
       if (const auto &q = t.fixed[i]; (q.kind == TownTile::FX_BOARD || q.kind == TownTile::FX_BOARD2) &&
           !(gTown.file == "london-on" && len(q.p - Plaza::highbury) < 4)) {
+        // A marker beside the cenotaph isn't a business sign for the nearest
+        // address across the road. Keep the memorial grounds clear.
+        if (std::any_of(gTown.thing.begin(), gTown.thing.end(), [&](const TownThing &s) {
+              return len(q.p - s.p) < 12 && gTown.looks[s.look].is("type", "cenotaph");
+            })) continue;
         vec3 foot{q.p.x, gTown.lift(q.p.x, q.p.y) + CURB, q.p.y};
         if (gTown.file == "london-on" && len(q.p - Plaza::southBoard) < 2) {
           for (const auto &p : gTown.plazas) if (p.site == Plaza::SOUTHDALE) southdaleBoard(p, foot, q.yaw);
@@ -2925,14 +3009,21 @@
   void townBuilding(const TownHouse &h, bool fine) {
     if (townArgyle(h, fine) || townPlaza(h, fine)) return;
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) shopLawn(h);
-    if (h.plan.style) return townStyled(h, fine);
+    if (h.plan.style || h.kind == TB_SHED) {
+      mesh.house.push_back(h.p[h.main % h.p.size()]), mesh.now = (uint16_t)mesh.house.size();
+      if (h.plan.style) townStyled(h, fine);
+      else if (!townKnown(h, fine)) homeShed(h, fine);
+      else shopBoards(h, 3.25f);
+      mesh.now = 0;
+      return;
+    }
     if (h.kind != TB_POLICE && townKnown(h, fine)) {
       if (h.kind != TB_HOUSE) shopBoards(h, 3.25f);
       if (h.kind == TB_ROW) citiSouth(h, fine);
       return;
     }
     if (h.kind == TB_POLICE) return townPolice(h, fine);
-    if (h.kind == TB_HOUSE || h.kind == TB_SHED) return h.kind == TB_SHED ? homeShed(h, fine) : townHouse(h, fine);
+    if (h.kind == TB_HOUSE) return townHouse(h, fine);
     if (h.kind != TB_CANOPY) {
       townBlock(h, fine);
       if (h.kind == TB_CIVIC || h.kind == TB_STATION) shopBoards(h, 3.6f);  // a library or fire hall has its name on the wall and no shop windows
@@ -2979,7 +3070,14 @@
       for (int k : F[up]) mesh.i.push_back(i0 + k);
     };
     if (!core) pad(4.2f, .02f, walk ? 1.75f : 1.28f, CURB + low);
-    prop(PR_BUSPOLE, q.p + in * .55f + q.d * 2.9f, atan2f(q.d.z, q.d.x), (uint32_t)(q.id + 1));
+    const auto post = [&](vec3 p, float radius) {
+      for (auto &f : t.fixed)
+        if ((f.kind == TownTile::FX_POLE || f.kind == TownTile::FX_POLELAMP || f.kind == TownTile::FX_LAMP) &&
+            len(f.p - vec2{p.x, p.z}) < radius) return true;
+      return false;
+    };
+    const vec3 sign = q.p + in * .55f + q.d * 2.9f;
+    prop(PR_BUSPOLE, post(sign, .6f) ? sign - q.d * 1.25f : sign, atan2f(q.d.z, q.d.x), (uint32_t)(q.id + 1));
     const bool measured = !r.walks[0].empty();
     const float back = measured ? q.wait + 2.05f : core ? 1.4f : walk ? 4.6f : 5.2f;
     const vec3 c = q.p + in * back;
@@ -2993,6 +3091,7 @@
         const vec2 a = h.p[i], b = h.p[(i + 1) % h.p.size()], e = b - a, w{c.x - a.x, c.z - a.y};
         if (len(w - e * clampf(dot(w, e) / std::max(.01f, dot(e, e)), 0, 1)) < 2.6f) return;
       }
+    if (post(c, 2.35f)) return;
     if (!q.shelter) {
       if (!core && r.rank < 5) {
         if (measured) pad(1.4f, q.wait + .8f, back + .3f, CURB);
@@ -3106,16 +3205,16 @@
       if (q.kind == TownTile::FX_BOX && free({at.x, CURB, at.z})) powerBox(q.p, q.yaw, true);
       if (!t.hydro && q.kind == TownTile::FX_POSTTOP && own % 3 == 0) powerBox(q.p, q.yaw, false);
       if (q.kind == TownTile::FX_POLE || q.kind == TownTile::FX_POLELAMP) {
-        const int k = mainPole(q.p) ? PR_POLE_MAIN : own % 3 ? PR_POLE : PR_POLE_NEW;
-        bool stop = false;
-        for (auto &s : mine) stop |= len(flat(s.p) - at) < 1.2f;
+        const int arms = crossarms(q);
+        const int k = arms == 2 ? PR_POLE_MAIN : arms ? PR_POLE_NEW : PR_POLE;
         const bool lit = q.kind == TownTile::FX_POLELAMP;
-        if (!stop) prop(k + lit, {q.p.x, CURB, q.p.y}, q.yaw, (own / 3 % 4 == 0) | (lit ? banner(q.p, q.yaw) : 0));
+        prop(k + lit, {q.p.x, CURB, q.p.y}, q.yaw, (!t.wired && own / 3 % 4 == 0) | (lit ? banner(q.p, q.yaw) : 0));
+        props.back().size.y = q.poleScale();
         continue;
       }
       bool stop = false;
       for (auto &s : mine) stop |= len(flat(s.p) - vec3{q.p.x, 0, q.p.y}) < 1.2f;
-      if (q.kind < TownTile::FX_N && fk[q.kind] >= 0 && !stop) {
+      if (q.kind < TownTile::FX_N && fk[q.kind] >= 0 && (!stop || q.kind == TownTile::FX_LAMP)) {
         const bool lamp = q.kind == TownTile::FX_LAMP;
         const uint32_t tag = lamp ? banner(q.p, q.yaw) : 0;
         prop(lamp && !tag && len(q.p) > 850 ? PR_LAMPG : fk[q.kind], {q.p.x, CURB, q.p.y}, q.yaw, tag);
@@ -3175,7 +3274,10 @@
       if (r.chance(.55f)) put(PR_GREENBIN, x, o + r.r(-.1f, .1f), r.r(-.5f, .5f));
     }
   }
-  static constexpr float ARM_HI = 12.4f, ARM_LO = 11.3f;  // crossarms of a pole on a main road
+  static constexpr float ARM_HI = 12.4f, ARM_LO = 11.12f;  // crossarms of a pole on a main road
+  static int crossarms(const TownTile::Fixed &q) {
+    return q.arms >= 0 ? (q.arms & 3) : mainPole(q.p) ? 2 : 0;
+  }
   static bool mainPole(vec2 p) {
     for (int id : gTown.roadsIn[(size_t)gTown.iz(p.y) * gTown.nx + gTown.ix(p.x)])
       if (const TownRoad &r = gTown.road[id]; r.rank <= 3 && !r.tunnel() && offRoad(r, p) < 14) return true;
@@ -3362,7 +3464,101 @@
       }
     }
   }
-  // Main roads: three wires on each crossarm. Side streets: one, on top of the poles. Below them a thick bundle, and from it a line to the nearest house on either side.
+  // The general terrain is underneath bridge approaches. Measure their
+  // actual wedges once so the span in the next tile uses the same foot.
+  static float poleBase(vec2 p) {
+    const int i = gTown.ix(p.x), j = gTown.iz(p.y);
+    const TownTile &t = gTown.get(i, j);
+    std::call_once(t.measuredBanks, [&] {
+      Kit k;
+      for (int id : gTown.roadsIn[j * gTown.nx + i]) {
+        const auto &r = gTown.road[id];
+        if (r.high()) k.townDeck(t, r, true, false, 24);
+      }
+      for (auto &r : gTown.rail) {
+        if (r.bridge || r.hi.x < t.x0 - 24 || r.hi.y < t.z0 - 24 || r.lo.x >= t.x0 + Town::T + 24 || r.lo.y >= t.z0 + Town::T + 24) continue;
+        TownRoad bank{};
+        bank.hw = 2.7f;
+        bank.p = r.p;
+        if (bank.high()) k.townDeck(t, bank, true, true, 24);
+      }
+      if (k.sol.empty()) return;
+      for (auto &q : t.fixed) {
+        if (q.kind != TownTile::FX_POLE && q.kind != TownTile::FX_POLELAMP && q.kind != TownTile::FX_LAMP && q.kind != TownTile::FX_GUY) continue;
+        const vec3 v = yawDir(q.yaw);
+        const vec2 at = q.kind == TownTile::FX_GUY ? q.p + vec2{v.x, v.z} * 4.2f : q.p;
+        const float land = gTown.lift(at.x, at.y) + CURB;
+        float y = land;
+        for (auto &s : k.sol) {
+          float u, w;
+          if (s.t == SOL_WEDGE && s.local(at.x, at.y, u, w)) y = std::max(y, s.top(u));
+        }
+        if (y > land) t.raisedPoles.push_back({at.x, y, at.y});
+      }
+    });
+    for (auto &v : t.raisedPoles)
+      if (fabsf(v.x - p.x) < .02f && fabsf(v.z - p.y) < .02f) return v.y;
+    return gTown.lift(p.x, p.y) + CURB;
+  }
+  static TownTile::Fixed wirePost(vec2 p) {
+    p = gTown.wireEnd(p);
+    for (auto &f : gTown.get(gTown.ix(p.x), gTown.iz(p.y)).fixed)
+      if ((f.kind == TownTile::FX_LAMP || f.kind == TownTile::FX_POLE || f.kind == TownTile::FX_POLELAMP) && len(f.p - p) < .02f) return f;
+    return TownTile::Fixed{p, 0, TownTile::FX_POLE};
+  }
+  std::map<int, std::vector<vec2>> mastsAt;  // by junction: laying one out takes a while, and every lamp near it asks
+  vec2 wireFoot(const TownTile::Fixed &f) {  // on a signal corner, follow the lamp to the mast
+    const vec2 p = f.p;
+    if (f.kind != TownTile::FX_LAMP) return p;
+    for (int id : gTown.roadsIn[(size_t)gTown.iz(p.y) * gTown.nx + gTown.ix(p.x)])
+      for (int n : {gTown.road[id].n0, gTown.road[id].n1})
+        if (gMap.node[n].signal && len(flat(gMap.node[n].p) - vec3{p.x, 0, p.y}) < 60) {
+          const auto [at, fresh] = mastsAt.try_emplace(n);
+          if (fresh)
+            for (auto &c : townPosts(n))
+              if (c.mast) at->second.push_back({c.p.x, c.p.z});
+          for (vec2 c : at->second)
+            if (len(c - p) < 6) return c;
+        }
+    return p;
+  }
+  // The span and its two supports can all have different levels of detail.
+  static void farPole(MB m, int arms) {
+    const float h = arms < 0 ? 8.f : arms ? (arms == 2 ? ARM_HI : ARM_LO) + .35f : PROPS[PR_POLE].h + .18f;
+    m.st = S(arms < 0 ? 0x787f84 : 0x706459, M_PLAIN, .8f);
+    m.cyl({0, 0, 0}, {0, h, 0}, .21f, .16f, 3, false);
+    for (int i = 0; i < arms; i++) {
+      const float y = (i ? ARM_HI : ARM_LO) + .15f;
+      m.cyl({-1.16f, y, .15f}, {1.16f, y, .15f}, .12f, .12f, 3, false);
+    }
+  }
+  void farWires(const TownTile &t) {
+    MB m = mb();
+    for (auto &q : t.fixed) {
+      if (q.kind != TownTile::FX_POLE && q.kind != TownTile::FX_POLELAMP && q.kind != TownTile::FX_LAMP) continue;
+      const vec2 p = wireFoot(q);
+      m.X = mAt({p.x, poleBase(p), p.y}, q.yaw);
+      m.X.m[5] *= q.poleScale();
+      farPole(m, q.kind == TownTile::FX_LAMP ? -1 : crossarms(q));
+    }
+    m.X = mat4();
+    m.st = S(0x35393e, M_PLAIN, .58f);
+    for (auto &q : t.wire) {
+      const auto pa = wirePost({q.x, q.y}), pb = wirePost({q.z, q.w});
+      const vec2 a = wireFoot(pa), b = wireFoot(pb);
+      const float d = len(a - b);
+      if (d < .5f) continue;
+      const bool lamp = pa.kind == TownTile::FX_LAMP || pb.kind == TownTile::FX_LAMP;
+      const auto pin = [&](vec2 p, const TownTile::Fixed &f) {
+        const float h = lamp ? 7.f : crossarms(f) ? ARM_LO + .23f : PROPS[PR_POLE].h + .18f;
+        return vec3{p.x, poleBase(p) + h * (lamp ? 1.f : f.poleScale()), p.y};
+      };
+      const vec3 u = pin(a, pa), v = pin(b, pb);
+      const vec3 mid = (u + v) * .5f - vec3{0, std::min(1.02f, d * d * .00025f), 0};
+      m.cyl(u, mid, .078f, .078f, 3, false);
+      m.cyl(mid, v, .078f, .078f, 3, false);
+    }
+  }
   void townWires(const TownTile &t, int ta, int tb) {
     MB m(&overhead);
     const auto hang = [&](vec2 pa, vec2 pb, bool house, bool hot, bool lead, vec3 a, vec3 b, float sag, float r, int n) {
@@ -3377,25 +3573,87 @@
       }
       overheads.back().nv = (uint32_t)overhead.v.size() - overheads.back().v0;
     };
+    const auto tap = [](vec3 base, const TownTile::Fixed &f, float x, float y) {
+      return xform(mAt(base, f.yaw), {x, (y + .23f) * f.poleScale(), .15f});
+    };
+    const auto peak = [](vec3 base, const TownTile::Fixed &f) {
+      return base + vec3{0, (PROPS[PR_POLE].h + .18f) * f.poleScale(), 0};
+    };
     const auto transformer = [&](vec2 p, vec2 n) {
-      const vec3 c{p.x + n.x * .46f, gTown.lift(p.x, p.y) + CURB + (mainPole(p) ? 9.1f : 7.35f), p.y + n.y * .46f};
+      const auto f = wirePost(p);
+      const vec3 base{p.x, poleBase(p), p.y};
+      const vec3 c = base + vec3{n.x * .46f, 9.1f, n.y * .46f};
       overheads.push_back({p, p, c, c, 0, .24f, false, true, true, true, (uint32_t)overhead.v.size(), 0});
       m.st = S(0x8e9492, M_PLAIN, .5f);
-      m.cyl(c, c + vec3{0, .92f, 0}, .24f, .24f, 10), m.cyl(c + vec3{0, .92f, 0}, c + vec3{0, 1.0f, 0}, .25f, .12f, 10);
+      m.cyl(c, c + vec3{0, .92f, 0}, .24f, .24f, 8), m.cyl(c + vec3{0, .92f, 0}, c + vec3{0, 1.0f, 0}, .26f, .25f, 8, false);
       m.st = S(0x5a3a2c, M_PLAIN, .4f);
-      for (float s : {-.1f, .1f}) m.cyl(c + vec3{s, .98f, 0}, c + vec3{s, 1.18f, 0}, .035f, .025f, 5);
+      const vec3 lug = c + vec3{0, 1.18f, 0};
+      m.cyl(c + vec3{0, .92f, 0}, lug, .06f, .045f, 5, false);
+      const vec3 pin = crossarms(f) ? tap(base, f, .35f, ARM_LO) : peak(base, f);
+      m.st = S(0x1c1e20, M_PLAIN, .18f, 0, 1);
+      m.cyl(lug, pin, .018f, .018f, 3, false);
+      m.cyl(c, base + vec3{0, 6.6f * f.poleScale(), 0}, .018f, .018f, 3, false);
       m.st = S(0x55585a, M_PLAIN, .6f);
       for (float y : {.2f, .7f}) m.cyl(vec3{p.x, c.y + y, p.y}, c + vec3{0, y, 0}, .035f, .035f, 4, false);
       overheads.back().nv = (uint32_t)overhead.v.size() - overheads.back().v0;
     };
-    for (auto &q : t.fixed)
-      if (q.kind == TownTile::FX_TRANSFORMER) transformer(q.p, {cosf(q.yaw), sinf(q.yaw)});
+    for (auto &q : t.fixed) {
+      if (q.kind == TownTile::FX_TRANSFORMER) transformer(gTown.wireEnd(q.p), {cosf(q.yaw), sinf(q.yaw)});
+      if (q.kind != TownTile::FX_RISER && q.kind != TownTile::FX_GUY) continue;
+      const auto pole = wirePost(q.p);
+      const vec2 p = pole.p;
+      const vec3 u = yawDir(q.yaw), base{p.x, poleBase(p), p.y};
+      const int arms = crossarms(pole);
+      const bool guy = q.kind == TownTile::FX_GUY;
+      const vec3 top = base + vec3{0, guy ? 9.7f : 8.5f, 0} + u * (guy ? .1f : .215f);
+      vec3 end = base + u * (guy ? 4.2f : .215f);
+      end.y = (guy ? poleBase({end.x, end.z}) : base.y) - .24f;
+      // The entire fitting belongs to a single cable. Its foot stays put.
+      overheads.push_back({p, {end.x, end.z}, top, end, 0, guy ? .012f : .04f, false, false, false, false, (uint32_t)overhead.v.size(), 0, true});
+      if (guy) {
+        m.st = S(0x414341, M_PLAIN, .12f, 0, 1);
+        m.cyl(top, end, .012f, .012f, 3, false);
+        m.st = S(0xfbbd1e, M_PLAIN, .5f);
+        m.cyl(lerp(end, top, .025f), lerp(end, top, .25f), .036f, .036f, 5, false);
+      } else {
+        m.st = S(0x939895, M_METAL, .6f);
+        m.cyl(end, top, .067f, .067f, 6, false);
+        m.st = S(0x414549, M_METAL, .6f);
+        for (float f : {.1f, .52f, .95f}) {
+          const vec3 c = lerp(end, top, f);
+          m.cyl(c - u * .23f, c + u * .06f, .052f, .052f, 4, false);
+        }
+        m.cyl(top, top + vec3{0, .19f, 0}, .08f, .13f, 6);
+        m.st = S(0x1c1e20, M_PLAIN, .22f, 0, 1);
+        for (float x : {-1.05f, .35f, 1.05f}) {
+          if (!arms && x != .35f) continue;
+          const vec3 pin = arms ? tap(base, pole, x, ARM_LO) : peak(base, pole);
+          const vec3 elbow = top + u * .25f + vec3{0, .62f, 0} + yawDir(pole.yaw) * (arms ? x * .4f : 0);
+          m.cyl(top, elbow, .023f, .023f, 3, false);
+          m.cyl(elbow, pin, .02f, .02f, 3, false);
+        }
+      }
+      overheads.back().nv = (uint32_t)overhead.v.size() - overheads.back().v0;
+    }
+    for (auto &s : t.service) {
+      const vec2 p = gTown.wireEnd(s.pole);
+      vec3 end = s.wall;
+      const float mast = gTown.lift(end) + 3.25f;
+      if (mast > end.y) {
+        end.y = mast;
+        MB post = mb();
+        post.st = S(0x6f7374, M_METAL, .5f);
+        post.cyl(s.wall - vec3{0, .4f, 0}, end + vec3{0, .08f, 0}, .043f, .043f, 4, false);
+      }
+      hang(p, {end.x, end.z}, true, false, false, {p.x, poleBase(p) + 6.6f * wirePost(p).poleScale(), p.y}, end, .24f, .014f, 3);
+    }
+    // Packs without individual services use the nearest eave on each side.
     struct Eave {
       const TownHouse *h;
       float y;
     };
     std::vector<Eave> eave;
-    if (!t.wire.empty())
+    if (!t.wired && !t.wire.empty())
       for (int j = std::max(0, tb - 1); j <= std::min(gTown.nz - 1, tb + 1); j++)
         for (int i = std::max(0, ta - 1); i <= std::min(gTown.nx - 1, ta + 1); i++)
           for (auto &h : gTown.get(i, j).house)
@@ -3431,41 +3689,44 @@
           }
           best->y = h.base + CURB + H - .2f;
         }
-        hang(p, p, true, false, false, {p.x, gTown.lift(p.x, p.y) + CURB + 6.75f, p.y}, {at.x, best->y, at.y}, .3f, .014f, 3);
+        hang(p, p, true, false, false, {p.x, poleBase(p) + 6.75f, p.y}, {at.x, best->y, at.y}, .3f, .014f, 3);
       }
-    };
-    const auto lightingOnly = [](vec2 p) {
-      const auto &fx = gTown.get(gTown.ix(p.x), gTown.iz(p.y)).fixed;
-      return std::any_of(fx.begin(), fx.end(), [&](const auto &f) { return f.kind == TownTile::FX_LAMP && len(f.p - p) < .02f; });
-    };
-    const auto foot = [&](vec2 p) {  // a corner whose signals carry the light has no lamp, see townFurniture(): the feed goes to their mast
-      if (!lightingOnly(p)) return p;
-      for (int id : gTown.roadsIn[(size_t)gTown.iz(p.y) * gTown.nx + gTown.ix(p.x)])
-        for (int n : {gTown.road[id].n0, gTown.road[id].n1})
-          if (gMap.node[n].signal && len(flat(gMap.node[n].p) - vec3{p.x, 0, p.y}) < 60)
-            for (auto &c : townPosts(n))
-              if (c.mast && len(flat(c.p) - vec3{p.x, 0, p.y}) < 6) return vec2{c.p.x, c.p.z};
-      return p;
     };
     for (auto &q : t.wire) {
-      const vec2 A_ = gTown.wireEnd({q.x, q.y}), B_ = gTown.wireEnd({q.z, q.w}), A = foot(A_), B = foot(B_);
-      const vec3 a{A.x, gTown.lift(A.x, A.y) + CURB, A.y}, b{B.x, gTown.lift(B.x, B.y) + CURB, B.y}, d = norm(flat(b - a)), n{-d.z, 0, d.x};
-      const float L = len(flat(b - a)), flip = n.x + n.z * .37f < 0 ? -1.f : 1.f;  // so that a wire keeps its side from pole to pole
-      const bool ma = mainPole(A), mb_ = mainPole(B);
-      const auto wire = [&](float x, float ya, float yb, float r, float slack, bool hot = false, bool lead = false) {
-        const vec3 o = n * (x * flip);
-        hang(A, B, false, hot, lead, a + o + vec3{0, ya, 0}, b + o + vec3{0, yb, 0}, L * L * slack, r, 5);
+      const auto pa = wirePost({q.x, q.y}), pb = wirePost({q.z, q.w});
+      const vec2 A = wireFoot(pa), B = wireFoot(pb);
+      const float L = len(B - A);
+      if (L < .5f) continue;
+      const vec3 a{A.x, poleBase(A), A.y}, b{B.x, poleBase(B), B.y}, d = norm(flat(b - a)), n{-d.z, 0, d.x};
+      const auto wire = [&](vec3 x, vec3 y, float r, float slack, bool hot = false, bool lead = false) {
+        const float sag = std::min(1.02f, L * L * slack);
+        hang(A, B, false, hot, lead, x, y, sag, r, sag < .12f ? 2 : sag < .42f ? 3 : sag < .78f ? 4 : 5);
       };
-      if (lightingOnly(A_) || lightingOnly(B_)) {  // a streetlight feed carries no telephone bundle or house drops
-        wire(0, 6.7f, 6.7f, .018f, .0003f, true, true);
+      if (pa.kind == TownTile::FX_LAMP || pb.kind == TownTile::FX_LAMP) {
+        wire(a + vec3{0, 7.f, 0}, b + vec3{0, 7.f, 0}, .015f, .0003f, true, true);
         continue;
       }
-      if (ma && mb_)
-        for (float x : {-1.05f, .35f, 1.05f}) wire(x, ARM_HI + .25f, ARM_HI + .25f, .016f, .00025f, true, x > 1), wire(x, ARM_LO + .25f, ARM_LO + .25f, .016f, .00025f, true);
-      else
-        wire(0, ma ? ARM_HI + .3f : PROPS[PR_POLE].h + .18f, mb_ ? ARM_HI + .3f : PROPS[PR_POLE].h + .18f, .016f, .00025f, true, true);
-      wire(-.05f, 6.62f, 6.62f, .036f, .0004f), wire(.05f, 6.50f, 6.50f, .026f, .00055f), wire(.02f, 6.22f, 6.22f, .022f, .0006f);  // telephone and cable
-      drops(A, {n.x, n.z}), drops(B, {n.x, n.z});
+      // Use the pins on the actual arm even when the street turns.
+      const auto pin = [&](vec3 p, const TownTile::Fixed &f, float side, float y) {
+        const float x = side == 0 ? .35f : side * (dot(yawDir(f.yaw), n) < 0 ? -1.05f : 1.05f);
+        return tap(p, f, x, y);
+      };
+      const int ma = crossarms(pa), mb_ = crossarms(pb);
+      if (ma && mb_) {
+        for (float y : {ARM_LO, ARM_HI}) {
+          if (y == ARM_HI && std::min(ma, mb_) < 2) break;
+          for (float side : {-1.f, 0.f, 1.f})
+            wire(pin(a, pa, side, y), pin(b, pb, side, y), .014f, .00025f, true, y == ARM_LO && side > 0);
+        }
+      } else {
+        wire(ma ? pin(a, pa, 0, ARM_LO) : peak(a, pa), mb_ ? pin(b, pb, 0, ARM_LO) : peak(b, pb), .014f, .00025f, true, true);
+      }
+      for (float h : {6.6f, 6.37f}) {
+        if ((pa.byRail() && pb.byRail()) || (h < 6.5f && std::min(ma, mb_) < 2)) break;
+        const vec3 offset{0, h, 0};
+        wire(a + offset * pa.poleScale(), b + offset * pb.poleScale(), h > 6.5f ? .029f : .019f, h > 6.5f ? .0004f : .00055f);
+      }
+      if (!t.wired) drops(A, {n.x, n.z}), drops(B, {n.x, n.z});
     }
   }
   struct Bow;  // kit_landmarks.inc
@@ -3509,8 +3770,31 @@
   // Low walls and ledges, as the city has mapped them. Their tops follow the ground and can be ground. They stand in stretches of some 2.5 m, each a PR_LEDGE.
   void townLedges(const TownTile &t) {
     static const char *name[] = {"Granite Ledge", "Garden Wall", "Limestone Ledge", "Old Stone Wall", "Brick Wall"};
+    if (t.wall.empty()) return;
+    // The museum forecourt is level here. The short retaining wall
+    // mapped along the stairs would run diagonally across both doors.
+    std::vector<vec2> entries;
+    for (const auto &h : t.house)
+      if (h.p.size() == 4 && gTown.looks[h.look].is("archaeology", "doors"))
+        entries.push_back((h.p[0] + h.p[2]) * .5f);
+    // At Storybook Gardens two short returns of the planting beds
+    // span the gate. Leave the walk open between their long sides.
+    std::vector<vec2> gates;
+    for (const auto &h : t.house)
+      if (gTown.looks[h.look].has("castle"))
+        for (size_t i = 0; i < h.p.size(); ++i) {
+          const vec2 a = h.p[(i + 1) % h.p.size()], d = h.p[i] - a;
+          if (len(d) > 11 && len(d) < 13 && facesBearing(norm(vec3{d.x, 0, d.y}), 277))
+            gates.push_back(a + norm(d) * 6.8f);
+        }
     for (auto &w : openWalls(t.wall, bowsAt(t))) {
       if (w.p.size() < 2) continue;
+      if (w.kind == 4 && w.p.size() == 2 && std::any_of(gates.begin(), gates.end(), [&](vec2 c) {
+            return len(w.p[0] - c) < 4.1f && len(w.p[1] - c) < 4.1f;
+          })) continue;
+      if (w.kind == 3 && w.p.size() == 2 && std::any_of(entries.begin(), entries.end(), [&](vec2 c) {
+            return len(w.p[0] - c) < 7 && len(w.p[1] - c) < 7;
+          })) continue;
       const vec2 e = w.p[0];
       // The planters at the south steps replace both surveyed ledges.
       if (auto p = Mall::nearby(e); p && p->seed == 62131) {
@@ -3654,6 +3938,8 @@
     townOval(t, fine);
     masonBank(t, fine);
     townTrees(t, fine);
+    townGrid(t, fine);
+    if (!fine) farWires(t);
     if (fine) {
       const Mark m = mark();
       townFurniture(t, ids);
@@ -3668,7 +3954,10 @@
       townCorners(t);
       deadEndsIn(t.x0, t.z0);
       townSignposts(t, ids);
-      for (auto &q : props) q.p.y += gTown.lift(q.p);
+      for (auto &q : props) {
+        if (isPole(q.kind) || q.kind == PR_LAMP || q.kind == PR_LAMPG) q.p.y = poleBase({q.p.x, q.p.z});
+        else q.p.y += gTown.lift(q.p);
+      }
       townSignals(t);  // knows its heights, as do the others
       townWires(t, a, b);
       townBoards(t);

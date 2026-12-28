@@ -110,6 +110,7 @@ enum Sfx {
   SX_SQUEAK,  // rubber soles stopping on a hard court
   SX_ARC,     // current jumping from a wire that is down
   SX_VOICE,   // somebody says a line, see voices.h
+  SX_BUZZ, SX_HINGE, SX_TAP,
   SX_STEP_STAIR,
   SX_N
 };
@@ -1943,7 +1944,32 @@ struct Noises : Foley {
   }
   static float noteHz(int m) { return 440 * powf(2, (m - 69) / 12.f); }
 #include "town_sounds.inc"
+  Wave handsetSound(int kind) {
+    Wave w = len(kind == SX_BUZZ ? .54f : .13f);
+    if (kind == SX_BUZZ) {
+      // The motor takes a moment to get up to speed against cloth.
+      float ph = 0;
+      for (size_t i = 0; i < w.size(); i++) {
+        const float t = fmodf(i / SR, .27f), e = smooth(0, .028f, t) * smooth(.19f, .12f, t);
+        ph += (114 + 52 * e) / SR;
+        w[i] = e * (osc(ph) + .36f * osc(ph * 2) + .14f * osc(ph * 4) + .04f * nz());
+      }
+    } else if (kind == SX_HINGE) {
+      burst(w, 0, 1200, .75f, 44, .24f, .016f);
+      burst(w, .037f, 3400, .85f, 260, .7f);
+      mode(w, .037f, 392, 77, .65f);
+      mode(w, .041f, 1710, 98, .22f);
+      burst(w, .047f, 700, .8f, 125, .5f);
+    } else {
+      burst(w, 0, 1600, .8f, 280, .36f);
+      mode(w, 0, 683, 107, .6f);
+      mode(w, .001f, 2130, 163, .17f);
+    }
+    level(w, kind == SX_BUZZ ? .41f : .55f);
+    return w;
+  }
   std::vector<Wave> get(int kind) {
+    if (kind >= SX_BUZZ && kind <= SX_TAP) return {handsetSound(kind)};
     if (kind >= SX_ROBIN && kind != SX_STEP_STAIR) return town(kind);
     std::vector<Wave> o = city(kind);
     return o.empty() ? make(kind) : o;
@@ -5903,8 +5929,10 @@ struct Audio : Mixer {
   float tuned = -99, genMs = 0;  // tuned: when the dial was last touched
 
   // Sounds the player makes himself, or that belong to the screen. Volume 1 is loud.
+  float buzzAt = -99;
   void play(int sfx, float vol = 1, float pan = 0, float pitch = 1) {
-    bool ui = sfx == SX_BANK || sfx == SX_CASH || sfx == SX_STAR || sfx == SX_TAPE || (sfx >= SX_PAGER && sfx <= SX_CHECKPOINT);
+    if (sfx == SX_BUZZ) buzzAt = gTime;
+    bool ui = (sfx >= SX_BUZZ && sfx <= SX_TAP) || sfx == SX_BANK || sfx == SX_CASH || sfx == SX_STAR || sfx == SX_TAPE || (sfx >= SX_PAGER && sfx <= SX_CHECKPOINT);
     jot({gTime, hero.p, vol, pan, pitch, (int16_t)sfx, (int8_t)(ui ? AT_SCREEN : AT_HERO)});
   }
   // Sounds that happen somewhere. vol is how loud it is from a few steps away; distance, direction, walls and the time sound takes to arrive are worked out

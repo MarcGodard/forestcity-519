@@ -471,7 +471,6 @@ struct Stories {
   int failedAt = -1;
   bool again_ = false;
   float callT = 20;
-  bool wants = false;  // the page is to open, see Game::menu
   tale::Run *run_ = nullptr;
 
   static bool here() { return gTown.on && gTown.file == "london-on"; }
@@ -742,7 +741,9 @@ struct Run {
   void pays(const std::string &what) { stories.all_[s].m.set(onceKey(what), 1), stories.changes++; }
   std::string choice(int i) const { return std::to_string(at) + "-" + std::to_string(i); }
   bool dear(const Step &q, int i) const { return q.pick[i].cost > hero.cash && !paid(choice(i)); }
-  void say(int who, const std::string &text) { gDash.talk(name(who), text); }
+  void say(int who, const std::string &text) {
+    gDash.talk(name(who), text, 0, who >= 0 && !story.who[who].look ? id(who) : -1);
+  }
   void fail(const std::string &why) { missions.fail(why); }
   Vehicle *his() const { return missions.mine(); }
 
@@ -1004,6 +1005,8 @@ struct Run {
       }
       case Step::CHOOSE:
         if (opt >= (int)q.pick.size()) return true;
+        if (gigs.inBook()) return false;  // Let him finish his text before asking.
+        gigs.row.clear();
         missions.own = true, asks = true;
         gDash.task = q.task;
         if (Vehicle *v = his()) v->v *= .97f;
@@ -1383,6 +1386,7 @@ inline void Stories::begin(int i, bool again) {
 }
 inline void Stories::stop() {
   if (!run_) return;
+  if (!gigs.inBook()) gigs.row.clear();
   State &q = all_[run_->s];
   run_->getOut();
   for (int k = 0; k < 4; k++)  // left or gone wrong: they are still the cars of the story
@@ -1474,6 +1478,7 @@ inline void Stories::finish() {
   tale::Memory m = r.m;
   for (auto n = m.note.begin(); n != m.note.end();) n = n->first.compare(0, 5, "paid-") ? std::next(n) : m.note.erase(n);
   m.done = r.ch.key, m.n = r.c + 1, m.day = gEnv.day, m.told = false;
+  if (m.over()) stamps.earn(Stamps::STORY);
   if (r.story.again && m.over()) m.n--, m.done = m.n ? r.story.chapter[m.n - 1].key : "", m.note.clear(), m.told = true;
   long pay = 0;
   for (auto &w : r.ch.reward) {
@@ -1516,13 +1521,6 @@ inline void Stories::finish() {
 }
 void Missions::tale_(float dt) { stories.play(dt); }
 void Missions::taleAgain() { stories.retry(); }
-static bool storyPhone(int what) {  // for gigs.h. 0: how many are open, 1: the page, 2: leaves the chapter
-  if (!Stories::here()) return false;
-  if (what == 1) stories.wants = true;
-  if (what == 2) stories.leave();
-  return true;
-}
-
 inline void Stories::draw(MB &b, const Snap &s, const View &v) {
   if (!here()) return;
   const std::string *w = gDash.line.empty() ? nullptr : &gDash.line.front().who;

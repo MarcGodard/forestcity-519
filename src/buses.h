@@ -81,7 +81,7 @@ struct Buses {
   void init() {
     lanes.assign(gTown.road.size() * 2, {});
     for (int i = 0; i < (int)gMap.lane.size(); i++)
-      if (const Lane &l = gMap.lane[i]; !l.link && !l.bay) lanes[l.road * 2 + l.against].push_back(i);
+      if (const Lane &l = gMap.lane[i]; !l.link && !l.bay && !l.counter) lanes[l.road * 2 + l.against].push_back(i);
   }
   Run *of(const Agent &a) { return a.bus >= 0 ? &run[a.bus] : nullptr; }
 
@@ -158,14 +158,18 @@ struct Buses {
         q.ok[i] = (uint8_t)(d.x * e.y - d.z * e.x < 0 ? bit(lanes[h][0]) : out);
         continue;
       }
-      int any = 0, good = 0;
+      int any = 0, good = 0, red = 0;
       std::vector<int> from = lanes[h];
       if (gMap.bayOf[h] >= 0) from.push_back(gMap.bayOf[h]);
-      for (int a : from)
+      for (int a : from) {
+        if (gMap.lane[a].red) red |= bit(a);
         for (auto *v : {&gMap.lane[a].next, &gMap.lane[a].bus})
           for (int k : *v)
-            if (const int b = gMap.lane[k].next[0]; halfOf(b) == n && (!gMap.lane[b].bay || q.ok[i + 1] & 128)) any |= bit(a), good |= q.ok[i + 1] & bit(b) ? bit(a) : 0;
-      q.ok[i] = (uint8_t)(good && q.half[i + 1] < 160 && !halts[i + 1] ? good : any ? any : 255);
+            if (const int b = gMap.lane[k].next[0]; halfOf(b) == n && !gMap.lane[b].counter && (!gMap.lane[b].bay || q.ok[i + 1] & 128)) any |= bit(a), good |= q.ok[i + 1] & bit(b) ? bit(a) : 0;
+      }
+      // Get into the red lane unless the next turn needs another one.
+      const int use = good && q.half[i + 1] < 160 && !halts[i + 1] ? good : any;
+      q.ok[i] = (uint8_t)(use & red ? use & red : use ? use : 255);
     }
   }
   void more(Run &q) {  // the trip after this one, and the way there
@@ -262,7 +266,7 @@ struct Buses {
       for (int a : gMap.node[gMap.lane[lanes[h][0]].n0].in)
         for (auto *v : {&gMap.lane[a].next, &gMap.lane[a].bus})
          for (int k : *v)
-          if (halfOf(gMap.lane[k].next[0]) == h && gMap.lane[k].turn != 2 && std::find(back.begin(), back.end(), halfOf(a)) == back.end())
+          if (!gMap.lane[a].counter && !gMap.lane[gMap.lane[k].next[0]].counter && halfOf(gMap.lane[k].next[0]) == h && gMap.lane[k].turn != 2 && std::find(back.begin(), back.end(), halfOf(a)) == back.end())
             if (const float s = (gMap.lane[k].turn == 0) - .5f * gMap.lane[a].bay - .1f * gTown.road[gMap.lane[a].road].rank; s > bs) bs = s, best = halfOf(a);
       if (best < 0) break;
       back.push_back(h = best), left -= transit.roadLen(h >> 1);
@@ -668,7 +672,7 @@ struct Buses {
     for (auto *v : {&gMap.lane[a.plan[slot]].next, &gMap.lane[a.plan[slot]].bus})
       for (int k : *v) {
         const int b = gMap.lane[k].next[0];
-        if (halfOf(b) != q.item[i + 1]) continue;
+        if (halfOf(b) != q.item[i + 1] || gMap.lane[b].counter) continue;
         const float s = (q.ok[i + 1] & bit(b) ? 4 : gMap.lane[b].bay ? -.5f : 0) + (halts && !on.empty() && b == on.back() ? 5 : 0) + (gMap.lane[b].bay ? 0 : .1f * gMap.lane[b].idx);
         if (s > bs) bs = s, best = k;
       }

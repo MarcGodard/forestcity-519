@@ -290,6 +290,7 @@ struct Game {
   }
   // One 120 Hz step of the whole world.
   void tick(bool control) {
+    stamps.live = control && mode == PLAY && Cards::here();
     Cost::Laps laps;
     laps.to("tick: player, keys");
     Input none;
@@ -390,6 +391,8 @@ struct Game {
     mendInTime();
     nobodys();
     sane();
+    if (stamps.live) stamps.step(DT);
+    stamps.live = false;
     laps.to("tick: snapshot for replay");
     prev = cur;
     cur = Snap();
@@ -401,6 +404,9 @@ struct Game {
     estate.write(cur);
     if (highScore.on) highScore.write(cur);
     tale::oak::tick(cur);
+    if (mode == PLAY && handset.lift > 0 && !missions.talking() && !gHose.held && !player.deckOut &&
+        (cur.mode != PM_FOOT || player.act == Player::A_MOVE) && (cur.mode != PM_BOARD || sk8.st == SK_GROUND))
+      HandsetWorld::pose(cur, handset.lift, handset.fold);
     cars.write(cur);
     net.write(cur);
     life.write(cur);
@@ -744,6 +750,7 @@ struct Game {
   Pads::Where doing() const {
     Pads::Where w;
     w.ctx = mode == TITLE || mode == PAUSE ? front.page == Front::CHART ? Pads::CHART : Pads::MENU : mode == REPLAY ? (int)Pads::TAPE : (casino.at >= 0 || mallWork.panel || highScore.on) ? (int)Pads::CASINO : Hud::guide(hero.mode, hero.veh);
+    w.phone = mode == PLAY && handset.choosing();
     w.person = w.ctx == Pads::MENU && front.page == Front::PERSON;
     if (w.ctx == Pads::BOARD) w.air = sk8.st == SK_AIR, w.loose = sk8.st != SK_GROUND || sk8.manual, w.bumper = sk8.tow >= 0 || sk8.towCan >= 0;
     if (hero.veh < 0) return w;
@@ -773,7 +780,9 @@ struct Game {
     if (!pads.p.id) return;
     const bool on = play && pads.on && rims.shake;
     const float low = std::max(player.shake, sk8.shake) * 1.5f, high = wheel ? slide * .35f + sim.rough * .8f + fabsf(sim.kick) * .4f : 0;
-    platRumble(pads.p.id, on && low > .04f ? sat(low) : 0, on ? sat(high) : 0);
+    const float age = gTime - snd.buzzAt;
+    const float buzz = age >= 0 && age < .46f && fmodf(age, .27f) < .17f ? .42f : 0;
+    platRumble(pads.p.id, on && low > .04f ? sat(low) : 0, on ? sat(high + buzz) : 0);
   }
   // Before every picture: reads the pad into in, and the keys it holds into want. True when it was touched.
   bool feed(bool *want, float dt, bool here) {
@@ -811,17 +820,12 @@ struct Game {
       memset(in.hit, 0, sizeof in.hit);
       return;
     }
-    if (friends.wants && mode == PLAY) {
-      friends.wants = false;
+    if (mode == PLAY && handset.launch) {
       mode = PAUSE;
-      front.openPhone();
-      memset(in.hit, 0, sizeof in.hit);
-      return;
-    }
-    if (stories.wants && mode == PLAY) {
-      stories.wants = false;
-      mode = PAUSE;
-      front.openTales();
+      if (handset.launch == Gigs::PLAN) front.openMap(true);
+      else if (handset.launch == Gigs::ALBUM) front.openThings(), thingsPage.tab = 2;
+      else front.openClips();
+      handset.launch = 0;
       memset(in.hit, 0, sizeof in.hit);
       return;
     }
@@ -830,6 +834,12 @@ struct Game {
       mode = PAUSE;
       front.openMap(true);
       busPage.on = false, busPage.toggle();
+      if (busPage.requested >= 0) {
+        busPage.stop = busPage.requested;
+        chart.look = transit.stop[busPage.stop].p;
+        chart.magTo = 1.25f;
+        busPage.requested = -1;
+      }
       memset(in.hit, 0, sizeof in.hit);
       return;
     }
@@ -863,6 +873,7 @@ struct Game {
       memset(in.hit, 0, sizeof in.hit);
       return;
     }  // the title, the pause menu and the big map
+    if (mode == PLAY && handset.active() && (!net.typing || friends.writing()) && !missions.talking()) handset.keys(in, dt);
     if (beam.on() && mode == PLAY)
       for (int k = 0; k < K_COUNT; k++) in.hit[k] &= k == K_PAUSE;
     const bool stunt = (hero.mode == PM_BOARD ? in.down[K_OLLIE] || sk8.st != SK_GROUND || sk8.charging
@@ -994,6 +1005,8 @@ struct Game {
       v.at = hero.p + vec3{0, 1.2f, 0};
       v.eye = v.at + vec3{-3, 1, 0};
     }
+    if (mode == PLAY) handset.step(dt);
+    else if (gigs.inBook()) friends.close(), gigs.row.clear();
     if (mode == REPLAY || mode == PAUSE) memset(in.hit, 0, sizeof in.hit), in.wheel = 0;
     in.any = false;
     in.mx = in.my = 0;
@@ -1177,17 +1190,25 @@ static int mapKey(int code) {
 }
 struct Held {
   bool on[SRC_N] = {};
+  int bound[SRC_N] = {};  // keep the same key through putting the phone away
   // An action stays down as long as one of its sources is: letting go of W does not stop who holds the up arrow too.
   void set(int src, bool d, Input &in) {
     if (src < 0 || src >= SRC_N || on[src] == d) return;
     on[src] = d;
     if (d && src < SRC_PAD) pads.keys();
-    const int k = mapKey(src);
+    if (d) {
+      bound[src] = mapKey(src);
+      if (game.mode == Game::PLAY && handset.choosing()) {
+        if (src >= 123 && src <= 126) bound[src] = K_NAVU + bound[src] - K_UP;
+        if (src == SRC_LEFT || src == SRC_RIGHT) bound[src] = src == SRC_LEFT ? K_TOUCH : K_BACK;
+      }
+    }
+    const int k = bound[src];
     if (d && src < SRC_PAD) rims.keys(k);
     if (d) in.any = true;
     if (k < 0) return;
     bool any = false;
-    for (int i = 0; i < SRC_N && !any; i++) any = on[i] && mapKey(i) == k;
+    for (int i = 0; i < SRC_N && !any; i++) any = on[i] && bound[i] == k;
     if (any && !in.down[k]) in.hit[k] = true;
     in.down[k] = any;
   }

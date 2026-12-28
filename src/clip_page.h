@@ -375,7 +375,7 @@ struct ClipPage {
     static float a = 0;
     std::string big, small_;
     float share = -1;
-    const bool sorry = clips.say == Clips::SORRY && clips.sayT < 8, saved = clips.say == Clips::SAVED && clips.sayT < Clips::SHOWN, busy = clips.left > 0;
+    const bool sorry = clips.say == Clips::SORRY && clips.sayT < 8, saved = clips.offers(), busy = clips.left > 0;
     if (sorry) big = "NO CLIP", small_ = clips.news;
     else if (busy) big = clips.left > 1 ? fmt("SAVING %d CLIPS", (int)clips.left) : std::string("SAVING THE CLIP"), share = clips.share();
     else if (saved) big = "CLIP SAVED", small_ = "[Y] sends it to your phone";
@@ -391,7 +391,7 @@ struct ClipPage {
     float w = b_.empty() ? 0 : ink.width(FN_STEN, 20, b_);
     for (auto &l : set) w = std::max(w, hud.lineW(l, 17));
     w += 28;
-    const float h = (b_.empty() ? 8 : 34) + (s_.empty() ? 0 : set.size() * 23.f) + (sh >= 0 ? 10 : 0), x = ink.W - 28 - w, y = tape ? ink.H * .085f + 52 : hud.cornerY + 64;  // under the line of the phone, see Gigs
+    const float h = (b_.empty() ? 8 : 34) + (s_.empty() ? 0 : set.size() * 23.f) + (sh >= 0 ? 10 : 0), x = ink.W - 28 - w - (tape ? 0 : hud.phoneRoom), y = tape ? ink.H * .085f + 52 : hud.cornerY + 64;  // under the line of the phone, see Gigs
     ink.plate(x, y, w, h, .82f, 8);
     float yy = y + 18;
     if (!b_.empty()) ink.text(FN_STEN, 20, x + 14, yy, C(b_[0] == 'N' ? 0xff8a6a : Ink::CAB), b_), yy += 23;

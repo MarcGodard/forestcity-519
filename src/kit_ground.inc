@@ -7,13 +7,16 @@
   // blocks      glass blocks below the window, set into the foot    awnsay  one line for every awning or one per awning separated by commas
   // top         flat arch seg point   ring       colour of stones round an arch    deep  how far the door stands back, its sides go in at a slant where there is room
   // tran mull   height of the bar across a window, 0 none; metres between upright bars    panes  small panes above the bar    leaf  door of wood in that colour, else glass
-  // base gmat   colour and kind of the wall: brick stone plain metal wood    gframe  of windows and doors    gcor  ledge over the ground floor, "none" none
+  // base gmat   colour and kind of the wall: brick painted stone plain metal wood siding    gframe  of windows and doors    gcor  ledge over the ground floor, "none" none
   // sign        any of: board letters (straight on the wall) box (lit) blade (hangs over the pavement) upright marquee none; "letters,blade"
   // sw sh sx sy how wide, how high, middle from 0 left to 1 right, height of its foot    bsay  words on the blade    bx  where the blade, upright hangs, 0..1    sz  how far letters stand off the wall
   // mlit blit   how much the face of a marquee and a blade glow at night, .1 and 0 if they do not say
   // bhang       the blade hangs on two short metal links
+  // blines      smaller lines beneath the name on a rectangular hanging sign, comma separated
   // discblade   a round hanging sign, bw its diameter, colour of the rim
   // mark markc markx  round emblem of plain shapes: disc ring diamond leaf, its colour, where on the board    awn  colour, "shop" its own colours, "none"; awnings=each: one over each opening, win: over each window; stripe: its second colour
+  // setback     depth of recessed window bays with paving to match the door. showcase projects the right display.
+  // sidelamps   repeat wlamp round the corner. awnings=centre covers the middle of a front.
   // sideawn     continue an awning on the other walls of a corner shop
   // eave eavec  a flat canopy that far out over the whole width, its colour    raise  metres the wall goes up over the roof behind the sign (houses of one floor)
   // base wall    the colour and the bricks of the house itself; sw up to 1: a share of the width
@@ -119,6 +122,8 @@
   unsigned wornWall = 0;  // of the house
   static Finish boardMat(vec3 c) { return S(c, M_STONE, .85f, 0, .033f); }  // painted wood or sheet out in the weather
   static Finish groundMat(const std::string &s, unsigned c) {
+    if (s == "siding") return siding(c);
+    if (s == "painted") return S(c, M_BRICK, .9f, 0, .75f);
     return s == "brick" ? S(c, M_BRICK, .9f, 0, .5f) : s == "metal" ? S(c, M_METAL, .45f, 0, .25f) : s == "plain" ? S(c, M_STONE, .85f, 0, .055f) : s == "wood" ? S(c, M_WOOD, .75f) : S(c, M_STONE, .85f, 0, .5f);
   }
   // Frame of a sign that stands out from the wall: x away from it, y up, z along it to the right (side 1) or the left. turned: the words run upwards.
@@ -137,6 +142,21 @@
     m.bbox({bx - .02f, by + bh + .06f, 0}, {bx + .02f, by + bh + .1f, bw + .25f}, 16);
     if (k.has("bhang"))
       for (float z : {.18f + bw * .15f, .18f + bw * .85f}) m.bbox({bx - .012f, by + bh, z - .015f}, {bx + .012f, by + bh + .06f, z + .015f}, 12);
+    if (k.has("marqueelights")) {
+      m.bbox({bx - .045f, by - .07f, 0}, {bx + .045f, by, bw + .25f}, 0);
+      for (float z : {.17f, bw + .18f}) m.box({bx, by + bh * .5f, z}, {.045f, bh * .5f + .08f, .038f});
+      m.st = S(0xffedce, M_GLOW, .5f, .45f);
+      for (int i = 0; i < 15; i++)
+        for (float y : {by + .08f, by + bh - .08f})
+          m.ball({bx, y, .18f + bw * (i + .5f) / 15}, {.053f, .034f, .034f}, 5, 3);
+      m.st = S(0x252329, M_METAL, .5f);
+      const float top = k.num("my", 3.1f) + k.num("mh", 1.1f);
+      const float post = k.num("md", 1.7f) * .7f;
+      if (by > top) {
+        strut(m, {bx, top, post}, {bx, by, post}, .085f, .085f);
+        strut(m, {bx, top, post}, {bx, by, .16f}, .06f, .06f);
+      }
+    }
     const Finish paint = S(k.ink("bbg", bg), M_PLAIN, .5f, k.num("blit", 0));
     if (round) {
       const auto edge = [&](int i) { return vec3{bx, by + bh * (.5f + .5f * sinf(i * TAU / 16)), .18f + bw * (.5f + .5f * cosf(i * TAU / 16))}; };
@@ -144,6 +164,12 @@
       for (int i = 0; i < 16; i++) m.quad(edge(i) + dx, edge(i + 1) + dx, edge(i + 1) - dx, edge(i) - dx);
       m.bbox({bx - .025f, by + bh - .04f, bw * .5f + .12f}, {bx + .025f, by + bh + .07f, bw * .5f + .24f}, 0);
     } else m.st = paint, m.bbox({bx - .03f, by, .18f}, {bx + .03f, by + bh, .18f + bw}, 0);
+    const auto lines = partList(k.get("blines"));
+    if (!round && !lines.empty()) {
+      m.st = S(0x272c31, M_METAL, .65f);
+      for (float h : {by, by + bh}) m.box({bx, h, .18f + bw * .5f}, {.049f, .03f, bw * .5f});
+      for (float z : {.18f, .18f + bw}) m.box({bx, by + .5f * bh, z}, {.049f, .5f * bh + .08f, .03f});
+    }
     for (float q : {-1.f, 1.f}) {
       MB o = acrossWall(m, bx, by, q, false);
       const float x = -q * (.18f + bw * .5f);
@@ -151,8 +177,111 @@
         disc(o, x, bh * .5f, bw * .5f, .055f, S(k.ink("discblade", 0), M_METAL, .5f), 16);
         disc(o, x, bh * .5f, bw * .46f, .066f, paint, 16);
       }
-      shopName(o, bs.c_str(), font, x, bh * .5f, .08f, round ? bw * .79f : bw - .1f, bh * .6f, k.ink("bfg", fg), std::max(.06f, k.num("blit", 0) * 1.6f));
+      // Keep the paint close to the face so its margin survives a view along the street.
+      const float width = bw * (round ? .70f : k.has("marqueelights") ? .77f : .80f);
+      if (!round && !lines.empty()) {
+        const unsigned ink = k.ink("bfg", fg);
+        shopName(o, bs.c_str(), font, x, bh * .84f, .038f, width, bh * .14f, ink, .06f, false);
+        const float row = bh * .64f / lines.size();
+        for (size_t i = 0; i < lines.size(); ++i)
+          shopName(o, lines[i][0].c_str(), 2, x, bh * .72f - (i + .5f) * row, .038f, width, row * .55f, ink, .06f, false);
+        continue;
+      }
+      shopName(o, bs.c_str(), font, x, bh * .5f, round ? .072f : .038f, width, bh * .56f, k.ink("bfg", fg), std::max(.06f, k.num("blit", 0) * 1.6f));
     }
+  }
+  // Small velvet stands and hinged cases on the jeweller's counter.
+  static void jewelleryWindow(MB &m, float c, float r, float f, float z, bool left) {
+    const Finish velvet = S(0x23232d, M_PLAIN, .95f), linen = S(0xc6bba8, M_PLAIN, .82f);
+    const Finish gold = S(0xc99a50, M_METAL, .27f), silver = S(0xc8c9cc, M_METAL, .26f);
+    const float top = f + .52f, d = z + .081f;
+    m.st = S(0x44352c, M_PLAIN, .58f);
+    m.box({c, f + .26f, d}, {r - .05f, .26f, .073f});
+    m.st = linen;
+    m.box({c, top, d}, {r - .046f, .018f, .078f});
+    for (int i = 0; i < 5; ++i) {
+      const int j = left ? i : 4 - i;
+      const float x = c + (i - 2) * r * .375f;
+      const float y = top + .018f + (j == 2 ? .18f : j == 4 ? .074f : 0);
+      m.st = j == 0 || j == 4 ? velvet : linen;
+      if (y > top + .02f)
+        m.bbox({x - .157f, top, d - .065f}, {x + .157f, y, d + .065f});
+      if (j % 2) {
+        for (float dx : {-.081f, .081f}) {
+          m.st = velvet;
+          m.box({x + dx, y + .026f, d}, {.064f, .026f, .058f});
+          m.box({x + dx, y + .074f, d - .046f}, {.064f, .068f, .012f});
+          m.st = dx > 0 ? gold : silver;
+          m.ball({x + dx, y + .067f, d}, {.023f, .019f, .023f}, 7, 4);
+        }
+        continue;
+      }
+      const float h = j == 2 ? .42f : .32f;
+      m.box({x, y + .044f, d}, {.072f, .044f, .047f});
+      m.box({x, y + h * .65f, d}, {.064f, h * .35f, .042f});
+      m.ball({x, y + h * .46f, d}, {.144f, h * .35f, .056f}, 10, 6);
+      m.st = (j == 2) == left ? gold : silver;
+      for (float dir : {-1.f, 1.f}) {
+        const vec3 neck{x + dir * .068f, y + h * .86f, d + .044f};
+        const vec3 mid{x + dir * .047f, y + h * .55f, d + .059f};
+        strut(m, neck, mid, .005f, .005f);
+        strut(m, mid, {x, y + h * .36f, d + .06f}, .005f, .005f);
+      }
+      m.ball({x, y + h * .33f, d + .061f}, {.017f, .024f, .009f}, 7, 4);
+    }
+  }
+  // K-Laba on Dundas. Wigs on small display stands, with a narrow
+  // grille along the glass. The opaque room starts behind the shelves.
+  static void wigDisplay(MB &m, float a, float b, float f, float H, float z, bool left) {
+    const float c = (a + b) * .5f, r = (b - a) * .5f;
+    const Finish steel = S(0x605958, M_METAL, .48f), wood = S(0x967058, M_PLAIN, .55f);
+    const unsigned shades[] = {0x24191a, 0x603224, 0xb48756, 0x342025, 0x98204b, 0x18161c};
+    for (int row = 0; row < 3; ++row) {
+      const float y = f + .084f + row * .67f;
+      m.st = steel;
+      m.box({c, y, z + .078f}, {r - .03f, .016f, .074f});
+      for (int i = 0; i < 3; ++i) {
+        // Bottles and packages of hair care products between the stands.
+        const int slot = i + 3 * row + (left ? 9 : 0);
+        const float x = c + (i - 1) * r * .59f, d = z + .08f;
+        if (slot == 2 || slot == 5 || slot == 9 || slot == 10 || slot == 13 || slot == 16) {
+          const unsigned colours[] = {0x4e696c, 0x724239, 0xb38054, 0x393443, 0x826446, 0x385563};
+          for (int j = 0; j < 4; ++j) {
+            const float u = x + (j - 1.5f) * .085f, a = .11f + .019f * ((slot + j / 2) % 4);
+            m.st = S(colours[(slot + j / 2) % 6], M_PLAIN, .48f);
+            if (slot % 2) m.box({u, y + .016f + a, d}, {.04f, a, .052f});
+            else m.cyl({u, y, d}, {u, y + a * 2, d}, .04f, .04f, 8);
+            m.st = S(0xcac0ab, M_PLAIN, .54f);
+            if (!(slot % 2)) m.cyl({u, y + a * 2, d}, {u, y + a * 2 + .049f, d}, .024f, .024f, 8);
+            m.box({u, y + a, d + (slot % 2 ? .052f : .04f)}, {.032f, a * .36f, .003f});
+          }
+          continue;
+        }
+        const int styles[] = {5, 1, 0, 2, 0, 0, 4, 5, 3, 0, 0, 2, 3, 0, 5, 0, 0, 1};
+        const int style = styles[slot];
+        const float h = y + .32f + .016f * (slot % 4);
+        m.st = wood;
+        m.cyl({x, y, d}, {x, y + .19f, d}, .066f, .026f, 8);
+        m.ball({x, y + .14f, d}, {.124f, .046f, .049f}, 8, 4);
+        m.box({x, y + .208f, d}, {.038f, .085f, .038f});
+        m.ball({x, h, d}, {.083f, .116f, .062f}, 9, 6);
+        const float length = style % 3 == 0 ? .025f : style % 3 == 1 ? .095f : .145f;
+        m.st = S(shades[style], M_PLAIN, .54f);
+        m.ball({x, h + .088f, d}, {.116f, .079f, .073f}, 10, 5);
+        for (float sign : {-1.f, 1.f}) {
+          const float l = length * (sign < 0 ? .85f : 1);
+          m.ball({x + sign * .09f, h + .034f - l * .55f, d}, {.044f, .099f + l * .55f, .062f}, 7, 5);
+          for (int j = 0; j < 3; ++j)
+            m.ball({x + sign * (.065f + .023f * j), h + .036f - l * .65f, d + .048f},
+                   {.023f, .065f + l * .66f + .011f * j, .018f}, 5, 4);
+        }
+      }
+    }
+    m.st = S(0x28262a, M_METAL, .48f);
+    for (int j = 0; j < 6; ++j)
+      m.box({c + (j - 2.5f) * r * .305f, (H + f) * .5f, z + .167f}, {.006f, (H - f) * .5f, .006f});
+    for (float y : {f + .075f, H - .09f})
+      m.box({c, y, z + .17f}, {r, .012f, .012f});
   }
   void groundFloor(MB &m, float x0, float w, float G, const Fascia &s, bool blank, unsigned trim, int seed, float u, int neon, const Dress &k, bool side) {
     Rng r(seed * 31 + 7);
@@ -164,6 +293,7 @@
     const std::string mat = house ? wornBrick ? "brick" : "stone" : k.get("gmat", !k.own || strcmp(k.own->get("base"), k.own->get("wall")) ? "stone" : k.own->get("mat", "brick"));  // a front in one colour has one wall
     const Finish wall = groundMat(mat, base), frame = S(k.ink("gframe", 0x1c1f20), M_PLAIN, .45f);
     const float pier = std::min(k.num("pier", .28f), w * .2f), foot = clampf(k.num("foot", .5f), 0, clampf(k.num("open", 2.85f), 2.1f, G - .15f) - 1), deep = clampf(k.num("deep", .7f), .1f, 2.4f);
+    const float setback = clampf(k.num("setback", .16f), .16f, 2.f);
     const bool named = !blank && !side && !k.own;
     const float raised = side || blank ? 0 : k.num("raise", 0), roof = std::min(G + raised, signTop);  // up to there one sees a sign: a ledge stands out over a raised wall too
     const float row = signTop < 1e8f ? G - .08f : G, H = clampf(k.own ? k.num("open", 2.85f) : std::min(k.num("open", 2.85f), row - (k.get("fascia").empty() ? .54f : .80f)), 2.1f, G - .15f);  // row: the same for all shops beside each other, let or not
@@ -188,9 +318,14 @@
       for (auto &q : bay)
         if (q.k == 'g') q.k = 't';  // the photo was taken before opening time: there is a door behind the folding gate
     const Finish pane_ = shopGlass(side ? wornOf : shopNow, side && wornOf ? wornOf->trade : shopNow ? shopNow->trade : 'o', side && wornOf ? wornOf->name * 31u : k.seed);
-    const auto glass = [&](float p, float q, float y0, float y1, float z) {
+    const auto glass = [&](float p, float q, float y0, float y1, float z, bool window = false) {
       m.st = pane_;
-      m.quadUV({p, y0, z}, {q, y0, z}, {q, y1, z}, {p, y1, z}, {u + p - x0, y0, u + q - x0, y1});
+      const float start = window ? u : doorRoom(u);
+      // A wide shop can span several 25.2 m rooms. Keep each opening
+      // in the same trade, restarting after a solid pier if needed.
+      const float origin = floorf(start / 25.2f) * 25.2f;
+      const float left = start + q - x0 > origin + 25.15f ? origin + 2.7f : start + p - x0;
+      m.quadUV({p, y0, z}, {q, y0, z}, {q, y1, z}, {p, y1, z}, {left, y0, std::min(origin + 25.15f, left + q - p), y1});
     };
     if (farView) {  // side by side in one plane: the coarse levels would let layers fight
       const bool b = board && sy + sh < bandy - .02f && sy >= H;
@@ -202,7 +337,7 @@
           m.st = q.k == 'w' ? S(k.ink("footc", s.trim), M_PLAIN, .6f) : frame;
           if (f > .1f) flatWall(m, q.a, q.b, 0, f);
           if (q.k == 'g' || (q.k != 'w' && k.has("leaf"))) m.st = S(k.ink("leaf", 0x9a9c9c), M_PLAIN, .6f), flatWall(m, q.a, q.b, 0, H);
-          else glass(q.a, q.b, f > .1f ? f : 0, H, 0);
+          else glass(q.a, q.b, f > .1f ? f : 0, H, 0, q.k == 'w');
         }
       m.st = wall;
       flatWall(m, x0, x0 + pier, 0, H), flatWall(m, x0 + w - pier, x0 + w, 0, H);
@@ -222,6 +357,55 @@
     flatWall(m, x0, x0 + pier, 0, H), flatWall(m, x0 + w - pier, x0 + w, 0, H);
     for (auto &q : bay)
       if (!q.open()) flatWall(m, q.a, q.b, 0, H);
+    const bool rolled = !side && !blank && k.has("rolledglass");
+    const bool produce = !side && !blank && k.has("produce");
+    if (rolled) {
+      // Richmond Street. Steel lintel above the two rounded shop windows.
+      m.st = S(0xa4a6a6, M_METAL, .38f);
+      m.box({sx, H + .086f, .048f}, {w * .5f - pier + .09f, .091f, .17f});
+      m.st = S(0x505256, M_METAL, .55f);
+      m.box({sx, H + .017f, .177f}, {w * .5f - pier + .08f, .025f, .056f});
+    }
+    if (produce) {
+      m.st = S(0x82473c, M_BRICK, .88f);
+      for (float x : {x0, x0 + w - pier})
+        m.bbox({x, 0, 0}, {x + pier, G, .093f}, 16);
+      m.st = S(0x252533, M_METAL, .58f);
+      m.bbox({x0 + pier, H, 0}, {x0 + w - pier, H + .27f, .084f}, 16);
+    }
+    const bool cubana = !side && !blank && k.has("cubana");
+    if (cubana) {
+      // Hamilton Road. Blue stucco between brick piers, a red band,
+      // white surrounds and a small red letter box left of the door.
+      m.st = S(0x793e33, M_BRICK, .87f);
+      for (float x : {x0, x0 + w - .78f}) m.bbox({x, 0, 0}, {x + .78f, G, .063f}, 16);
+      m.st = S(0xb23338, M_PLAIN, .68f);
+      m.bbox({x0 + .65f, H, 0}, {x0 + w - .65f, sy - .08f, .115f}, 16);
+      for (const auto &q : bay) if (q.k == 'w') {
+        m.st = frame;
+        for (float x : {q.a - .25f, q.b}) m.bbox({x, 0, 0}, {x + .25f, H, .056f}, 16);
+        m.bbox({q.a, H - .33f, -.16f}, {q.b, H, .056f}, 16);
+      } else if (q.k == 'd') {
+        m.st = S(base, M_PLAIN, .64f);
+        m.box({sx, H - .29f, .047f}, {.82f, .289f, .079f});
+        shopName(m, "411", 0, sx, H - .366f, .14f, .48f, .167f, 0xf4efe4);
+        m.st = S(0xab2e32, M_METAL, .55f);
+        m.box({q.a - .36f, 1.17f, .074f}, {.203f, .106f, .08f});
+        m.box({q.a - .36f, 1.278f, .089f}, {.217f, .016f, .109f});
+      }
+    }
+    if (mat == "siding" && k.has("stonefoot")) {
+      const auto baseCourse = [&](float a, float b) {
+        m.st = S(k.ink("stonefoot", 0x978d81), M_BRICK, .9f, 0, 1);
+        flatWall(m, a, b, 0, foot + .19f, .014f);
+        m.st = S(trim, M_STONE, .8f, 0, .5f);
+        m.bbox({a, foot + .19f, 0}, {b, foot + .25f, .05f}, 16);
+      };
+      baseCourse(x0, x0 + pier);
+      baseCourse(x0 + w - pier, x0 + w);
+      for (const auto &q : bay) if (!q.open()) baseCourse(q.a, q.b);
+      m.st = wall;
+    }
     const auto left = [&](float x, float z, float y0, float y1) { m.quad({x, y0, 0}, {x, y0, z}, {x, y1, z}, {x, y1, 0}); };  // the sides of a hole, left one looks right
     const auto right = [&](float x, float z, float y0, float y1) { m.quad({x, y0, z}, {x, y0, 0}, {x, y1, 0}, {x, y1, z}); };
     const float mid = x0 + w * .5f;
@@ -263,18 +447,225 @@
         m.st = wall;
         left(q.a, -.2f, 0, H), right(q.b, -.2f, 0, H);
         m.quad({q.a, H, -.2f}, {q.b, H, -.2f}, {q.b, H, 0}, {q.a, H, 0});
-        m.st = S(k.ink("leaf", 0xb4b6b4), M_PLAIN, .5f);
+        m.st = S(k.ink("gatecol", k.ink("leaf", 0xb4b6b4)), M_PLAIN, .5f);
         flatWall(m, q.a, q.b, 0, H, -.18f);
         for (int i = 1; i < 5; i++) m.bbox({q.a, H * i / 5 - .02f, -.18f}, {q.b, H * i / 5 + .02f, -.15f}, 16);
         continue;
       }
       if (q.k == 'w') {
-        const float z = -.16f, f = std::max(foot, .06f), mull = std::max(.35f, k.num("mull", 1.9f)), tran = k.num("tran", 0);
+        const bool showcase = k.has("showcase") && c > x0 + w * .5f;
+        const float z = -setback, f = showcase ? .91f : std::max(foot, .06f), mull = std::max(.35f, k.num("mull", 1.9f)), tran = k.num("tran", 0);
+        if (rolled) {
+          // Both panes turn in towards the entrance. Run the stainless rails
+          // and red kick panels along the same quarter circle as the glass.
+          const bool l = c < sx;
+          const float rad = .48f, axis = l ? q.b - rad : q.a + rad;
+          const Finish steel = S(0x989895, M_METAL, .31f), red = S(k.ink("footc", 0xa02424), M_PLAIN, .42f);
+          const auto at = [&](int i) {
+            if (i == 0) return vec3{l ? q.a : q.b, 0, 0};
+            float a = (i - 1) * PI / 16;
+            return vec3{axis + (l ? rad : -rad) * sinf(a), 0, rad * (cosf(a) - 1)};
+          };
+          for (int i = 0; i < 9; ++i) {
+            const vec3 a = at(l ? i : i + 1), b = at(l ? i + 1 : i);
+            const auto piece = [&](float y, float h, Finish mat) {
+              m.st = mat;
+              m.quadUV({a.x, y, a.z}, {b.x, y, b.z}, {b.x, h, b.z}, {a.x, h, a.z},
+                       {u + a.x - x0, y, u + b.x - x0, h});
+            };
+            piece(0, .26f, steel);
+            piece(.26f, f, red);
+            piece(f, H, pane_);
+            m.st = steel;
+            for (float y : {.26f, f, f + .49f, f + .98f, H})
+              strut(m, a + vec3{0, y, 0}, b + vec3{0, y, 0}, .024f, .024f);
+            if (i) {
+              m.st = wall;
+              m.quad({a.x, H, a.z}, {b.x, H, b.z}, {b.x, H, 0}, {a.x, H, 0});
+            }
+          }
+          m.st = steel;
+          for (vec3 v : {at(0), at(9)}) m.box(v + vec3{0, H * .5f, 0}, {.037f, H * .5f, .037f});
+          continue;
+        }
         m.st = wall;
-        left(q.a, z, f, up), right(q.b, z, f, up);
+        const float bottom = setback > .16f ? 0 : f;
+        left(q.a, z, bottom, up), right(q.b, z, bottom, up);
         if (rise <= 0) m.quad({q.a, H, z}, {q.b, H, z}, {q.b, H, 0}, {q.a, H, 0});
-        glass(q.a, q.b, f, H, z);
-        if (foot > .3f && (k.has("stonefoot") || (!k.has("footc") && mat == "brick"))) {
+        glass(q.a, q.b, f, H, showcase ? .32f : z, true);
+        if (!side && !blank && k.has("groomer") && W_ > 1.2f) {
+          // Hairy Barkers, Dundas Street. The name is on the shade in
+          // the right window. The left one has horizontal slats.
+          const float shade = z + .026f;
+          m.st = S(0xcac8bf, M_PLAIN, .82f);
+          flatWall(m, q.a + .05f, q.b - .05f, f + .065f, H - .05f, shade);
+          if (openNo == 1) {
+            m.st = S(0xa5a39e, M_PLAIN, .84f);
+            for (float y = f + .17f; y < H - .08f; y += .094f)
+              flatWall(m, q.a + .06f, q.b - .06f, y, y + .012f, shade + .008f);
+          } else {
+            shopName(m, "HAIRY", 1, c, H - .56f, shade + .022f, W_ * .66f, .29f, 0x242435, 0, false);
+            shopName(m, "BARKERS", 1, c, H - .94f, shade + .022f, W_ * .84f, .29f, 0x242435, 0, false);
+            m.st = S(0x304571, M_PLAIN, .66f);
+            flatWall(m, q.a + .06f, q.b - .06f, f + .32f, f + .64f, shade + .01f);
+          }
+          m.st = frame;
+          for (float x : {q.a - .046f, q.b + .046f})
+            m.box({x, H * .5f, .025f}, {.072f, H * .5f, .079f});
+          m.box({c, f - .03f, .04f}, {R + .05f, .096f, .096f});
+        }
+        if (!side && !blank && k.has("jewellery") && W_ > 1.96f && H - f > 1.3f)
+          jewelleryWindow(m, c, R, f, z, openNo == 1);
+        if (!side && !blank && k.has("wigs") && W_ > 1.24f && H - f > 2.04f)
+          wigDisplay(m, q.a, q.b, f, H, z, openNo == 1);
+        if (!side && !blank && k.has("newsstand") && W_ > 1.3f) {
+          // News Depot. Wire display rack inside the lower half of the glass.
+          m.st = S(0xc2bfb6, M_METAL, .53f);
+          for (int i = 1; i < 10; i++)
+            m.box({lerp(q.a, q.b, i * .1f), f + .48f, z + .019f}, {.009f, .48f, .009f});
+          for (float y : {.11f, .47f, .89f})
+            m.box({c, f + y, z + .036f}, {R, .012f, .014f});
+          const unsigned cover[] = {0x40545d, 0xb05446, 0xb3aa91, 0x44675a, 0x49465d};
+          for (int i = 0; i < 7; i++) {
+            if (i == 1 || i == 4) continue;
+            const float x = lerp(q.a, q.b, .14f + i * .12f), y = f + (i & 1 ? .48f : .12f);
+            m.st = S(cover[(i + n) % 5], M_PLAIN, .76f);
+            m.box({x, y + .165f, z + .068f}, {.115f, .165f, .016f});
+            m.st = S(0xe4d8bd);
+            flatWall(m, x - .095f, x + .095f, y + .25f, y + .30f, z + .089f);
+            flatWall(m, x - .078f, x + .01f, y + .047f, y + .06f, z + .089f);
+            m.st = S(0x28252a);
+            flatWall(m, x - .095f, x + .095f, y + .086f, y + .218f, z + .089f);
+          }
+        }
+        if (!side && !blank && k.has("cobbler") && openNo == 1 && W_ > 3.f) {
+          // Three panes to the left of the door on York Street.
+          m.st = S(s.bg, M_PLAIN, .63f);
+          flatWall(m, q.a, q.b, H - .34f, H, z + .018f);
+          const char *line[] = {"WE SELL", "COWBOY", "BOOTS"};
+          for (int i = 0; i < 3; i++)
+            shopName(m, line[i], 10, lerp(q.a, q.b, (i + .5f) / 3), H - .18f, z + .038f, W_ / 3 - .2f, .24f, 0xe3e2d6, .04f, false);
+        }
+        if (produce) {
+          // Dundas Street. A pale strip and panels of fruit and vegetables below the glass.
+          m.st = S(0xbddeea, M_PLAIN, .83f);
+          flatWall(m, q.a, q.b, .89f, 1.25f, z + .018f);
+          m.st = S(0x2a4a36, M_PLAIN, .83f);
+          flatWall(m, q.a, q.b, f, .89f, z + .018f);
+          const unsigned fruit[] = {0x94422a, 0xdeb545, 0xcb6530, 0x709438, 0x9f2b32};
+          for (int i = 0; i < 10; ++i) {
+            const float x = lerp(q.a, q.b, (i + .5f) * .1f), y = .38f + .27f * ((i + n) % 2);
+            disc(m, x, y, .18f, z + .024f + (i % 2) * .006f, S(fruit[(i + n) % 5]), 10);
+            disc(m, x + .067f, y + .17f, .055f, z + .038f, S(0x91ac45), 6);
+          }
+        }
+        if (k.has("pawglass") && !blank && W_ > 1.46f && (!side || openNo == 1)) {
+          // A Village Tail. The red oval and lettering sit on the glass.
+          const float r = std::min(.83f, W_ * .4f), y = 1.784f;
+          const unsigned ink = 0xb31b28;
+          const auto oval = [&](float x, float h, float rx, float ry, float depth) {
+            m.st = S(ink, M_PLAIN, .57f);
+            const auto point = [&](int i) {
+              const float a = i * TAU / 44;
+              return vec3{x + rx * cosf(a), h + ry * sinf(a), z + depth};
+            };
+            for (int i = 0; i < 44; ++i) strip(m, point(i), point(i + 1), {0, 0, 1}, .034f);
+          };
+          oval(c, y, r, .82f * r, .031f);
+          const float x = c - .54f * r, h = y + .46f * r;
+          oval(x, h, .238f * r, .235f * r, .041f);
+          const Finish red = S(ink, M_PLAIN, .57f);
+          disc(m, x, h - .055f * r, .084f * r, z + .045f, red, 10);
+          for (int j = 0; j < 4; ++j)
+            disc(m, x + (j - 1.5f) * .086f * r, h + (j == 0 || j == 3 ? .04f : .106f) * r, .041f * r, z + .045f, red, 9);
+          shopName(m, "A VILLAGE", 0, c + .232f * r, y + .35f * r, z + .048f, .96f * r, .22f * r, ink, 0, false);
+          shopName(m, "TAIL", 10, c, y - .067f * r, z + .035f, 1.66f * r, .69f * r, ink, 0, false);
+          m.st = red;
+          const auto loop = [&](int i) {
+            const float a = i * TAU / 30;
+            return vec3{c + r * .37f * cosf(a), y + r * (.093f * sinf(2 * a) - .53f), z + .038f};
+          };
+          for (int i = 0; i < 30; ++i) strip(m, loop(i), loop(i + 1), {0, 0, 1}, .016f);
+          // Painted panel and mouldings below the display glass.
+          m.st = S(0x7e1923, M_WOOD, .75f);
+          m.box({c, f - .024f, .025f}, {W_ * .5f, .034f, .055f});
+          for (float u : {.12f, f - .115f})
+            m.box({c, u, .017f}, {W_ * .5f - .123f, .025f, .022f});
+          for (float a : {q.a + .145f, q.b - .145f})
+            m.box({a, f * .5f, .017f}, {.025f, f * .5f - .119f, .022f});
+          // Little bags on the sill, below the lettering.
+          const unsigned paper[] = {0x856243, 0x344855, 0xb69668, 0x476051};
+          for (int j = 0; j < 6; ++j) {
+            const float a = lerp(q.a, q.b, (j + 1.f) / 7), t = f + .284f + (j % 3) * .052f;
+            m.st = S(paper[(j + n) % 4], M_PLAIN, .87f);
+            m.bbox({a - .087f, f + .06f, z + .01f}, {a + .087f, t, z + .085f}, 16);
+            m.box({a, t, z + .043f}, {.095f, .013f, .046f});
+            m.st = S(0xd4c5a3, M_PLAIN, .78f);
+            flatWall(m, a - .057f, a + .057f, t - .15f, t - .06f, z + .091f);
+          }
+        }
+        if (!side && !blank && k.has("windowsay") && openNo == 1 && q.b - q.a > 2.5f) {
+          // Recker Art has its name on the glass next to the recessed entrance.
+          const std::string label = k.get("windowsay");
+          const float x = lerp(q.a, q.b, .75f), width = std::min(1.86f, .42f * (q.b - q.a));
+          shopName(m, label.c_str(), s.font, x + .02f, 1.425f, z + .02f, width, .39f, 0x101010, 0, false);
+          shopName(m, label.c_str(), s.font, x, 1.46f, z + .04f, width, .39f, s.fg, .07f, false);
+        }
+        if (!side && !blank && k.has("windowring") && openNo == 1 && q.b - q.a > 2.1f) {
+          // White lettering on the left pane at Artisan Bakery.
+          const float y = 1.47f;
+          const auto rim = [&](int i) { return vec3{c + .57f * cosf(i * TAU / 40), y + .57f * sinf(i * TAU / 40), z + .033f}; };
+          m.st = S(0xeee9dc, M_PLAIN, .54f);
+          for (int i = 0; i < 40; i++) strip(m, rim(i), rim(i + 1), {0, 0, 1}, .018f);
+          shopName(m, "Artisan", 4, c, y + .035f, z + .04f, .93f, .27f, 0xeee9dc);
+          shopName(m, "BAKERY", 8, c + .11f, y - .16f, z + .04f, .51f, .092f, 0xeee9dc);
+        }
+        if (!side && !blank && k.has("cellar") && f > .9f) {
+          // Jack's, shallow basement lights below the orange panels.
+          m.st = S(0x22232b, M_PLAIN, .46f);
+          m.bbox({q.a, 0, z}, {q.b, .51f, .012f}, 16);
+          m.st = S(0x343744, M_PLAIN, .24f);
+          for (int i = 0; i < 3; ++i)
+            flatWall(m, q.a + i * W_ / 3 + .036f, q.a + (i + 1) * W_ / 3 - .036f, .065f, .46f, .025f);
+          m.st = frame;
+          m.box({c, 2.29f, z + .061f}, {.5f * W_, .032f, .022f});
+        }
+        if (!side && !blank && k.has("railwindow") && n + 1 == bay.size()) {
+          // First & Third. Divided lights above a single large pane, iron railing along the sill.
+          if (tran > f && tran < H) {
+            m.st = frame;
+            for (int i = 1; i < 4; ++i)
+              m.box({lerp(q.a, q.b, i * .25f), (H + tran) * .5f, z + .05f}, {.027f, (H - tran) * .5f, .04f});
+          }
+          m.st = frame;
+          m.bbox({q.a, f - .075f, z}, {q.b, f, z + .17f}, 16);
+          m.st = S(0x211f24, M_METAL, .49f);
+          for (float y : {f + .34f, f + .42f}) m.box({c, y, z + .115f}, {W_ * .5f, .016f, .015f});
+          for (int i = 0; i <= 24; ++i) {
+            const bool post = i % 12 == 0;
+            const float d = post ? .023f : .011f;
+            m.box({lerp(q.a, q.b, i / 24.f), f + .21f, z + .115f}, {d, post ? .27f : .21f, d});
+          }
+        }
+        if (setback > .16f) {
+          const float sill = k.num("threshold", .014f);
+          m.st = S(0x77736c, M_STONE, .9f, 0, .5f);
+          m.quad({q.a, sill, .02f}, {q.b, sill, .02f}, {q.b, sill, z}, {q.a, sill, z});
+          flatWall(m, q.a, q.b, 0, sill, .02f);
+          m.st = boardMat(rgb(k.ink("footc", 0xc5c0b5)));
+          m.bbox({q.a, 0, z}, {q.b, f, z + .08f}, 16);
+        } else if (showcase) {
+          m.st = wall;
+          flatWall(m, q.a, q.b, 0, f);
+          m.st = pane_;
+          for (float x : {q.a, q.b}) {
+            const float u = x == q.a ? 0 : .32f, v = .32f - u;
+            m.quad({x, f, u}, {x, f, v}, {x, H, v}, {x, H, u});
+          }
+          m.st = frame;
+          for (float y : {f, H}) m.box({c, y, .11f}, {W_ * .5f + .06f, .1f, .29f});
+          for (float x : {q.a, q.b}) m.box({x, (f + H) * .5f, .32f}, {.045f, (H - f) * .5f, .04f});
+        } else if (foot > .3f && (k.has("stonefoot") || (!k.has("footc") && mat == "brick"))) {
           m.st = k.has("stonefoot") ? S(k.ink("stonefoot", 0x978d81), M_BRICK, .9f, 0, 1) : wall;
           flatWall(m, q.a, q.b, 0, f);
           m.st = S(k.ink("trim", 0xb8b0a0), M_STONE, .8f, 0, .5f);
@@ -298,7 +689,7 @@
             }
         }
         m.st = frame;
-        const float z0 = z, z1 = z + .07f;
+        const float z0 = showcase ? .32f : z, z1 = z0 + .07f;
         for (float x : {q.a, q.b - .055f}) m.bbox({x, f, z0}, {x + .055f, up, z1}, 28);
         m.bbox({q.a, f, z0}, {q.b, f + .06f, z1}, 19);
         if (rise <= 0) m.bbox({q.a, H - .06f, z0}, {q.b, H, z1}, 19);
@@ -336,7 +727,7 @@
         m.st = frame;
         m.bbox({l ? s0 + .006f : s0 - .06f, 0, -.07f}, {l ? s0 + .06f : s0 - .006f, up, .005f}, 16 | 4);  // clear of the side of the window next to it
       };
-      const bool flush = W_ > lw + .3f && deep <= .5f;
+      const bool flush = W_ > lw + .3f && (deep <= .5f || setback > .16f);
       if (flush) {  // glass beside the door
         m.st = wall;
         left(q.a, z, 0, up), right(q.b, z, 0, up);
@@ -349,10 +740,26 @@
       m.st = S(rgb(base) * .8f, M_PLAIN, .9f);
       if (rise <= 0) m.quad({ba, H, z}, {bb, H, z}, {q.b, H, 0}, {q.a, H, 0});
       m.st = S(0x77736c, M_STONE, .9f, 0, .5f);
-      m.quad({q.a, .014f, .02f}, {q.b, .014f, .02f}, {bb, .014f, z}, {ba, .014f, z});
+      const float sill = k.num("threshold", .014f);
+      m.quad({q.a, sill, .02f}, {q.b, sill, .02f}, {bb, sill, z}, {ba, sill, z});
+      if (sill > .014f) flatWall(m, q.a, q.b, 0, sill, .02f);
       if (rise > 0 && deep > .2f) m.st = S(rgb(base) * .6f, M_PLAIN, .9f), m.quad({ba, H + .02f, z}, {bb, H + .02f, z}, {q.b, H + .02f, -.01f}, {q.a, H + .02f, -.01f});
       glass(a, b, head, H, z);  // over the door
-      m.st = frame;
+      if (k.has("transomtext") && H > head + .38f) {
+        m.st = S(0x273035, M_PLAIN, .45f);
+        m.bbox({ba + .09f, head + .07f, z + .02f}, {bb - .09f, H - .07f, z + .11f}, 0);
+        const auto text = k.get("transomtext");
+        shopName(m, text.c_str(), 1, c, (head + H) * .5f, z + .119f, (bb - ba) * .68f, .19f,
+                 k.ink("transomneon", 0xeee7d6), k.has("transomneon") ? .78f : .06f);
+      }
+      if (q.k == 't' && k.has("surround")) {
+        m.st = S(k.ink("surround", 0), M_STONE, .68f);
+        for (float x : {q.a, q.b})
+          m.bbox({x - .13f, -.2f, -.03f}, {x + .13f, H, .13f}, 0);
+        m.bbox({q.a - .13f, H, -.03f}, {q.b + .13f, H + .23f, .13f}, 0);
+      }
+      const Finish jamb = k.has("doorframe") ? S(k.ink("doorframe", 0), M_PLAIN, .45f) : frame;
+      m.st = jamb;
       m.bbox({a, head - .05f, z}, {b, head + .05f, z + .09f}, 19);
       for (float x : {a, b - .06f}) m.bbox({x, 0, z}, {x + .06f, rise > 0 ? curve(x) : H, z + .09f}, 28);
       const int leaves = q.k == 't' ? 2 : 1;
@@ -366,7 +773,7 @@
           glass(p + .14f, e - .14f, 1.02f, y1 - .16f, z + .058f);
         } else {
           glass(p, e, .2f, y1, z + .02f);
-          m.st = frame;
+          m.st = jamb;
           for (float x : {p, e - .07f}) m.bbox({x, .02f, z}, {x + .07f, y1, z + .05f}, 28);
           m.bbox({p, .02f, z}, {e, .24f, z + .05f}, 19);
           m.bbox({p, y1 - .08f, z}, {e, y1, z + .05f}, 19);
@@ -374,9 +781,26 @@
         m.st = S(0xb0b2b0, M_METAL, .3f, 0, .8f);
         const float hx = leaves == 2 ? i ? p + .1f : e - .1f : e - .1f;
         m.bbox({hx - .015f, .92f, z + .05f}, {hx + .015f, 1.3f, z + .1f}, 16);
-        if (!side && !i) doorPapers(m, p + .07f, e - .07f, y1, z + (k.has("leaf") ? .064f : .026f), (uint32_t)seed + openNo, blank);
+        if (cubana) {
+          m.st = frame;
+          for (float x : {p + .33f, e - .33f}) m.box({x, 1.5f, z + .076f}, {.009f, .48f, .01f});
+          for (float y : {1.33f, 1.67f}) m.box({c, y, z + .076f}, {.28f, .009f, .01f});
+        } else if (rolled) {
+          m.st = S(0xced0c9, M_METAL, .35f);
+          m.box({c, 1.19f, z + .077f}, {(e - p) * .5f, .039f, .029f});
+          flatWall(m, p + .17f, e - .17f, 2.21f, 2.47f, z + .06f);
+          shopName(m, "417", 1, c, 2.34f, z + .076f, .42f, .195f, 0x161718);
+        } else if (!side && !i) doorPapers(m, p + .07f, e - .07f, y1, z + (k.has("leaf") ? .064f : .026f), (uint32_t)seed + openNo, blank);
       }
-      if (!side) {  // small things on the wall beside it
+      if (!side && k.own && k.own->is("corn", "winks")) {
+        // A pair of chalkboards flank the entry. The specials change daily.
+        for (float x : {q.a - .49f, q.b + .49f}) {
+          m.st = jamb;
+          m.bbox({x - .32f, .86f, 0}, {x + .32f, 2.12f, .065f}, 16);
+          m.st = S(0x23252b, M_PLAIN, .92f);
+          flatWall(m, x - .28f, x + .28f, .9f, 2.08f, .072f);
+        }
+      } else if (!side && !cubana) {  // small things on the wall beside it
         const bool l = n > 0 && !bay[n - 1].open(), g = n + 1 < bay.size() && !bay[n + 1].open();
         if (g || n + 1 == bay.size()) doorGear(m, q.b, 1, H, (uint32_t)seed, g ? bay[n + 1].b - bay[n + 1].a : pier);
         else if (l || !n) doorGear(m, q.a, -1, H, (uint32_t)seed, l ? bay[n - 1].b - bay[n - 1].a : pier);
@@ -447,7 +871,15 @@
       m.st = box ? S(0x9a9c9e, M_METAL, .4f, 0, .6f) : S(blank ? bg * .8f : rgb(s.trim) * .85f, M_PLAIN, .6f);
       const float t = box ? .05f : .06f;
       m.bbox({l - .01f, sy - .02f, stand}, {e + .01f, sy + t - .02f, proud + .025f}, open_), m.bbox({l - .01f, sy + sh - t + .02f, stand}, {e + .01f, sy + sh + .02f, proud + .035f}, open_);
-      if (box)
+      if (!box && !side && k.has("plankboard")) {
+        // The restaurant on Richmond has metal letters across three boards.
+        for (int i = 0; i < 3; ++i) {
+          const float bottom = sy + sh * i / 3;
+          m.st = S(bg * (i == 1 ? 1.1f : i ? .94f : .86f), M_WOOD, .78f);
+          m.bbox({l, bottom, proud}, {e, bottom + sh / 3 - .009f, proud + .04f}, 16);
+        }
+        proud += .04f;
+      } else if (box)
         for (float x : {l, e - t}) m.bbox({x - .005f, sy, stand}, {x + t + .005f, sy + sh, proud + .02f}, open_ | 12);
       else {  // seams of its sheets, and what holds them
         const int n = std::max(1, (int)roundf((e - l) / 2.4f));
@@ -473,6 +905,22 @@
       flatWall(m, mx - mw * .5f + .15f, mx + mw * .5f - .15f, my + .18f, my + mh - .14f, md + .015f);
       m.st = S(0xffe2a8, M_GLOW, .5f, .3f);
       for (int i = 0, N = std::max(2, (int)(mw / 1.1f)); i < N; i++) m.box({mx + mw * ((i + .5f) / N - .5f), my - .01f, md * .5f}, {.1f, .012f, .1f}, 8);
+      if (k.has("marqueelights")) {
+        m.st = S(0x252329, M_METAL, .5f);
+        for (float x : {mx - mw * .41f, mx + mw * .41f}) {
+          strut(m, {x, my + mh, md - .12f}, {x, my + mh + 2.4f, 0}, .045f, .045f);
+          m.box({x, my + mh + 2.4f, .08f}, {.14f, .16f, .12f});
+        }
+        for (int j = 0; j < 32; j++) {
+          const float x = mx + mw * ((j + .5f) / 32 - .5f);
+          m.box({x, my - .07f, md}, {.04f, .07f, .035f});
+          m.ball({x, my + mh + .04f, md}, {.06f, .08f, .04f}, 5, 3);
+        }
+        for (float y : {my - .02f, my + mh + .01f}) m.box({mx, y, md}, {mw * .5f, .036f, .06f});
+        m.st = S(0xffedce, M_GLOW, .5f, .52f);
+        for (float y : {my + .08f, my + mh - .07f})
+          for (int i = 0; i < 40; i++) m.ball({mx + mw * ((i + .5f) / 40 - .5f), y, md + .015f}, {.044f, .044f, .044f}, 5, 3);
+      }
       hold(m, {mx - mw * .5f, my, 0}, {mx + mw * .5f, my + mh, md}, SF_METAL);
       shopName(m, s.name, s.font, mx, my + mh * .52f, md + .06f, mw - .6f, mh - .5f, k.ink("mink", 0x1c1c20), .1f);
     }
@@ -490,7 +938,7 @@
     if (const char *at = strchr(s.name, '~'); at && !mark.empty()) {
       const Type &t = tType[s.font];
       const float q = std::min(hi * (1 + t.more), tw / typeW(t, s.name, 1)), gap = t.w['~' - 32] * q;
-      inName = {tx - typeW(t, s.name, q) * .5f + typeW(t, std::string(s.name, at - s.name), q) + gap * .5f, gap * .4f};
+      inName = {tx - typeW(t, s.name, q) * .5f + typeW(t, std::string(s.name, at - s.name), q) + gap * .5f, gap * (mark == "dollar" ? .5f : .4f)};
     }
     if (!mark.empty()) {
       const float R_ = inName.y > 0 ? std::min(inName.y, sh * .42f) : sh * k.num("marks", .42f), px = k.has("markx") ? x0 + k.num("markx", .5f) * w : l + R_ + .15f, py = k.num("marky", inName.y > 0 ? cy : sy + sh * .5f), z = proud + .03f;
@@ -511,11 +959,69 @@
         t.m[0] = c, t.m[1] = n, t.m[4] = -n, t.m[5] = c, t.m[12] = tx - tx * c + cy * n, t.m[13] = cy - tx * n - cy * c;
         o.X = m.X * t;
       }
-      shopName(o, s.name, s.font, tx, cy, z, tw, hi, s.fg, em, sub.empty());
+      if (!side && board && k.has("cobbler")) {
+        // The green board has the shop name on the left and a list of repairs on the right.
+        const float split = l + sw * .55f, x = (l + split) * .5f;
+        shopName(o, s.name, s.font, x, sy + sh * .62f, z, sw * .50f, .77f * sh, s.fg, em, false);
+        shopName(o, "YOUR ONE STOP SERVICE SHOP", 8, x, sy + sh * .181f, z + .012f, .47f * sw, .142f * sh, 0xe3e2d6, em, false);
+        m.st = S(s.fg);
+        flatWall(m, split - .018f, split + .018f, sy + .07f, sy + sh - .05f, proud + .021f);
+        const char *service[] = {"SHOE & LEATHER REPAIR", "DRY CLEANING & KEY CUTTING", "WATCH BATTERIES & MORE"};
+        for (int i = 0; i < 3; i++) {
+          const float y = sy + sh * (.774f - .267f * i);
+          m.st = S(s.fg);
+          flatWall(m, split + .13f, split + .24f, y - .055f, y + .055f, proud + .021f);
+          shopName(o, service[i], 10, (split + e) * .5f + .09f, y, z, sw * .39f, .163f * sh, 0xe3e2d6, em, false);
+        }
+      } else if (!side && board && k.has("newsstand")) {
+        m.st = S(0x1c1b20, M_PLAIN, .68f);
+        flatWall(m, l + .082f, e - .082f, sy + .055f, sy + sh * .245f, proud + .013f);
+        shopName(o, s.name, s.font, tx + .03f, cy - .036f, z - .018f, tw, hi, 0x201d22, 0, false);
+        shopName(o, s.name, s.font, tx, cy, z, tw, hi, s.fg, em, false);
+      } else if (!side && k.has("salonname")) {
+        shopName(o, "SALON", 9, sx - 1.28f, sy + sh * 1.12f, z + .012f, .74f, sh * .25f, s.fg, em, false);
+        shopName(o, s.name, s.font, sx, sy + sh * .48f, z, tw, hi, s.fg, em, false);
+      } else if (rolled) {
+        shopName(o, "HANGER 18", s.font, sx - .275f * sw, sy + sh * .835f, z + .012f, sw * .40f, sh * .237f, s.fg, em, false);
+        shopName(o, "TATTOOS", s.font, sx, sy + sh * .367f, z, sw * .95f, sh * .58f, s.fg, em, false);
+      } else if (cubana) {
+        // Two colours of plain type. Leave off the emblem.
+        shopName(o, "CASA", s.font, sx - .237f * sw, cy, z, .32f * sw, hi * 1.22f, s.fg, em, false);
+        shopName(o, "CUBANA", s.font, sx + .158f * sw, cy, z, .48f * sw, hi * 1.22f, 0x153e83, em, false);
+      } else if (k.has("fishboard") && sw > 4) {
+        // Kipps Lane: a fish separates the street name and the two short lines.
+        shopName(o, "KIPPS LANE", s.font, sx - sw * .18f, cy, z, sw * .55f, sh * .60f, s.fg, em, false);
+        for (int j = 0; j < 2; ++j)
+          shopName(o, j ? "CHIPS" : "FISH &", s.font, sx + sw * .354f, cy + (j ? -.193f : .193f) * sh, z, sw * .214f, sh * .305f, s.fg, em, false);
+        const float x = sx + .17f * sw, r = std::min(.33f * sh, .05f * sw);
+        m.st = S(0x266c68, M_PLAIN, .5f, .07f);
+        for (int j = 0; j < 10; ++j) {
+          const auto pt = [&](int i, float a) {
+            return vec3{x - .14f * r - .81f * r * cosf(PI * i / 10), cy + a * .58f * r * sinf(PI * i / 10), z};
+          };
+          m.quad(pt(j, -1), pt(j + 1, -1), pt(j + 1, 1), pt(j, 1));
+        }
+        m.quad({x + r * .48f, cy, z + .01f}, {x + r, cy - r * .51f, z + .01f},
+               {x + r, cy + r * .51f, z + .01f}, {x + r * .48f, cy, z + .01f});
+        disc(m, x - r * .61f, cy + r * .12f, r * .121f, z + .014f, S(0xf1eee0), 10);
+      } else if (k.own && k.own->is("corn", "saffron") && !side) {
+        shopName(o, s.name, s.font, sx - .106f * sw, cy, z, .49f * sw, hi, s.fg, em, false);
+      } else shopName(o, s.name, s.font, tx, cy, z, tw, hi, s.fg, em, sub.empty());
       if (beside)
         shopName(o, sub.c_str(), (int)k.num("subf", 2), sx + (beside > 0 ? tw : -tw) * .5f, sy + sh * .35f, z + .006f, std::max(.1f, small - .15f), sh * .38f, k.ink("subc", s.fg), em, false);
-      else if (below)
-        shopName(m, sub.c_str(), (int)k.num("subf", 2), sx, sy + sh * .15f, z + .006f, sw - .4f, sh * (k.num("subf", 2) > 3 ? .19f : .25f), k.ink("subc", s.fg), em);
+      else if (!sub.empty())
+        shopName(m, sub.c_str(), (int)k.num("subf", 2), sx + sw * (k.num("subx", .5f) - .5f), sy + sh * k.num("suby", .15f), z + .006f, sw - .4f, sh * k.num("subh", k.num("subf", 2) > 3 ? .19f : .25f), k.ink("subc", s.fg), em);
+    }
+    if (board && !side && k.has("valance")) {
+      // Narrow striped valance just above the lettering at Artisan Bakery.
+      const int n = 2 * (int)ceilf(sw / .24f) + 1;
+      const float high = sy + sh + .19f;
+      for (int i = 0; i < n; i++) {
+        m.st = S(i % 2 ? 0xe0d9c7 : 0x242329, M_CLOTH, .9f);
+        const float a = l + sw * i / n, b = l + sw * (i + 1) / n;
+        m.quad({a, high, .54f}, {b, high, .54f}, {b, high + .13f, 0}, {a, high + .13f, 0});
+        flatWall(m, a, b, high - .19f, high, .54f);
+      }
     }
     const std::string bs = k.get("bsay", s.name);
     if (!blank && !side && has("blade")) bladeSign(m, x0, w, k, bs, s.font, s.bg, s.fg);
@@ -530,11 +1036,11 @@
         if (k.has("stack")) {  // letter over letter
           MB o = acrossWall(m, ux, uy, q, false);
           const Type &t = tType[s.font];
-          const float hi = std::min(uh / (bs.size() + .5f), uw * .95f);
-          for (size_t i = 0; i < bs.size(); i++) typeSet(o, t, bs.substr(i, 1), (q > 0 ? -1 : 1) * (.15f + uw * .5f), uh - (uh - hi * bs.size()) * .5f - hi * (i + .5f), .18f, hi, k.ink("bfg", s.fg), .1f);
+          const float hi = std::min(uh * .86f / std::max<size_t>(1, bs.size()), uw * .79f);
+          for (size_t i = 0; i < bs.size(); i++) typeSet(o, t, bs.substr(i, 1), (q > 0 ? -1 : 1) * (.15f + uw * .5f), uh - (uh - hi * bs.size()) * .5f - hi * (i + .5f), .138f, hi, k.ink("bfg", s.fg), .1f);
         } else {
           MB o = acrossWall(m, ux, uy, q, true);
-          shopName(o, bs.c_str(), s.font, uh * .5f, (q > 0 ? 1 : -1) * (.15f + uw * .5f), .18f, uh - .3f, uw * .75f, k.ink("bfg", s.fg), .1f);
+          shopName(o, bs.c_str(), s.font, uh * .5f, (q > 0 ? 1 : -1) * (.15f + uw * .5f), .138f, uh * .83f, uw * .72f, k.ink("bfg", s.fg), .1f);
         }
     }
     // awnings
@@ -573,10 +1079,24 @@
       };
       const bool each = k.part("awnings", "each"), only = k.part("awnings", "door");
       const std::string kind = k.get("awnk");
-      const std::string words = k.get("awnsay");
-      size_t start = 0;
+      size_t caption = 0;
       const auto roof = [&](float p, float q) {
-        hold(m, {p, y0 - .2f, .02f}, {q, y1, d}, SF_WOOD, false);  // not thin: the camera beside a kerbside car looks past thin things, and stood in the cloth
+        hold(m, {p, kind == "key" ? y1 - 1 : y0 - .2f, .02f}, {q, y1, d}, SF_WOOD, false);  // not thin: the camera beside a kerbside car looks past thin things, and stood in the cloth
+        if (kind == "key") {  // the pub's short canopy and the key over its name
+          const float x = (p + q) * .5f;
+          const unsigned ink = k.ink("awnfg", s.fg);
+          const Finish cloth = S(c, M_CLOTH, .87f), paint = S(ink, M_PLAIN, .7f);
+          m.st = cloth;
+          m.bbox({p, y1 - 1, 0}, {q, y1, d}, 16);
+          shopName(m, k.get("awnsay").c_str(), s.font, x, y1 - .76f, d + .02f, q - p - .25f, .3f, ink);
+          disc(m, x - .22f, y1 - .39f, .14f, d + .017f, paint);
+          disc(m, x - .22f, y1 - .39f, .095f, d + .025f, cloth);
+          m.st = paint;
+          strip(m, {x - .115f, y1 - .34f, d + .021f}, {x + .36f, y1 - .15f, d + .021f}, {0, 0, 1}, .043f);
+          for (float t : {.23f, .31f})
+            strip(m, {x + t, y1 - .295f + t * .4f, d + .022f}, {x + t + .045f, y1 - .405f + t * .4f, d + .022f}, {0, 0, 1}, .045f);
+          return;
+        }
         if (kind == "flat") {  // a slab on two rods
           m.st = S(c, M_PLAIN, .55f);
           m.bbox({p, y1 - .3f, 0}, {q, y1 - .08f, d}, 16);
@@ -593,7 +1113,11 @@
             m.quad({a, y0 - .3f, d}, {b, y0 - .3f, d}, {b, y0, d}, {a, y0, d});
           }
           m.st = S(rgb(c) * .7f, M_CLOTH, .95f);  // from below
-          for (int i = 0; i < N; i++) m.quad(at(q, i), at(p, i), at(p, i + 1), at(q, i + 1));
+          const auto lining = [&](float x, int i) {
+            const vec3 o{x, y0, .02f};
+            return o + (at(x, i) - o) * .984f;
+          };
+          for (int i = 0; i < N; i++) m.quad(lining(q, i), lining(p, i), lining(p, i + 1), lining(q, i + 1));
           m.quad({q, y0 - .3f, d - .01f}, {p, y0 - .3f, d - .01f}, {p, y0, d - .01f}, {q, y0, d - .01f});
           m.st = S(rgb(c) * .8f, M_CLOTH, .9f);
           for (int i = 0; i < N; i++)
@@ -604,9 +1128,13 @@
           for (float x : {p, q}) m.quad({x, y0 - .3f, .02f}, {x, y0 - .3f, d}, {x, y0, d}, {x, y0, .02f}), m.quad({x, y0 - .3f, d}, {x, y0 - .3f, .02f}, {x, y0, .02f}, {x, y0, d});
         } else
           cloth(p, q);
-        const size_t end = words.find(',', start);
-        const std::string t = words.substr(start, end - start);
-        if (end != std::string::npos) start = end + 1;
+        std::string t = k.get("awnsay");
+        // Separate captions for a row of awnings, in order along the front.
+        if ((each || k.part("awnings", "win")) && t.find(',') != std::string::npos) {
+          const size_t end = t.find(',', caption);
+          t = t.substr(caption, end - caption);
+          caption = end == std::string::npos ? 0 : end + 1;
+        }
         if (!t.empty() && kind.empty() && k.has("awnt")) {  // large, on the slope
           const vec3 r{1, 0, 0}, u = norm(vec3{0, y1 - y0, .02f - d}), n = norm(cross(r, u)), c = vec3{(p + q) * .5f, (y0 + y1) * .5f, (d + .02f) * .5f} + n * .03f;
           MB o = m;
@@ -620,7 +1148,9 @@
       if (each || only || k.part("awnings", "win")) {
         for (auto &q : bay)
           if (each ? q.open() : only ? q.open() && q.k != 'w' && q.k != 'g' : q.k == 'w') roof(q.a - .08f, q.b + .08f);
-      } else
+      } else if (k.part("awnings", "centre"))
+        roof(x0 + w * .285f, x0 + w * .715f);
+      else
         roof(x0 + .1f, x0 + w - .1f);
     } else if ((k.has("lamps") || (!k.own && !blank && !side && !has("box") && (k.seed >> 21 & 3) == 0)) && board)
       for (float q : {.25f, .75f}) {
@@ -631,4 +1161,5 @@
         m.box({t, sy + sh + .09f, .5f}, {.08f, .025f, .06f});
       }
     if (!blank && !side) groundParts(m, k, bay, x0, w, H, proud - stand, s.font, (uint32_t)seed);
+    else if (!blank && side && k.has("sidelamps")) wallLamps(m, k, x0, w);
   }

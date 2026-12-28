@@ -41,7 +41,7 @@ struct Gear {
   bool has(int k) const { return arm(k) ? arms[k - ARM] || armHome[k - ARM] : owned & bit(k); }
   bool here(int k) const { return arm(k) ? arms[k - ARM] : owned & with & bit(k); }
   bool on(int k) const { return here(k) && (!wearable(k) || worn & bit(k)); }  // it does what it does
-  int room() const { return !Parts::limit || !gTown.on ? 999 : on(PACK) ? BIG : POCKETS; }
+  int room() const { return !Parts::limit || !gTown.on ? 999 : (on(PACK) ? BIG : POCKETS) + (stamps.level() >= 4); }
   int loot = 0;  // places taken by what is not his, see burgle.h
   int load() const {  // what he wears is no load
     int n = loot;

@@ -1,8 +1,8 @@
   // ---- known buildings of a city pack: what tools/cities/<name>.json says about them, or a mapper's tags ----
-  // Any volume:   facade  curtain (all glass) | bands (rows of windows) | piers (upright ribs) | grid (single windows, "style" of M_FACADE) | columns | gothic | blank
+  // Any volume:   facade  belfry (four clock faces) | curtain (all glass) | bands (rows of windows) | piers (upright ribs) | grid (single windows, "style" of M_FACADE) | columns | gothic | blank
   //               wall trim (colours) mat (brick stone plain metal ribbed) glass (tint of M_CURTAIN 0..6: teal bronze grey black green blue steel) pier pw pd (spacing, width, depth of ribs) sp out (share
   //               and depth of the wall between two floors) bal (0 none, 1 in pairs, 2 all round) rail slab (colours) G base (height, finish of the ground floor)
-  //               roof (flat, peaks: "peak" metres up at the corners) cornice crenel parapet pyr (height of a pointed roof) sign signcol cyl (x,z,radius,foot,top,colour from the centre)
+  //               roof (flat, peaks: "peak" metres up at the corners) cornice crenel parapet pyr (height of a pointed roof) spire copper (octagonal) sign signcol cyl (x,z,radius,foot,top,colour from the centre)
   //               gable (a pitched roof so high over the outline, parapet 0), dorm (dormers on each slope), dormw (width), dormrise (peak). seams (strips along a flat roof: how many) seamcol
   //               band (second colour, lower half of the wall between two floors) slot (blank only: width of one strip of glass up the middle of each wall), blankend (walls narrower than this are blank)
   //               fronts by compass bearing (show), or the main wall. gables (count above parapet), rise, coping, casing (colour around band windows), boards=none leaves the wall to the building sign.
@@ -10,7 +10,8 @@
   //               stairbays (glazed stair towers in place of arches on the main wall, numbered from one on the left)
   //               fasciaheight (height of a flat band), doorbay (one entrance, fraction of the front from the left), plinth (colour below the windows)
   //               endcrest (width of the rounded ends of the parapet), divider (spacing of walls between balconies on a continuous slab)
-  //               mast: height of a roof flagpole
+  //               garage tires: overhead doors and corner showroom at Hanford’s.
+  //               inn main or bay: paired doors or projecting bays on Dundas. mast: height of a roof flagpole
   //               dial (diameter of a clock in the top storey), lantern (height of the spike over an open frame instead of a solid pyramid)
   //               gabledoor (bearing of a short entrance wall with a high peak, street number and optional dial)
   //               frontonly (blank upper walls off the fronts), hood (colour of projecting window hoods between piers), bsay (a hanging sign, as on a shop)
@@ -87,6 +88,35 @@
     const uint32_t c = m.vert({x, y, z}, {0, 0, 1}, {x, y});
     for (int i = 0; i < seg; i++) m.vert({x + r * cosf(TAU * i / seg), y + r * sinf(TAU * i / seg), z}, {0, 0, 1}, {x + r * cosf(TAU * i / seg), y + r * sinf(TAU * i / seg)});
     for (int i = 0; i < seg; i++) m.tri(c, c + 1 + i, c + 1 + (i + 1) % seg);
+  }
+  // Radial strokes for the Roman hours on the white dial.
+  static void romanHours(MB &m, vec3 pin, float radius) {
+    const char *hours[] = {"XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"};
+    for (int i = 0; i < 12; i++) {
+      const float a = TAU * i / 12;
+      const auto tick = [&](float r, float u) {
+        return pin + vec3{r * sinf(a) + u * cosf(a), r * cosf(a) - u * sinf(a), 0} * radius;
+      };
+      const int n = (int)strlen(hours[i]);
+      for (int j = 0; j < n; j++) {
+        const float u = (j - (n - 1) * .5f) * .096f;
+        const char c = hours[i][j];
+        if (c == 'I') strip(m, tick(.71f, u), tick(.943f, u), {0, 0, 1}, .031f * radius);
+        else for (float e : {-.041f, .041f}) strip(m, tick(.71f, u + (c == 'X' ? -e : 0)), tick(.943f, u + e), {0, 0, 1}, .025f * radius);
+      }
+    }
+  }
+  // Keep the dial in the town mesh. Only the hands turn, in the same
+  // vertex shader for the street, its reflection and the shadow pass.
+  static void clockHands(MB m, vec3 pin, float hour, float minute, float width) {
+    m.st.mat = M_HAND;
+    for (int j = 0; j < 2; ++j) {
+      m.st.param = j / 255.f;  // one bit distinguishes the minute hand
+      const float r = width * (j ? .35f : .5f), h = j ? minute : hour;
+      const vec3 a{r, 0, 0}, b{0, h, 0};
+      m.quadUV(pin - a, pin + a, pin + a + b, pin - a + b, {-r, 0, r, h});
+      pin.z += .012f;
+    }
   }
   static Finish leaded() { return S(0x26344a, M_METAL, .22f, .02f, .35f); }
   // Church window: stone surround, dark glass, tracery.
@@ -533,6 +563,2422 @@
     }
     if (k.has("number")) shopName(m, k.get("number"), 2, c, 3.74f, .08f, 2 * r - .42f, .75f, 0x302d29);
   }
+  // University College. The stone entrance projects in front of the tower on the lawn side.
+  static void collegeWall(MB &m, float w, float h, const TownLook &k, bool east, bool fine) {
+    const float c = w * .5f;
+    const Finish stone = S(k.ink("stone", 0xa59e8d), M_STONE, .84f, 0, 1), dark = S(0x232429, M_PLAIN, .65f);
+    const auto sash = [&](float x, float y, float width, float height) {
+      m.st = stone;
+      flatWall(m, x - width * .5f - .11f, x + width * .5f + .11f, y - .12f, y + height + .13f, .06f);
+      m.st = leaded();
+      flatWall(m, x - width * .5f, x + width * .5f, y, y + height, .1f);
+      if (!fine) return;
+      m.st = stone;
+      for (float d : {-1.f, 1.f}) m.box({x + d * width / 6, y + .5f * height, .13f}, {.045f, .5f * height, .045f});
+      m.box({x, y + .72f * height, .13f}, {width * .5f, .045f, .045f});
+    };
+    if (k.is("college", "tower")) {
+      for (float s : {-1.f, 1.f}) {
+        const float x = c + 1.84f * s, edge = c + (c - .74f) * s;
+        arch(m, x, h - 11, 3.64f, 7.6f, .08f, stone, false, 10);
+        arch(m, x, h - 10.81f, 3.13f, 7.02f, .13f, dark, false, 10);
+        m.st = townMat(k, k.ink("wall", 0x716e66));
+        m.bbox({edge - .84f, 0, -.18f}, {edge + .84f, h + 2.6f, .52f}, 16);
+        m.st = stone;
+        for (float y : {h - 11.3f, h - 3.1f, h + 2.56f}) m.box({edge, y, .25f}, {.91f, .11f, .43f});
+        if (fine) {
+          m.box({x, h - 8, .23f}, {.09f, 2.85f, .1f});
+          for (float dx : {-.76f, .76f}) {
+            strut(m, {x + dx, h - 5.95f, .2f}, {x, h - 4.66f, .2f}, .13f, .15f);
+            strut(m, {x + dx, h - 5.95f, .2f}, {x + 2 * dx, h - 5.95f, .2f}, .13f, .15f);
+          }
+        }
+      }
+      m.st = stone;
+      for (float y : {h - 11.4f, h - 3}) m.box({c, y, .1f}, {c, .14f, .19f});
+      for (float y : {17.15f, 20.f, 22.85f}) sash(c, y, .63f, 1.42f);
+      if (fine) {
+        m.st = stone;
+        m.cyl({c, h - 12, .29f}, {c, h + 2.58f, .29f}, .16f, .16f, 8);
+        for (float y : {h - 11.35f, h - 3, h + 2.5f})
+          m.cyl({c, y, .29f}, {c, y + .26f, .29f}, .29f, .26f, 8);
+      }
+      if (east) {
+        m.st = townMat(k, k.ink("wall", 0x716e66));
+        m.cyl({w, 0, 0}, {w, h + 3.3f, 0}, 1.64f, 1.64f, 10);
+        m.st = stone;
+        for (float y : {h - 11, h - 3, h + 2, h + 3.3f}) m.cyl({w, y, 0}, {w, y + .23f, 0}, 1.77f, 1.77f, 10);
+        if (fine) {
+          for (float y : {20.f, h - 5.6f}) {
+            m.st = stone;
+            flatWall(m, w - .35f, w + .35f, y, y + 1.53f, 1.66f);
+            m.st = leaded();
+            flatWall(m, w - .19f, w + .19f, y + .1f, y + 1.41f, 1.69f);
+          }
+          m.st = stone;
+          for (int j = 0; j < 12; j++) {
+            const float x = w + 1.64f * cosf(j * PI / 6), z = 1.64f * sinf(j * PI / 6);
+            m.cyl({x, h - 2.92f, z}, {x, h + .48f, z}, .12f, .13f, 6);
+          }
+        }
+        for (int i = 0; i < 8; i++) m.box({w + 1.36f * cosf(i * PI / 4), h + 3.82f, 1.36f * sinf(i * PI / 4)}, {.31f, .31f, .31f});
+      }
+      return;
+    }
+    if (east && w > 10 && w < 11) {
+      m.st = stone;
+      m.bbox({.18f, 0, 0}, {w - .18f, 7.6f, .72f}, 16);
+      m.box({c, 7.72f, .5f}, {c + .1f, .18f, .58f});
+      for (int i = 0; i < 6; i++)
+        arch(m, c, 0, 6.6f - i * .48f, 6.82f - i * .29f, .76f + i * .03f, i == 5 ? dark : S(i % 2 ? 0x675f54 : 0xbdb5a6, M_STONE, .8f), false, 10);
+      for (float dx : {-4.05f, 4.05f}) arch(m, c + dx, 1.35f, .86f, 4.15f, .77f, S(0x57524a, M_STONE, .9f));
+      // University College, the doors deep in the arch and the landing before them.
+      if (fine) {
+        m.st = S(0x382e29, M_WOOD, .82f);
+        flatWall(m, c - 1.45f, c + 1.45f, .2f, 3.44f, .94f);
+        for (float dx : {-1.45f, 0.f, 1.45f}) m.box({c + dx, 1.84f, .97f}, {.07f, 1.62f, .07f});
+        for (float y : {.36f, 1.21f, 3.41f}) m.box({c, y, .97f}, {1.5f, .08f, .07f});
+        for (float d : {-1.f, 1.f}) {
+          m.st = S(0x1b2022, M_PLAIN, .18f);
+          flatWall(m, c + .72f * d - .5f, c + .72f * d + .5f, 1.35f, 3.26f, .96f);
+          m.st = S(0x9d8051, M_METAL, .42f);
+          m.box({c + .18f * d, 1.36f, 1.04f}, {.03f, .23f, .04f});
+        }
+      }
+      m.st = stone;
+      m.bbox({c - 2.1f, -.86f, .91f}, {c + 2.1f, .22f, 1.73f}, 0);
+      m.bbox({c - 2.32f, -.86f, 1.73f}, {c + 2.32f, .11f, 2.06f}, 0);
+      sash(c, 8.45f, 4.75f, 4.18f);
+      if (fine) {
+        m.st = stone;
+        // The shallow stone balcony above the arch.
+        m.bbox({c - 3.2f, 7.17f, .69f}, {c + 3.2f, 8.23f, 1.27f}, 16);
+        for (float y : {7.2f, 8.25f}) m.box({c, y, 1.24f}, {3.32f, .08f, .18f});
+        for (int j = -8; j <= 8; j++)
+          if (abs(j) > 1) arch(m, c + .37f * j, 7.38f, .23f, .59f, 1.29f, S(0x645d54, M_STONE, .88f));
+        m.st = stone;
+        m.box({c, 7.72f, 1.34f}, {.46f, .39f, .1f});
+        for (int i = -3; i <= 3; i++) {
+          const float x = c + .38f * i;
+          const float y = 3.52f + sqrtf(1.95f * 1.95f - (x - c) * (x - c));
+          m.bbox({x - .035f, 3.5f, .94f}, {x + .035f, y, .98f}, 16);
+        }
+      }
+      m.st = stone;
+      m.box({c, 13.25f, .09f}, {c, .17f, .24f});
+      return;
+    }
+    const int n = (int)roundf(w / 4.05f);
+    if (!n) return;
+    for (int i = 0; i < n; i++) {
+      const float pitch = w / n, x = (i + .5f) * pitch, a = pitch * .61f;
+      sash(x, .48f, a, 1.52f), sash(x, 3.38f, a, 2.47f);
+      if (east && w > 17) {
+        arch(m, x, 7, pitch * .86f, 7.86f, .08f, stone, false, 10);
+        arch(m, x, 7.15f, pitch * .75f, 7.34f, .12f, leaded(), false, 10);
+        m.st = stone;
+        m.box({x, 9.77f, .17f}, {pitch * .4f, .12f, .12f});
+        if (fine) for (int j = -1; j <= 1; j++) {
+          const float u = x + j * pitch * .19f;
+          m.box({u, 10.4f, .16f}, {.05f, 3.28f, .08f});
+          for (float d : {-.36f, .36f}) strut(m, {u, 12.12f, .19f}, {u + d, 12.73f, .19f}, .09f, .08f);
+        }
+        const float p = i * pitch;
+        m.box({p, 11.74f, .16f}, {.16f, 4.9f, .24f});
+        m.cyl({p, 16.6f, .16f}, {p, 17.52f, .16f}, .32f, .03f, 6);
+      } else sash(x, 8.2f, a, 2.28f), sash(x, 12.35f, a, 2.4f);
+    }
+    m.st = stone;
+    for (float y : {2.5f, 6.5f}) m.box({c, y, .06f}, {c, .1f, .15f});
+  }
+  // Dundas Street. A pair of doors and a gable between the two projecting bays.
+  void innWall(MB &m, const TownLook &k, float w, float h, bool fine) {
+    const Finish brick = townMat(k, k.ink("wall", 0xc4a66a)), trim = S(0xebe7dd, M_WOOD, .72f), wood = S(0x493026, M_WOOD, .8f);
+    const Finish roof = S(k.ink("roofcol", 0x60554e), M_ROOF, .88f);
+    const float c = w * .5f;
+    const auto sash = [&](float x, float y, float a, float b, int cell) {
+      m.st = trim;
+      m.box({x, y + b * .5f, .055f}, {a + .076f, b * .5f + .09f, .08f});
+      m.box({x, y, .09f}, {a + .13f, .08f, .14f});
+      m.st = S(0xffffff, M_WINDOW, .14f);
+      const float u = 3.1f * cell + 1.55f;
+      m.quadUV({x - a, y, .144f}, {x + a, y, .144f}, {x + a, y + b, .144f}, {x - a, y + b, .144f}, {u - a, .35f, u + a, b + .35f});
+      m.st = trim;
+      if (fine) m.box({x, y + b * .38f, .15f}, {a, .031f, .025f});
+    };
+    if (k.is("inn", "bay")) {
+      for (float s : {-1.f, 1.f}) sash(c + s * .8f, .88f, .54f, 1.89f, s < 0 ? 7 : 9);
+      m.st = roof;
+      m.bbox({-.13f, h - .08f, -1.34f}, {w + .13f, h + .09f, .27f}, 0);
+      m.quad({-.13f, h, .26f}, {w + .13f, h, .26f}, {w - .25f, h + .48f, -.23f}, {.25f, h + .48f, -.23f});
+      m.bbox({.25f, h, -1.34f}, {w - .25f, h + .48f, -.23f}, 0);
+      m.st = S(0xb96825, M_WOOD, .7f);
+      m.bbox({0, h - .19f, 0}, {w, h - .08f, .2f}, 0);
+      return;
+    }
+    for (float x : {c - 4.8f, c - 1.27f, c + 1.27f, c + 4.8f}) {
+      sash(x, 4.72f, .55f, 1.86f, (int)(x * 3));
+      m.st = S(0xdac89e, M_STONE, .8f);
+      bow(m, x, 6.62f, 1.34f, .13f, .15f, .18f);
+    }
+    // Eaves, paired brackets and the fretwork beneath the peak.
+    m.st = trim;
+    m.bbox({-.25f, h - .18f, -.08f}, {w + .25f, h, .33f}, 0);
+    if (fine) for (float x : {.4f, c - 5.9f, c - 3.f, c + 3.f, c + 5.9f, w - .4f})
+      for (float dx : {-.1f, .1f}) strut(m, {x + dx, h - .54f, 0}, {x + dx, h - .15f, .29f}, .07f, .07f);
+    const vec3 a{c - 2.55f, h + 1.42f, .41f}, b{c + 2.55f, h + 1.42f, .41f}, p{c, h + 4.44f, .41f}, back{0, 0, -10};
+    m.st = brick;
+    m.bbox({c - 2.32f, h - .23f, -5}, {c + 2.32f, h + 1.59f, .04f}, 4);
+    m.quad({a.x, a.y, .04f}, {b.x, b.y, .04f}, {p.x, p.y, .04f}, {p.x, p.y, .04f});
+    m.st = roof;
+    m.quad(a, p, p + back, a + back), m.quad(p, b, b + back, p + back);
+    m.quad(b + back, a + back, p + back, p + back);
+    m.st = trim;
+    strut(m, a, p, .18f, .21f), strut(m, p, b, .18f, .21f);
+    m.box({c, h + 2.08f, .48f}, {2, .085f, .09f});
+    if (fine) for (int i = -3; i <= 3; i++)
+      strut(m, {c, h + 2.08f, .48f}, lerp(p, i < 0 ? a : b, .19f + abs(i) * .14f), .09f, .1f);
+    for (float s : {-1.f, 1.f}) {
+      sash(c + s, h + .13f, .59f, 1.79f, s < 0 ? 4 : 11);
+      const float x = c + s * 1.15f;
+      m.st = trim;
+      m.box({x, 2.15f, .06f}, {.86f, 1.49f, .08f});
+      m.st = wood;
+      m.box({x, 2.15f, .15f}, {.75f, 1.38f, .04f});
+      m.st = S(0x25282b, M_PLAIN, .18f);
+      m.box({x, 3.29f, .2f}, {.69f, .19f, .02f});
+      for (float dx : {-.34f, .34f}) {
+        m.box({x + dx, 2.39f, .2f}, {.29f, .58f, .02f});
+        m.box({x + dx, 1.32f, .2f}, {.26f, .32f, .02f});
+      }
+    }
+    m.st = wood;
+    for (int i = 0; i < 5; i++) {
+      const vec3 lo{c - 2.1f, 0, i ? 1.05f + (i - 1) * .3f : 0}, hi{c + 2.1f, .8f - i * .16f, 1.05f + i * .3f};
+      m.bbox(lo, hi, 4);
+      if (fine) hold(m, lo, hi, SF_BRICK, false);
+    }
+    for (float x : {c - 2.06f, c + 2.06f}) {
+      strut(m, {x, 1.83f, .06f}, {x, 1.83f, 1.05f}, .1f, .1f);
+      strut(m, {x, 1.83f, 1.05f}, {x, 1.16f, 2.25f}, .1f, .1f);
+      for (int j = 0; j <= 10; j++) m.box({x, 1.29f - .13f * std::max(0, j - 5), .05f + j * .22f}, {.04f, .55f, .04f});
+    }
+  }
+  // Hyland Cinema on Wharncliffe. Two angled boards meet at the film reel.
+  // Leave the changeable rows clear between the name and the permanent web address.
+  static void hylandFront(MB &m, float w, float H, bool fine) {
+    const Finish navy = S(0x1d2d50, M_PLAIN, .47f), tile = S(0xd8d9d0, M_STONE, .8f, 0, .5f),
+                 glass = S(0x262631, M_PLAIN, .18f), ivory = S(0xe6e2d0, M_PLAIN, .68f, .26f);
+    const float c = w * .53f;
+    m.st = S(0x877568, M_BRICK, .92f, 0, 1);
+    flatWall(m, 0, w, 3.4f, H);
+    m.st = tile;
+    flatWall(m, 0, w, -1, 3.4f);
+    m.st = navy;
+    flatWall(m, w * .49f, w * .63f, 0, 3.41f, .04f);
+    // Framed display case, without a dated film poster.
+    const float centre = w * .56f;
+    m.st = tile;
+    flatWall(m, centre - .75f, centre + .75f, .76f, 2.63f, .085f);
+    m.st = glass;
+    flatWall(m, centre - .67f, centre + .67f, .84f, 2.55f, .10f);
+    flatWall(m, 0, w, -.18f, .14f, .06f);
+    m.st = S(0xc3a465, M_STONE, .8f, 0, .5f);
+    flatWall(m, w * .8f, w * .94f, 0, 3.41f, .045f);
+    m.st = navy;
+    flatWall(m, w * .8f, w * .876f, -.05f, 2.52f, .08f);
+    m.st = glass;
+    flatWall(m, w * .81f, w * .864f, 0, 2.46f, .1f);
+    for (float x : {w * .212f, w * .804f}) {
+      m.st = navy;
+      flatWall(m, x - .74f, x + .74f, 4.41f, 6.24f, .06f);
+      m.st = S(x < c ? 0xb8b6ac : 0x655f55, M_PLAIN, .32f);
+      flatWall(m, x - .66f, x + .66f, 4.47f, 6.17f, .085f);
+      m.st = navy;
+      m.box({x, 4.39f, .1f}, {.83f, .075f, .12f});
+    }
+    m.st = navy;
+    m.bbox({w * .071f, 2.86f, 0}, {w * .322f, 3.18f, .86f}, 16);
+    const float a = w * .08f, bay = w * .047f;
+    for (int j = 0; j < 5; j++) {
+      const float x = a + j * bay;
+      m.st = tile;
+      flatWall(m, x, x + bay, -.13f, 2.86f, .09f);
+      m.st = glass;
+      flatWall(m, x + .065f, x + bay - .065f, .19f, 2.58f, .12f);
+      m.st = navy;
+      flatWall(m, x + .06f, x + bay - .06f, 1.19f, 1.51f, .15f);
+      if (fine) {
+        m.st = S(0x978c70, M_PLAIN, .69f);
+        flatWall(m, x + .105f, x + bay - .105f, .25f, 1.14f, .14f);
+        m.st = S(0xaca99e, M_PLAIN, .23f);
+        m.bbox({x + .12f, 1.22f, .16f}, {x + bay - .12f, 1.28f, .21f}, 0);
+      }
+      if (fine && j == 2) shopName(m, "240", 1, x + bay * .5f, 1.73f, .14f, .52f, .19f, 0xf0efe6);
+    }
+    const float half = w * .04f, reach = w * .18f, depth = 1.52f, length = hypotf(reach, depth);
+    m.st = navy;
+    m.bbox({c - half, 3.45f, 0}, {c + half, 6.79f, 1.87f}, 16);
+    m.st = ivory;
+    flatWall(m, c - half + .08f, c + half - .08f, 3.55f, 6.69f, 1.90f);
+    disc(m, c, 6.03f, .39f, 1.93f, navy);
+    if (fine) for (int j = 0; j < 5; j++)
+      disc(m, c + .23f * cosf(TAU * j / 5), 6.03f + .23f * sinf(TAU * j / 5), .083f, 1.95f, ivory, 8);
+    m.st = navy;
+    for (int j = 0; j < 16; j++) {
+      const auto edge = [&](int n) { return vec3{c + .36f * cosf(n * PI / 8), 5.99f - .135f * n, 1.93f}; };
+      const vec3 d = norm(edge(j + 1) - edge(j)) * .035f;
+      strip(m, edge(j) - d, edge(j + 1) + d, {0, 0, 1}, .18f);
+    }
+    for (float s : {-1.f, 1.f}) {
+      MB b = m;
+      b.X = m.X * mAt({c + s * (half + reach * .5f), 0, 1.87f - depth * .5f}, -s * atan2f(depth, reach));
+      const float r = length * .5f;
+      b.st = navy;
+      b.bbox({-r, 3.45f, -.32f}, {r, 6.79f, 0}, 0);
+      b.st = S(0x434048, M_PLAIN, .48f);
+      flatWall(b, -r + .09f, r - .09f, 5.43f, 6.7f, .03f);
+      b.st = ivory;
+      flatWall(b, -r + .09f, r - .09f, 3.56f, 5.33f, .03f);
+      b.st = navy;
+      for (int j = 1; j <= 3; j++) {
+        const float y = 3.56f + j * .44f;
+        flatWall(b, -r, r, y, y + .032f, .055f);
+      }
+      shopName(b, "Hyland", 4, 0, 6.19f, .095f, length * .81f, .64f, 0xca3038, .33f);
+      if (fine) {
+        shopName(b, "CINEMA", 2, r * .58f, 5.63f, .09f, r * .55f, .21f, 0xff7272, .2f);
+        shopName(b, "WWW.HYLANDCINEMA.COM", 2, 0, 3.78f, .08f, length - .48f, .3f, 0x912627);
+        m.st = navy;
+        strut(m, {c + s * half, 6.74f, 1.82f}, {c + s * 1.88f, 7.27f, 0}, .058f, .06f);
+      }
+    }
+  }
+  static void libraryPane(MB &m, float x0, float x1, float y0, float y1, float z, float centre, float sill) {
+    const float u = (56 + 12) * 25.2f + 9.9f - centre;
+    m.st = S(0xffffff, M_SHOPWIN, .1f);
+    m.quadUV({x0, y0, z}, {x1, y0, z}, {x1, y1, z}, {x0, y1, z}, {u + x0, y0 - sill, u + x1, y1 - sill});
+  }
+  // Central Library on Dundas. The entrance is below a curved curtain
+  // wall. Its two brick piers stop well short of the silver roof.
+  static void centralLibrary(MB &m, float w, float H, bool fine, int seed) {
+    const Finish concrete = S(0xb4afa6, M_STONE, .91f, 0, .44f), brick = S(0x83513b, M_BRICK, .89f, 0, .98f),
+                 frame = S(0xbabfc2, M_METAL, .39f, 0, .47f), dark = S(0x333940, M_METAL, .56f, 0, .52f),
+                 roof = S(0x747c80, M_METAL, .54f, 0, .45f);
+    const float c = w * .5f;
+    m.st = concrete;
+    flatWall(m, 0, w, -1, H);
+    // Repeated glazed bays beyond the entrance.
+    for (float s : {-1.f, 1.f}) {
+      const int n = std::max(1, (int)roundf((c - 6) / 6));
+      const float step = (c - 6) / n;
+      for (int j = 0; j < n; j++) {
+        const float x = c + s * (6 + step * (j + .5f)), r = step * .5f - .46f;
+        glassWall(m, x - r, x + r, .6f, 3.1f, .035f, 3, 0, 3.6f, seed % 60 + j);
+        glassWall(m, x - r, x + r, 3.74f, H - 1.5f, .07f, 3, 3.74f, (H - 5.24f) / 3, seed % 60 + j);
+        m.st = frame;
+        for (float y : {3.7f, H - 1.46f}) m.box({x, y, .15f}, {r + .08f, .105f, .23f});
+        if (fine) {
+          for (int k = 0; k <= 3; k++)
+            m.box({x - r + k * r * 2 / 3, H * .5f + 1.1f, .14f}, {.035f, H * .5f - 2.57f, .054f});
+          for (int k = 1; k < 12; k++)
+            m.box({x, 3.74f + k * (H - 5.24f) / 12, .13f}, {r, .031f, .038f});
+        }
+      }
+      const float x = c + s * 4.05f;
+      m.st = brick;
+      m.box({x, (H + 3.5f) * .5f, .23f}, {1.35f, (H - 7.5f) * .5f, .27f});
+      if (fine) for (float y : {6.7f, H - 3.74f}) {
+        m.st = frame;
+        m.box({x, y, .52f}, {.13f, .16f, .06f});
+        strut(m, {x, y, .54f}, {x, y + .14f, .91f}, .045f, .045f);
+      }
+      m.st = concrete;
+      for (float y : {5.48f, H - 1.99f}) m.box({x, y, .26f}, {1.4f, .082f, .32f});
+      m.st = frame;
+      m.box({c + s * 5.79f, H * .5f + 2.17f, .17f}, {.074f, H * .5f - 1.15f, .11f});
+    }
+    // Eight narrow glass doors, the name in two lines under the canopy.
+    m.st = dark;
+    flatWall(m, c - 5, c + 5, -.1f, 2.86f, .061f);
+    for (int j = 0; j < 8; j++) {
+      const float x = c + (j - 3.5f) * 1.21f;
+      m.st = frame;
+      flatWall(m, x - .6f, x + .6f, .02f, 2.23f, .087f);
+      libraryPane(m, x - .535f, x + .535f, .15f, 2.12f, .10f, c, 0);
+      if (fine) {
+        m.st = frame;
+        m.box({x, 1.02f, .129f}, {.52f, .023f, .021f});
+        m.box({x + (j % 2 ? -.455f : .455f), .98f, .158f}, {.023f, .29f, .031f});
+      }
+    }
+    m.st = concrete;
+    m.bbox({c - 4, 2.23f, 0}, {c + 4, 3.16f, .22f}, 0);
+    shopName(m, "LONDON PUBLIC LIBRARY", 2, c, 2.85f, .238f, 5.94f, .35f, 0x222428, 0, false);
+    if (fine) shopName(m, "CENTRAL LIBRARY", 2, c, 2.47f, .239f, 2.6f, .185f, 0x222428, 0, false);
+    m.st = S(0x567c7a, M_METAL, .34f, 0, .47f);
+    m.box({c, 3.29f, .93f}, {5.78f, .075f, 1.05f});
+    m.st = dark;
+    for (int j = -5; j <= 5; j++)
+      strut(m, {c + j, 3.12f, .09f}, {c + j * 1.13f, 3.27f, 2.03f}, .065f, .12f);
+    // Horizontal courses of blue glass alternate with darker spandrels.
+    const auto rim = [&](int j, float y, float r, float d) {
+      const float a = (j - 6) * .213f;
+      return vec3{c + r * sinf(a), y, d * (cosf(a) - .287f) + .16f};
+    };
+    for (int i = 0; i < 12; ++i) {
+      const auto at = [&](int j, float y) { return rim(j, y, 4.05f, 2.53f); };
+      const auto cap = [&](int j, float y) { return rim(j, y, 6.04f, 4.05f); };
+      const int rows = fine ? 17 : 5;
+      for (int j = 0; j < rows; ++j) {
+        const float y = lerp(4.98f, H + .94f, (float)j / rows), top = lerp(4.98f, H + .94f, (j + 1.f) / rows);
+        const bool band = j % 7 == 4 || j % 7 == 5;
+        m.st = S(band ? 0x233443 : i < 4 ? 0x3a5865 : i < 7 ? 0x294853 : 0x527686, M_METAL, .2f, 0, .48f);
+        m.quad(at(i, y), at(i + 1, y), at(i + 1, top), at(i, top));
+        m.st = frame;
+        strut(m, at(i, y), at(i + 1, y), .086f, .076f);
+      }
+      m.st = frame;
+      strut(m, at(i, 5), at(i, H + .95f), .078f, .084f);
+      m.st = concrete;
+      m.quad(at(i, 3.4f), at(i + 1, 3.4f), at(i + 1, 5.05f), at(i, 5.05f));
+      m.st = roof;
+      m.quad(cap(i, H + 1), cap(i + 1, H + 1), cap(i + 1, H + 1.25f), cap(i, H + 1.25f));
+      const vec3 centre{c, H + 1, 0};
+      m.quad(centre, cap(i + 1, H + 1), cap(i, H + 1), centre);
+      m.quad(centre, cap(i, H + 1.25f), cap(i + 1, H + 1.25f), centre);
+      if (fine) {
+        m.st = dark;
+        strut(m, at(i, H + .97f), cap(i, H + .97f), .025f, .029f);
+      }
+    }
+  }
+  // Hanford's. The shop wraps round the corner from York onto Ridout.
+  // The eight overhead doors are on the long wall facing York.
+  static void tireShop(MB &m, float w, float H, bool bays, bool corner, bool fine) {
+    const Finish silver = S(0xaaa7a3, M_METAL, .52f), grey = S(0x79777a, M_METAL, .5f),
+                 black = S(0x252326, M_PLAIN, .81f), glass = S(0x243037, M_PLAIN, .19f),
+                 white = S(0xe3e1dd, M_PLAIN, .61f), red = S(0x801d23, M_PLAIN, .64f);
+    m.st = red;
+    flatWall(m, 0, w, 0, H, .012f);
+    m.st = S(0x928c83, M_STONE, .89f);
+    flatWall(m, 0, w, -1.2f, .035f, .024f);
+    const float top = H - 1.44f, left = corner ? w * .33f : 0;
+    m.st = black;
+    m.bbox({-.14f, top - .09f, 0}, {w + .14f, H + .1f, .37f}, 16);
+    m.st = grey;
+    m.bbox({-.12f, top, .362f}, {w + .12f, H, .415f});
+    if (bays) {
+      const float pitch = (w - 1.3f) / 8;
+      shopName(m, "HANFORD'S", 2, w * .214f, H - .69f, .45f, w * .23f, .8f, 0xac161d);
+      shopName(m, "Tire & Automotive Centre", 8, w * .575f, H - .69f, .45f, w * .45f, .8f, 0xac161d, .03f, false);
+      m.st = black;
+      flatWall(m, .52f, w - .23f, -.79f, top, .033f);
+      for (int j = 0; j < 8; ++j) {
+        const float x = .6f + j * pitch, r = x + pitch - .17f;
+        m.st = silver;
+        flatWall(m, x, r, -.81f, top - .13f, .08f);
+        m.st = glass;
+        flatWall(m, x + .08f, r - .08f, 1.31f, 2.38f, .11f);
+        if (!fine) continue;
+        m.st = grey;
+        for (int i = 1; i < 4; ++i) {
+          const float u = lerp(x, r, i * .25f);
+          flatWall(m, u - .023f, u + .023f, 1.31f, 2.38f, .129f);
+        }
+        for (float y : {.64f, 1.85f, 2.93f, 3.5f}) flatWall(m, x, r, y, y + .035f, .137f);
+        m.st = black;
+        flatWall(m, x + .44f, x + .62f, .56f, .65f, .15f);
+      }
+      return;
+    }
+    if (corner) {
+      m.st = white;
+      flatWall(m, .11f * w, .9f * w, top + .06f, H - .06f, .43f);
+      shopName(m, "TIRES & BRAKES", 0, w * .5f, H - .71f, .45f, w * .7f, .75f, 0x201f24);
+      m.st = white;
+      m.bbox({.18f, 2.83f, .04f}, {left - .19f, 3.93f, .19f});
+      shopName(m, "HANFORD'S", 2, left * .5f, 3.49f, .218f, left - .61f, .49f, 0x211e20);
+      shopName(m, "TIRE & SERVICE", 0, left * .5f, 3.05f, .218f, left - .77f, .2f, 0x211e20, .04f, false);
+    } else shopName(m, "HANFORD'S TIRE", 2, w * .5f, H - .7f, .45f, w * .72f, .9f, 0xa4101a);
+    const int n = corner ? 3 : 6;
+    for (int i = 0; i < n; ++i) {
+      const float x = lerp(left, w, (float)i / n), r = lerp(left, w, (i + 1.f) / n);
+      const float c = (x + r) * .5f, y = top - 1.67f;
+      const bool door = corner && !i;
+      m.st = silver;
+      flatWall(m, x, r, -.70f, top, .052f);
+      m.st = glass;
+      flatWall(m, x + .055f, r - .055f, door ? .09f : .37f, y, .073f);
+      if (fine) {
+        m.st = S(0x364249, M_PLAIN, .29f);
+        flatWall(m, x + .064f, r - .064f, y - .64f, y - .018f, .081f);
+        m.st = grey;
+        flatWall(m, x + .055f, r - .055f, y - .67f, y - .64f, .094f);
+      }
+      m.st = white;
+      flatWall(m, x + .055f, r - .055f, y + .08f, top - .21f, .073f);
+      if (door) {
+        m.st = silver;
+        flatWall(m, c - .031f, c + .031f, .09f, y, .103f);
+        if (fine) for (float a : {c - .12f, c + .12f}) m.box({a, 1.13f, .16f}, {.022f, .23f, .046f});
+        shopName(m, "HANFORD'S", 2, c, y + .96f, .096f, r - x - .29f, .34f, 0x201e21);
+        shopName(m, "TIRE & SERVICE", 0, c, y + .52f, .096f, r - x - .34f, .16f, 0x201e21, .04f, false);
+      } else if (fine) {
+        // A tyre and its rim in the white panel over the window.
+        disc(m, c, y + .78f, .58f, .094f, black);
+        disc(m, c, y + .78f, .36f, .106f, silver);
+        disc(m, c, y + .78f, .309f, .117f, black);
+        m.st = silver;
+        const vec3 centre{c, y + .78f, .128f};
+        for (int spoke = 0; spoke < 5; ++spoke) {
+          const float a = TAU * spoke / 5;
+          strip(m, centre, centre + vec3{.328f * sinf(a), .328f * cosf(a), 0}, {0, 0, 1}, .082f);
+        }
+        disc(m, c, y + .78f, .098f, .14f, grey);
+        disc(m, c, y + .78f, .058f, .155f, silver);
+      }
+    }
+  }
+  // Fred Landon branch. The two lines of metal letters are on the stone
+  // to the right of the glass, above the ramp along the building.
+  void landonLibrary(MB &m, float w, float H, bool fine) {
+    const Finish stone = S(0xaa815b, M_BRICK, .94f, 0, 1), sill = S(0xaca79b, M_STONE, .87f, 0, .5f),
+                 white = S(0xe2dfd7, M_METAL, .4f, 0, .35f), rail = S(0x84898a, M_METAL, .42f, 0, .49f);
+    m.st = stone;
+    m.quadUV({0, -.75f, 0}, {w, -.75f, 0}, {w, H, 0}, {0, H, 0}, {0, -1.14f, w, H * 1.52f});
+    m.st = sill;
+    for (float x : {.18f, w - .18f}) m.box({x, H * .5f, .06f}, {.18f, H * .5f, .15f});
+    m.st = white;
+    m.bbox({-.52f, H - .71f, -.66f}, {w + .52f, H + .22f, .54f}, 0);
+    const float l = w * .172f, r = w * .596f, centre = (l + r) * .5f, d = (l + centre) * .5f;
+    flatWall(m, l, r, .56f, H - .7f, .06f);
+    for (int j = 0; j < 4; j++) {
+      const float x0 = lerp(l, r, j * .25f) + .045f, x1 = lerp(l, r, (j + 1) * .25f) - .045f;
+      libraryPane(m, x0, x1, 2.94f, 3.61f, .076f, d, .64f);
+      libraryPane(m, x0, x1, .73f, j < 2 ? 2.8f : 2.87f, .076f, d, .64f);
+      m.st = S(0xc0b798, M_PLAIN, .53f);
+      flatWall(m, x0, x1, 3.69f, H - .75f, .076f);
+      m.st = white;
+      m.box({(x0 + x1) * .5f, 1.44f, .11f}, {(x1 - x0) * .5f, .045f, .026f});
+      if (j < 2) m.box({j ? x0 + .09f : x1 - .09f, 1.65f, .14f}, {.023f, .22f, .044f});
+    }
+    const float x = (w + r) * .5f;
+    shopName(m, "PUBLIC LIBRARY", 8, x - .83f, 3.42f, .044f, 2.97f, .27f, 0x403c38, .01f, false);
+    shopName(m, "THE FRED LANDON BRANCH", 8, x, 2.92f, .044f, 4.66f, .26f, 0x403c38, .01f, false);
+    m.st = white;
+    m.box({l * .54f, 3.46f, .083f}, {.92f, .39f, .07f});
+    shopName(m, "London Public Library", 8, l * .54f, 3.48f, .169f, 1.65f, .21f, 0x246d88);
+    m.st = rail;
+    m.box({r + .89f, 1.92f, .03f}, {.31f, .21f, .025f});
+    for (float light : {d, x}) m.box({light, H - .59f, .58f}, {.24f, .09f, .14f});
+    const float edge = centre + .5f;
+    const auto step = [&](float a, float b, float z0, float z1, float y) {
+      m.st = sill;
+      m.bbox({a, -.32f, z0}, {b, y, z1}, 4);
+      if (fine) lumpSolid(m.X, {a, -.32f, z0}, {b, y, z1}, SF_CONCRETE);
+    };
+    m.st = S(0xb8b2a7, M_SIDEWALK, .9f);
+    m.quad({.41f, .045f, 2.2f}, {.41f, .045f, 5.28f}, {edge, .045f, 5.28f}, {edge, .045f, 2.2f});
+    step(.4f, edge, 0, 1.48f, .64f);
+    for (int i = 0; i < 3; ++i) step(.4f, edge, 1.48f + i * .34f, 1.82f + i * .34f, .48f - .16f * i);
+    if (fine) for (float a : {.47f, l, edge - .06f})
+      handrail(m.X, {a, .64f, 1.37f}, {a, 0, 2.65f}, .91f, rail);
+    const float end = w - .34f;
+    m.st = sill;
+    m.quad({edge, .64f, 1.48f}, {end, .018f, 1.48f}, {end, .018f, .12f}, {edge, .64f, .12f});
+    m.quad({edge, -.32f, 1.48f}, {end, -.32f, 1.48f}, {end, .018f, 1.48f}, {edge, .64f, 1.48f});
+    if (fine) {
+      handrail(m.X, {edge, .64f, 1.45f}, {end, 0, 1.45f}, .96f, rail);
+      m.st = rail;
+      for (int j = 1; j < 48; j++) {
+        const vec3 foot{lerp(edge, end, j / 48.f), .64f * (1 - j / 48.f), 1.45f};
+        m.cyl(foot, foot + vec3{0, .96f, 0}, .014f, .014f, 5, false);
+      }
+      for (int j = 0; j < 16; ++j)
+        lumpSolid(m.X, {lerp(edge, end, j / 16.f), -.32f, 0}, {lerp(edge, end, (j + 1) / 16.f), .64f - j * .04f, 1.45f}, SF_CONCRETE);
+    }
+  }
+  // First Congregational Church tower on Dundas. The four roof courses
+  // follow the setbacks of the solid under the slate.
+  static void congregationalTower(MB &m, const TownLook &k, float w, float H, float base, bool fine) {
+    const float x = w * .5f;
+    const Finish dark = S(0x302d2e, M_METAL, .58f), brick = S(0xc6b58f, M_BRICK, .89f, 0, .5f),
+                 red = S(0x903e27, M_BRICK, .91f), pale = S(0xd9c7a4, M_STONE, .85f),
+                 amber = S(0x483627, M_PLAIN, .31f), honey = S(0x996037, M_PLAIN, .29f);
+    if (k.is("remnant", "slate")) {
+      const auto at = [&](float u, float y, float d = 0.f) {
+        return vec3{u, y, .3f * (1 - y / H) + d};
+      };
+      m.st = S(0x555458, M_ROOF, .78f);
+      m.quad(at(-.31f, 0), at(w + .31f, 0), at(w + .01f, H), at(-.01f, H));
+      m.st = dark;
+      m.quad(at(-.32f, 0, .02f), at(-.25f, 0, .02f), at(.05f, H, .02f), at(-.02f, H, .02f));
+      if (fine) {
+        for (int i = 0; i < 6; ++i) {
+          const float y = H * i / 6, d = .3f * (1 - y / H);
+          m.quad(at(-d, y, .009f), at(w + d, y, .009f), at(w + d, y + .016f, .009f), at(-d, y + .016f, .009f));
+        }
+        const int n = (int)roundf(w / .26f);
+        const float y = .53f * H;
+        m.st = S(0x726f66, M_PLAIN, .79f);
+        for (int i = 0; i < n; ++i) {
+          const float u = (i + .5f) * w / n;
+          m.quad(at(u, y - .19f, .015f), at(u + .117f, y, .015f), at(u, y + .19f, .015f), at(u - .117f, y, .015f));
+        }
+      }
+      if (base > 22 && base < 24) {
+        m.st = dark;
+        m.quad(at(x - .26f, .02f, .042f), at(x + .26f, .02f, .042f), at(x + .26f, .91f, .042f), at(x - .26f, .91f, .042f));
+        m.quad(at(x - .31f, .91f, .042f), at(x + .31f, .91f, .042f), at(x, H, .042f), at(x, H, .042f));
+        m.st = honey;
+        m.quad(at(x - .159f, .12f, .061f), at(x + .159f, .12f, .061f), at(x + .159f, .85f, .061f), at(x - .159f, .85f, .061f));
+      }
+      return;
+    }
+    if (k.is("remnant", "eave")) {
+      m.st = dark;
+      flatWall(m, 0, w, 0, H);
+      m.bbox({-.07f, H - .10f, 0}, {w + .07f, H, .07f}, 16);
+      m.bbox({-.025f, 0, 0}, {w + .025f, .08f, .025f}, 16);
+      return;
+    }
+    m.st = brick;
+    flatWall(m, 0, w, base > 0 ? 0 : -.65f, H);
+    // Alternating red and cream voussoirs with a dark hood mould.
+    const auto rim = [&](float u, float y, float r, float thick, bool round) {
+      const int n = round ? 24 : 16;
+      for (int i = 0; i < n; ++i) {
+        const auto point = [&](int j, float radius) {
+          const float a = (round ? TAU : PI) * j / n;
+          return vec3{u + radius * cosf(a), y + radius * sinf(a), .068f};
+        };
+        m.st = i % 2 ? red : pale;
+        m.quad(point(i, r), point(i, r + thick), point(i + 1, r + thick), point(i + 1, r));
+      }
+    };
+    const auto eye = [&](float u, float y, float r) {
+      disc(m, u, y, r, .035f, dark);
+      disc(m, u, y, r * .86f, .053f, amber);
+      if (fine && r > .5f)
+        for (int i = 0; i < 10; ++i) {
+          const float a = i * TAU / 10;
+          disc(m, u + .69f * r * cosf(a), y + .69f * r * sinf(a), .125f * r, .059f, dark, 6);
+        }
+      rim(u, y, r, r * .34f, true);
+    };
+    if (k.is("remnant", "eyes")) {
+      for (int i = -1; i <= 1; ++i) eye(x + i * 1.03f, H * .51f, .37f);
+      return;
+    }
+    const auto belt = [&](float y, float r) {
+      m.st = dark;
+      for (float a : {0.f, x + r}) m.bbox({a, y - .055f, 0}, {a + x - r, y + .055f, .12f}, 16);
+    };
+    const auto window = [&](float u, float y, float r, float h) {
+      const float sy = y + h - r;
+      arch(m, u, y, 2 * r, h, .027f, dark, false, 8);
+      arch(m, u, y + .08f, 2 * r - .16f, h - .16f, .042f, amber, false, 8);
+      rim(u, sy, r, .24f, false);
+      m.st = pale;
+      m.box({u, y, .095f}, {r + .18f, .061f, .108f});
+      if (!fine) return;
+      for (float t : {.31f, .79f}) {
+        m.st = honey;
+        flatWall(m, u - r + .08f, u + r - .08f, lerp(y, sy, t), lerp(y, sy, t) + .087f, .05f);
+      }
+      m.st = dark;
+      disc(m, u, sy + r * .64f, r * .287f, .089f, dark, 20);
+      disc(m, u, sy + r * .64f, r * .196f, .103f, amber, 20);
+      m.st = dark;
+      m.box({u, (y + sy) * .5f, .067f}, {.036f, (sy - y) * .5f, .022f});
+      for (float a : {-1.f, 1.f}) for (int i = 0; i < 8; ++i) {
+        const auto pt = [&](int j) {
+          return vec3{u + (a + cosf(j * PI / 8)) * r * .48f, sy + sinf(j * PI / 8) * r * .48f, .075f};
+        };
+        strip(m, pt(i), pt(i + 1), {0, 0, 1}, .06f);
+      }
+    };
+    if (base < 1) {
+      for (float a : {-.58f, .58f}) window(x + a, .79f, .47f, 2.96f);
+      m.st = brick;
+      for (float a : {.32f, w - .32f}) m.box({a, H * .5f, .12f}, {.32f, H * .5f, .18f});
+    } else {
+      const bool lower = base < 10;
+      const float h = lower ? 3.35f : H - .93f, r = lower ? .63f : .71f;
+      const float sy = .29f + h - r;
+      arch(m, x, sy, 2 * r + .69f, r + .345f, .012f, dark, false, 8);
+      window(x, .29f, r, h);
+      belt(sy, r + .29f);
+      m.st = red;
+      flatWall(m, 0, w, H - .16f, H, .018f);
+      if (lower) {
+        belt(4.01f, 0);
+        eye(x, 5.12f, .62f);
+        belt(5.12f, .79f);
+      }
+    }
+  }
+  // The former East London town hall. The projecting tower is a separate
+  // footprint. Its central entrance and the two shop windows share a cornice.
+  void aeolianWall(MB &m, float w, float H, bool tower, bool front, bool fine) {
+    const Finish buff = S(0x79664f, M_BRICK, .84f), red = S(0x652f21, M_BRICK, .87f),
+                 sand = S(0xae8453, M_BRICK, .84f), brown = S(0x46352d, M_PLAIN, .73f),
+                 slate = S(0x404754, M_ROOF, .76f), trim = S(0xe2ded3, M_PLAIN, .72f),
+                 sash = S(0xbec0b9, M_METAL, .58f), glass = S(0x676f75, M_PLAIN, .24f);
+    const float x = w * .5f, G = 5.55f;
+    const auto band = [&](float a, float b, float y, float h, float z, Finish f) {
+      m.st = f;
+      m.bbox({a, y, 0}, {b, y + h, z}, 16);
+    };
+    m.st = buff;
+    flatWall(m, 0, w, 0, H);
+    band(0, w, 0, G, .034f, sand);
+    band(0, w, G - .22f, .25f, .23f, brown);
+    band(0, w, H - .46f, .21f, .19f, brown);
+    band(-.23f, w + .23f, H - .24f, .28f, .26f, tower ? red : slate);
+    if (w < 2) return;
+    for (float y : {9.3f, 9.74f, 11.61f, H - .78f}) band(0, w, y, .095f, .05f, red);
+    if (fine)
+      for (float u = .3f; u < w - .2f; u += .46f)
+        band(u - .11f, u + .11f, H - .94f, .5f, .145f, buff);
+    const auto light = [&](float u, float y, float r, float h, bool round) {
+      if (round) {
+        arch(m, u, y, 2 * r + .48f, h + r + .22f, .071f, red, false, 9);
+        arch(m, u, y, 2 * r, h + r, .086f, trim, false, 9);
+        if (fine) for (int i = 1; i < 16; i += 2) {
+          const auto pt = [&](int j, float a) {
+            return vec3{u + a * cosf(j * PI / 17), y + h + a * sinf(j * PI / 17), .098f};
+          };
+          m.st = sand;
+          m.quad(pt(i, r), pt(i, r + .22f), pt(i + 1, r + .22f), pt(i + 1, r));
+        }
+      } else band(u - r - .08f, u + r + .08f, y + h, .21f, .076f, red);
+      band(u - r, u + r, y, h, .10f, sash);
+      m.st = glass;
+      flatWall(m, u - r + .078f, u + r - .078f, y + .08f, y + h - .08f, .119f);
+      if (!fine) return;
+      band(u - r - .12f, u + r + .12f, y - .07f, .1f, .21f, brown);
+      for (float t : {.48f, .85f}) band(u - r, u + r, y + h * t, .064f, .144f, sash);
+      if (r > .6f) band(u - .023f, u + .023f, y, h, .15f, trim);
+    };
+    if (tower) {
+      for (float u : {0.f, w - .53f}) band(u, u + .53f, 0, H - .44f, .18f, buff);
+      for (float y : {14.9f, 15.36f, 17.84f, 18.02f}) band(0, w, y, .12f, .204f, red);
+      arch(m, x, 15.41f, 3.96f, 1.98f, .084f, red, false, 10);
+      arch(m, x, 15.41f, 3.41f, 1.71f, .105f, front ? trim : buff, false, 10);
+      if (!front) return;
+      if (fine) {
+        // Pale bricks in the arch, and narrow boards inside the half circle.
+        for (int i = 1; i < 20; i += 2) {
+          const auto point = [&](int j, float r) {
+            return vec3{x + r * cosf(j * PI / 20), 15.41f + r * sinf(j * PI / 20), .115f};
+          };
+          m.st = sand;
+          m.quad(point(i, 1.71f), point(i, 1.956f), point(i + 1, 1.956f), point(i + 1, 1.71f));
+        }
+        for (int i = -5; i <= 5; ++i) {
+          const float a = i * .295f;
+          band(x + a - .015f, x + a + .015f, 15.42f, sqrtf(2.79f - a * a), .118f, sash);
+        }
+        band(x - 1.79f, x + 1.79f, 15.36f, .11f, .24f, brown);
+      }
+      for (int j = -1; j <= 1; ++j) light(x + j * 1.29f, 12.23f, .45f, 2.92f, false);
+      for (float a : {-1.f, 1.f}) light(x + a * .93f, 5.75f, .61f, 3.71f, false);
+      band(x - 1.83f, x + 1.83f, 10.63f, 1.28f, .14f, brown);
+      band(x - 1.69f, x + 1.69f, 10.76f, 1.02f, .17f, S(0xa58d70, M_STONE, .82f));
+      for (float u : {0.f, w - .79f}) {
+        band(u, u + .79f, 0, G - .22f, .24f, sand);
+        band(u - .04f, u + .83f, 2.96f, .16f, .29f, trim);
+      }
+      arch(m, x, 0, 3.22f, 4.59f, .107f, brown, false, 12);
+      arch(m, x, 0, 2.87f, 4.4f, .129f, S(0x332921, M_PLAIN, .82f), false, 12);
+      arch(m, x, 2.76f, 1.99f, 1.07f, .147f, glass, false, 10);
+      if (fine) {
+        band(x - 1, x + 1, 2.76f, .071f, .179f, brown);
+        for (int i = -2; i <= 2; ++i)
+          band(x + .35f * i - .033f, x + .35f * i + .033f, 2.81f, sqrtf(1 - .1225f * i * i), .171f, brown);
+        shopName(m, "795", 10, .395f, 2.54f, .257f, .51f, .24f, 0x281f19, 0, false);
+      }
+      band(x - 1.07f, x + 1.07f, 0, 2.73f, .152f, S(0x251f20, M_PLAIN, .76f));
+      for (float a : {-1.f, 1.f}) {
+        const float u = x + a * .48f;
+        m.st = glass;
+        flatWall(m, u - .41f, u + .41f, .36f, 2.55f, .167f);
+        band(x + a * .12f - .023f, x + a * .12f + .023f, 1, .51f, .193f, trim);
+      }
+      shopName(m, "AEOLIAN HALL", 10, x, 4.943f, .135f, 3.96f, .381f, 0x31221c, .01f, false);
+      return;
+    }
+    if (front && w > 12) {
+      for (float u : {2.42f, w - 1.88f}) {
+        light(u, 5.77f, .73f, 4, true);
+        for (float a : {-1.f, 1.f}) light(u + 1.37f * a, 5.77f, .327f, 3.65f, false);
+        const float r = u < x ? 1.94f : 1.58f;
+        band(u - r, u + r, .54f, 3.89f, .116f, S(0x363332, M_PLAIN, .37f));
+        band(u - r, u + r, 3.5f, .90f, .136f, S(0x554f47, M_PLAIN, .78f));
+        if (fine) {
+          if (u < x) shopName(m, "SCHOOL OF MUSIC", 10, u, 3.89f, .157f, 3.12f, .225f, 0xd4ac68, .01f, false);
+          else {
+            shopName(m, "PERFORMING", 10, u, 4.03f, .157f, 2.62f, .225f, 0xd4ac68, .01f, false);
+            shopName(m, "ARTS CENTRE", 10, u, 3.77f, .157f, 2.62f, .225f, 0xd4ac68, .01f, false);
+          }
+        }
+        m.st = brown;
+        bow(m, u, 4.4f, r * 2, .41f, .086f, .148f, 16);
+        if (u < x) {
+          for (int i = 0; i <= 5; ++i)
+            band(u - r + .4f * i * r - .024f, u - r + .4f * i * r + .024f, .5f, 2.99f, .186f, sash);
+          for (float y : {.51f, 1.11f, 1.7f, 2.29f, 2.88f, 3.46f}) band(u - r, u + r, y, .042f, .19f, sash);
+        } else {
+          for (float a : {-1.f, 1.f}) {
+            const float c = u + a * (r + .52f) * .5f;
+            band(c - .51f, c + .51f, .49f, 2.94f, .175f, S(0x90826b, M_PLAIN, .84f));
+            if (fine) for (int j = -4; j <= 4; ++j)
+              band(c + .11f * j, c + .11f * j + .035f, .5f, 2.91f, .188f, S(0x766956, M_PLAIN, .86f));
+          }
+          band(u - .51f, u + .51f, 0, 3.41f, .17f, brown);
+          band(u - .43f, u + .43f, .29f, 2.85f, .197f, S(0x251f20, M_PLAIN, .76f));
+          band(u + .32f, u + .36f, 1.27f, .41f, .23f, sash);
+        }
+        // The dormer cheeks run back into the slope.
+        m.st = trim;
+        m.bbox({u - .84f, H, -2.52f}, {u + .84f, H + 1.95f, -.28f});
+        ridge(m.X * mTrans({u, H, -.28f}) * mYaw(PI * .5f), -2.29f, 0, 0, .84f, 1.95f, 1.14f, slate, trim, .1f);
+        m.st = glass;
+        flatWall(m, u - .64f, u + .64f, H + .13f, H + 1.86f, -.245f);
+        m.st = trim;
+        flatWall(m, u - .64f, u + .64f, H + 1, H + 1.06f, -.232f);
+        flatWall(m, u - .018f, u + .018f, H + .12f, H + 1.86f, -.228f);
+        // The slate reaches the dormer face at about H + .58.
+        m.bbox({u - .89f, H + .53f, -.35f}, {u + .89f, H + .64f, -.19f});
+        if (fine) for (float a : {-1.f, 1.f}) {
+          const vec3 p{u + .89f * a, H + 1.94f, -.17f}, q{u, H + 3.13f, -.17f};
+          m.cyl(p, q, .056f, .056f, 5);
+        }
+      }
+      // Hipped slate roof with a flat crown. The rear wall is a little
+      // narrower than the Dundas elevation and offset towards Rectory.
+      vec3 foot[] = {{-.17f,H,.17f},{w+.17f,H,.17f},{w-1.9f,H,-34.4f},{-1.58f,H,-33.5f}};
+      vec3 peak[] = {{2.4f,H+3.6f,-2.6f},{w-2.4f,H+3.6f,-2.6f},{w-4.4f,H+3.6f,-31.5f},{1.1f,H+3.6f,-30.9f}};
+      m.st = slate;
+      for (int i = 0; i < 4; ++i) {
+        int j = (i + 1) % 4;
+        m.quad(foot[i], foot[j], peak[j], peak[i]);
+      }
+      m.quad(peak[0], peak[1], peak[2], peak[3]);
+      m.st = buff;
+      m.bbox({w - 2.16f, H, -5.21f}, {w - 1.4f, H + 4.15f, -4.12f});
+      m.st = brown;
+      m.bbox({w - 2.24f, H + 4.15f, -5.29f}, {w - 1.32f, H + 4.32f, -4.04f});
+    } else if (w > 3) {
+      const int n = std::max(1, (int)roundf(w / 4.41f));
+      for (int i = 0; i < n; ++i) {
+        const float u = (i + .5f) * w / n;
+        light(u, 5.77f, .85f, 4, true);
+        if (w > 14) light(u, 1.12f, .78f, 2.56f, true);
+        band(u - .5f * w / n, u - .5f * w / n + .36f, G, H - G - .45f, .163f, buff);
+      }
+    }
+  }
+  // City Hall on Dufferin. Two glazed storeys carry the curved office wall.
+  static void cityHallWall(MB &m, const TownLook &k, float w, float H, int seed, bool fine) {
+    const Finish buff = S(0xb5a892, M_STONE, .82f, 0, .6f), dark = S(0x353232, M_STONE, .74f),
+                 silver = S(0xb9bfc2, M_METAL, .54f, 0, .25f), frame = S(0x232322, M_METAL, .52f, 0, .24f);
+    const auto band = [&](float a, float b, float y0, float y1, float z, Finish f) {
+      m.st = f;
+      m.bbox({a, y0, 0}, {b, y1, z}, 16);
+    };
+    if (k.is("cityhall", "plant")) {
+      m.st = silver;
+      flatWall(m, 0, w, 0, H);
+      if (fine) for (float a = .25f; a < w; a += .36f)
+        band(a - .024f, a + .024f, 0, H, .048f, silver);
+      const int n = std::max(1, (int)roundf(w / 5));
+      for (int i = 0; i < n; ++i) band(w * i / n, w * i / n + .23f, 0, H + .13f, .21f, silver);
+      band(0, w, H - .12f, H, .13f, silver);
+      return;
+    }
+    if (k.is("cityhall", "entry")) {
+      m.st = dark;
+      flatWall(m, 0, w, 0, H);
+      band(0, w, H - .17f, H, .11f, silver);
+      if (w > 8 && w < 9) {  // the short face looks onto Dufferin
+        glassWall(m, .36f, w - .36f, .08f, H - .74f, .06f, 1, 0, H / 3, seed);
+        band(.31f, w - .31f, 3.86f, 5.3f, .24f, silver);
+        band(.31f, w - .31f, 7.41f, 8.42f, .16f, silver);
+        band(.31f, w - .31f, H - .98f, H - .17f, .16f, silver);
+        if (fine) {
+          for (float u : {.76f, w * .5f - 1.66f, w * .5f, w * .5f + 1.66f, w - .76f})
+            band(u - .058f, u + .058f, 0, 3.85f, .21f, frame);
+          band(.7f, w - .7f, 2.78f, 2.91f, .21f, frame);
+          for (float a : {-1.f, 1.f}) band(w * .5f + a * .2f - .03f, w * .5f + a * .2f + .03f, .84f, 1.64f, .28f, silver);
+        }
+      } else if (w > 9 && w < 10) {
+        glassWall(m, 1.43f, w, .05f, 3.24f, .082f, 0, 0, 3.3f, seed);
+        band(1.38f, w, 3.24f, 3.52f, .28f, frame);
+        shopName(m, "CITY HALL", 9, w * .65f, 5.31f, .08f, 4.65f, .44f, 0xeae6e1, .02f, false);
+      }
+      return;
+    }
+    const float G = 9.2f, f = (H - G - 1.64f) / 9;
+    glassWall(m, 0, w, 0, G, 0, 0, 0, G * .5f, seed);
+    band(0, w, G * .5f - .56f, G * .5f + .46f, .35f, buff);
+    const int n = std::max(1, (int)roundf(w / 7.3f));
+    for (int i = 0; i <= n; ++i) {
+      const float a = i * w / n;
+      band(std::max(0.f, a - .34f), std::min(w, a + .34f), 0, G + .45f, .46f, buff);
+    }
+    // A slim shadow line runs from one window head to the next.
+    glassWall(m, 0, w, G, H, 0, 2, G, f, seed);
+    const int bays = std::max(1, (int)roundf(w / 2.57f));
+    for (int i = 0; i <= bays; ++i) {
+      const float a = i * w / bays;
+      band(std::max(0.f, a - .68f), std::min(w, a + .68f), G, H, .24f, buff);
+    }
+    for (int j = 0; j < 9; ++j) {
+      const float y = G + f * j;
+      for (int i = 0; i < bays; ++i) {
+        const float a = i * w / bays, b = (i + 1) * w / bays;
+        band(a, b, y, y + f * .38f, .28f, buff);
+      }
+      band(0, w, y + f - .13f, y + f, .31f, frame);
+    }
+    band(0, w, H - 1.64f, H, .29f, buff);
+    band(0, w, H - .18f, H + .05f, .37f, frame);
+  }
+  // First Baptist, seen across the parking lot on Clarence Street.
+  void baptistWall(MB &m, const TownLook &k, float w, float H, bool fine) {
+    const Finish brick = townMat(k, 0x94513a, "brick"), stone = S(0xb5a890, M_STONE, .78f, 0, .48f),
+                 frame = S(0xd2cec1, M_METAL, .48f), glass = S(0x39383a, M_PLAIN, .24f);
+    const auto slab = [&](float x, float width, float y, float height, float z, Finish f, bool solid = false) {
+      const vec3 a{x - width * .5f, y, 0}, b{x + width * .5f, y + height, z};
+      m.st = f;
+      m.bbox(a, b, 16);
+      if (solid && fine) hold(m, a, b, SF_BRICK, false);
+    };
+    const auto pane = [&](float x, float width, float y, float height, float z) {
+      slab(x, width, y, height, z, frame);
+      slab(x, width - .1f, y + .06f, height - .13f, z + .016f, glass);
+      if (fine) slab(x, width, y + height * .45f, .044f, z + .023f, frame);
+    };
+    m.st = brick;
+    flatWall(m, 0, w, 0, H);
+    if (k.is("baptist", "tower")) {
+      slab(w * .5f, w, H - .16f, .24f, .1f, S(0x35443e, M_METAL, .5f));
+      if (w > 3) {
+        slab(w * .5f, 2.16f, 1.16f, 1.98f, .09f, stone);
+        slab(w * .5f, 1.84f, 1.34f, 1.62f, .12f, glass);
+        if (fine) {
+          for (int i = 0; i < 9; ++i) slab(w * .5f, 1.82f, 1.36f + .18f * i, .06f, .17f, S(0x52635b, M_METAL, .49f));
+          slab(w * .5f, .08f, 1.28f, 1.73f, .19f, frame);
+        }
+      }
+      return;
+    }
+    if (k.is("baptist", "nave")) return;
+    const float c = w * .5f;
+    slab(c, w, H - .14f, .16f, .06f, stone);
+    if (w > 11 && w < 12) {
+      // The brick face rises above the flat roof. Two concrete posts carry a changeable sign.
+      const float x = w - 2.19f;
+      slab(c, w, -.23f, H + 2.84f, .18f, brick);
+      m.st = brick;
+      m.bbox({0, H, -2.1f}, {w, H + 2.61f, 0}, 0);
+      slab(c, w, H + 2.61f, .18f, .24f, frame);
+      pane(x, .99f, 7.17f, 2.35f, .24f);
+      slab(x, 4.06f, 5.43f, 1.49f, .3f, S(0xf0ece0, M_PLAIN, .78f));
+      shopName(m, "First Baptist", 10, x, 6.35f, .33f, 3.58f, .63f, 0x23304c, 0, false);
+      shopName(m, "CHURCH ON THE PARK", 9, x + .34f, 5.75f, .33f, 2.78f, .19f, 0x23304c, 0, false);
+      // Carry the pavement between the posts all the way to the door.
+      m.st = S(0xb6ada1, M_SIDEWALK, .86f);
+      m.bbox({x - 1.95f, -.28f, .18f}, {x + 1.95f, .036f, 4.82f}, 4);
+      slab(x, 2.02f, 0, 3.18f, .24f, frame);
+      slab(x, 1.86f, 2.49f, .61f, .29f, glass);
+      for (float s : {-1.f, 1.f}) {
+        slab(x + s * .47f, .88f, .09f, 2.31f, .28f, glass);
+        slab(x + s * .47f, .88f, 1.06f, .062f, .32f, frame);
+        slab(x + s * .1f, .034f, .98f, .36f, .38f, frame);
+        const float u = x + s * 1.61f;
+        m.st = stone;
+        const vec3 a{u - .19f, -.32f, 1.5f}, b{u + .19f, 3.55f, 1.93f};
+        m.bbox(a, b);
+        if (fine) hold(m, a, b, SF_BRICK, false);
+      }
+      slab(x, 4.13f, 3.54f, .97f, 2.09f, S(0x676059, M_METAL, .6f), true);
+      slab(x, 3.96f, 3.63f, .8f, 2.12f, frame);
+      if (fine) for (int i = 0; i < 6; ++i) slab(x, 3.93f, 3.71f + .12f * i, .012f, 2.14f, stone);
+      return;
+    }
+    slab(c, w, -.28f, 1.22f, .07f, stone);
+    if (w > 15) {
+      for (float x : {w * .16f, w * .42f, w * .68f}) {
+        slab(x, 2.95f, 3.06f, 4.8f, .12f, stone);
+        for (float s : {-1.f, 1.f}) {
+          const float u = x + s * .66f;
+          pane(u, 1.08f, 3.29f, 4.32f, .16f);
+          slab(u, 1.21f, s > 0 ? 6.12f : 4.38f, .48f, .22f, stone);
+          pane(u, .93f, .12f, .74f, .1f);
+        }
+      }
+      pane(w * .91f, .81f, 3.19f, 3.94f, .1f);
+    } else if (w > 5 && w < 8) {
+      for (int i = 0; i < 3; ++i) {
+        const float u = w - .86f - i * 1.58f;
+        pane(u, 1.13f, 3.21f, 2.43f, .1f);
+        pane(u, 1.16f, .15f, .66f, .1f);
+      }
+    } else if (w > 8) {
+      pane(c, .83f, 2.51f, 1.56f, .12f);
+      pane(c, .83f, .18f, .66f, .12f);
+    }
+  }
+  // The rounded metal roofs above Museum London's galleries and Ridout entrance.
+  // Each barrel encloses four successively narrower roof blocks in the pack.
+  static void galleryRoof(MB &m, float w, bool porch, bool fine) {
+    const float depth = porch ? 4.08f : 3.84f, radius = depth + .72f, rise = porch ? 3.64f : 4.58f;
+    const Finish metal = S(0xa6aaad, M_METAL, .45f), seam = S(0x70777b, M_METAL, .5f);
+    const auto point = [&](float x, float t, float lift) {
+      return vec3{x, (rise + lift) * sinf(t), (radius + lift) * cosf(t) - depth};
+    };
+    const int n = fine ? 20 : 12;
+    for (int i = 0; i < n; ++i) {
+      const float a = PI * i / n, b = PI * (i + 1) / n;
+      m.st = metal;
+      m.quad(point(-.18f, a, 0), point(w + .18f, a, 0), point(w + .18f, b, 0), point(-.18f, b, 0));
+      for (float x : {-.18f, w + .18f}) {
+        const vec3 c{x, 0, -depth};
+        m.quad(c, point(x, x < 0 ? a : b, 0), point(x, x < 0 ? b : a, 0), c);
+      }
+      m.st = seam;
+      const int count = fine ? std::max(2, (int)roundf(w / .63f)) : 2;
+      for (int j = 0; j <= count; ++j) {
+        const float x = j * w / count, d = !j || j == count || j * 2 == count ? .16f : .015f;
+        m.quad(point(x - d, a, .021f), point(x + d, a, .021f), point(x + d, b, .021f), point(x - d, b, .021f));
+      }
+    }
+    m.st = metal;
+    m.bbox({-.18f, -.12f, -.01f}, {w + .18f, .06f, .72f}, 16);
+  }
+  static void museumWall(MB &m, float w, float H, bool porch, int seed, bool fine) {
+    const Finish stone = S(0xaaa599, M_STONE, .8f, 0, .55f), grey = S(0x696a70, M_METAL, .59f),
+                 silver = S(0xb9bcbc, M_METAL, .4f), joint = S(0x37383e, M_PLAIN, .62f);
+    const auto panel = [&](float x, float end, float y, float top, float z, Finish f) {
+      m.st = f;
+      m.bbox({x, y, 0}, {end, top, z}, 16);
+    };
+    if (porch) {
+      m.st = stone;
+      flatWall(m, 0, w, -.24f, H);
+      glassWall(m, w * .18f, w - .58f, .12f, 2.95f, .055f, 6, 0, 3.5f, seed);
+      panel(0, w, 2.94f, H, .26f, stone);
+      panel(0, w, H - .11f, H, .32f, silver);
+      for (float x : {w * .18f, w * .48f, w - .56f}) panel(x - .22f, x + .22f, -.18f, 2.95f, .24f, stone);
+      if (!fine) return;
+      const float c = .32f * w;
+      panel(c - 2, c + 2, 0, 2.94f, .09f, joint);
+      for (int i = -2; i < 2; ++i) {
+        const float x = c + i;
+        glassWall(m, x + .048f, x + .95f, .22f, 2.52f, .114f, 6, 0, 3, seed + i);
+        panel(x - .035f, x + .035f, 0, 2.7f, .14f, silver);
+        panel(x, x + 1, 1.02f, 1.1f, .17f, silver);
+      }
+      panel(c - 2, c + 2, 2.55f, 2.72f, .15f, silver);
+      return;
+    }
+    m.st = grey;
+    flatWall(m, 0, w, -.24f, H);
+    for (int i = 1; i < 14; ++i) {
+      const float x = w * i / 14;
+      panel(x, x + .028f, 0, H, .024f, joint);
+    }
+    for (float y : {.22f, 2.77f, 5.39f}) panel(0, w, y, y + .48f, .06f, silver);
+    panel(0, w, H - .12f, H, .084f, silver);
+    // Keep the whole sign on the exposed wall beyond the porch roof.
+    const float x = w * .852f;
+    panel(x - 3.77f, x + 3.77f, 3.25f, 5.39f, .14f, S(0x124691, M_PLAIN, .53f, .19f));
+    shopName(m, "Museum", 0, x, 4.82f, .17f, 5.68f, .83f, 0xffffff, .73f, false);
+    shopName(m, "London", 0, x, 3.86f, .17f, 5.68f, .83f, 0xffffff, .73f, false);
+  }
+  template<class Point>
+  static void mapleOnCloth(MB &m, float face, Point point) {
+    for (float side : {-1.f, 1.f}) {
+      const auto fan = [&](vec2 middle, const std::vector<vec2> &outline) {
+        const vec3 c = point(side * middle.x, middle.y);
+        for (size_t i = 1; i < outline.size(); ++i) {
+          const vec3 a = point(side * outline[i - 1].x, outline[i - 1].y), b = point(side * outline[i].x, outline[i].y);
+          if (side * face > 0) m.quad(c, b, a, a);
+          else m.quad(c, a, b, b);
+        }
+      };
+      fan({0, -.14f}, {{0, .77f}, {.15f, .49f}, {.32f, .57f}, {.25f, .12f}, {.45f, .31f},
+                       {.45f, -.34f}, {.39f, -.39f}, {.44f, -.53f}, {0, -.47f}});
+      fan({.45f, -.12f}, {{.45f, .31f}, {.52f, .18f}, {.77f, .23f}, {.70f, 0}, {.80f, -.05f}, {.45f, -.34f}});
+    }
+    const float dx = face > 0 ? .039f : -.039f;
+    m.quad(point(-dx, -.77f), point(dx, -.77f), point(dx, -.46f), point(-dx, -.46f));
+  }
+  // London City Centre at Wellington and Dundas. Continuous ribbons
+  // of glass turn the corners behind pairs of tall concrete fins.
+  static void centreWall(MB &m, float w, float H, int floors, int seed) {
+    const Finish concrete = S(0xa89e8b, M_STONE, .87f, 0, .08f);
+    const Finish dark = S(0x343735, M_METAL, .66f);
+    const int rows = std::max(1, floors - 3);
+    const float low = 14.7f, high = H - 3.65f, pitch = (high - low) / rows;
+    glassWall(m, 0, w, 0, low, 0, 3, 0, 4.83f, seed);
+    glassWall(m, 0, w, low, H, 0, 3, low, pitch, seed);
+    m.st = concrete;
+    for (int i = 0; i <= rows; ++i) {
+      const float y = low + pitch * i;
+      m.bbox({-.16f, y - .20f * pitch, -.05f}, {w + .16f, y + .20f * pitch, .16f}, 16);
+    }
+    m.bbox({-.17f, 3.88f, -.04f}, {w + .17f, 5.91f, .17f}, 16);
+    m.bbox({-.17f, 9.08f, -.04f}, {w + .17f, 11.36f, .17f}, 16);
+    m.st = dark;
+    m.bbox({-.13f, 11.36f, -.04f}, {w + .13f, low - .2f * pitch, .13f}, 16);
+    m.bbox({0, high + .19f * pitch, -.04f}, {w, H, .14f}, 16);
+    m.st = concrete;
+    m.bbox({-.23f, H - 2.46f, -.08f}, {w + .23f, H + .24f, .23f}, 16);
+    if (w > 16) {
+      const float inset = w > 33 ? w * .165f : w * .063f;
+      m.bbox({inset, H - 2.72f, .02f}, {w - inset, H + 3.49f, 1.25f}, 0);
+      for (float x : {inset, w - inset})
+        m.box({x, (H + 4.56f) * .5f, .74f}, {.77f, (H + 4.56f) * .5f, .92f});
+      m.st = dark;
+      m.box({w * .5f, H - 2.81f, .62f}, {w * .5f - inset, .12f, .62f});
+      m.box({w * .5f, H + .13f, 1.26f}, {w * .5f - inset, .067f, .032f});
+    }
+  }
+  // The two rows of blue steel towers above the six gates of Fanshawe Dam.
+  // Keep the corners inside the footprint of each supporting column.
+  static void hoistWall(MB &m, float w, float H, bool fine) {
+    m.st = S(0x35586c, M_METAL, .56f);
+    if (H > 9) {
+      m.box({.083f, H * .5f, -.083f}, {.083f, H * .5f, .083f});
+      m.box({w * .5f, .29f, -.036f}, {w * .5f, .29f, .036f});
+      m.box({w * .5f, H - .25f, -.036f}, {w * .5f, .25f, .036f});
+      const int n = w > 1 ? 6 : 4;
+      for (int j = 0; j < n; ++j) {
+        const float y = .54f + (H - 1) * j / n, h = (H - 1) / n;
+        m.box({w * .5f, y, -.04f}, {w * .5f, .058f, .042f});
+        if (w > 1 || fine) {
+          strut(m, {.1f, y, -.04f}, {w - .1f, y + h, -.04f}, .072f, .093f);
+          strut(m, {w - .1f, y, -.04f}, {.1f, y + h, -.04f}, .072f, .093f);
+        }
+      }
+      return;
+    }
+    flatWall(m, 0, w, 0, H);
+    if (w < 50 || H < 1) return;
+    // Guard rail above the long girder.
+    m.box({w * .5f, H + .97f, -.12f}, {w * .5f, .046f, .048f});
+    m.box({w * .5f, H + .5f, -.12f}, {w * .5f, .031f, .032f});
+    for (int i = 0; i <= 36; ++i)
+      m.box({.12f + (w - .24f) * i / 36, H + .48f, -.12f}, {.042f, .5f, .043f});
+  }
+  // Stoney Creek. Glass wraps both sides of each fold above the brick.
+  // Meet the adjacent plane at the same setback even at the short returns.
+  static void stoneyWindows(MB &m, const TownHouse &h, int e, float w, float H, bool fine) {
+    const int n = (int)h.p.size();
+    const vec2 a = h.p[(e + 1) % n], b = h.p[e], r = (b - a) * (1.f / w);
+    const float z = .39f, sill = 2.96f;
+    const auto corner = [&](vec2 side) {
+      side = side * (1.f / std::max(.01f, len(side)));
+      return z * (r.y * side.x - r.x * side.y) / std::max(.3f, 1 + dot(side, r));
+    };
+    const vec2 prev = a - h.p[(e + 2) % n], next = h.p[(e + n - 1) % n] - b;
+    const bool start = len(prev) > 4.3f, end = len(next) > 4.3f;
+    const float l = start ? 0 : corner(prev), u = end ? w : w + corner(next);
+    const Finish frame = S(0x232326, M_METAL, .57f);
+    m.st = S(0x685f62, M_BRICK, .92f, 0, .5f);
+    flatWall(m, 0, w, -.4f, sill);
+    // Three low windows beneath the first folds. Count along the
+    // sawtooth from the north end, skipping the short returns.
+    if (w > 3) {
+      int bay = 0;
+      for (int i = 1; i < n; ++i) {
+        const float span = len(h.p[(e + i + 1) % n] - h.p[(e + i) % n]);
+        if (span > 4.3f) break;
+        if (span > 3) ++bay;
+      }
+      if (bay < 3) {
+        glassWall(m, .12f, w - .12f, .22f, sill, .032f, 3, .22f, sill - .22f, h.seed % 60 + e);
+        m.st = frame;
+        for (float x : {.12f, w * .5f, w - .12f})
+          m.box({x, (sill + .22f) * .5f, .05f}, {.037f, (sill - .22f) * .5f, .04f});
+        m.box({w * .5f, .22f, .073f}, {w * .5f - .07f, .041f, .08f});
+      }
+    }
+    glassWall(m, l, u, sill, H, z, 0, sill, H - sill, h.seed % 60 + e);
+    m.st = frame;
+    for (float y : {sill, H - .043f})
+      m.box({(u + l) * .5f, y, z * .5f}, {(u - l) * .5f, .069f, z * .5f + .027f});
+    for (float x : {l, u}) {
+      const float back = ((x == l && start) || (x == u && end)) ? z * .5f : 0;
+      m.box({x, (sill + H) * .5f, z - back}, {.057f, (H - sill) * .5f, .057f + back});
+    }
+    if (!fine) return;
+    for (float y : {sill + 1.36f, H - 1.22f})
+      flatWall(m, l, u, y, y + .045f, z + .008f);
+    const int count = w > 3 ? 3 : 2;
+    for (int i = 1; i < count; ++i) {
+      const float x = lerp(l, u, (float)i / count);
+      m.box({x, (sill + H) * .5f, z}, {.024f, (H - sill) * .5f, .035f});
+    }
+  }
+  // Alumni Hall, Western. Two bays to the left of the canopy bend,
+  // three across the two angled walls to the right (one spans the join).
+  static void alumniEntry(MB &m, float w, float H, bool fine, bool left) {
+    const bool hedge = !left && w < 8.25f;
+    const Finish trim = S(0xa9a397, M_STONE, .85f), bronze = S(0x453a36, M_METAL, .48f),
+                 steel = S(0xaaaead, M_METAL, .45f);
+    m.st = S(0x948575, M_BRICK, .94f, 0, .65f);
+    flatWall(m, 0, w, -.38f, H + .6f);
+    m.st = trim;
+    m.box({w * .5f, H + .53f, 0}, {w * .5f, .11f, .2f});
+    const auto pier = [&](float x) {
+      m.box({x, (H + 4.8f) * .5f, .22f}, {.19f, (H - 3.5f) * .5f, .31f});
+      m.box({x, (H + 4.8f) * .5f, .5f}, {.075f, (H - 3.36f) * .5f, .12f});
+    };
+    if (left || hedge) pier(.22f);
+    pier(w * (left ? .5f : hedge ? 2.f / 3 : 1.f / 3));
+    if (!hedge) pier(w - .22f);
+    // The two pairs of doors and the high windows have their own spacing.
+    for (float x : {.22f, w * .5f, w - .22f}) {
+      m.box({x, 1.91f, .14f}, {.23f, 2.07f, .22f});
+      m.box({x, 3.91f, .16f}, {.28f, .11f, .26f});
+    }
+    m.st = bronze;
+    m.box({w * .5f, 3.69f, .14f}, {w * .5f, .42f, .22f});
+    for (float x : {.25f * w, .75f * w}) {
+      const float a = w * .25f - .29f;
+      if (hedge) {
+        // High windows at the planting strip between the two banks of doors.
+        m.st = trim;
+        m.box({x, 1.69f, .054f}, {a + .06f, .09f, .146f});
+        libraryPane(m, x - a, x + a, 1.76f, 3.3f, .074f, w * .5f, 0);
+        m.st = bronze;
+        for (int i = -2; i <= 2; ++i)
+          m.box({x + a * .5f * i, 2.53f, .104f}, {.036f, .77f, .05f});
+        continue;
+      }
+      libraryPane(m, x - a, x + a, .09f, 3.3f, .074f, w * .5f, 0);
+      m.st = bronze;
+      for (float dx : {-a, -1.06f, 0.f, 1.06f, a})
+        m.box({x + dx, 1.67f, .1f}, {.045f, 1.67f, .06f});
+      for (float y : {.12f, 2.37f, 3.28f})
+        m.box({x, y, .11f}, {a, .079f, .059f});
+      if (!fine) continue;
+      m.st = steel;
+      m.box({x, 1.01f, .18f}, {1.078f, .061f, .044f});
+      for (float dx : {-.135f, .135f})
+        m.box({x + dx, 1.08f, .225f}, {.025f, .27f, .032f});
+    }
+  }
+  // Museum of Ontario Archaeology. The shorter block on the north side
+  // carries a pair of glass doors with sidelights under the brown panels.
+  void archaeologyEntry(MB &m, float w, float H, float base, bool fine) {
+    const float c = w * .5f, edge = c - .09f;
+    const Finish steel = S(0xbec1bb, M_METAL, .44f), sill = S(0x969285, M_STONE, .85f);
+    libraryPane(m, 0, w, 0, H, .025f, c, 0);
+    m.st = steel;
+    for (float x : {.065f, c - 1.153f, c - .053f, c + .053f, c + 1.153f, w - .065f})
+      m.box({x, H * .5f, .063f}, {.05f, H * .5f, .048f});
+    for (float y : {.087f, 1.07f, H - .066f})
+      m.box({c, y, .062f}, {edge, .055f, .043f});
+    for (float dir : {-1.f, 1.f}) {
+      m.box({c + dir * (c + 1.15f) * .5f, 1.07f, .079f}, {(c - 1.15f) * .5f, .17f, .038f});
+      if (!fine) continue;
+      const float x = c + dir * .187f;
+      m.box({x, 1.23f, .189f}, {.022f, .207f, .023f});
+      for (float y : {1.04f, 1.42f}) m.box({x, y, .13f}, {.022f, .022f, .063f});
+    }
+    m.st = sill;
+    m.box({c, .091f, .15f}, {c, .075f, .166f});
+    // A level walk between the two planted beds in place of the stairs.
+    const auto slab = [&](vec3 lo, vec3 hi) {
+      m.st = sill;
+      m.bbox(lo, hi);
+      if (fine) lumpSolid(m.X, lo, hi, SF_CONCRETE);
+    };
+    // The west side of the drive rises above the threshold. Follow
+    // the grade across the walk, with a short return to the asphalt.
+    slab({0, -.38f, .1f}, {w, .132f, 3.74f});
+    if (fine) {
+      const auto walk = [&](int i, int j) {
+        const float x = w * i / 8, z = .136f + .52f * j;
+        const float y = gTown.lift(xform(m.X, {x, 0, z})) - base;
+        return vec3{x, std::max(.15f, y + .053f), z};
+      };
+      const vec3 drop{0, .32f, 0};
+      for (int i = 0; i < 8; ++i)
+        for (int j = 0; j < 7; ++j) {
+          const vec3 a = walk(i, j), b = walk(i, j + 1), d = walk(i + 1, j), e = walk(i + 1, j + 1);
+          m.quad(a, b, e, d);
+          if (!j) m.quad(d, d - drop, a - drop, a);
+          if (j == 6) m.quad(b, b - drop, e - drop, e);
+        }
+      // Galvanized handrails just inside the beds.
+      m.st = steel;
+      for (float x : {.22f, w - .22f}) {
+        for (float z : {.56f, 2.01f, 3.46f})
+          m.cyl({x, .135f, z}, {x, 1.09f, z}, .026f, .026f, 8);
+        for (float y : {.55f, 1.09f})
+          m.cyl({x, y, .536f}, {x, y, 3.484f}, .028f, .028f, 8);
+      }
+    }
+    Rng rng(1600);
+    for (float x : {-.39f, w + .39f}) {
+      slab({x - .4f, -.38f, 0}, {x + .4f, .78f, 3.64f});
+      if (!fine) continue;
+      m.st = S(0x574939, M_PLAIN, .93f);
+      m.box({x, .781f, 1.82f}, {.302f, .012f, 1.69f});
+      for (int j = 0; j < 7; ++j) {
+        const float z = .37f + .48f * j, r = rng.r(.19f, .38f);
+        m.st = S(0x40552c, M_PLAIN, .93f);
+        m.ball({x, .8f, z}, {.185f, r * .65f, .21f}, 7, 4);
+        foliage(m, {x, .83f, z}, {.32f, r + .08f, .34f}, 142, rng, .127f);
+      }
+    }
+  }
+  // The north entrance of Cronyn Observatory. The door and high window
+  // are separate parts. Dress their reveals and carry the stone to the rail.
+  static void cronynEntry(MB &m, float w, float H, float par, bool fine) {
+    const float c = w * .5f - .06f, roof = H + par;
+    const Finish stone = S(0x968779, M_STONE, .88f), sill = S(0xb0a38c, M_STONE, .81f),
+                 shadow = S(0x71665b, M_STONE, .89f), iron = S(0x393534, M_METAL, .52f);
+    m.st = stone;
+    for (float s : {-1.f, 1.f}) {
+      const float x = c + 1.31f * s;
+      m.box({x, 4.7f, .116f}, {.243f, 4.7f, .171f});
+      m.box({c + 1.92f * s, 5.96f, .06f}, {.348f, 2.94f, .083f});
+      m.box({c + 2.36f * s, 4.61f, .12f}, {.102f, 4.61f, .105f});
+      m.box({x, 3.29f, .32f}, {.196f, 1.28f, .13f});
+      m.st = sill;
+      for (float y : {.32f, 3.16f, 5.42f, 8.78f, 9.36f})
+        m.box({x, y, .22f}, {.286f, .092f, .161f});
+      m.box({x, 9.37f, .22f}, {.31f, .058f, .172f});
+      m.cyl({x, 9.412f, .21f}, {x, roof + .54f, .21f}, .158f, .056f, 6);
+      m.st = stone;
+      for (float dx : {1.93f, 3.83f}) {
+        const float a = c + s * dx;
+        m.box({a, 1.52f, .119f}, {.294f, 1.44f, .136f});
+        m.box({a, 2.92f, .167f}, {.36f, .153f, .19f});
+        m.cyl({a, 3.05f, .15f}, {a, 3.64f, .15f}, .36f, .061f, 4);
+      }
+      if (!fine) continue;
+      m.st = iron;
+      m.box({x, 1.69f, .45f}, {.059f, .346f, .06f});
+      m.box({x, 1.72f, .51f}, {.127f, .188f, .115f});
+      m.st = S(0xe4c580, M_PLAIN, .5f, .22f);
+      flatWall(m, x - .077f, x + .077f, 1.59f, 1.86f, .632f);
+      m.st = stone;
+    }
+    m.box({c, 3.96f, .082f}, {1.123f, 1.48f, .124f});
+    for (float y : {2.45f, 2.64f, 3.61f, 5.41f, 7.84f}) {
+      m.st = shadow;
+      m.box({c, y - .08f, .22f}, {1.11f, .049f, .071f});
+      m.st = sill;
+      m.box({c, y, .23f}, {1.13f, .065f, .095f});
+    }
+    for (float s : {-1.f, 1.f})
+      for (float y : {8.26f, 8.51f})
+        strut(m, {c, y, .177f}, {c + s * 2.37f, y - .61f, .177f}, .079f, .096f);
+    if (!fine) return;
+    m.st = stone;
+    for (int i = -1; i <= 1; ++i) {
+      const float x = c + i * .64f;
+      m.box({x, 4.46f, .196f}, {.235f, .61f, .069f});
+      disc(m, x, 5.04f, .15f, .281f, sill, 8);
+    }
+    for (int i = -2; i <= 2; ++i)
+      m.box({c + i * .336f, 6.6f, .177f}, {.023f, .902f, .024f});
+    for (float y : {6.17f, 7.04f})
+      m.box({c, y, .174f}, {1.042f, .022f, .021f});
+    m.st = S(0xa4a4a1, M_METAL, .45f);
+    for (int i = -4; i <= 4; ++i)
+      m.box({c + i * .99f, roof + .32f, -.18f}, {.022f, .34f, .022f});
+    m.box({c, roof + .66f, -.18f}, {3.99f, .023f, .023f});
+  }
+  // Dominion Public Building. The narrow end faces Richmond. Five window
+  // recesses carry up through the shaft, with a shorter row under the attic.
+  static void dominionWall(MB &m, const TownLook &k, float w, float H, bool fine) {
+    const float c = w * .5f;
+    const Finish stone = S(0xb8ab91, M_STONE, .88f), edge = S(0xc8bba2, M_STONE, .83f),
+                 jamb = S(0x73634d, M_STONE, .81f), dark = S(0x373533, M_METAL, .57f),
+                 glass = S(0x667377, M_PLAIN, .24f);
+    const auto pane = [&](float x, float y, float r, float h) {
+      m.st = dark;
+      flatWall(m, x - r, x + r, y, y + h, .052f);
+      m.st = glass;
+      flatWall(m, x - r + .083f, x + r - .083f, y + .105f, y + h - .19f, .074f);
+      m.st = jamb;
+      m.box({x, y + h, .161f}, {r, .088f, .17f});
+      m.st = edge;
+      m.box({x, y, .167f}, {r, .085f, .18f});
+      if (fine) {
+        m.st = dark;
+        flatWall(m, x - r, x + r, y + .44f, y + .487f, .095f);
+      }
+    };
+    m.st = stone;
+    flatWall(m, 0, w, 0, H);
+    if (k.is("dominion", "wing")) {
+      // The two setbacks behind the tower continue its stone and narrow lights.
+      const int rows = H > 10 ? 4 : 2, bays = (int)roundf(w / 3.5f);
+      const float pitch = H / rows;
+      for (int i = 0; i < bays; ++i) {
+        const float x = (i + .5f) * w / bays;
+        for (int j = 0; j < rows; ++j)
+          pane(x, (j + .21f) * pitch, .61f, pitch * .61f);
+        for (float dx : {-.77f, .77f}) {
+          m.st = stone;
+          m.box({x + dx, H * .5f, .13f}, {.16f, H * .5f, .21f});
+        }
+      }
+      m.st = edge;
+      m.box({c, H - .12f, .14f}, {c + .16f, .16f, .27f});
+      return;
+    }
+    if (k.is("dominion", "attic")) {
+      m.st = edge;
+      for (float y : {.17f, H - .16f}) m.box({c, y, .09f}, {c + .1f, .13f, .23f});
+      m.box({c, H, -.43f}, {1.58f, .62f, .86f});
+      m.box({c, H + .65f, -.46f}, {1.11f, .21f, .67f});
+      if (fine) {
+        for (float x = .39f; x < w - .2f; x += .31f)
+          m.box({x, 1.18f, .078f}, {.084f, .65f, .087f});
+        m.st = jamb;
+        m.cyl({c, H + .85f, -.39f}, {c, H + 1.53f, -.39f}, .48f, .11f, 8);
+        m.ball({c, H + 1.63f, -.39f}, {.19f, .26f, .19f}, 8, 6);
+      }
+      return;
+    }
+    const bool shaft = k.is("dominion", "shaft");
+    for (int i = -2; i <= 2; ++i) {
+      const float x = c + 1.86f * i;
+      if (shaft) {
+        for (int j = 0; j < 5; ++j) pane(x, 3.02f + j * 4.29f, .62f, 2.61f);
+        pane(x, 25.16f, .62f, 2.21f);
+        m.st = jamb;
+        m.box({x, 1.18f, .065f}, {.55f, .55f, .09f});
+        m.st = edge;
+        m.box({x, 1.18f, .14f}, {.45f, .45f, .08f});
+        if (fine) disc(m, x, 1.18f, .31f, .246f, stone, 8);
+      } else pane(x, 7.25f, .62f, 2);
+    }
+    m.st = stone;
+    for (int i = 0; i < 6; ++i)
+      m.box({c + (i - 2.5f) * 1.86f, shaft ? H * .5f : 8.21f, .135f},
+            {.311f, shaft ? H * .5f : 1.28f, .19f});
+    if (shaft) {
+      for (float s : {-1.f, 1.f}) {
+        const float x = c + s * 7.28f;
+        m.st = stone;
+        m.box({x, H * .5f, .07f}, {2.33f, H * .5f, .26f});
+        m.box({x + s * .49f, 11.23f, .29f}, {1.57f, 11.23f, .47f});
+        m.st = edge;
+        m.box({x + s * .49f, 22.38f, .41f}, {1.69f, .48f, .46f});
+        if (fine) for (int i = -2; i <= 2; ++i)
+          m.box({x + s * .49f + i * .53f, 22.05f, .71f}, {.17f, 1.02f - .17f * abs(i), .24f});
+      }
+      m.st = edge;
+      for (float y : {2.12f, 23.73f, H - .23f})
+        m.box({c, y, .18f}, {y > 23 ? c : 4.97f, .17f, .24f});
+      return;
+    }
+    m.st = S(0x514c46, M_STONE, .75f);
+    m.box({c, .45f, .08f}, {c, 1.02f, .24f});
+    m.st = edge;
+    m.box({c, 6.74f, .23f}, {9.65f, .16f, .34f});
+    for (float s : {-1.f, 1.f}) {
+      const float x = c + s * 5.63f;
+      for (float d : {1.63f, 3.23f}) pane(c + s * d, 1.61f, .69f, 3.38f);
+      m.st = stone;
+      m.box({c + s * 7.28f, 8.16f, .07f}, {2.33f, 1.34f, .26f});
+      m.box({c + s * 7.77f, 8.15f, .29f}, {1.57f, 1.35f, .47f});
+      m.st = jamb;
+      m.box({c + s * 7.77f, 7.08f, .51f}, {1.62f, .19f, .29f});
+      // Recessed entries on either side of the name, with metal surrounds.
+      const float door = c + s * (c - 2.61f);
+      m.st = dark;
+      m.box({door, 3.68f, .16f}, {2.17f, 3.73f, .28f});
+      m.st = glass;
+      for (float u : {door - .66f, door + .66f})
+        flatWall(m, u - .58f, u + .58f, .25f, 3.69f, .47f);
+      m.st = jamb;
+      m.box({door, 4.07f, .41f}, {1.59f, .28f, .34f});
+      pane(c + s * 11.27f, 2.05f, .55f, 2.94f);
+      pane(c + s * 11.27f, 7.25f, .55f, 2);
+      if (fine) {
+        m.st = S(0x47574f, M_METAL, .54f);
+        m.box({x, 5.63f, .36f}, {.099f, .093f, .42f});
+        m.cyl({x, 4.28f, .71f}, {x, 5.65f, .71f}, .056f, .056f, 6);
+        m.cyl({x, 4.26f, .71f}, {x, 4.59f, .71f}, .31f, .084f, 6);
+        m.cyl({x, 3.04f, .71f}, {x, 3.38f, .71f}, .084f, .31f, 6);
+        m.st = S(0xb3c8ba, M_PLAIN, .59f);
+        m.cyl({x, 3.37f, .71f}, {x, 4.28f, .71f}, .26f, .26f, 6);
+      }
+    }
+    shopName(m, "DOMINION PUBLIC BUILDING", 0, c, 5.77f, .193f, 9.36f, .81f, 0x322f2c, 0, false);
+  }
+  // Dufferin Avenue. The north portico has two pairs of free-standing
+  // columns and a small clock above the fanlight at number 255.
+  void dufferinWall(MB &m, float w, float H, float par, float base, bool fine) {
+    const bool entry = w < 20;
+    const int bays = entry ? 3 : 6;
+    const float pitch = w / bays, c = w * .5f;
+    const Finish stone = S(0xbcae99, M_STONE, .86f), cap = S(0xd3c5ae, M_STONE, .81f),
+                 seam = S(0x726553, M_STONE, .9f), frame = S(0x43342d, M_METAL, .51f),
+                 glass = S(0x657176, M_PLAIN, .24f), dark = S(0x222229, M_PLAIN, .29f);
+    m.st = stone;
+    flatWall(m, 0, w, -.4f, H + par);
+    for (float y : {6.28f, H - 2.1f, H - 1.65f, H + par - .23f}) {
+      m.st = cap;
+      m.box({c, y, .22f}, {c, .17f, .52f});
+    }
+    if (fine) {
+      m.st = seam;
+      for (int j = 1; j < 12; j++) {
+        const float y = .51f * j;
+        flatWall(m, 0, w, y, y + .018f, .021f);
+        for (float x = (j % 2 ? .5f : 1.f) * pitch * .5f; x < w - .05f; x += pitch * .5f)
+          flatWall(m, x, x + .017f, y - .51f, y, .021f);
+      }
+    }
+    const auto pane = [&](float x, float y, float r, float h, bool upper) {
+      m.st = frame;
+      flatWall(m, x - r, x + r, y, y + h, .049f);
+      m.st = upper ? glass : S(0x3b4549, M_PLAIN, .26f);
+      flatWall(m, x - r + .068f, x + r - .068f, y + .09f, y + h - .09f, .071f);
+      if (!fine) return;
+      m.st = frame;
+      if (upper) for (float a : {x - r * .43f, x + r * .43f})
+        m.box({a, y + h * .5f, .102f}, {.057f, h * .5f, .037f});
+      flatWall(m, x - r, x + r, y + h * .55f, y + h * .55f + .05f, .106f);
+      m.st = cap;
+      m.box({x, y - .05f, .075f}, {r + .09f, .06f, .14f});
+    };
+    for (int i = 0; i < bays; i++) {
+      const float x = entry ? c + (i - 1) * 6.18f : pitch * (i + .5f);
+      for (int j = 0; j < 3; j++)
+        pane(x, 6.61f + 4.46f * j, entry ? 1.64f : pitch * .36f, 2.74f, true);
+      if (!entry || i != 1) for (float u : {x - .87f, x + .87f}) {
+        pane(u, 2.04f, .58f, 2.73f, false);
+        pane(u, .19f, .58f, 1.04f, false);
+      }
+    }
+    for (int i = 0; i < (entry ? 4 : bays + 1); i++) {
+      const float x = entry ? c + (i < 2 ? -1 : 1) * (i == 0 || i == 3 ? 3.55f : 2.19f)
+                            : clampf(pitch * i, .52f, w - .52f);
+      m.st = cap;
+      m.cyl({x, 6.56f, .13f}, {x, 18.93f, .13f}, .49f, .42f, fine ? 20 : 8, false);
+      m.box({x, 6.59f, .27f}, {.59f, .15f, .43f});
+      m.box({x, 19.59f, .25f}, {.68f, .15f, .51f});
+      m.cyl({x, 18.88f, .13f}, {x, 19.47f, .13f}, .47f, .69f, 10);
+      if (!fine) continue;
+      for (float y : {6.83f, 6.98f, 18.83f, 19.3f})
+        m.cyl({x, y, .13f}, {x, y + .083f, .13f}, y < 10 ? .55f : .51f, y < 10 ? .52f : .59f, 14);
+      for (int j = -4; j <= 4; j++) {
+        const vec3 d{sinf(j * .35f), 0, cosf(j * .35f)};
+        m.cyl(vec3{x, 7, .13f} + d * .486f, vec3{x, 18.84f, .13f} + d * .417f, .026f, .023f, 5, false);
+      }
+    }
+    if (!entry) return;
+    m.st = cap;
+    for (float x : {c - 4.23f, c + 4.23f})
+      m.box({x, 13.12f, .025f}, {.29f, 6.74f, .29f});
+    for (float y : {6.48f, 19.86f, 21.6f})
+      m.box({c, y, .28f}, {4.45f, .19f, .62f});
+    // Raised segmental pediment, filled back to the parapet.
+    for (int j = 0; j < 24; j++) {
+      const auto edge = [&](int k) {
+        const float a = (k - 12) * .052f;
+        return vec3{c + 7.42f * sinf(a), H + par - 6.93f + 7.42f * cosf(a), .69f};
+      };
+      const vec3 a = edge(j), b = edge(j + 1);
+      m.st = stone;
+      m.quad({a.x, 21.64f, .59f}, {b.x, 21.64f, .59f}, b, a);
+      m.quad(a, b, b - vec3{0, 0, .82f}, a - vec3{0, 0, .82f});
+      m.st = cap;
+      strut(m, a, b, .16f, .16f, true);
+      if (fine) m.box({a.x, a.y - .28f, .71f}, {.076f, .107f, .12f});
+    }
+    // Wide arch with a semicircular fanlight and radiating joints.
+    disc(m, c, 3.67f, 1.56f, .11f, dark, 40);
+    m.st = dark;
+    flatWall(m, c - 1.56f, c + 1.56f, .78f, 3.67f, .13f);
+    for (float sign : {-1.f, 1.f}) {
+      pane(c + sign * 3.1f, 2.32f, .45f, 2.21f, false);
+      m.st = cap;
+      m.box({c + sign * 1.85f, 2.28f, .07f}, {.29f, 1.39f, .088f});
+    }
+    const vec3 hub{c, 3.67f, .21f};
+    for (int i = 0; i < 16; ++i) {
+      const auto ray = [&](float k) { return vec3{cosf(k * PI / 16), sinf(k * PI / 16), 0}; };
+      const vec3 a = ray(i + .017f), b = ray(i + .983f);
+      m.st = cap;
+      m.quad(hub + a * 1.56f, hub + a * 2.14f, hub + b * 2.14f, hub + b * 1.56f);
+      m.st = frame;
+      strip(m, hub + a * 1.51f, hub + b * 1.51f, {0, 0, 1}, .093f);
+      if (fine && i % 2 == 0) strip(m, hub, hub + a * 1.51f, {0, 0, 1}, .05f);
+    }
+    m.st = cap;
+    m.box({c, 6.84f, .63f}, {1.51f, .18f, .35f});
+    for (float s : {-1.f, 1.f})
+      strut(m, {c + s * 1.27f, 7, .7f}, {c + s * .34f, 7.62f, .7f}, .16f, .16f, true);
+    const vec3 pin{c, 7.65f, .98f};
+    disc(m, c, pin.y, .75f, .87f, cap, 32);
+    disc(m, c, pin.y, .56f, .91f, dark, 32);
+    disc(m, c, pin.y, .47f, .94f, S(0xfffaec, M_PLAIN, .53f), 32);
+    m.st = dark;
+    if (fine) for (int j = 0; j < 12; ++j) {
+      const vec3 d{cosf(j * TAU / 12), sinf(j * TAU / 12), 0};
+      strip(m, pin + d * .35f, pin + d * .43f, {0, 0, 1}, .033f);
+    }
+    clockHands(m, pin + vec3{0, 0, .014f}, .27f, .38f, .058f);
+    disc(m, c, pin.y, .044f, 1.02f, dark, 10);
+    for (int j = 0; j < 6; j++) {
+      const vec3 lo{c - 2.06f, j ? j * .15f : -.65f, 0}, hi{c + 2.06f, (j + 1) * .15f, 3.5f - .4f * j};
+      m.st = stone;
+      m.bbox(lo, hi, 0);
+      if (fine) lumpSolid(m.X, {lo.x, -.65f, 0}, hi, SF_CONCRETE);
+    }
+    if (!fine) return;
+    // Start under the treads where the lawn rises and end inside the sidewalk.
+    const auto walk = [&](float x, int j) {
+      const float z = 1.52f + j * .61f;
+      return vec3{x, gTown.lift(xform(m.X, {x, 0, z})) - base + .086f, z};
+    };
+    const vec3 drop{0, .22f, 0};
+    for (int j = 0; j < 8; j++) {
+      const vec3 a = walk(c - 2.06f, j), b = walk(c - 2.06f, j + 1),
+                 d = walk(c + 2.06f, j), e = walk(c + 2.06f, j + 1);
+      m.quad(a, b, e, d);
+      m.quad(a, a - drop, b - drop, b);
+      m.quad(e, e - drop, d - drop, d);
+      if (j == 7) m.quad(b, b - drop, e - drop, e);
+    }
+    m.st = frame;
+    for (float x : {c - 1.49f, c - 1, c, c + 1, c + 1.49f})
+      m.box({x, 2.25f, .18f}, {.058f, 1.38f, .075f});
+    for (float y : {1.15f, 3.26f, 3.46f, 3.65f}) m.box({c, y, .18f}, {1.55f, .089f, .075f});
+    m.st = S(0xab9057, M_METAL, .38f);
+    for (float x : {c - .095f, c + .095f}) m.box({x, 1.75f, .27f}, {.041f, .37f, .036f});
+    shopName(m, "255", 0, c, 3.47f, .269f, .46f, .146f, 0xdbc185, .03f);
+    for (float sign : {-1.f, 1.f}) {
+      const float x = c + 2.46f * sign;
+      m.st = stone;
+      m.box({x, .24f, 1.79f}, {.395f, .84f, 1.79f});
+      lumpSolid(m.X, {x - .395f, -.6f, 0}, {x + .395f, 1.08f, 3.58f}, SF_CONCRETE);
+      m.st = cap;
+      m.box({x, 1.08f, 1.79f}, {.431f, .093f, 1.82f});
+      // Black iron balusters, a sloping handrail and two lamp standards.
+      m.st = frame;
+      const float u = c + 1.89f * sign;
+      strut(m, {u, 1.86f, 1.39f}, {u, 1.1f, 3.51f}, .026f, .026f);
+      for (float z : {1.4f, 3.22f})
+        m.box({u, z < 2 ? 1.38f : .59f, z}, {.03f, z < 2 ? .48f : .62f, .03f});
+      for (float dx : {-.133f, .133f})
+        m.box({x + dx, 2.22f, 3.12f}, {.032f, 1.07f, .032f});
+      m.box({x, 3.26f, 3.12f}, {.218f, .047f, .22f});
+      m.cyl({x, 3.3f, 3.12f}, {x, 3.49f, 3.12f}, .27f, .054f, 8);
+      m.ball({x, 3.53f, 3.12f}, {.065f, .085f, .065f}, 6, 4);
+      m.st = S(0xd3d2c6, M_PLAIN, .39f);
+      m.ball({x, 3, 3.12f}, {.134f, .218f, .134f}, 10, 6);
+    }
+    // Short poles above the door, with the cloth hanging in folds.
+    for (float x : {c - 6.16f, c - 3.09f, c + 3.09f, c + 6.16f}) {
+      const float y = fabsf(c - x) < 4 ? 4.74f : 6.44f;
+      const vec3 a{x, y, .17f}, b{x + .12f, y + 2.52f, 1.62f};
+      m.st = frame;
+      m.cyl(a, b, .027f, .019f, 6);
+      const auto fold = [&](float t, float u) {
+        const float wave = sinf(8 * t + x) * t;
+        return b + vec3{.51f * u - .33f * t + .13f * wave, -2.02f * t - .15f * u, .26f * u + .22f * wave};
+      };
+      for (int i = 0; i < 8; i++) {
+        m.st = S(i < 2 || i >= 6 ? 0xbc1223 : 0xefece8, M_CLOTH, .86f);
+        const float l = i * .125f, r = l + .125f;
+        const vec3 p = fold(l, 0), q = fold(l, 1), u = fold(r, 1), v = fold(r, 0);
+        m.quad(p, q, u, v), m.quad(v, u, q, p);
+      }
+      for (float face : {-.014f, .014f})
+        mapleOnCloth(m, face, [&](float dx, float dy) {
+          return fold(.5f + dx * .258f, .5f + dy * .51f) + vec3{0, 0, face};
+        });
+    }
+  }
+  // Springbank waterworks. A triangular window above the date stone on
+  // the river wing and a painted date on the later steam house.
+  static void pumpGable(MB &m, float c, float H, bool steam, bool fine, Finish brick) {
+    const Finish paint = S(0xdcd9cb, M_PLAIN, .8f), red = S(0x652933, M_PLAIN, .72f);
+    const float a = steam ? 3.24f : 2.84f, peak = H + a;
+    const auto triangle = [&](float y, float r, float z, Finish f) {
+      m.st = f;
+      const auto pt = [&](float x, float h) { return m.vert({x, h, z}, {0, 0, 1}, {x, h}); };
+      const auto i = pt(c - r, y);
+      pt(c + r, y);
+      pt(c, y + r);
+      m.tri(i, i + 1, i + 2);
+    };
+    triangle(H - .15f, a + .15f, .19f, brick);
+    for (float s : {-1.f, 1.f}) {
+      const vec3 tip{c, peak, .56f}, foot{c + s * a, H, .56f}, back{0, 0, steam ? -7.f : -5.f};
+      m.st = S(0x653735, M_METAL, .66f);
+      if (s > 0) m.quad(tip, foot, foot + back, tip + back);
+      else m.quad(foot, tip, tip + back, foot + back);
+      m.st = paint;
+      strut(m, tip, foot, .161f, .145f);
+      if (fine) {
+        const vec3 edge{0, .074f, .154f};
+        strut(m, tip + edge, foot + edge, .046f, .054f);
+        for (float t : {.41f, .72f, .97f}) {
+          const vec3 q = tip + (foot - tip) * t;
+          disc(m, q.x, q.y - .13f, .186f, .664f, paint, 10);
+          disc(m, q.x, q.y - .2f, .04f, .682f, red, 8);
+        }
+      }
+    }
+    triangle(peak - 1.39f, 1.29f, .42f, paint);
+    triangle(peak - 1.28f, 1, .44f, steam ? red : leaded());
+    if (steam && fine) shopName(m, "1881", 10, c, peak - 1.018f, .47f, 1.06f, .3f, 0xede6da, 0, false);
+    arch(m, c, H + .1f, 1.24f, 1.22f, .216f, red);
+    arch(m, c, H + .17f, 1.09f, 1.06f, .237f, S(0xbca98c, M_STONE, .9f));
+  }
+  static void pumpWall(MB &m, const TownLook &k, float w, float H, vec3 r, bool fine, unsigned wall) {
+    const Finish brick = townMat(k, wall), paint = S(0xdcd9cb, M_PLAIN, .81f);
+    const Finish red = S(0x782830, M_WOOD, .72f), stone = S(0xc3b496, M_STONE, .91f);
+    // The outline of the connecting building also runs under the two
+    // hipped roofs. Put windows only on the outermost wall at each bay.
+    const bool link = k.is("pump", "link"), river = k.is("pump", "river");
+    const bool east = river && w > 14 && facesBearing(r, 94);
+    const bool south = link && w > 10 && facesBearing(r, 165);
+    const float top = south ? 5.4f : H;
+    m.st = brick;
+    if (link) flatWall(m, 0, w, -.39f, top);
+    else m.bbox({-.08f, -.39f, -.18f}, {w + .08f, top, .106f}, 0);
+    // Close the small projection beyond the hip of the steam house.
+    if (south) m.bbox({0, H - .08f, -1.87f}, {w, top, -.014f}, 0);
+    if (!link || south) {
+      m.st = paint;
+      m.box({w * .5f, top - .054f, .196f}, {w * .5f + .16f, .117f, .33f});
+      m.box({w * .5f, top - .24f, .16f}, {w * .5f + .12f, .079f, .21f});
+    }
+    if (east || south) pumpGable(m, w * (east ? .625f : .5f), top, south, fine, brick);
+    if (link && !south && !(w > 5 && w < 6.6f)) return;
+    if (k.is("pump", "steam") && facesBearing(r, 170)) return;
+    const int n = south ? 5 : std::max(1, (int)roundf(w / 3.8f));
+    for (int j = 0; j < n; ++j) {
+      const bool door = south && j == 2, wide = east && j == 2;
+      const float x = (j + .5f) * w / n, a = wide ? 1.19f : door ? .85f : .594f;
+      const float base = door ? .09f : 1.04f, h = 4.03f - base;
+      arch(m, x, base, 2 * a + .39f, h + .24f, .212f, stone, false);
+      arch(m, x, base, 2 * a + .16f, h + .11f, .24f, red, false);
+      arch(m, x, base, 2 * a, h, .26f, leaded(), false);
+      m.st = stone;
+      m.box({x, base - .033f, .187f}, {a + .25f, .084f, .185f});
+      m.st = door || wide ? red : S(0x53232a, M_WOOD, .65f);
+      if (door || wide) flatWall(m, x - a, x + a, base, 4 - a, .282f);
+      if (fine) {
+        m.box({x, (4 + base) * .5f, .3f}, {.036f, (4 - base) * .5f, .036f});
+        for (float y : {2.08f, 4 - a}) m.box({x, y, .3f}, {a, .042f, .033f});
+        m.st = paint;
+        for (float d : {-1.f, 1.f}) {
+          const float u = x + d * (a + .27f);
+          strut(m, {u, top - .64f, .15f}, {u, top - .176f, .45f}, .054f, .056f);
+        }
+      }
+    }
+  }
+  // McIntosh Gallery. The entrance faces University College across the lawn.
+  void mcintoshWall(MB &m, float w, float H, float base, bool entry, bool fine) {
+    const Finish stone = S(0x998f7d, M_STONE, .91f), trim = S(0xc4b69e, M_STONE, .85f),
+                 black = S(0x252423, M_METAL, .48f), red = S(0xad1720, M_PLAIN, .68f);
+    m.st = stone;
+    flatWall(m, 0, w, -.85f, H);
+    if (!entry) {
+      if (w < 5) return;
+      const int count = std::max(2, (int)roundf(w / 3.21f));
+      for (int i = 0; i < count; ++i) {
+        const float x = w * (i + .5f) / count;
+        for (float y : {.19f, 2.82f}) {
+          const float h = y < 1 ? .78f : 1.48f;
+          m.st = trim;
+          m.box({x, y + h * .5f, .014f}, {.64f, h * .5f + .14f, .08f});
+          m.box({x, y - .045f, .09f}, {.72f, .076f, .104f});
+          m.st = black;
+          flatWall(m, x - .545f, x + .545f, y, y + h, .104f);
+          if (!fine) continue;
+          m.st = trim;
+          for (int j = -1; j <= 1; j++)
+            m.box({x + .273f * j, y + h * .5f, .127f}, {j ? .014f : .033f, h * .5f, .017f});
+          for (int j = 1; j < (y < 1 ? 3 : 5); j++)
+            m.box({x, y + h * j / (y < 1 ? 3 : 5), .129f}, {.55f, .016f, .018f});
+        }
+      }
+      return;
+    }
+    m.X = m.X * mTrans({w * .5f, 0, 0});
+    m.st = red;
+    m.box({0, 2.31f, .051f}, {.886f, 1.223f, .079f});
+    for (float d : {-1.f, 1.f}) {
+      m.st = trim;
+      m.box({d * 1.05f, 2.37f, .137f}, {.202f, 1.31f, .162f});
+      for (float y : {1.18f, 3.55f})
+        m.box({d * 1.05f, y, .19f}, {.26f, .103f, .173f});
+      if (!fine) continue;
+      m.st = stone;
+      for (int i = -2; i <= 2; ++i)
+        m.box({d * 1.05f + .06f * i, 2.36f, .301f}, {.013f, 1.06f, .012f});
+      for (int i = 0; i < 3; ++i) {
+        const float y = 1.53f + i * .786f;
+        m.st = S(0x73131a, M_PLAIN, .78f);
+        m.box({d * .435f, y, .133f}, {.333f, .31f, .012f});
+        m.st = red;
+        m.box({d * .435f, y, .15f}, {.299f, .277f, .015f});
+      }
+      m.st = black;
+      m.box({d * .074f, 2.11f, .212f}, {.025f, .189f, .048f});
+      // A bracket lantern on either side of the doorway.
+      const float x = d * 1.55f;
+      m.box({x, 3.29f, .21f}, {.032f, .035f, .224f});
+      m.box({x, 3.02f, .38f}, {.14f, .245f, .129f});
+      m.cyl({x, 3.26f, .38f}, {x, 3.42f, .38f}, .215f, .024f, 4);
+      m.st = S(0xbda584, M_METAL, .38f);
+      flatWall(m, x - .108f, x + .108f, 2.82f, 3.20f, .514f);
+    }
+    m.st = black;
+    flatWall(m, -.014f, .014f, 1.09f, 3.53f, .174f);
+    m.st = trim;
+    m.box({0, 3.78f, .194f}, {1.37f, .19f, .221f});
+    m.box({0, 3.98f, .205f}, {1.5f, .061f, .286f});
+    m.quad({-1.5f, 4, .37f}, {1.5f, 4, .37f}, {0, 4.92f, .37f}, {0, 4.92f, .37f});
+    for (float d : {-1.f, 1.f})
+      strut(m, {d * 1.61f, 3.98f, .26f}, {0, 4.94f, .26f}, .55f, .166f, true);
+    m.st = stone;
+    m.cyl({0, 4.33f, .36f}, {0, 4.33f, .45f}, .237f, .217f, 12);
+    m.st = trim;
+    for (int i = 0; i < 6; ++i) {
+      const vec3 a{-1.41f, -.59f, i ? .62f + i * .345f : 0},
+                 b{1.41f, 1.1f - .178f * i, .62f + (i + 1) * .345f};
+      m.bbox(a, b);
+      if (fine) hold(m, a, b, SF_CONCRETE, false);
+    }
+    if (!fine) return;
+    for (float d : {-1.f, 1.f}) {
+      const float x = 1.42f * d;
+      m.st = stone;
+      strut(m, {x, 1.31f, .18f}, {x, .31f, 2.82f}, .29f, .24f, true);
+      for (int i = 0; i < 8; ++i)
+        m.box({x, .35f - i * .067f, .18f + i * .346f}, {.127f, .88f - i * .065f, .179f});
+      m.st = black;
+      for (float z : {.77f, 2.43f})
+        m.box({x, 1.69f - .379f * z, z}, {.024f, .492f, .024f});
+      strut(m, {x, 1.98f, .38f}, {x, 1.09f, 2.73f}, .058f, .058f, true);
+    }
+    auto path = [&](int i, float d) {
+      const float t = i / 12.f, x = -4.65f * t * t + d * 1.39f, z = 2.62f + 9.4f * t;
+      return vec3{x, gTown.lift(xform(m.X, {x, 0, z})) - base + .036f, z};
+    };
+    m.st = S(0xad9e88, M_STONE, .95f);
+    for (int i = 0; i < 12; ++i) {
+      m.quad(path(i, -1), path(i + 1, -1), path(i + 1, 1), path(i, 1));
+      for (float d : {-1.f, 1.f})
+        strut(m, path(i, d), path(i + 1, d), .148f, .162f, true);
+    }
+  }
+  // Grosvenor Lodge, Western Road. The two projecting bays have stepped
+  // shoulders and a pitched crown. A single veranda joins them at the foot.
+  void grosvenorFront(MB &m, float w, float H, float base, bool fine) {
+    const Finish buff = S(0xbfa883, M_BRICK, .87f, 0, .8f), stone = S(0x857766, M_STONE, .83f),
+                 white = S(0xf1eee1, M_WOOD, .7f), slate = S(0x454650, M_ROOF, .86f),
+                 oak = S(0x38291f, M_WOOD, .8f), pane = S(0x202a30, M_METAL, .2f);
+    m.st = buff;
+    flatWall(m, 0, w, -.8f, H);
+    // The long slate roof is visible between the gables.
+    ridge(m.X, .26f, w - .26f, -4.92f, 4.93f, H, 3.03f, slate, buff, .11f);
+    m.st = stone;
+    m.box({w * .5f, H - .07f, .048f}, {w * .5f, .078f, .127f});
+    // Sash windows, with stone surrounds upstairs.
+    auto sash = [&](float x, float b, float lo, float hi, float z, int lights) {
+      m.st = lo > 3 ? stone : white;
+      m.box({x, (lo + hi) * .5f, z}, {b + .128f, (hi - lo) * .5f + .119f, .08f});
+      for (float y : {lo, hi}) m.box({x, y, z + .067f}, {b + .19f, .073f, .117f});
+      if (lo > 3 && fine)
+        for (float d : {-1.f, 1.f}) m.box({x + d * (b + .138f), hi - .165f, z + .086f}, {.053f, .17f, .084f});
+      m.st = pane;
+      flatWall(m, x - b, x + b, lo, hi, z + .088f);
+      m.st = white;
+      for (int j = 0; j <= lights; j++)
+        m.box({lerp(x - b, x + b, (float)j / lights), (hi + lo) * .5f, z + .11f},
+              {lights == 3 ? .048f : .033f, (hi - lo) * .5f, .035f});
+      for (int i = 0; i <= 3; i++)
+        m.box({x, lerp(lo, hi, i / 3.f), z + .112f}, {b, .025f, .036f});
+    };
+    for (float c : {5.04f, 15.64f}) {
+      const float a = 3.48f, b = 2.63f, shoulder = H + .77f, y = H + 1.51f;
+      m.st = buff;
+      m.bbox({c - a, .28f, -.04f}, {c + a, shoulder, .63f});
+      m.bbox({c - b, shoulder, -.065f}, {c + b, y, .63f});
+      ridge(m.X * mYaw(.5f * PI), -6.6f, .59f, -c, 1.84f, y, 1.99f, slate, buff, .043f);
+      // Pitched slate runs into the main roof behind the masonry.
+      ridge(m.X * mYaw(.5f * PI), -6.5f, .21f, -c, 3.37f, H, 3.05f, slate, buff, .04f);
+      m.st = stone;
+      for (float d : {-1.f, 1.f}) {
+        m.box({c + d * (a + b) * .5f, shoulder, .32f}, {(a - b) * .5f + .06f, .073f, .407f});
+        m.box({c + d * b, (y + shoulder) * .5f, .66f}, {.06f, .454f, .082f});
+        m.box({c + d * (b + 1.84f) * .5f, y, .32f}, {(b - 1.84f) * .5f + .07f, .075f, .407f});
+        strut(m, {c + 1.86f * d, y, .61f}, {c, y + 2.01f, .61f}, .23f, .16f, true);
+        if (fine) for (int i = 0; i < 9; i++)
+          m.box({c + d * (a - .119f), 3.96f + i * .335f, .643f}, {i % 2 ? .12f : .195f, .162f, .038f});
+      }
+      m.box({c, 8.12f, .657f}, {.59f, .51f, .101f});
+      m.cyl({c, y + 1.28f, .68f}, {c, y + 2.94f, .68f}, .124f, .064f, 9);
+      if (fine) {
+        for (float u : {2.16f, 2.29f, 2.9f})
+          m.cyl({c, y + u, .68f}, {c, y + u + .072f, .68f}, .129f, .127f, 9);
+        m.st = oak;
+        flatWall(m, c - .47f, c + .47f, 7.74f, 8.5f, .763f);
+        m.st = stone;
+        for (int i = -2; i <= 2; i++)
+          m.box({c + .16f * i, 8.12f, .777f}, {.022f, .38f, .026f});
+      }
+      sash(c, .706f, 4.13f, 6.13f, .68f, 2);
+      sash(c, 1.44f, .72f, 2.75f, .68f, 3);
+    }
+    const float door = 10.31f;
+    sash(door, .46f, 4.17f, 6.17f, .062f, 1);
+    m.st = oak;
+    m.box({door, 1.57f, .066f}, {1.04f, 1.38f, .094f});
+    m.st = pane;
+    for (float dx : {-.42f, .42f}) flatWall(m, door + dx - .337f, door + dx + .337f, 1.23f, 2.58f, .173f);
+    m.st = stone;
+    m.bbox({-2.61f, -.68f, -.04f}, {w, .32f, 2.74f});
+    m.bbox({8.86f, -.5f, 2.74f}, {11.76f, .16f, 3.17f});
+    if (fine) {
+      hold(m, {-2.61f, -.68f, 0}, {w, .32f, 2.74f}, SF_CONCRETE, false);
+      hold(m, {8.86f, -.5f, 2.74f}, {11.76f, .16f, 3.17f}, SF_CONCRETE, false);
+    }
+    m.st = slate;
+    m.quad({-2.73f, 3.18f, 2.89f}, {w + .15f, 3.18f, 2.89f}, {w + .15f, 3.81f, -.02f}, {-2.73f, 3.81f, -.02f});
+    m.st = white;
+    m.bbox({-2.73f, 3.00f, -.02f}, {w + .15f, 3.18f, 2.89f});
+    for (float x : {-2.72f, w + .14f}) {
+      const vec3 a{x, 3.17f, 2.89f}, b{x, 3.17f, -.02f}, c{x, 3.81f, -.02f};
+      m.quad(a, b, c, c);
+      m.quad(b, a, c, c);
+    }
+    const float post[] = {-2.46f, 0, 2.31f, 4.87f, 7.43f, 8.9f, 11.72f, 13.35f, 15.68f, 18.05f, 20.16f};
+    Rng rng(1853);
+    for (int i = 0; i <= 10; i++) {
+      const float x = post[i];
+      m.st = white;
+      m.cyl({x, .31f, 2.51f}, {x, 3.04f, 2.51f}, .087f, .077f, 8);
+      if (fine) {
+        hold(m, {x - .083f, .32f, 2.43f}, {x + .083f, 3, 2.59f}, SF_WOOD, false);
+        for (float y : {.44f, 1.09f, 2.45f, 2.58f, 2.93f})
+          m.box({x, y, 2.51f}, {.129f, .05f, .129f});
+        for (float d : {-1.f, 1.f}) {
+          if ((!i && d < 0) || (i == 10 && d > 0)) continue;
+          strut(m, {x, 2.53f, 2.51f}, {x + .36f * d, 2.83f, 2.51f}, .083f, .086f);
+          strut(m, {x + .34f * d, 2.82f, 2.51f}, {x + .89f * d, 3.02f, 2.51f}, .083f, .086f);
+        }
+      }
+      if (i == 10 || i == 5) continue;
+      const float next = post[i + 1];
+      for (float y : {.46f, 1.09f}) m.box({(x + next) * .5f, y, 2.51f}, {(next - x) * .5f, .048f, .091f});
+      if (!fine) continue;
+      hold(m, {x, .33f, 2.45f}, {next, 1.14f, 2.57f}, SF_WOOD, false);
+      for (int j = 0; j < 3; j++) {
+        const float a = lerp(x, next, j / 3.f), b = lerp(x, next, (j + 1) / 3.f);
+        strut(m, {a, .46f, 2.51f}, {b, 1.09f, 2.51f}, .049f, .057f);
+        strut(m, {a, 1.09f, 2.51f}, {b, .46f, 2.51f}, .049f, .057f);
+      }
+      for (float xx = x + .17f; xx < next; xx += .39f) {
+        const float z = rng.r(3.f, 3.52f);
+        leaves(m, {xx, gTown.lift(xform(m.X, {xx, 0, z})) - base, z}, rng.r(.42f, .89f), true, rng);
+      }
+    }
+  }
+  // 757 Richmond. The projecting window is clad in narrow vertical boards.
+  // The shop door is to its right under a separate little canopy.
+  void clippersFront(MB &m, float w, float H, float base, bool fine) {
+    const Finish brick = S(0xd9cebb, M_BRICK, .91f, 0, .75f), dark = S(0x292727, M_METAL, .52f),
+                 boards = S(0x404248, M_PLAIN, .78f), pale = S(0xede6d7, M_PLAIN, .77f),
+                 roof = S(0x39383b, M_ROOF, .81f), stone = S(0xc6baac, M_STONE, .86f);
+    m.st = brick;
+    flatWall(m, 0, w, -.76f, H);
+    ridge(m.X * mYaw(.5f * PI), -6.6f, .12f, -1.83f, 1.94f, H, 2.04f, roof, boards, .14f);
+    m.st = dark;
+    m.box({w * .5f, H, .093f}, {w * .5f + .12f, .085f, .14f});
+    auto frame = [&](float a, float b, float low, float high, float z, int n, float bar) {
+      m.st = dark;
+      for (int i = 0; i <= n; i++)
+        m.box({lerp(a, b, (float)i / n), (high + low) * .5f, z}, {.029f, (high - low) * .5f, .038f});
+      for (float y : {low, bar, high}) m.box({(a + b) * .5f, y, z}, {(b - a) * .5f + .038f, .034f, .04f});
+    };
+    for (auto x : {.55f, 4.21f, 1.27f}) {
+      const bool attic = x == 1.27f;
+      const float b = attic ? 2.36f : x < 1 ? 3.12f : 4.94f;
+      const float low = attic ? H + .32f : 4.01f, high = attic ? H + 1.04f : 6.21f;
+      const float z = attic ? .153f : .042f;
+      glassWall(m, x, b, low, high, z, 3, low, high - low, 8);
+      frame(x, b, low, high, z + .03f, x < 1 ? 5 : attic ? 2 : 1, high - (attic ? .28f : .62f));
+    }
+    m.st = boards;
+    m.bbox({.13f, -.56f, -.015f}, {3.53f, 3.78f, .78f});
+    if (fine) hold(m, {.13f, -.56f, 0}, {3.53f, 3.78f, .78f}, SF_WOOD, false);
+    m.st = pale;
+    for (float x : {.15f, 3.51f, .6f, 3.06f})
+      m.box({x, 1.95f, .804f}, {.031f, 1.83f, .038f});
+    for (float y : {.16f, .76f, 3.13f, 3.77f})
+      m.box({1.83f, y, .809f}, {1.72f, .037f, .053f});
+    // Use the barber interior on both sides of the jamb.
+    auto pane = [&](float a, float b, float low, float high, float z) {
+      const float u = 12 * 25.2f + 7.4f;
+      m.st = S(0xffffff, M_SHOPWIN, .1f);
+      m.quadUV({a, low, z}, {b, low, z}, {b, high, z}, {a, high, z},
+               {u + a, low - .28f, u + b, high - .28f});
+    };
+    pane(.66f, 3.f, .83f, 3.08f, .812f);
+    frame(.66f, 3.f, .83f, 3.08f, .843f, 4, 2.57f);
+    m.st = dark;
+    for (float y : {1.37f, 1.97f})
+      m.box({1.83f, y, .844f}, {1.17f, .012f, .025f});
+    m.box({4.57f, 3.64f, .41f}, {.92f, .113f, .57f});
+    m.box({4.57f, 1.85f, .04f}, {.623f, 1.35f, .063f});
+    pane(4.04f, 5.1f, .73f, 3.1f, .115f);
+    frame(4.04f, 5.1f, .73f, 3.1f, .154f, 1, 2.53f);
+    m.box({4.92f, 1.43f, .222f}, {.027f, .19f, .052f});
+    if (!fine) return;
+    m.st = stone;
+    for (int i = 0; i < 2; ++i) {
+      const vec3 a{3.55f, -.58f, i * .59f}, b{w, .54f - .16f * i, (i + 1) * .59f};
+      m.bbox(a, b);
+      hold(m, a, b, SF_CONCRETE, false);
+    }
+    m.st = S(0x303236, M_PLAIN, .83f);
+    for (int i = 1; i < 25; ++i)
+      m.box({.13f + .136f * i, 1.96f, .787f}, {.007f, 1.81f, .008f});
+    m.st = stone;
+    const auto point = [&](float x, int j) {
+      const float z = lerp(1.57f, 6.26f, (float)j / 5);
+      return vec3{x, gTown.lift(xform(m.X, {x, 0, z})) - base + .04f, z};
+    };
+    const float edge[] = {0, 1.18f, 2.36f, 3.55f, w};
+    Rng rng(757);
+    for (int i = 0; i < 4; ++i) {
+      const float a = edge[i], b = edge[i + 1];
+      for (int j = 0; j < 5; ++j)
+        m.quad(point(a, j), point(a, j + 1), point(b, j + 1), point(b, j));
+      if (i == 3) {
+        m.quad({a, .222f, 1.16f}, point(a, 0), point(b, 0), {b, .222f, 1.16f});
+      } else {
+        for (float x : {a + .22f, a + .58f, a + .98f})
+          leaves(m, {x, gTown.lift(xform(m.X, {x, 0, 1.19f})) - base, 1.19f}, rng.r(.39f, .51f), false, rng);
+      }
+    }
+    shopName(m, "757", 0, 5.394f, 1.88f, .034f, .283f, .11f, 0x292729, 0, false);
+    // Barber pole with helical bands and a small globe.
+    const vec3 pole{.386f, 2.05f, .994f};
+    auto stripe = [&](int i, int j) {
+      const float a = TAU * (i / 16.f - j / 16.f);
+      return pole + vec3{.074f * sinf(a), j * .0255f, .074f * cosf(a)};
+    };
+    for (int j = 0; j < 32; ++j)
+      for (int i = 0; i < 16; ++i) {
+        m.st = (i / 4) % 2 ? pale : S(i < 8 ? 0x344c70 : 0x99392c, M_PLAIN, .51f);
+        m.quad(stripe(i, j), stripe(i + 1, j), stripe(i + 1, j + 1), stripe(i, j + 1));
+      }
+    m.st = dark;
+    for (float y : {2.04f, 2.87f}) {
+      m.box({pole.x, y, .89f}, {.047f, .03f, .1f});
+      m.cyl({pole.x, y - .04f, pole.z}, {pole.x, y + .04f, pole.z}, .094f, .094f, 12);
+    }
+    m.st = pale;
+    for (int i = 0; i < 6; ++i) {
+      const float a = PI * i / 6, b = PI * (i + 1) / 6;
+      m.cyl({pole.x, 2.977f - .077f * cosf(a), pole.z}, {pole.x, 2.977f - .077f * cosf(b), pole.z},
+            .078f * fabsf(sinf(a)), .078f * fabsf(sinf(b)), 12);
+    }
+  }
+  // Savoy Street. Both sectional doors sit behind a continuous sunshade.
+  void savoyHall(MB &m, float w, float H, float base, bool fine) {
+    const Finish frame = S(0xb4b7b5, M_METAL, .43f), steel = S(0x485057, M_METAL, .51f);
+    m.st = S(0xc8c3b8, M_STONE, .81f);
+    flatWall(m, 0, w, -.6f, H);
+    const float c = w * .5f;
+    m.bbox({.4f, -.38f, 0}, {w - .4f, H, .55f});
+    glassWall(m, .48f, w - .48f, .02f, H, .57f, 1, 0, H, 11);
+    m.st = steel;
+    for (float dx : {-5.f, -4.45f, -.55f, .55f, 4.45f, 5.f})
+      m.box({c + dx, H * .5f, .605f}, {.055f, H * .5f, .053f});
+    m.box({c, H - .13f, .46f}, {c - .27f, .13f, .35f});
+    for (int i = 0; i < 5; ++i) {
+      m.st = i == 0 ? steel : frame;
+      m.box({c, 4.48f + .307f * i, .756f}, {c - .37f, .034f, .153f});
+    }
+    m.st = frame;
+    for (float x : {c - 2.45f, c + 2.45f}) {
+      for (int i = -2; i <= 2; ++i)
+        m.box({x + .953f * i, 2.24f, .619f}, {.035f, 2.24f, .042f});
+      for (int j = 0; j <= 7; ++j)
+        m.box({x, j * .62f + .084f, .626f}, {1.93f, .046f, .047f});
+    }
+    if (!fine) return;
+    // The entrance walk and asphalt run out to the sidewalk on Savoy.
+    auto surface = [&](float a, float b, float start, float end, int nx, int nz) {
+      const auto at = [&](int i, int j) {
+        const float x = lerp(a, b, (float)i / nx), z = lerp(start, end, (float)j / nz);
+        return vec3{x, gTown.lift(xform(m.X, {x, 0, z})) - base + .048f, z};
+      };
+      for (int i = 0; i < nx; ++i)
+        for (int j = 0; j < nz; ++j)
+          m.quad(at(i, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j));
+    };
+    m.st = S(0x555358, M_ASPHALT, .92f);
+    surface(0, w + .72f, .15f, 34.55f, 7, 22);
+    m.st = S(0xbcb9b2, M_STONE, .88f);
+    surface(-8.1f, 0, 1.19f, 12.66f, 5, 8);
+    surface(-2.13f, 0, 12.66f, 34.55f, 1, 14);
+    m.st = steel;
+    for (float z : {3.16f, 4.93f, 6.7f, 8.47f}) {
+      const vec3 p{-2.34f, gTown.lift(xform(m.X, {-2.34f, 0, z})) - base, z};
+      m.cyl(p, p + vec3{0, .99f, 0}, .076f, .076f, 10);
+      const vec3 q = xform(m.X, p);
+      solid(SOL_CYL, {q.x, 0, q.z}, {.085f, 0, .085f}, 0, q.y, q.y + .99f, q.y + .99f, SF_METAL, true);
+    }
+  }
+  void savoyWing(MB &m, float w, float H, bool left, bool fine) {
+    const Finish trim = S(0xbec2bd, M_METAL, .51f);
+    m.st = S(0xc9c2b5, M_BRICK, .89f, 0, 1);
+    flatWall(m, 0, w, -.55f, H);
+    auto window = [&](float a, float b, int n, bool door) {
+      const float y = door ? .03f : .16f;
+      libraryPane(m, a, b, y, H - .12f, .058f, (a + b) * .5f, 0);
+      m.st = trim;
+      for (int i = 0; i <= n; ++i)
+        m.box({lerp(a, b, (float)i / n), H * .5f, .091f}, {.038f, H * .5f, .044f});
+      for (float h : {y, 2.36f, H - .11f})
+        m.box({(a + b) * .5f, h, .098f}, {(b - a) * .5f, .048f, .043f});
+      if (!door) {
+        m.st = S(0x95acaa, M_METAL, .48f);
+        m.box({(a + b) * .5f, .42f, .072f}, {.5f * (b - a), .34f, .016f});
+      }
+    };
+    if (left) {
+      window(.48f, 4.07f, 4, false);
+      window(w - 1.88f, w - .22f, 2, true);
+      m.st = S(0x824223, M_WOOD, .76f);
+      m.bbox({4.1f, -.28f, .094f}, {w - 1.92f, H, .19f});
+      if (!fine) return;
+      m.st = S(0x492b20, M_WOOD, .8f);
+      for (int i = 1; i < 21; ++i)
+        m.box({w * .5f + 1.09f, i * .16f, .194f}, {(w - 6.02f) * .5f, .006f, .006f});
+      m.st = trim;
+      m.box({w - 1.16f, 1.1f, .19f}, {.024f, .23f, .059f});
+    } else window(w - 3.06f, w - .68f, 3, false);
+  }
+  // The Bungalow, Waterloo Street. The cedar screen around the patio
+  // stops at the stairs. The dining room is one short flight above grade.
+  void bungalowWall(MB &m, float w, float H, float base, int edge, bool fine) {
+    const Finish cedar = S(0x975933, M_WOOD, .77f), stain = S(0x502f21, M_WOOD, .78f),
+                 iron = S(0x302928, M_METAL, .56f), slate = S(0x343943, M_ROOF, .89f);
+    const float eave = 3.65f, deck = .68f;
+    m.st = cedar;
+    flatWall(m, 0, w, -.48f, H);
+    m.st = S(0x746153, M_STONE, .85f);
+    flatWall(m, 0, w, -.51f, 1.28f, .018f);
+    m.st = stain;
+    m.bbox({-.68f, eave - .16f, -.02f}, {w + .68f, eave, .68f});
+    // Fold each course around the hip. The roof projects above the door.
+    auto slope = [&](float a, float b, float reach) {
+      const int n = fine ? 8 : 1;
+      for (int i = 0; i < n; ++i) {
+        const float l = (float)i / n, u = (i + 1.f) / n;
+        const auto p = [&](float x, float side, float f) {
+          const float z = .68f * (1 - f) + .04f;
+          return vec3{x + side * z, lerp(eave, H + .08f, f), z + reach};
+        };
+        m.st = slate;
+        const vec3 A = p(a, -1, l), B = p(b, 1, l);
+        m.quad(A, B, p(b, 1, u), p(a, -1, u));
+        if (fine) {
+          m.st = S(0x20232a, M_METAL, .77f);
+          m.quad(A, B, B + vec3{0, .025f, .033f}, A + vec3{0, .025f, .033f});
+        }
+      }
+    };
+    slope(0, w, 0);
+    m.st = iron;
+    m.box({w * .5f, H + .075f, .023f}, {w * .5f + .064f, .079f, .064f});
+    if (edge != 3 && edge != 0) return;
+    const auto panes = [&](float a, float b, float y, int count) {
+      const float u = (56 + 6) * 25.2f + 3.f;
+      m.st = S(0xffffff, M_SHOPWIN, .1f);
+      m.quadUV({a, y, .064f}, {b, y, .064f}, {b, 3.24f, .064f}, {a, 3.24f, .064f},
+               {u + a, y - deck, u + b, 3.24f - deck});
+      m.st = stain;
+      for (int i = 0; i <= count; ++i)
+        m.box({lerp(a, b, (float)i / count), (3.24f + y) * .5f, .093f}, {.042f, (3.32f - y) * .5f, .053f});
+      for (float t : {y, 3.24f}) m.box({(a + b) * .5f, t, .103f}, {(b - a) * .5f, .062f, .083f});
+      if (fine && count > 1) {
+        m.st = S(0x855637, M_WOOD, .72f);
+        for (int j = 0; j < 16; ++j)
+          m.box({(a + b) * .5f, 1.43f + j * .112f, .076f}, {(b - a) * .5f, .009f, .007f});
+      }
+    };
+    if (edge == 0) {
+      panes(1.4f, w - 2.1f, 1.35f, 8);
+      return;
+    }
+    const float c = 5.4f;
+    panes(.82f, 3.45f, 1.35f, 3);
+    panes(c - .59f, c + .59f, deck, 1);
+    panes(6.24f, w - 1.38f, 1.35f, 10);
+    slope(c - 1.06f, c + 1.06f, .91f);
+    m.st = stain;
+    m.box({c, 3.56f, 1.09f}, {1.76f, .091f, .54f});
+    for (float s : {-1.f, 1.f}) {
+      const float x = c + 1.1f * s;
+      m.st = slate;
+      m.quad({x + .68f * s, eave, .69f}, {x + .68f * s, eave, 1.63f}, {x, H + .08f, .95f}, {x, H + .08f, .03f});
+    }
+    auto block = [&](vec3 lo, vec3 hi, Finish f) {
+      m.st = f;
+      m.bbox(lo, hi);
+      if (fine) hold(m, lo, hi, SF_WOOD, false);
+    };
+    block({.12f, -.46f, .02f}, {w - .12f, deck, 3.4f}, stain);
+    for (int i = 0; i < 9; ++i) {  // down to the walk, which lies lower than the house: three of them ended knee high above it
+      const float z = 3.4f + .34f * i, top = deck - .17f * (i + 1);
+      block({c - 1.05f, std::min(-.38f, top - .4f), z}, {c + 1.05f, top, z + .34f}, cedar);
+      if (i > 1 && top < gTown.lift(xform(m.X, {c, 0, z + .7f})) - base + .19f) break;
+    }
+    Rng rng(910);
+    for (float s : {-1.f, 1.f}) {
+      const float a = s < 0 ? .12f : c + 1.05f, b = s < 0 ? c - 1.05f : w - .12f;
+      block({a, -.36f, 3.22f}, {b, 1.65f, 3.42f}, cedar);
+      const float x = s < 0 ? a : b - .17f;
+      block({x, -.37f, 0}, {x + .17f, 1.65f, 3.24f}, cedar);
+      m.st = stain;
+      m.box({(a + b) * .5f, 1.66f, 3.3f}, {(b - a) * .5f, .047f, .144f});
+      if (!fine) continue;
+      for (int i = 1; i < 9; ++i)
+        m.box({(a + b) * .5f, .18f * i, 3.43f}, {(b - a) * .5f, .011f, .018f});
+      const float railX = c + s;
+      m.st = iron;
+      for (int i = 0; i <= 5; ++i)
+        m.box({railX, 1.12f - i * .123f, 3.27f + .23f * i}, {.027f, .49f, .027f});
+      strut(m, {railX, 1.62f, 3.19f}, {railX, .98f, 4.48f}, .042f, .042f);
+      for (float xx = a + .32f; xx < b; xx += .48f)
+        leaves(m, {xx, .02f, rng.r(3.72f, 4.16f)}, rng.r(.45f, .83f), true, rng);
+    }
+    if (!fine) return;
+    m.st = stain;
+    m.box({c, .87f, .129f}, {.59f, .19f, .043f});
+    m.box({c, 2.96f, .129f}, {.59f, .052f, .043f});
+    m.st = iron;
+    m.box({c + .45f, 1.76f, .181f}, {.026f, .18f, .035f});
+    m.st = S(0xffd098, M_GLOW, .55f, .48f);
+    for (float x : {c - .97f, c + .97f}) m.box({x, 3.455f, 1.21f}, {.108f, .022f, .108f});
+    for (float x : {3.99f, w - .83f}) m.box({x, 2.67f, .12f}, {.094f, .154f, .092f});
+    for (float x : {1.85f, 7.9f, 11.4f, 14.78f}) {
+      m.st = iron;
+      m.cyl({x, deck, 1.92f}, {x, 3.19f, 1.92f}, .032f, .032f, 7);
+      m.st = stain;
+      m.cyl({x, 1.37f, 1.92f}, {x, 1.46f, 1.92f}, .66f, .66f, 10);
+      hold(m, {x - .52f, deck, 1.4f}, {x + .52f, 1.46f, 2.44f}, SF_WOOD);
+      m.st = S(0x19264a, M_CLOTH, .86f);
+      m.cyl({x, 2.75f, 1.92f}, {x, 3.24f, 1.92f}, 1.27f, .058f, 8);
+      m.cyl({x, 2.57f, 1.92f}, {x, 2.75f, 1.92f}, 1.27f, 1.27f, 8);
+    }
+  }
+  // Storybook Gardens. The gatehouse projects from the outer wall, with
+  // the wooden leaves under a shallow arch and a grille above them.
+  void storybookGate(MB &m, float base, bool fine) {
+    const float c = 6.8f;
+    const Finish wall = S(0xd8d6ce, M_PLAIN, .83f);
+    m.st = wall;
+    m.bbox({c - 3.65f, -.5f, -2.09f}, {c + 3.65f, 4.85f, .19f});
+    m.bbox({c - 1.43f, -.52f, -1.66f}, {c + 1.43f, 5.04f, .443f});
+    m.box({c, 4.77f, .209f}, {3.66f, .09f, .082f});
+    m.box({c, 4.98f, .45f}, {1.43f, .072f, .089f});
+    for (int i = -6; i <= 6; ++i) {
+      const bool centre = abs(i) < 3;
+      m.box({c + i * .553f, centre ? 5.165f : 4.97f, centre ? .285f : .042f}, {.137f, .14f, .15f});
+    }
+    if (fine) {
+      hold(m, {c - 3.65f, 0, 0}, {c + 3.65f, 4.85f, .19f}, SF_BRICK, false);
+      hold(m, {c - 1.43f, 0, .19f}, {c + 1.43f, 5.04f, .443f}, SF_BRICK, false);
+    }
+    const float sill = gTown.lift(xform(m.X, {c, 0, .56f})) - base;
+    const Finish timber = S(0xad5c37, M_WOOD, .71f);
+    m.st = S(0x282527, M_PLAIN, .89f);
+    auto top = [](float x) { return 3.17f - .52f * x * x; };
+    for (int i = 0; i < 16; ++i) {
+      const float x = (i - 8) * .127f, b = x + .127f;
+      m.quad({c + x, sill - .18f, .45f}, {c + b, sill - .18f, .45f},
+             {c + b, top(b), .45f}, {c + x, top(x), .45f});
+    }
+    m.st = timber;
+    for (float s : {-1.f, 1.f})
+      m.box({c + s * .482f, (2.29f + sill) * .5f, .47f}, {.472f, (2.48f - sill) * .5f, .016f});
+    if (!fine) return;
+    m.box({c, 2.48f, .484f}, {.966f, .052f, .022f});
+    for (int j = -5; j <= 5; ++j) {
+      const float x = j * .174f, y = top(x) - .039f;
+      m.box({c + x, (y + 2.53f) * .5f, .48f}, {.025f, (y - 2.53f) * .5f, .013f});
+    }
+    for (int j = 0; j < 3; ++j)
+      m.box({c, 2.65f + j * .169f, .48f}, {.942f - j * .199f, .018f, .012f});
+    m.st = S(0x402b24, M_METAL, .61f);
+    for (float s : {-1.f, 1.f})
+      m.box({c + s * .081f, sill + 1.19f, .507f}, {.023f, .135f, .035f});
+    m.st = S(0xc5a996, M_SIDEWALK, .92f);
+    const auto at = [&](float side, int j) {
+      const float x = c - .046f * j + side * (1.13f + j * .035f), z = .41f + j * .61f;
+      return vec3{x, gTown.lift(xform(m.X, {x, 0, z})) - base + .041f, z};
+    };
+    for (int j = 0; j < 12; ++j)
+      m.quad(at(-1, j), at(-1, j + 1), at(1, j + 1), at(1, j));
+    Rng rng(471);
+    for (float side : {-1.f, 1.f})
+      for (int i = 0; i < 15; ++i) {
+        const float x = c - .42f + side * (1.98f + i * .28f), z = rng.r(1.32f, 2.52f);
+        const float y = gTown.lift(xform(m.X, {x, 0, z})) - base;
+        leaves(m, {x, y + .39f, z}, .61f, true, rng);
+        leaves(m, {x, y + .06f, z + 1.56f}, .44f, true, rng);
+      }
+  }
+  // Adelaide Street Wells. Four blue covers stand either side of a single
+  // panelled door. The lettering on the concrete belongs to the board.
+  void wellsFront(MB &m, float w, float H, bool fine) {
+    const float c = w * .5f;
+    const Finish cement = S(0xb4ab98, M_STONE, .86f), edge = S(0xc3bba8, M_STONE, .85f);
+    m.st = cement;
+    m.bbox({0, -.46f, -.01f}, {w, H, .16f});
+    m.box({c, 1.76f, .195f}, {1.47f, 1.8f, .074f});
+    m.st = edge;
+    m.box({c, .12f, .17f}, {c + .048f, .32f, .096f});
+    m.box({c, H - .24f, .16f}, {c, .155f, .059f});
+    m.box({c, H, .13f}, {c + .023f, .044f, .134f});
+    if (fine) {
+      m.st = S(0x92897a, M_PLAIN, .8f);
+      for (int i = 1; i < 44; ++i)
+        m.box({w * i / 44, H - .24f, .218f}, {.005f, .15f, .006f});
+    }
+    for (float side : {-1.f, 1.f}) {
+      const float x = c + side * 1.21f;
+      m.st = cement;
+      m.box({x, 1.81f, .291f}, {.236f, 1.81f, .093f});
+      m.box({x, 1.77f, .387f}, {.17f, 1.77f, .048f});
+      m.st = edge;
+      m.box({c + side * .644f, 1.62f, .295f}, {.073f, 1.085f, .061f});
+      if (fine) disc(m, x, 2.66f, .065f, .442f, S(0x5c5b55, M_METAL, .5f), 12);
+      for (int i = 0; i < 2; ++i) {
+        const float u = c + side * (2.2f + 1.72f * i);
+        m.st = S(0x4e5456, M_METAL, .54f);
+        m.box({u, 1.88f, .24f}, {.708f, 1.466f, .055f});
+        m.st = S(0x94acc1, M_METAL, .61f);
+        m.box({u, 1.88f, .293f}, {.686f, 1.445f, .022f});
+        if (!fine) continue;
+        for (int j = -2; j <= 2; ++j)
+          m.box({u + .246f * j, 1.88f, .317f}, {.013f, 1.434f, .014f});
+        if (i) {
+          m.st = S(0x737675, M_METAL, .62f);
+          m.box({u, 2.76f, .342f}, {.108f, .105f, .028f});
+          m.st = S(0xd4cfc4, M_METAL, .55f);
+          for (int j = -2; j <= 2; ++j)
+            m.box({u, 2.76f + j * .04f, .374f}, {.107f, .011f, .019f});
+        }
+      }
+    }
+    m.st = edge;
+    m.box({c, 2.68f, .295f}, {.718f, .068f, .061f});
+    m.st = S(0x585044, M_PLAIN, .76f);
+    m.box({c, 1.58f, .277f}, {.57f, 1.032f, .023f});
+    m.st = S(0xe0d6b4, M_PLAIN, .76f);
+    m.box({c, 1.548f, .303f}, {.526f, .996f, .014f});
+    if (fine) {
+      m.st = S(0xcfc39f, M_PLAIN, .75f);
+      m.box({c, 1.574f, .32f}, {.387f, .794f, .012f});
+      m.st = S(0xe3dbbd, M_PLAIN, .73f);
+      m.box({c, 1.574f, .332f}, {.349f, .753f, .012f});
+      m.st = S(0x484339, M_METAL, .51f);
+      m.box({c - .468f, 1.53f, .348f}, {.022f, .116f, .035f});
+    }
+    m.st = edge;
+    for (int j = 0; j < 4; ++j) {
+      const float z = .29f + j * .318f, y = .55f - .14f * j;
+      m.bbox({c - 1.075f, -.32f, z}, {c + 1.075f, y, z + .318f}, 4);
+      if (fine) lumpSolid(m.X, {c - 1.075f, -.32f, z}, {c + 1.075f, y, z + .318f}, SF_CONCRETE);
+      for (float side : {-1.f, 1.f}) {
+        const float x = c + side * 1.15f;
+        m.bbox({x - .076f, -.33f, z}, {x + .076f, y + .17f, z + .318f}, 4);
+      }
+    }
+  }
+  // Florence Street. A paved apron joins both banks of three overhead
+  // doors. The small public entrance projects between them.
+  void fireHallFront(MB &m, const TownLook &k, float w, float H, float base, bool fine) {
+    const Finish frame = S(0x878b8b, M_METAL, .51f);
+    const float c = w * .5f;
+    if (k.is("firehall", "wing")) {
+      // The low wing shares this plane with the six bays. Keep solid
+      // masonry between the doors and glaze only the ends of the wing.
+      m.st = S(0x74352d, M_BRICK, .86f);
+      flatWall(m, 0, w, -.42f, H, .036f);
+      m.st = S(0xb8b4ac, M_STONE, .9f);
+      flatWall(m, 0, w, -.42f, 1.82f, .053f);
+      // The west windows are already modelled as part of the tall hall.
+      {
+        const float x = 4.9f;
+        libraryPane(m, x - 2.4f, x + 2.4f, 1.82f, 3.66f, .077f, x, 0);
+        m.st = frame;
+        for (int i = -2; i <= 2; ++i)
+          m.box({x + i * 1.2f, 2.74f, .109f}, {.033f, .92f, .045f});
+        for (float y : {1.82f, 2.66f, 3.66f})
+          m.box({x, y, .109f}, {2.43f, .042f, .045f});
+      }
+    } else if (k.is("firehall", "bay")) {
+      m.st = S(0x323d43, M_PLAIN, .14f);
+      flatWall(m, 0, w, -.35f, H, .018f);
+      m.st = frame;
+      m.box({c, .09f, .047f}, {c, .39f, .048f});
+      for (int i = 0; i <= 4; ++i)
+        m.box({lerp(.044f, w - .044f, i * .25f), H * .5f, .059f}, {.044f, H * .5f, .048f});
+      for (int i = 0; i <= 6; ++i)
+        m.box({c, lerp(.48f, H - .05f, i / 6.f), .063f}, {c, .05f, .048f});
+    } else if (k.is("firehall", "entry")) {
+      m.st = S(0xbdbeba, M_METAL, .7f);
+      flatWall(m, 0, w, -.55f, H);
+      // Set the double doors and transom forward of the small central window.
+      m.box({c, 1.72f, .113f}, {1.78f, 1.81f, .176f});
+      libraryPane(m, c - 1.62f, c + 1.62f, 0, 3.33f, .3f, c, 0);
+      m.st = frame;
+      for (float x : {-1.62f, -1.05f, 0.f, 1.05f, 1.62f})
+        m.box({c + x, 1.67f, .339f}, {.047f, 1.67f, .042f});
+      for (float y : {.12f, 2.24f, 3.33f})
+        m.box({c, y, .339f}, {1.63f, .061f, .048f});
+      m.box({c, 2.48f, .51f}, {1.89f, .105f, .53f});
+      if (fine) for (float d : {-1.f, 1.f})
+        m.box({c + .17f * d, 1.13f, .422f}, {.025f, .24f, .055f});
+    } else if (fine) {
+      shopName(m, "1103", 0, 20.9f, 7.94f, .072f, 1.41f, .34f, 0xdfd3b6, 0, false);
+      const auto paving = [&](int i, int j) {
+        // Florence Street is slightly skew to the building. Follow the
+        // back of the kerb across the full width of the driveway.
+        const float x = 1.5f + i * 1.65f, z = lerp(.08f, 24.49f - .0144f * x, j / 18.f);
+        return vec3{x, gTown.lift(xform(m.X, {x, 0, z})) - base + .046f, z};
+      };
+      m.st = S(0x989590, M_STONE, .91f);
+      for (int i = 0; i < 24; ++i)
+        for (int j = 0; j < 18; ++j)
+          m.quad(paving(i, j), paving(i, j + 1), paving(i + 1, j + 1), paving(i + 1, j));
+    }
+  }
   void townVolume(const TownHouse &h, const TownLook &k, bool fine) {
     const unsigned wall = k.ink("wall", 0xb8b0a0), trim = k.ink("trim", wall);
     const float Y = CURB + h.y0, H = h.H - h.y0, G = h.y0 > 0 ? 0 : std::min(H, k.num("G", H > 12 && !k.is("facade", "gothic") ? 4.5f : 0)), peak = k.num("peak", 0), par = peak > 0 ? 0 : k.num("parapet", .9f);
@@ -555,7 +3001,218 @@
         const vec3 p = o + r * x + cross(r, vec3{0, 1, 0}) * (z + .15f);
         return std::min(0.f, gTown.lift(p) - h.base);
       };
-      if (entry) gableDoor(m, k, w, H, wall, h.seed + e, fine, sill(w * .5f, .37f));
+      if (k.has("mcintosh")) {
+        mcintoshWall(m, w, H, h.base, w > 3.5f && w < 4 && facesBearing(r, 192), fine);
+        return;
+      }
+      if (k.has("lodge") && facesBearing(r, 121) && w > 20 && h.y0 == 0) {
+        grosvenorFront(m, w, H, h.base, fine);
+        return;
+      }
+      if (k.has("clippers") && facesBearing(r, 70) && w > 5 && w < 6) {
+        clippersFront(m, w, H, h.base, fine);
+        return;
+      }
+      if (k.has("savoy") && h.y0 == 0 && facesBearing(r, 223)) {
+        if (H > 6 && w > 10) {
+          savoyHall(m, w, H, h.base, fine);
+          return;
+        }
+        if (w > 7 && w < 10) {
+          savoyWing(m, w, H, w > 8, fine);
+          return;
+        }
+      }
+      if (k.has("cedar")) {
+        bungalowWall(m, w, H, h.base, e, fine);
+        return;
+      }
+      if (k.has("castle") && facesBearing(r, 277) && w > 11 && w < 13) {
+        m.st = townMat(k, wall);
+        flatWall(m, 0, w, -.45f, H + par);
+        merlons(m, w, H + par, .32f);
+        storybookGate(m, h.base, fine);
+        return;
+      }
+      if (k.has("wells") && h.y0 == 0 && w > 9 && facesBearing(r, 255)) {
+        wellsFront(m, w, H, fine);
+        return;
+      }
+      if (k.has("firehall") && facesBearing(r, 340) && (!k.is("firehall", "wing") || w > 58)) {
+        fireHallFront(m, k, w, H, h.base, fine);
+        if (!k.is("firehall", "apron")) return;
+      }
+      if (k.has("pump")) {
+        pumpWall(m, k, w, H, r, fine, wall);
+        return;
+      }
+      if (k.has("stoney") && h.y0 == 0 && w < 4.3f && (facesBearing(r, 282) || facesBearing(r, 194))) {
+        if (k.is("stoney", "fold")) stoneyWindows(m, h, e, w, H, fine);
+        else {
+          m.st = townMat(k, wall);
+          flatWall(m, 0, w, -.4f, H, -.04f);
+        }
+        return;
+      }
+      if (k.has("alumni") && h.y0 > 0 && w > 14 && (facesBearing(r, 257) || facesBearing(r, 305))) {
+        // The ribs on the sloping red canopy project just past its fascia.
+        m.st = S(0x623e36, M_METAL, .66f);
+        flatWall(m, 0, w, 0, H);
+        m.st = S(0x392f2e, M_METAL, .56f);
+        m.box({w * .5f, .067f, .021f}, {w * .5f, .074f, .072f});
+        m.box({w * .5f, H - .032f, .022f}, {w * .5f, .059f, .097f});
+        for (int j = 0; j < 4; ++j) {
+          const float x = lerp(.18f, w - .18f, j / 3.f);
+          m.box({x, H + .104f, -2.63f}, {.098f, .14f, 2.82f});
+          m.box({x, H - .033f, .104f}, {.114f, .16f, .104f});
+        }
+        return;
+      }
+      if (k.has("alumni") && H > 10 && w > 7 && (facesBearing(r, 281) || facesBearing(r, 302))) {
+        alumniEntry(m, w, H, fine, facesBearing(r, 302));
+        return;
+      }
+      if (k.has("hoist")) {
+        hoistWall(m, w, H, fine);
+        return;
+      }
+      if (k.is("archaeology", "doors") && w > 4 && facesBearing(r, 353)) {
+        archaeologyEntry(m, w, H, h.base, fine);
+        return;
+      }
+      if (k.is("archaeology", "panels") && facesBearing(r, 353) && w > 6) {
+        const int count = std::max(1, (int)roundf(w / 2.51f));
+        m.st = S(0x393130, M_METAL, .65f);
+        flatWall(m, 0, w, 0, H, .014f);
+        m.st = S(0x594c45, M_METAL, .79f, 0, .25f);
+        for (int j = 0; j < count; ++j)
+          m.bbox({w * j / count + .018f, .012f, .02f}, {w * (j + 1) / count - .018f, H - .14f, .066f}, 16);
+        m.st = S(0x443a39, M_METAL, .56f);
+        m.box({w * .5f, H - .079f, .033f}, {w * .5f, .084f, .067f});
+      }
+      if (k.has("cronyn") && facesBearing(r, 356)) cronynEntry(m, w, H, par, fine);
+      if (k.is("citycentre", "office")) {
+        centreWall(m, w, H, h.floors, (h.seed + e) % 60);
+        return;
+      }
+      if (k.is("dominion", "wing") || (k.has("dominion") && w > 12 && facesBearing(r, 71))) {
+        dominionWall(m, k, w, H, fine);
+        return;
+      }
+      if (k.has("dufferin") && h.y0 <= 0 && H > 20 && w > 14 && facesBearing(r, 341)) {
+        dufferinWall(m, w, H, par, h.base, fine);
+        return;
+      }
+      if (k.has("baptist") && (h.y0 > 0 || facesBearing(r, 81))) {
+        baptistWall(m, k, w, H, fine);
+        return;
+      }
+      if (k.has("museum") && facesBearing(r, 71)) {
+        if (h.y0 <= 0 && w > 30) {
+          museumWall(m, w, H, H < 4, h.seed % 60, fine);
+          return;
+        }
+        if (w > 12 && (fabsf(h.y0 - 6.8f) < .02f || fabsf(h.y0 - 3.8f) < .02f))
+          galleryRoof(m, w, h.y0 < 4, fine);
+      }
+      if (k.has("cityhall")) {
+        cityHallWall(m, k, w, H, h.seed % 60, fine);
+        return;
+      }
+      if (k.has("aeolian") && H > 12) {
+        aeolianWall(m, w, H, k.is("aeolian", "tower"), facesBearing(r, 340), fine);
+        return;
+      }
+      if (k.has("remnant") && w > 2) {
+        congregationalTower(m, k, w, H, h.y0, fine);
+        return;
+      }
+      if (k.is("garage", "tires") && H > 4 && w > 8 && (facesBearing(r, 159) || facesBearing(r, 69))) {
+        tireShop(m, w, H, w > 24, facesBearing(r, 159), fine);
+        return;
+      }
+      if (front && k.is("library", "landon") && w > 12 && H > 4.3f) {
+        landonLibrary(m, w, H, fine);
+        return;
+      }
+      if (front && k.is("library", "central") && w > 24 && H > 12) {
+        centralLibrary(m, w, H, fine, h.seed);
+        return;
+      }
+      if (front && k.is("cinema", "hyland") && w > 20) {
+        hylandFront(m, w, H, fine);
+        return;
+      }
+      if (k.has("inn") && facesBearing(r, 338.5f) && w > (k.is("inn", "bay") ? 3.f : 14.f)) {
+        m.st = townMat(k, wall);
+        flatWall(m, 0, w, 0, H);
+        innWall(m, k, w, H, fine);
+        return;
+      }
+      if (k.is("facade", "belfry") && H > 20 && w > 6) {
+        // Middlesex College. Three tall openings under each dial, and
+        // the corner buttresses continue above the parapet as pinnacles.
+        const float x = w * .5f, y = H - f * .5f;
+        const Finish stone = townMat(k, wall), edge = S(0xb2a995, M_STONE, .84f, 0, .52f), shade = S(0x24272a, M_PLAIN, .91f);
+        m.st = stone;
+        flatWall(m, 0, w, 0, H);
+        for (float a : {1.28f, w - 1.28f}) {
+          m.st = stone;
+          m.bbox({a - .79f, 0, 0}, {a + .79f, H + .37f, .41f}, 16);
+          m.bbox({a - .98f, 0, 0}, {a + .98f, y - 5.42f, .73f}, 16);
+          m.st = edge;
+          for (float b : {y - 5.42f, y - 1.25f, H})
+            m.box({a, b, .23f}, {.86f, .095f, b < y - 5 ? .56f : .26f});
+        }
+        m.st = edge;
+        m.box({x, H + .36f, .02f}, {x + .13f, .12f, .22f});
+        const vec3 foot{.73f, H + .18f, -.73f};
+        pinnacle(m.X, foot, .69f, 5.9f, stone, edge);
+        if (fine) for (int j = 0; j < 5; ++j) {
+          const vec3 a = foot + vec3{0, 2 + .79f * j, 0};
+          const float r = .88f - .14f * j;
+          m.st = edge;
+          m.cyl(a, a + vec3{0, .16f, 0}, r, r, 8);
+        }
+        arch(m, x, y - 1.96f, 4.11f, 5.28f, .05f, edge);
+        arch(m, x, y - 1.96f, 3.65f, 4.88f, .09f, stone);
+        for (int j = -1; j <= 1; ++j) {
+          const float a = x + 1.14f * j;
+          arch(m, a, y - 8.62f, 1.09f, 6.99f, .12f, edge);
+          arch(m, a, y - 8.47f, .88f, 6.65f, .15f, shade);
+          if (fine) {
+            // Stone jambs return into the shadow inside the bells' openings.
+            m.st = edge;
+            for (float dx : {-.489f, .489f})
+              m.box({a + dx, y - 5.47f, .19f}, {.054f, 3.06f, .115f});
+            m.box({a, y - 8.57f, .22f}, {.58f, .105f, .15f});
+            m.st = S(0x555044, M_METAL, .6f);
+            for (float b : {y - 7.64f, y - 3.98f})
+              m.box({a, b, .17f}, {.44f, .042f, .025f});
+          }
+          m.st = shade;
+          flatWall(m, a - .44f, a + .44f, y - 13, y - 10, .05f);
+          if (fine) {
+            m.st = edge;
+            for (int l = 0; l < 12; ++l) flatWall(m, a - .44f, a + .44f, y - 13 + l * .25f, y - 12.93f + l * .25f, .08f);
+          }
+        }
+      } else if (k.has("college")) {
+        m.st = townMat(k, wall);
+        flatWall(m, 0, w, 0, H);
+        const bool east = facesBearing(r, 101);
+        collegeWall(m, w, H, k, east, fine);
+        if (east && (k.is("college", "tower") || (w > 10 && w < 11))) {
+          m.st = S(0xaca79c, M_STONE, .84f, 0, .62f);
+          const auto path = [&](int i, float dx) {
+            const float x = w * .5f + dx, z = 1.9f + 1.18f * i;
+            const vec3 p = o + r * x + cross(r, vec3{0, 1, 0}) * z;
+            return vec3{x, gTown.lift(p) - h.base + .045f, z};
+          };
+          for (int i = 0; i < 6; i++)
+            m.quad(path(i, -2.32f), path(i + 1, -2.32f), path(i + 1, 2.32f), path(i, 2.32f));
+        }
+      } else if (entry) gableDoor(m, k, w, H, wall, h.seed + e, fine, sill(w * .5f, .37f));
       else townSkin(m, w, bays ? H - 2 * f : H, G, bays ? floors - 2 : floors, k, wall, h.seed + e, fine, h.y0 <= 0 && h.kind != TB_STORE && door < 0, front);
       if (!entry && h.y0 <= 0 && k.has("plinth")) {
         const float z = std::max(out_(k), k.num("pd", 0)) + .08f;
@@ -563,19 +3220,38 @@
         m.bbox({-z, 0, 0}, {w + z, 1.04f, z}, 16);
         if (fine) m.bbox({-z, 1.04f, 0}, {w + z, 1.17f, z + .05f}, 16 | 8);
       }
-      if (const float dial = k.num("dial", 0); (entry || (front && !k.has("gabledoor"))) && dial > 0 && w > dial) {
-        const float x = w * .5f, y = entry ? H + par + dial * .35f : H - f * .5f, r = dial * .5f, z = std::max(out_(k), k.num("pd", 0)) + .06f;
+      if (const float dial = k.num("dial", 0); (entry || k.is("facade", "belfry") || (front && !k.has("gabledoor"))) && dial > 0 && w > dial) {
+        const float x = w * .5f, y = entry ? H + par + dial * .35f : H - f * .5f, r = dial * .5f, z = std::max(out_(k), k.num("pd", 0)) + (k.is("facade", "belfry") ? .19f : .06f);
+        if (k.has("roofsign")) {  // Market Tower at Richmond and Dundas
+          const float d = k.num("pd", .33f);
+          for (int i = 0; i < 3; ++i) {
+            const float y0 = H - f * i;
+            m.st = S(0xb6a88f, M_STONE, .85f, 0, .7f);
+            m.bbox({-d, y0 - .51f, 0}, {w + d, y0 + .58f, d + .05f}, 16);
+            m.st = S(0x847b6a, M_STONE, .8f);
+            m.bbox({-d - .12f, y0 + .45f, 0}, {w + d + .12f, y0 + .60f, d + .19f}, 16 | 8);
+          }
+          m.st = S(0x393934, M_METAL, .5f);
+          for (float u : {x - 1.65f, x + 1.65f}) m.box({u, H + .95f, z}, {.049f, .44f, .045f});
+          shopName(m, k.get("roofsign"), 10, x, H + 1.25f, z + .07f, w * .73f, 1.22f, 0x292932, 0, false);
+        }
         const Finish dark = S(0x262723, M_METAL, .5f);
         disc(m, x, y, r, z, dark, 24);
         disc(m, x, y, r * .93f, z + .04f, S(0xf4f0de, M_PLAIN, .55f, .12f), 24);
         m.st = dark;
         const vec3 c{x, y, z + .09f}, n{0, 0, 1};
-        if (fine) for (int j = 0; j < 12; j++) {
+        if (fine && k.has("lantern")) {
+          disc(m, x, y, .64f * r, z + .05f, dark, 32);
+          disc(m, x, y, .60f * r, z + .06f, S(0xe2dfd7, M_PLAIN, .55f), 32);
+          m.st = dark;
+          romanHours(m, c, .93f * r);
+        } else if (fine) for (int j = 0; j < 12; j++) {
           const vec3 d{r * cosf(j * TAU / 12), r * sinf(j * TAU / 12), 0};
           strip(m, c + d * .7f, c + d * .88f, n, r * (j % 3 ? .045f : .08f));
+          if (k.is("facade", "belfry")) strip(m, c + d * .44f, c + d * .7f, n, r * .019f);
         }
-        strip(m, c, c + vec3{.42f, .33f, 0} * r, n, r * .1f);
-        strip(m, c, c + vec3{-.72f, -.18f, 0} * r, n, r * .065f);
+        clockHands(m, c + n * .02f, r * .54f, r * .75f, r * .1f);
+        disc(m, x, y, .07f * r, c.z + .05f, dark, 10);
       }
       if (const float core = k.num("corewall", 0); front && core > 0 && w > core + 5) {
         m.st = townMat(k, wall);
@@ -641,7 +3317,7 @@
         if (entry || (front && k.has("gables")))
           parapetGables(m, k, w, H + par, trim, entry);
         else if (cr)
-          merlons(m, w, H + par);
+          merlons(m, w, H + par, k.has("castle") ? .32f : .9f);
         else
           m.bbox({0, H + par - .02f, -.34f}, {w, H + par + .08f, .06f}, 3);
         if (const float a = k.num("endcrest", 0); front && a > 1 && 2 * a < w)
@@ -655,27 +3331,23 @@
       }
     });
     townRoof(h, Y + H, S(k.ink("roofcol", 0x5e5a54), M_ROOF, .9f));
+    if (k.is("citycentre", "plant")) {
+      const TownBox q = townBox(h.p, 0);
+      MB m = mb();
+      m.X = mAt({q.c.x, Y + H, q.c.y}, 0);
+      m.st = S(0x545b5d, M_METAL, .45f);
+      m.cyl({0, 0, 0}, {0, 12, 0}, .22f, .074f, 6);
+      if (fine) for (float x : {-1.f, 1.f}) {
+        strut(m, {x * .62f, 0, 0}, {x * .18f, 9.5f, 0}, .069f, .043f);
+        strut(m, {x * 4.7f, 0, 0}, {0, 8.5f, 0}, .028f, .028f);
+        m.box({x * .87f, 6.24f + x * .54f, 0}, {.23f, .67f, .18f});
+      }
+    }
     if (const float mast = k.num("mast", 0); mast > 2) {
       const TownBox q = townBox(h.p, 0);
       MB m = mb();
-      m.X = mAt({q.c.x, Y + H, q.c.y}, -.42f);
-      m.st = S(0x838781, M_METAL, .42f);
-      m.cyl({0, 0, 0}, {0, mast, 0}, .09f, .05f, 6, false);
-      const auto edge = [&](float x) { return vec3{x, mast - .14f - .06f * x, .26f * sinf(3 * x)}; };
-      const vec3 v{0, 1.8f, 0};
-      for (int j = 0; j < 8; j++) {
-        const vec3 a = edge(j * .45f), b = edge((j + 1) * .45f);
-        m.st = S(j < 2 || j >= 6 ? 0xc02426 : 0xeeeae2, M_CLOTH, .85f);
-        m.quad(a - v, b - v, b, a), m.quad(b - v, a - v, a, b);
-        if (j == 3 || j == 4) {
-          m.st = S(0xc02426, M_CLOTH, .85f);
-          for (float s : {-.02f, .02f}) {
-            const vec3 c = edge(1.8f) - v * .5f + vec3{0, 0, s}, d = j == 3 ? a : b;
-            const vec3 tip = d - v * .5f + vec3{0, 0, s}, u{0, .62f, 0};
-            (s > 0) == (j == 3) ? m.quad(tip, c - u, c + u, tip) : m.quad(tip, c + u, c - u, tip);
-          }
-        }
-      }
+      m.X = mAt({q.c.x, Y + H, q.c.y}, k.is("dominion", "attic") ? 1.24f : -.42f);
+      roofFlag(m, mast);
     }
     const float hollow = open ? townOpen(h, from) : 0;
     if (fine) townSolid(h, h.y0 > 0 ? Y - .3f : hollow > 0 ? Y + hollow : 0, Y + H);
@@ -702,7 +3374,27 @@
       const vec3 t{q.c.x, Y + H + up, q.c.y};
       MB m = mb();
       m.st = S(k.ink("roofcol", 0x5e5a54), M_METAL, .6f, 0, .2f);
-      for (size_t i = 0; i < h.p.size(); i++) {
+      if (k.is("spire", "copper")) {
+        // A low octagonal lantern, then the narrower ribbed spire at Middlesex.
+        const float r = std::min(q.a, q.b) * .78f;
+        const vec3 base{q.c.x, Y + H, q.c.y}, shoulder = base + vec3{0, up * .25f, 0};
+        m.cyl(base, shoulder, r, r, 8);
+        m.cyl(shoulder, t, r, .062f, 8);
+        m.cyl(t, t + vec3{0, .91f, 0}, .077f, .041f, 6);
+        if (fine) {
+          m.st = S(0x303d3e, M_METAL, .62f);
+          for (int i = 0; i < 5; i++) {
+            const vec3 a = base + vec3{0, up * .055f * i, 0};
+            m.cyl(a, a + vec3{0, .19f, 0}, r + .033f, r + .033f, 8);
+          }
+          m.st = S(0x789184, M_METAL, .56f);
+          for (int i = 0; i < 8; i++) {
+            const vec3 d{r * cosf(i * TAU / 8), 0, r * sinf(i * TAU / 8)};
+            strut(m, base + d, shoulder + d, .13f, .13f);
+            strut(m, shoulder + d, t, .093f, .093f);
+          }
+        }
+      } else for (size_t i = 0; i < h.p.size(); i++) {
         const vec2 a = h.p[(i + 1) % h.p.size()], b = h.p[i];
         const vec3 u{a.x, Y + H + par, a.y}, v{b.x, Y + H + par, b.y};
         if (k.has("lantern")) {
@@ -735,15 +3427,218 @@
           b.bbox({r - .45f, -.1f, -r * .35f * 6 / n * 1.6f}, {r + .08f, .9f, r * .35f * 6 / n * 1.6f}, 4);
         }
       if (kind == 2) {
+        if (k.has("castle") && r > .55f) {
+          m.cyl(q - vec3{0, .54f, 0}, q - vec3{0, .43f, 0}, r, r * 1.16f, 18);
+          m.cyl(q - vec3{0, .43f, 0}, q, r * 1.16f, r * 1.16f, 18);
+        }
         m.st = S(k.ink("roofcol", 0x4a4e50), M_ROOF, .9f);
         m.cyl(q, q + vec3{0, r * 2.2f, 0}, r * 1.1f, .05f, 14, false);
       }
       if (fine && c[i + 3] < 3) solid(SOL_CYL, {p.x, 0, p.z}, {r, 0, r}, 0, 0, q.y, q.y, SF_BRICK);
     }
   }
+  // Talbot Street. Alternate red and buff bricks above the three lights
+  // and repeat the pattern over the porch and on the stair towers.
+  static void talbotArch(MB &m, float x, float y, float w, float high, float z, float rim, Finish stone, bool fine) {
+    const Finish red = S(0x833c29, M_BRICK, .91f), glass = S(0x303538, M_METAL, .38f);
+    arch(m, x, y - .1f, w + .21f, high + .24f, z, stone);
+    arch(m, x, y, w, high, z + .02f, glass);
+    const float spring = y + high - .87f * w, r = w + .1f;
+    const int n = fine ? 11 : 5;
+    for (int side : {-1, 1}) {
+      const auto at = [&](float radius, int i) {
+        const float a = acosf(w * .5f / radius) * i / n;
+        return vec3{x + side * (radius * cosf(a) - w * .5f), spring + radius * sinf(a), z + .04f};
+      };
+      for (int i = 0; i < n; ++i) {
+        m.st = i % 2 ? red : stone;
+        const int j = side > 0 ? i : i + 1;
+        m.quad(at(r, j), at(r + rim, j), at(r + rim, j + side), at(r, j + side));
+      }
+    }
+    if (!fine) return;
+    m.st = stone;
+    for (float h = y + .97f; h < spring; h += 1.14f)
+      flatWall(m, x - w * .5f, x + w * .5f, h, h + .035f, z + .05f);
+    m.box({x, y - .1f, z}, {w * .5f + .17f, .085f, .115f});
+  }
+  void talbotFront(MB &m, float b, float outer, float eave, float peak, Finish brick, Finish stone, Finish roof, bool fine) {
+    const Finish band = S(0x783728, M_BRICK, .88f), door = S(0x161a1d, M_WOOD, .78f);
+    m.st = band;
+    for (float y : {7.95f, 8.17f, 13.61f, 13.85f}) {
+      const float reach = b * clampf((peak - y - .1f) / (peak - eave), 0, 1);
+      flatWall(m, b - reach, b + reach, y, y + .093f, .035f);
+    }
+    for (float side : {-1.f, 1.f}) {
+      m.st = stone;
+      strip(m, {b - side * .078f, peak + .077f, .18f}, {b + side * (b + .25f), eave - .25f, .18f}, {0, 0, 1}, .31f);
+      for (float d : {3.f, 7.5f}) {
+        m.st = brick;
+        m.box({b + side * d, 8.f - (d > 7 ? 2.f : 0), .075f}, {.27f, d > 7 ? 6.f : 8.f, .12f});
+      }
+      const float x = b + side * 4.95f;
+      talbotArch(m, x, 9.42f, 1.29f, 5.5f, .09f, .31f, stone, fine);
+      if (fine) {
+        disc(m, x, 14.06f, .39f, .166f, stone);
+        disc(m, x, 14.06f, .31f, .18f, door);
+        talbotArch(m, x, .43f, .57f, 1.59f, .1f, .12f, stone, false);
+      }
+    }
+    talbotArch(m, b, 8.85f, 3.36f, 7.57f, .08f, .42f, stone, fine);
+    if (fine) {
+      // Three lancets below the circular light with a six-pointed star.
+      for (int i = -1; i <= 1; ++i) {
+        const float x = b + 1.1f * i;
+        arch(m, x, 8.92f, 1.17f, 4.9f, .16f, stone);
+        arch(m, x, 8.92f, 1.04f, 4.8f, .18f, S(0x424546, M_METAL, .34f));
+        m.st = stone;
+        for (float y : {9.68f, 10.84f, 12.02f, 12.65f}) flatWall(m, x - .52f, x + .52f, y, y + .048f, .19f);
+      }
+      disc(m, b, 14.8f, 1.16f, .21f, stone, 32);
+      disc(m, b, 14.8f, 1.085f, .225f, S(0x494847, M_METAL, .33f), 32);
+      const auto point = [&](int i) { return vec3{b + 1.08f * sinf(i * PI / 3), 14.8f + 1.08f * cosf(i * PI / 3), .243f}; };
+      m.st = stone;
+      for (int i = 0; i < 6; ++i) strip(m, point(i), point(i + 2), {0, 0, 1}, .058f);
+    }
+    // Projecting porch. The ordinary church door cut goes through this too.
+    m.st = brick;
+    m.bbox({b - 3.35f, 0, 0}, {b + 3.35f, 5.55f, .36f}, 16);
+    m.quad({b - 3.35f, 5.55f, .36f}, {b + 3.35f, 5.55f, .36f}, {b, 9.04f, .36f}, {b, 9.04f, .36f});
+    talbotArch(m, b, .36f, 4.03f, 6.48f, .39f, .38f, stone, fine);
+    m.st = door;
+    flatWall(m, b - 2, b + 2, .38f, 3.57f, .47f);
+    m.st = stone;
+    flatWall(m, b - 2.09f, b + 2.09f, 3.57f, 3.72f, .49f);
+    for (float d : {-1.f, 1.f}) {
+      m.st = stone;
+      strip(m, {b - d * .083f, 9.186f, .44f}, {b + d * 3.55f, 5.42f, .44f}, {0, 0, 1}, .34f);
+      const vec3 a{b, 9.15f, .43f}, v{b + d * 3.56f, 5.47f, .43f}, back{0, 0, -.5f};
+      m.st = roof;
+      if (d > 0) m.quad(a, v, v + back, a + back);
+      else m.quad(v, a, a + back, v + back);
+      if (fine) {
+        disc(m, b + d * .84f, 4.62f, .79f, .48f, stone);
+        disc(m, b + d * .84f, 4.62f, .71f, .49f, door);
+        for (int j = 0; j < 6; ++j)
+          disc(m, b + d * .84f + .42f * cosf(j * TAU / 6), 4.62f + .42f * sinf(j * TAU / 6), .18f, .505f, S(0x414748, M_METAL, .45f), 9);
+      }
+    }
+    // Chamfered corners return into the existing side walls.
+    for (float s : {-1.f, 1.f}) {
+      const float x = b + s * (b + outer) * .5f, span = (outer - b) * .5f;
+      if (span < 1.7f) continue;
+      const vec3 p[] = {{x - span, 0, .03f}, {x - span + 1.22f, 0, .53f}, {x + span - 1.22f, 0, .53f}, {x + span, 0, .03f},
+                        {x + span, 0, -3.14f}, {x - span, 0, -3.14f}, {x - span, 0, .03f}};
+      for (int j = 0; j < 6; ++j) {
+        const vec3 a = p[j], d = p[j + 1] - a;
+        const float w = len(d);
+        MB q = on(m.X, a, norm(cross(d, vec3{0, 1, 0})));
+        q.st = brick;
+        flatWall(q, 0, w, 0, 9.82f);
+        q.st = band;
+        for (float y : {5.26f, 5.47f}) flatWall(q, 0, w, y, y + .1f, .043f);
+        if (j < 3) talbotArch(q, w * .5f, 5.83f, j == 1 ? 1.19f : .64f, 3.26f, .075f, .19f, stone, fine);
+        if (j == 1) {
+          arch(q, w * .5f, 0, 1.91f, 3.63f, .09f, stone, false);
+          arch(q, w * .5f, 0, 1.68f, 3.4f, .115f, door, false);
+          q.st = stone;
+          flatWall(q, w * .5f - .83f, w * .5f + .83f, 2.36f, 2.48f, .14f);
+        }
+        q.st = stone;
+        q.box({w * .5f, 9.79f, .06f}, {w * .5f + .04f, .12f, .13f});
+        m.st = roof;
+        const auto cap = [&](vec3 v) { return vec3{lerp(v.x, x, .52f), 12.34f, lerp(v.z, -1.31f, .52f)}; };
+        const vec3 center{x, 12.34f, -1.31f};
+        m.quad(cap(a), cap(a + d), center, center);
+        const vec3 up{0, 9.86f, 0};
+        m.quad(a + up, a + d + up, cap(a + d), cap(a));
+      }
+      if (fine) lumpSolid(m.X, {x - span + .55f, 0, -.4f}, {x + span - .55f, 9.8f, .57f});
+    }
+  }
+  // Wellington at Grey. The three tall windows face Wellington and the
+  // entrance is under a flat canopy in the first bay on Grey.
+  static void wellingtonGable(MB &m, float b, float eave, float rise, Finish trim, bool fine) {
+    const Finish frame = S(0x413b34, M_METAL, .52f), teal = S(0x173334, M_METAL, .33f);
+    for (int i = -1; i <= 1; ++i) {
+      const float x = b + i * 2.48f, y = i ? 3.2f : 2.86f, w = i ? .91f : 1.93f, h = i ? 4.61f : 6.48f;
+      arch(m, x, y, w, h, .038f, frame);
+      arch(m, x, y + .06f, w - .14f, h - .18f, .057f, i ? teal : S(0x211e1f, M_METAL, .28f));
+      if (fine) {
+        m.st = frame;
+        flatWall(m, x - .48f, x + .48f, .34f, 2.03f, .042f);
+        m.st = teal;
+        flatWall(m, x - .4f, x + .4f, .42f, 1.95f, .062f);
+        m.st = frame;
+        for (float t = y + .73f; t < y + h - .85f * w; t += 1.66f)
+          flatWall(m, x - w * .5f, x + w * .5f, t, t + .07f, .082f);
+        m.st = trim;
+        m.box({x, y - .04f, .06f}, {w * .5f + .07f, .074f, .12f});
+        m.box({x, .32f, .06f}, {.52f, .065f, .104f});
+      }
+    }
+    const float top = eave + rise;
+    m.st = trim;
+    for (float s : {-1.f, 1.f}) {
+      strip(m, {b - .08f * s, top + .07f, .19f}, {b + (b + .4f) * s, eave - .4f * rise / b, .19f}, {0, 0, 1}, .34f);
+      m.box({b + (b - .21f) * s, eave * .5f, .065f}, {.195f, eave * .5f, .18f});
+    }
+    const float crossbar = top - 2.24f;
+    for (float s : {-1.f, 1.f}) {
+      const vec3 a{b, top, .11f}, p{b, crossbar, .11f}, q{b + s * 2.24f * b / rise, crossbar, .11f};
+      s > 0 ? m.quad(p, q, a, a) : m.quad(q, p, a, a);
+      strip(m, {b, crossbar, .17f}, {b + s * 1.04f * b / rise, top - 1.05f, .17f}, {0, 0, 1}, .085f);
+    }
+    m.box({b, crossbar, .12f}, {b * 2.2f / rise, .105f, .12f});
+    m.box({b, top - 1.51f, .13f}, {.113f, 1.34f, .13f});
+  }
+  void greyStreet(MB &m, float base, float w, int n, bool entry, Finish trim, bool fine) {
+    const Finish metal = S(0x332c26, M_METAL, .49f), glass = S(0x1d3239, M_METAL, .28f);
+    const float pitch = w / n;
+    for (int i = 0; i < n; ++i) {
+      const float x = pitch * (i + .5f);
+      if (!i && entry) {
+        m.st = metal;
+        flatWall(m, x - 2, x + 2, .24f, 4.08f, .045f);
+        m.st = glass;
+        for (float s : {-1.f, 1.f}) {
+          flatWall(m, x + s * 1.48f - .39f, x + s * 1.48f + .39f, .54f, 2.8f, .068f);
+          flatWall(m, x + s - .92f, x + s + .92f, 2.93f, 4.06f, .068f);
+        }
+        m.st = trim;
+        m.box({x, 4.21f, 1.04f}, {pitch * .5f + .09f, .23f, 1.15f});
+        if (fine) lumpSolid(m.X, {-.09f, 3.98f, 0}, {pitch + .09f, 4.44f, 2.19f});
+      } else {
+        m.st = metal;
+        flatWall(m, x - .72f, x + .72f, 2.56f, 4.98f, .045f);
+        m.st = glass;
+        flatWall(m, x - .63f, x + .63f, 2.65f, 4.89f, .062f);
+        m.st = trim;
+        flatWall(m, x - .71f, x + .71f, 3.12f, 3.19f, .083f);
+        m.box({x, 2.51f, .075f}, {.81f, .08f, .116f});
+      }
+    }
+    m.st = trim;
+    m.box({w * .5f, 5.52f, .145f}, {w * .5f + .16f, .138f, .24f});
+    if (entry && fine) {
+      // Paving down to Grey Street follows the slope of the lawn.
+      const auto walk = [&](int j, float offset) {
+        const float x = pitch * .5f + offset, z = 1.48f + .79f * j;
+        return vec3{x, gTown.lift(xform(m.X, {x, 0, z})) - base + .034f, z};
+      };
+      m.st = S(0xb4ac9e, M_STONE, .9f);
+      for (int j = 0; j < 8; ++j)
+        m.quad(walk(j, -1.51f), walk(j + 1, -1.51f), walk(j + 1, 1.51f), walk(j, 1.51f));
+      // Chimney at the back of the nave.
+      m.st = S(0x856248, M_BRICK, .9f);
+      m.box({w - 4, 7.4f, -1.42f}, {.37f, 2.05f, .39f});
+      m.st = trim;
+      m.box({w - 4, 9.42f, -1.42f}, {.45f, .12f, .46f});
+    }
+  }
   // church: aisles along the outline, a nave with a pitched roof through the middle.
   //   nave (half width) eave rise aisle (heights) tran tw (transept: how far forward of the middle, half width) apse roofcol tracery
-  //   tower front | right | left | twin | none, ts (half width) th (height) crown pin | spire | pyramid | battlement, sh (height of spire) crowncol clock rose fleche
+  //   tower front | right | left | twin | part (over the door) | none, ts (half width) th (height) crown pin | spire | pyramid | battlement, sh (height of spire) crowncol clock rose fleche
   //   paired: two lights per bay and a buttress between bays. slate: colour of the stripes across the roof
   void townChurch(const TownHouse &h, const TownLook &k, bool fine) {
     const Church C = churchPlan(h);
@@ -769,6 +3664,7 @@
       townWalls(h, [&](MB &m, float w, int, vec3, vec3) {
         m.st = W_;
         flatWall(m, 0, w, 0, aisle);
+        if (k.has("talbot") && C.local(xform(m.X, {w * .5f, 0, 0})).x > a - 1) return;
         const int n = (int)(w / 4.4f);
         for (int i = 0; i < n; i++) {
           const float x = (i + .5f) * w / n;
@@ -793,14 +3689,37 @@
         m.bbox({0, aisle - .35f, 0}, {w, aisle, .2f}, 16);
       });
       townRoof(h, CURB + aisle, roof);
-      float back = -a + 1 + C.apse;
-      if (C.apse > 0) {  // behind the crossing the walls are no wider than the nave: nothing for it to lie on
-        float wide = a;
-        for (vec2 q : h.p)
-          if (const vec2 l = C.local({q.x, 0, q.y}); fabsf(l.y) > b + .5f) wide = std::min(wide, l.x);
-        back = std::max(back, wide + .3f);
+      if (k.has("triplet") && T.b > b + 1.5f) {
+        // The lower roofs rise to the sides of the nave. On Hill Street
+        // the outline cuts in at the corner, so close the end under the roof.
+        const float width = T.b - b, high = eave - .68f, end = a - .12f;
+        for (int side : {-1, 1}) {
+          const float l = side < 0 ? -T.b : b, r = l + width;
+          lump(T.X, {-a, -.2f, l}, {end, aisle, r}, W_);
+          if (fine) lumpSolid(T.X, {-a, 0, l}, {end, aisle, r});
+          MB q = mb();
+          q.X = T.X;
+          q.st = roof;
+          const float y0 = side < 0 ? aisle : high, y1 = side < 0 ? high : aisle;
+          q.quad({-a, y0, l}, {-a, y1, r}, {end, y1, r}, {end, y0, l});
+          q.st = W_;
+          q.quad({end, aisle, r}, {end, aisle, l}, {end, y0, l}, {end, y1, r});
+          q.quad({-a, aisle, l}, {-a, aisle, r}, {-a, y1, r}, {-a, y0, l});
+          q = on(T.X, {end, 0, r}, {1, 0, 0});
+          q.st = trim;
+          strip(q, {0, y1, .12f}, {width, y0, .12f}, {0, 0, 1}, .18f);
+          lancet(q, width * .5f, 2.24f, .84f, 2.98f, trim, fine, bars);
+        }
+      } else if (!k.has("talbot")) {
+        float back = -a + 1 + C.apse;
+        if (C.apse > 0) {  // behind the crossing the walls are no wider than the nave: nothing for it to lie on
+          float wide = a;
+          for (vec2 q : h.p)
+            if (const vec2 l = C.local({q.x, 0, q.y}); fabsf(l.y) > b + .5f) wide = std::min(wide, l.x);
+          back = std::max(back, wide + .3f);
+        }
+        ridge(T.X, back, a - .4f, 0, std::min(T.b, b * 1.75f) - .3f, aisle, (eave - aisle) * 1.35f, roof, W_, .2f);  // what leans on the nave; its upper half is inside
       }
-      ridge(T.X, back, a - .4f, 0, std::min(T.b, b * 1.75f) - .3f, aisle, (eave - aisle) * 1.35f, roof, W_, .2f);  // what leans on the nave; its upper half is inside
     }
     const float nx0 = C.nx0, nx1 = C.nx1, base = whole ? 0 : aisle - .2f;
     auto portal = [&](MB &q, float x, float w, float y, bool shut) {
@@ -815,6 +3734,7 @@
       flatWall(m, 0, w, 0, eave);
       if (s < 2) return;
       const int n = Church::bays(w);
+      if (k.has("greyentry")) return greyStreet(m, h.base, w, n, s == 3, trim, fine);
       for (int i = 0; i < n; i++) {
         const float x = (i + .5f) * w / n;
         bool door = false;
@@ -902,20 +3822,107 @@
     // ---- the front
     const std::string &tw = C.tw, &crown = C.crown;
     const float ts = C.ts, th = C.th, sh = C.sh;
+    const bool basilica = tw == "twin" && k.has("rose") && crown == "pin";
     const Finish cc = S(k.ink("crowncol", 0x3f5a4c), M_METAL, .6f, 0, .25f);
     {
       MB m = on(T.X, {nx1, 0, b}, {1, 0, 0});
       const float c = b;
-      if (k.has("rose")) {
+      if (k.has("talbot")) {
+        talbotFront(m, b, std::min(T.b - .21f, b + 5.4f), eave, eave + rise, W_, trim, roof, fine);
+        if (fine) {
+          m.st = S(0xaaa398, M_STONE, .86f);
+          const auto walk = [&](int j, float offset) {
+            const float z = 1.36f + .75f * j;
+            const vec3 p = xform(m.X, {b + offset, 0, z});
+            return vec3{b + offset, gTown.lift(p) - h.base + .03f, z};
+          };
+          for (int j = 0; j < 5; ++j)
+            m.quad(walk(j, -1.55f), walk(j + 1, -1.55f), walk(j + 1, 1.55f), walk(j, 1.55f));
+        }
+      } else if (k.has("greyentry")) {
+        wellingtonGable(m, b, eave, rise, trim, fine);
+      } else if (k.has("triplet")) {  // Christ Church on Wellington
+        const float top = eave + rise;
+        const Finish edge = S(0x937e60, M_STONE, .9f, 0, .5f);
+        if (fine) {
+          // The short walk from the Wellington sidewalk to the steps.
+          m.st = S(0xada594, M_STONE, .87f, 0, .5f);
+          const auto walk = [&](int n, float dx) {
+            const float z = 1.25f + n * .88f;
+            const vec3 p = xform(m.X, {c + dx, 0, z});
+            return vec3{c + dx, gTown.lift(p) - h.base + .034f, z};
+          };
+          for (int j = 0; j < 12; ++j)
+            m.quad(walk(j, -1.35f), walk(j + 1, -1.35f), walk(j + 1, 1.35f), walk(j, 1.35f));
+        }
+        for (float x : {.25f, 2 * b - .25f}) {
+          m.st = W_;
+          m.bbox({x - .26f, 0, -.2f}, {x + .26f, eave + .08f, .19f}, 16);
+          m.st = trim;
+          for (float y : {1.f, eave})
+            m.box({x, y, .02f}, {.31f, .105f, .24f});
+        }
+        for (int i = -1; i <= 1; ++i)
+          lancet(m, c + i * 1.35f, 6.17f, .77f, i ? 2.82f : 3.38f, edge, fine, bars);
+        m.st = trim;
+        m.box({c, 5.89f, .125f}, {2.31f, .08f, .19f});
+        arch(m, c, 10.0f, 1.12f, 1.89f, .08f, edge);
+        arch(m, c, 10.18f, .65f, 1.44f, .13f, S(0x302a24, M_PLAIN, .91f));
+        if (fine) {
+          m.st = trim;
+          for (int j = 0; j < 9; j++) {
+            const float r = .31f - .05f * std::max(0, j - 5);
+            flatWall(m, c - r, c + r, 10.24f + j * .145f, 10.29f + j * .145f, .16f);
+          }
+        }
+        m.st = edge;
+        for (float d : {-1.f, 1.f}) strip(m, {c, top - .41f, .09f}, {c + d * (b - .34f), eave, .09f}, {0, 0, 1}, .23f);
+        m.st = S(0x395945, M_METAL, .74f);
+        m.box({c, top + .53f, 0}, {.055f, .72f, .055f});
+        m.box({c, top + .88f, 0}, {.38f, .05f, .056f});
+      } else if (basilica) {
+        // St Peter's, Dufferin Avenue. The rose fits above the porch
+        // between the inner buttresses, under three niches and the cross.
+        const float R = 3.01f, y = 13.33f;
+        arch(m, c, 9.44f, 7.85f, 9.26f, .035f, trim);
+        arch(m, c, 9.48f, 7.39f, 8.84f, .053f, W_);
+        rose(m, c, y, R, trim, fine);
+        if (fine) {
+          disc(m, c, y, .43f, .215f, trim, 12);
+          for (int j = 0; j < 12; j++) {
+            const float a = j * TAU / 12, x = c + cosf(a) * R * .79f, v = y + sinf(a) * R * .79f;
+            for (int i = 0; i < 4; i++) {
+              const float t = a + i * PI / 2;
+              disc(m, x + .19f * cosf(t), v + .19f * sinf(t), .26f, .228f, trim, 10);
+              disc(m, x + .19f * cosf(t), v + .19f * sinf(t), .187f, .244f, leaded(), 10);
+            }
+          }
+          for (int i = -1; i <= 1; i++) {
+            const float x = c + 1.17f * i, h = i ? 2.24f : 3.53f;
+            arch(m, x, 18.91f, 1.28f, h, .09f, trim);
+            arch(m, x, 19.07f, .78f, h - .54f, .14f, W_);
+          }
+          for (float dx : {-3.f, 3.f}) {
+            disc(m, c + dx, 10.27f, .47f, .18f, trim);
+            disc(m, c + dx, 10.27f, .25f, .21f, W_);
+          }
+        }
+        m.st = trim;
+        for (float y0 : {9.25f, 18.7f}) m.box({c, y0, .23f}, {4.67f, .14f, .31f});
+        m.st = S(0x8a7750, M_METAL, .54f);
+        const float top = eave + rise;
+        m.box({c, top + .48f, 0}, {.073f, .92f, .074f});
+        m.box({c, top + .91f, 0}, {.46f, .071f, .078f});
+      } else if (k.has("rose")) {
         rose(m, c, eave * .86f, b * .52f, trim, fine);
         arch(m, c, eave + rise * .42f, 1.9f, rise * .3f, .07f, trim);
-      } else if (tw != "front")
+      } else if (tw != "front" && tw != "part")
         lancet(m, c, eave * .55f, b * .62f, eave * .45f + rise * .5f, trim, fine, bars ? bars : 0xd8d4c8);
-      if (tw == "none" || tw == "right" || tw == "left" || tw == "twin" || tw == "steeple") {
-        portal(m, c, C.door[0].w, std::min(4.4f, eave * .6f), !open);
+      if (tw == "none" || tw == "part" || tw == "right" || tw == "left" || tw == "twin" || tw == "steeple") {
+        if (!k.has("talbot") && !k.has("greyentry")) portal(m, c, C.door[0].w, std::min(4.4f, eave * .6f), !open);
         if (tw == "twin") {
           m.st = W_;  // porch with its own little gable
-          const float y = eave * .52f;
+          const float y = basilica ? 5.32f : eave * .52f;
           const uint32_t v = m.vert({c - 3.6f, y - 1, .035f}, {0, 0, 1}, {0, 0});
           m.vert({c + 3.6f, y - 1, .035f}, {0, 0, 1}, {7, 0});
           m.vert({c, y + 3.4f, .035f}, {0, 0, 1}, {3.5f, 4});
@@ -934,29 +3941,137 @@
           q.st = W_;
           flatWall(q, 0, w, 0, th);
           const float bel = std::min(th * .28f, ts * 3.2f);  // belfry
-          if (ts > 2.2f)
+          if (k.has("metropolitan")) {
+            // Metropolitan United. Each side has a single arched louvre
+            // above three short lights and a narrow slit in the brickwork.
+            const float c = w * .5f, sill = th - 11.8f;
+            const Finish shade = S(0x281f20, M_PLAIN, .86f);
+            arch(q, c, sill, 3.98f, 9.91f, .06f, trim);
+            arch(q, c, sill, 3.38f, 9.51f, .14f, W_);
+            arch(q, c, sill, 2.86f, 9.18f, .21f, shade);
+            if (fine) {
+              q.st = S(0x978775, M_WOOD, .77f);
+              for (float y = .68f; y < 9; y += .238f) {
+                const float d = std::max(0.f, y - 6.68f);
+                const float r = sqrtf(2.86f * 2.86f - d * d) - 1.47f;
+                flatWall(q, c - r, c + r, sill + y, sill + y + .118f, .24f);
+              }
+              for (int j = -5; j <= 5; ++j) {
+                const float x = c + j * .62f;
+                arch(q, x, th - 1.27f, .57f, .77f, .12f, trim);
+                arch(q, x, th - 1.28f, .36f, .58f, .15f, shade);
+              }
+            }
+            q.st = S(0x423838, M_STONE, .8f);
+            for (float y : {6.3f, sill - 4.67f, sill - .33f, th - .31f})
+              q.box({c, y, .1f}, {c + .13f, .155f, .26f});
+            for (int i = -1; i <= 1; ++i) {
+              arch(q, c + i * 1.5f, sill - 4.55f, .76f, 2.16f, .14f, shade);
+              lancet(q, c + i * 1.67f, 6.65f, .72f, 3.85f, trim, fine);
+            }
+            arch(q, c, 12.04f, .37f, 3.01f, .14f, shade);
+            if (!s || s == 3) portal(q, c, C.door[0].w, 4, true);
+            return;
+          }
+          if (k.has("clock")) {  // St Paul's, one louvred opening above each dial
+            const float x = w * .5f, base = th - bel - ts * .35f, width = ts * .74f;
+            const Finish pale = S(bars ? bars : trimc, M_STONE, .8f);
+            const Finish shadow = S(0x272526, M_PLAIN, .8f);
+            if (fine) {
+              // Closely spaced brick ribs rise behind the hood of the belfry.
+              for (int i = -4; i <= 4; i++) {
+                const float a = x + i * ts * .165f;
+                arch(q, a, base, ts * .15f, bel + .78f, .045f, S(0x603b32, M_BRICK, .87f));
+                q.st = W_;
+                q.box({a - ts * .08f, base + bel * .51f, .05f}, {.055f, bel * .51f, .08f});
+              }
+            }
+            arch(q, x, base - .12f, width + .78f, bel + .48f, .15f, shadow);
+            arch(q, x, base, width + .54f, bel + .25f, .17f, W_);
+            arch(q, x, base, width, bel, .19f, pale);
+            for (float d : {-.22f, .22f})
+              arch(q, x + width * d, base, width * .37f, bel - width * .52f, .21f, shadow);
+            if (fine) {
+              q.st = pale;
+              for (float v = base + .14f; v < base + bel - width * .81f; v += .31f)
+                flatWall(q, x - width * .43f, x + width * .43f, v, v + .072f, .24f);
+              for (float d : {-.25f, 0.f, .25f}) {
+                const float a = x + d * width, b = base + bel - width * (.28f + fabsf(d));
+                disc(q, a, b, .27f, .23f, shadow, 8);
+              }
+            }
+            const float y = th - bel - ts * 1.25f;
+            q.st = trim;
+            q.bbox({0, y - ts * .57f, 0}, {w, y - ts * .57f + .14f, .2f}, 16);
+            q.box({x, base - .08f, .16f}, {width * .88f, .14f, .24f});
+            const Finish face = S(0xe8e8e0, M_PLAIN, .6f, .02f);
+            disc(q, x, y, ts * .44f, .08f, trim, 40);
+            disc(q, x, y, ts * .395f, .1f, shadow, 40);
+            disc(q, x, y, ts * .366f, .14f, face, 40);
+            disc(q, x, y, ts * .244f, .15f, shadow, 36);
+            disc(q, x, y, ts * .23f, .16f, face, 36);
+            q.st = shadow;
+            if (fine) romanHours(q, {x, y, .185f}, ts * .366f);
+            clockHands(q, {x, y, .22f}, ts * .2f, ts * .27f, .115f);
+            disc(q, x, y, .105f, .25f, shadow, 10);
+          } else if (ts > 2.2f)
             for (float d : {-.24f, .24f}) {
               arch(q, w * (.5f + d), th - bel - ts * .35f, ts * .62f, bel, .07f, trim);
               arch(q, w * (.5f + d), th - bel - ts * .25f, ts * .42f, bel - .4f, .14f, S(0x1c1a1a, M_PLAIN, .9f));
             }
           else
             lancet(q, w * .5f, th - bel - ts * .3f, ts * .7f, bel, trim, fine);
-          if (k.has("clock")) {
-            disc(q, w * .5f, th - bel - ts * 1.25f, ts * .5f, .1f, S(trimc, M_STONE, .8f), 18);
-            disc(q, w * .5f, th - bel - ts * 1.25f, ts * .4f, .16f, S(0xe8e8e0, M_PLAIN, .6f, .02f), 18);
-            q.st = S(0x18181a, M_PLAIN, .5f);
-            const float y = th - bel - ts * 1.25f;
-            q.bbox({w * .5f - .05f, y, .2f}, {w * .5f + .05f, y + ts * .32f, .24f}, 16);
-            q.bbox({w * .5f, y - .04f, .2f}, {w * .5f + ts * .24f, y + .04f, .24f}, 16);
+          if (fine && tw == "twin" && k.has("rose")) {
+            const float sill = th - bel - ts * .25f;
+            q.st = S(0x666562, M_METAL, .68f);
+            for (float d : {.26f, .74f})
+              for (float y = sill + .35f; y < sill + bel - 2.1f; y += .49f)
+                flatWall(q, w * d - .2f * ts, w * d + .2f * ts, y, y + .12f, .17f);
+            for (int i = -2; i <= 2; i++) {
+              const float x = w * .5f + i * 1.23f;
+              arch(q, x, sill - 4.2f, 1.19f, 2.47f, .09f, trim);
+              arch(q, x, sill - 4.15f, .82f, 2.03f, .15f, W_);
+            }
+            q.st = trim;
+            for (float y : {sill - 4.48f, th * .26f})
+              q.bbox({-.17f, y, 0}, {w + .17f, y + .27f, .24f}, 16);
+            for (float d : {.28f, .72f})
+              disc(q, w * d, th * .21f, .42f, .12f, trim, 12);
           }
           if (s < 1) {
-            lancet(q, w * .5f, th * .27f, ts * .75f, th * (k.has("clock") ? .15f : .22f), trim, fine, bars);
+            if (k.has("clock")) {
+              const float c = w * .5f, y = th * .27f, h = th * .135f;
+              for (float d : {-1.f, 1.f}) {
+                q.st = trim;
+                strip(q, {c, y + h + .96f, .21f}, {c + d * 1.49f, y + h - 1.14f, .21f}, {0, 0, 1}, .2f);
+              }
+              lancet(q, c, y, ts * .31f, h, trim, fine);
+              q.st = trim;
+              q.cyl({c, y + h + .78f, .22f}, {c, y + h + 1.42f, .22f}, .22f, .03f, 6);
+            } else if (basilica) {
+              arch(q, w * .5f, 9.26f, 4.23f, 6.8f, .061f, trim);
+              for (float dx : {-.78f, .78f}) arch(q, w * .5f + dx, 9.7f, 1.21f, 4.06f, .13f, leaded());
+              disc(q, w * .5f, 14.22f, .54f, .14f, leaded(), 12);
+            } else lancet(q, w * .5f, th * .27f, ts * .75f, th * .22f, trim, fine, bars);
             portal(q, w * .5f, C.door[0].w, std::min(4.f, th * .15f), !open || tw != "front");
           } else
             lancet(q, w * .5f, th * .27f, ts * .6f, th * (k.has("clock") ? .15f : .2f), trim, fine);
           q.st = trim;
           for (float y : {th * .26f, th - bel - ts * .6f, th - .5f}) q.bbox({-.12f, y, 0}, {w + .12f, y + .3f, .16f}, 16);
-          if (crown == "battlement" || crown == "pin") q.st = crown == "pin" ? trim : W_, merlons(q, w, th - .1f, ts * .3f);
+          if (k.has("clock") && crown == "pin") {
+            q.st = W_;
+            merlons(q, w, th - .1f, ts * .16f);
+            q.bbox({w * .5f - .19f, th - .52f, .08f}, {w * .5f + .19f, th + 1.06f, .47f});
+            q.st = trim;
+            q.cyl({w * .5f, th + 1.06f, .26f}, {w * .5f, th + 2.31f, .26f}, .24f, .04f, 8);
+          } else if (basilica) {
+            // A light open rail between the green pinnacles.
+            q.st = trim;
+            for (float y : {th, th + 1.08f})
+              q.box({w * .5f, y, 0}, {w * .5f, .093f, .16f});
+            for (int j = 1; j < 16; j++)
+              q.box({w * j / 16, th + .53f, 0}, {.055f, .54f, .085f});
+          } else if (crown == "battlement" || crown == "pin") q.st = crown == "pin" ? trim : W_, merlons(q, w, th - .1f, ts * .3f);
         });
         MB q = mb();
         q.X = T.X;
@@ -968,8 +4083,67 @@
             const float w0 = ts * .26f, w1 = ts * .19f;
             q.bbox({e.x - w0, 0, e.z - w0}, {e.x + w0, th * .55f, e.z + w0}, 4);
             if (fine && (sx > 0 || !open)) lumpSolid(T.X, {e.x - w0, 0, e.z - w0}, {e.x + w0, th * .55f, e.z + w0});
-            q.bbox({e.x - w1, th * .55f, e.z - w1}, {e.x + w1, th, e.z + w1}, 4);
-            if (crown == "pin" || crown == "spire") pinnacle(T.X, {e.x, th - .1f, e.z}, w1, crown == "pin" ? sh : ts * 1.2f, W_, crown == "pin" ? cc : trim);
+            // Round corner shafts above the lower square buttresses at Metropolitan.
+            const float shoulder = k.has("metropolitan") ? th - 11.9f : th;
+            q.bbox({e.x - w1, th * .55f, e.z - w1}, {e.x + w1, shoulder, e.z + w1}, 4);
+            if (k.has("metropolitan")) {
+              q.st = W_;
+              q.cyl({e.x, th - 12, e.z}, {e.x, th + .78f, e.z}, .87f, .84f, 12);
+              q.st = S(0x493732, M_STONE, .85f);
+              for (float y : {th - 12.f, th - 4.43f, th + .68f})
+                q.cyl({e.x, y, e.z}, {e.x, y + .24f, e.z}, .94f, .94f, 12);
+              q.st = S(0x767678, M_METAL, .68f);
+              q.cyl({e.x, th + .91f, e.z}, {e.x, th + 4.75f, e.z}, 1.07f, .085f, 10);
+              q.st = cc;
+              q.ball({e.x, th + 4.81f, e.z}, {.17f, .24f, .17f}, 6, 4);
+              continue;
+            }
+            if (k.has("clock") && crown == "pin") {
+              q.st = trim;
+              q.box({e.x, th * .55f, e.z}, {w0 + .045f, .1f, w0 + .045f});
+              q.st = W_;
+              const vec3 lower{e.x + sx * w1, th * .55f, e.z + sz * w1};
+              q.cyl(lower, lower + vec3{0, 2.3f, 0}, .31f, .31f, 8);
+              q.st = trim;
+              q.cyl(lower + vec3{0, 2.3f, 0}, lower + vec3{0, 3.95f, 0}, .37f, .03f, 8);
+              q.st = W_;
+              // St Paul's has tall slender corner pinnacles with pale bands.
+              const float cap = th + sh * .66f;
+              q.bbox({e.x - .37f, th - .1f, e.z - .37f}, {e.x + .37f, cap, e.z + .37f}, 4);
+              q.st = trim;
+              for (float y : {th, cap - .35f, cap})
+                q.cyl({e.x, y, e.z}, {e.x, y + .16f, e.z}, .54f, .54f, 8);
+              const float tip = th + sh + 2.25f;
+              q.st = S(0x686259, M_STONE, .83f);
+              q.cyl({e.x, cap + .16f, e.z}, {e.x, tip, e.z}, .42f, .055f, 8);
+              if (fine) for (int i = 0; i < 6; i++) {
+                const float y = cap + .43f + i * (tip - cap - .72f) / 5, r = .47f - .055f * i;
+                q.st = trim;
+                q.cyl({e.x, y, e.z}, {e.x, y + .11f, e.z}, r, r, 8);
+                for (int j = 0; j < 4; j++) {
+                  const vec3 a{e.x + r * cosf(j * PI / 2), y, e.z + r * sinf(j * PI / 2)};
+                  q.cyl(a, a + vec3{0, .27f, 0}, .091f, .016f, 5);
+                }
+              }
+            } else if (basilica) {
+              q.st = trim;
+              for (float y : {9.25f, 13.47f, th * .55f, th - 9.85f, th - 5.21f, th - .27f}) {
+                const float r = (y <= th * .55f ? w0 : w1) + .055f;
+                q.box({e.x, y, e.z}, {r, .115f, r});
+              }
+              q.st = W_;
+              q.box({e.x, th + .84f, e.z}, {w1, .85f, w1});
+              q.st = trim;
+              q.box({e.x, th + 1.78f, e.z}, {w1 + .065f, .13f, w1 + .065f});
+              q.st = S(0x518979, M_METAL, .66f);
+              const vec3 start{e.x, th + 1.91f, e.z};
+              q.cyl(start, {e.x, th + sh, e.z}, .78f, .042f, 8);
+              if (fine) for (int i = 0; i < 6; i++) {
+                const float y = .42f + i * .79f, r = .83f - i * .116f;
+                q.cyl(start + vec3{0, y, 0}, start + vec3{0, y + .14f, 0}, r, r, 8);
+              }
+            } else if (crown == "pin" || crown == "spire")
+              pinnacle(T.X, {e.x, th - .1f, e.z}, w1, crown == "pin" ? sh : ts * 1.2f, W_, crown == "pin" ? cc : trim);
           }
         q.st = roof;
         q.quad({c.x - ts, th - .2f, c.z + ts}, {c.x + ts, th - .2f, c.z + ts}, {c.x + ts, th - .2f, c.z - ts}, {c.x - ts, th - .2f, c.z - ts});
@@ -978,8 +4152,17 @@
         if (crown == "pyramid") {
           MB p = mb();
           p.X = T.X * mTrans(c) * mYaw(PI / 4);
-          p.st = cc;
+          p.st = k.has("metropolitan") ? S(0x504947, M_ROOF, .88f) : cc;
           p.cyl({0, -.1f, 0}, {0, sh, 0}, ts * 1.55f, .05f, 4, false);
+          if (k.has("metropolitan")) {
+            p.st = S(0x423e3e, M_METAL, .67f);
+            p.cyl({0, sh - .71f, 0}, {0, sh + .07f, 0}, .44f, .14f, 8);
+            p.ball({0, sh + .16f, 0}, {.155f, .21f, .155f}, 8, 5);
+            if (fine) for (int i = 0; i < 4; ++i) {
+              const float a = i * PI / 2;
+              p.cyl({ts * 1.55f * cosf(a), -.1f, ts * 1.55f * sinf(a)}, {0, sh, 0}, .094f, .066f, 6);
+            }
+          }
         }
         if (fine && !(open && tw == "front")) lumpSolid(T.X, lo, hi);
       };
@@ -1164,14 +4347,42 @@
       m.bbox({w * .22f, th * .3f, -.6f}, {w * .78f, th * .42f, -.05f}, 0);
       glassWall(m, w * .22f, w * .78f, th * .42f, op - 1.6f, -.3f, 0, 0, 2.6f, 2);
       m.st = P;
-      m.bbox({w * .22f, th - 1.5f, -1.4f}, {w * .78f, th - .1f, -.05f}, 0);
+      m.bbox({w * .22f, th - 2.2f, -1.4f}, {w * .78f, th - .1f, -.05f}, 0);
+      // The lantern has an open brick arch on each face.
+      m.st = W_;
+      const float radius = w * .28f;
+      const auto soffit = [&](int j) {
+        const float t = j * PI / 12;
+        return vec3{w * .5f - radius * cosf(t), th - 3.85f + 1.22f * sinf(t), 0};
+      };
+      for (int j = 0; j < 12; j++) {
+        const vec3 l = soffit(j), r = soffit(j + 1), depth{0, 0, -1.18f};
+        const vec3 u{l.x, th - 2.2f, 0}, v{r.x, th - 2.2f, 0};
+        m.quad(l, r, v, u);
+        m.quad(r + depth, l + depth, u + depth, v + depth);
+        m.quad(l, l + depth, r + depth, r);
+      }
       if (s == 0) {
         disc(m, w * .5f, th * .53f, ts * .52f, .1f, S(0x18181a, M_METAL, .5f), 26);
         disc(m, w * .5f, th * .53f, ts * .46f, .17f, S(0xf0ece0, M_PLAIN, .5f, .05f), 26);
         disc(m, w * .5f, th * .53f, ts * .26f, .24f, S(0x18181a, M_METAL, .5f), 22);
         disc(m, w * .5f, th * .53f, ts * .22f, .3f, S(0xe0b040, M_PLAIN, .5f, .05f), 20);
+        const vec3 centre{w * .5f, th * .53f, .34f}, n{0, 0, 1};
+        m.st = S(0x18181a, M_METAL, .48f);
+        for (int i = 0; i < 12; i++) {
+          const vec3 d{ts * cosf(i * TAU / 12), ts * sinf(i * TAU / 12), 0};
+          strip(m, centre + d * .31f, centre + d * .42f, n, i % 3 ? .085f : .14f);
+        }
+        clockHands(m, centre + n * .02f, ts * .30f, ts * .37f, .15f);
+        disc(m, centre.x, centre.y, .11f, .39f, m.st, 10);
         lettering(m, k, w * .5f, th * .31f, w * .92f, .16f, .1f);
-        glassWall(m, w * .22f, w * .78f, .3f, th * .28f, -.4f, 2, 0, 3.6f, 1);
+        glassWall(m, w * .22f, w * .78f, 0, th * .28f, -.4f, 2, 0, 3.6f, 1);
+        if (fine) {
+          m.st = S(0x343434, M_METAL, .5f);
+          for (int i = -1; i <= 1; i++) m.box({w * .5f + i * 1.17f, 1.26f, -.24f}, {.055f, 1.26f, .09f});
+          m.box({w * .5f, 2.5f, -.24f}, {1.23f, .07f, .09f});
+          for (float dx : {-.19f, .19f}) m.box({w * .5f + dx, 1.14f, -.07f}, {.045f, .3f, .08f});
+        }
       } else if (s > 1) {
         m.st = W_;
         flatWall(m, w * .22f, w * .78f, 0, op - 1.6f, -.35f);
@@ -1186,12 +4397,41 @@
     m.cyl({0, th + ts + 1.2f, 0}, {0, th + ts * 2.2f, 0}, .2f, .03f, 6);
     if (fine) townSolid(h, 0, CURB + e), lumpSolid(T.X, {-a + 1, 0, -D * .6f}, {a - 1.5f, e + (H - e) * .5f, D * .6f}), lumpSolid(T.X, {x0, 0, -ts}, {x1, th, ts});
   }
+  static void roofFlag(MB &m, float mast) {
+    m.st = S(0x838781, M_METAL, .42f);
+    m.cyl({0, 0, 0}, {0, mast, 0}, .09f, .05f, 6, false);
+    const auto edge = [&](float x) { return vec3{x, mast - .14f - .06f * x, .26f * sinf(3 * x)}; };
+    const vec3 v{0, 1.8f, 0};
+    for (int j = 0; j < 8; j++) {
+      const vec3 a = edge(j * .45f), b = edge((j + 1) * .45f);
+      m.st = S(j < 2 || j >= 6 ? 0xc02426 : 0xeeeae2, M_CLOTH, .85f);
+      m.quad(a - v, b - v, b, a), m.quad(b - v, a - v, a, b);
+    }
+    // A maple leaf on both faces. Interpolate on the flat panels, not on the sine curve.
+    m.st = S(0xc02426, M_CLOTH, .85f);
+    for (float face : {-.016f, .016f}) {
+      const auto point = [&](float dx, float dy) {
+        const float u = (1.8f + dx) / .45f;
+        const int i = (int)u;
+        return lerp(edge(i * .45f), edge((i + 1) * .45f), u - i) + vec3{0, dy - .9f, face};
+      };
+      mapleOnCloth(m, face, point);
+    }
+  }
+  // London station: the name of the city over the entrance and on the tower. No railway's mark.
+  static void railSign(MB &m, float x, float y, float z, float w) {
+    m.st = S(0x25242b, M_PLAIN, .65f);
+    m.box({x, y, z - .045f}, {w * .5f, w * .215f, .05f});
+    shopName(m, "LONDON", 0, x, y + .045f * w, z + .034f, .84f * w, .2f * w, 0xf5f4ed);
+    shopName(m, "STATION", 0, x, y - .115f * w, z + .034f, .6f * w, .1f * w, 0xffbb16, .13f, false);
+  }
   // station: one long low roof, a dark entrance, a square tower with a wide pyramid roof. th ts, tz (how far right of the middle the tower is)
   void townStation(const TownHouse &h, const TownLook &k, bool fine) {
     const TownFront T = townFront(h, k);
-    const unsigned dark = k.ink("wall", 0x3c4044), pale = k.ink("trim", 0xb8b4a8);
+    const bool via = k.is("sign", "VIA");
+    const unsigned dark = k.ink("wall", via ? 0x292830 : 0x3c4044), pale = k.ink("trim", 0xb8b4a8);
     const float H = h.H, th = k.num("th", 17), ts = k.num("ts", 3.6f), tz = k.num("tz", 0);
-    const Finish roof = S(k.ink("roofcol", 0xa8b0b0), M_METAL, .5f, 0, .3f), D = S(dark, M_METAL, .5f, 0, .1f), P = S(pale, M_PLAIN, .8f);
+    const Finish roof = S(k.ink("roofcol", 0xa8b0b0), M_METAL, .5f, 0, .3f), D = S(dark, via ? M_PLAIN : M_METAL, .5f, 0, .1f), P = S(pale, M_PLAIN, .8f);
     townWalls(h, [&](MB &m, float w, int, vec3, vec3) {
       m.st = P;
       flatWall(m, 0, w, 0, H);
@@ -1203,21 +4443,76 @@
         for (int i = 0; i < n; i++) {
           const float x = (i + .5f) * w / n;
           glassWall(m, x - 1.7f, x + 1.7f, 1, H - 1.3f, .1f, 3, 0, 3.4f, i + 4);
-          m.st = D;
+          m.st = via ? P : D;
           m.bbox({i * w / n - .3f, 0, 0}, {i * w / n + .3f, H, .28f}, 16);
         }
     });
     townRoof(h, CURB + H, roof);
     const mat4 Q = T.X * mYaw(PI / 2);
-    ridge(Q, -T.b, T.b, -(T.a - 7), 7, H, 2.6f, roof, D, 1.2f);  // over the front, along the street
-    lump(T.X, {T.a - 1, 0, tz + ts + 1}, {T.a + 2.6f, H + 1.6f, tz + ts + 9}, D);
+    if (via) {
+      // The curved silver canopy runs from one end to the other with narrow standing seams.
+      MB m = on(T.X, {T.a, 0, T.b}, {1, 0, 0});
+      const float w = 2 * T.b;
+      const auto edge = [&](float x, int j) {
+        const float a = j * PI / 16;
+        return vec3{x, H + 2.47f * sinf(a), -2.1f + 3.4f * cosf(a)};
+      };
+      m.st = S(0xb9bcc0, M_PLAIN, .54f);
+      for (int j = 0; j < 8; j++) {
+        m.quad(edge(0, j), edge(w, j), edge(w, j + 1), edge(0, j + 1));
+        for (float x : {0.f, w}) m.quad({x, H, -2.1f}, edge(x, j), edge(x, j + 1), edge(x, j + 1));
+      }
+      if (fine) {
+        m.st = S(0x737680, M_PLAIN, .62f);
+        for (float x = .1f; x < w; x += .75f)
+          for (int j = 0; j < 8; j++)
+            m.cyl(edge(x, j), edge(x, j + 1), .026f, .026f, 4, false);
+      }
+      m.st = D;
+      m.bbox({0, H - .6f, -.1f}, {w, H + .06f, 1.36f}, 0);
+      shopName(m, "205", 0, 1.33f, H - .26f, 1.39f, 1.15f, .43f, 0xffffff);
+      lump(T.X, {T.a - 12, H, tz + ts}, {T.a - 3, H + 5.8f, T.b}, D);
+      glassWall(m, .66f, T.b - tz - ts - .62f, H + 2.34f, H + 4.04f, -2.91f, 3, H + 2, 2.5f, 2);
+    } else ridge(Q, -T.b, T.b, -(T.a - 7), 7, H, 2.6f, roof, D, 1.2f);  // over the front, along the street
+    lump(T.X, {T.a - 1, 0, tz + ts + 1}, {T.a + 2.6f, H + (via ? 2.6f : 1.6f), tz + ts + 9}, D);
     {
       MB m = on(T.X, {T.a + 2.6f, 0, tz + ts + 9}, {1, 0, 0});
-      m.st = S(0x7a3a28, M_BRICK, .9f, 0, .5f);
-      flatWall(m, 2, 6, 3, H, .06f);
-      glassWall(m, 1.4f, 6.6f, 0, 3, .1f, 2, 0, 3.4f, 3);
+      if (via) {
+        m.st = S(0x542f26, M_WOOD, .8f);
+        flatWall(m, 1.58f, 6.42f, 0, 5.95f, .035f);
+        glassWall(m, 2.12f, 5.88f, .03f, 2.74f, .08f, 3, 0, 3, 8);
+        m.st = D;
+        m.bbox({1.45f, 2.68f, .04f}, {6.55f, 3.38f, .58f}, 16);
+        for (float x : {2.12f, 3.06f, 4.f, 4.94f, 5.88f})
+          m.box({x, 1.35f, .12f}, {.04f, 1.35f, .05f});
+        railSign(m, 4, 7.1f, .1f, 1.75f);
+        const Type &t = tType[8];
+        const float size = 4.35f / std::max(1.f, typeW(t, "Entrance/Entree", 1));
+        typeSet(m, t, "Entrance/Entree", 4, 3.03f, .61f, size, 0xf8f6ee, .13f);
+        const float x = 4 + 2.175f - 1.5f * typeW(t, "e", size);
+        m.st = S(0xf8f6ee, M_PLAIN, .8f);
+        strip(m, {x - .036f, 3.17f, .63f}, {x + .04f, 3.25f, .63f}, {0, 0, 1}, .026f);
+      } else {
+        m.st = S(0x7a3a28, M_BRICK, .9f, 0, .5f);
+        flatWall(m, 2, 6, 3, H, .06f);
+        glassWall(m, 1.4f, 6.6f, 0, 3, .1f, 2, 0, 3.4f, 3);
+      }
     }
     sides(T.X, {T.a - 2 * ts - 2, 0, tz - ts}, {T.a - 2, th, tz + ts}, [&](MB m, float w, int s) {
+      if (via) {
+        m.st = P;
+        flatWall(m, 0, w, 0, th);
+        m.st = D;
+        for (float x : {0.f, w - 1.47f}) m.bbox({x, H, 0}, {x + 1.47f, th - 1.66f, .43f}, 16);
+        glassWall(m, 1.47f, w - 1.47f, H + 2.3f, H + 4.1f, .04f, 3, H + 2, 2.5f, 4);
+        for (int j = -1; j <= 1; ++j) {
+          const float x = w * .5f + j * 1.63f;
+          m.st = D;
+          flatWall(m, x - .32f, x + .32f, th - 6.83f, th - 6.18f, .08f);
+        }
+        if (s != 1) railSign(m, w * .5f, th - 4.34f, .57f, w * .74f);
+        return;
+      }
       m.st = D;
       flatWall(m, 0, w, 0, th * .84f);
       m.st = P;
@@ -1231,8 +4526,11 @@
     m.st = roof;
     m.cyl({0, th - .3f, 0}, {0, th + ts * .75f, 0}, (ts + 1) * 1.42f, .05f, 4, true);
     m.st = S(0xd0d4d4, M_METAL, .4f, 0, .5f);
-    m.cyl({0, th + ts * .7f, 0}, {0, th + ts + 3, 0}, .07f, .05f, 6);
-    if (fine) townSolid(h, 0, CURB + H), lumpSolid(T.X, {T.a - 2 * ts - 2, 0, tz - ts}, {T.a - 2, th, tz + ts}), lumpSolid(T.X, {T.a - 1, 0, tz + ts + 1}, {T.a + 2.6f, H, tz + ts + 9}, SF_METAL);
+    if (via) {
+      m.X = T.X * mTrans({T.a - 2 - ts, th + ts * .71f, tz}) * mYaw(PI / 2);
+      roofFlag(m, 5.65f);
+    } else m.cyl({0, th + ts * .7f, 0}, {0, th + ts + 3, 0}, .07f, .05f, 6);
+    if (fine) townSolid(h, 0, CURB + H), lumpSolid(T.X, {T.a - 2 * ts - 2, 0, tz - ts}, {T.a - 2, th, tz + ts}), lumpSolid(T.X, {T.a - 1, 0, tz + ts + 1}, {T.a + 2.6f, H + (via ? 2.6f : 1.6f), tz + ts + 9}, SF_METAL);
   }
   // theatre: brick box; the front has a long window high up, a glass canopy, a coloured door frame ("accent") and an upright sign with "sign" down it
   void townTheatre(const TownHouse &h, const TownLook &k, bool fine) {
@@ -1301,6 +4599,8 @@
     const float R = k.num("r", 11), L = std::min(T.a * 1.7f, 14.f), y0 = 1.2f, H = h.H;
     const Finish W_ = townMat(k, k.ink("wall", 0xcfae68), "brick"), C = S(k.ink("roofcol", 0x5a4632), M_METAL, .7f, 0, .1f), I = S(0xb8a488, M_PLAIN, .9f), B_ = S(0x8a4a2c, M_BRICK, .9f, 0, .5f);
     const float x1 = T.a;
+    const Finish base = S(0x948576, M_STONE, .85f, 0, .43f), cap = S(0x777979, M_METAL, .58f);
+    const Finish sash = S(0xd9d6c7, M_PLAIN, .63f), pane = S(0x354b48, M_PLAIN, .18f);
     for (float s : {-1.f, 1.f}) {
       const float z0 = s > 0 ? R * .9f : -T.b, z1 = s > 0 ? T.b : -R * .9f;
       sides(T.X, {-T.a + 1, 0, z0}, {x1 - 3.5f, H, z1}, [&](MB m, float w, int) {
@@ -1310,7 +4610,7 @@
         for (float y : {1.f, H * .55f, H - .6f}) m.bbox({0, y, 0}, {w, y + .3f, .05f}, 16);
         glassWall(m, w * .15f, w * .85f, H * .62f, H * .85f, .08f, 2, 0, 3, 3);
       });
-      lump(T.X, {-T.a + .6f, H, z0 - .4f}, {x1 - 3, H + .35f, z1 + .4f}, S(0x4a7a5c, M_METAL, .6f));
+      lump(T.X, {-T.a + .6f, H, z0 - .4f}, {x1 - 3, H + .35f, z1 + .4f}, S(0x45372f, M_METAL, .6f));
       if (fine) lumpSolid(T.X, {-T.a + 1, 0, z0}, {x1 - 3.5f, H, z1});
       MB m = mb();
       m.X = T.X;
@@ -1318,17 +4618,46 @@
       m.st = W_;
       m.cyl(c, c + vec3{0, H + 1, 0}, 3.2f, 3.2f, 18, true);
       m.st = B_;
-      for (float y : {1.f, H * .6f, H + .3f}) m.cyl(c + vec3{0, y, 0}, c + vec3{0, y + .35f, 0}, 3.27f, 3.27f, 18, false);
+      for (float y : {H * .59f, H * .79f, H + .77f}) m.cyl(c + vec3{0, y, 0}, c + vec3{0, y + .19f, 0}, 3.24f, 3.24f, 18, false);
+      m.st = base;
+      m.cyl(c, c + vec3{0, y0, 0}, 3.32f, 3.32f, 18, false);
+      m.st = cap;
+      m.cyl(c + vec3{0, y0 - .16f, 0}, c + vec3{0, y0, 0}, 3.34f, 3.34f, 18, true);
+      // Pair of white-framed lights at the crown of each round wing.
+      for (float side : {-.5f, .5f}) {
+        const vec3 n{.984808f, 0, side * .347296f};
+        MB o = on(T.X, c + n * 3.23f, n);
+        o.st = sash;
+        o.box({0, H * .90f, 0}, {.54f, .40f, .048f});
+        o.st = pane;
+        o.box({0, H * .90f, .055f}, {.45f, .31f, .018f});
+      }
       if (fine) {
         const vec3 q = T.at(c.x, 0, c.z);
         solid(SOL_CYL, {q.x, 0, q.z}, {3.2f, 0, 3.2f}, 0, 0, H + 1, H + 1, SF_BRICK);
       }
     }
-    lump(T.X, {x1 - L, 0, -R}, {x1 - 1, y0, R}, S(0xb0a488, M_STONE, .85f, 0, .5f));
+    lump(T.X, {x1 - L, 0, -R}, {x1 - 1, y0, R}, base);
+    lump(T.X, {x1 - L, y0 - .14f, -R}, {x1 - .91f, y0 + .012f, R}, cap);
     if (fine) lumpSolid(T.X, {x1 - L, 0, -R}, {x1 - 1, y0, R}, SF_WOOD), lumpSolid(T.X, {x1 - L - .5f, 0, -R}, {x1 - L + .6f, R, R});
     MB m = mb();
     m.X = T.X;
-    const int N = 18, K = 5;
+    const int N = 36, K = 5;
+    // Back of the stage. Keep the opening clear when the folding gates are away.
+    MB stage = on(T.X, {x1 - 1 - L, y0, 0}, {1, 0, 0});
+    const float back = R * .58f;
+    if (fine) {
+      stage.st = C;
+      stage.bbox({-back * .92f, 3.15f, .035f}, {back * .92f, 3.56f, .19f}, 16);
+      for (float side : {-1.f, 1.f}) {
+        stage.st = C;
+        stage.box({side * .52f * back, 1.18f, .06f}, {.71f, 1.18f, .05f});
+        stage.st = S(0x5a4334, M_PLAIN, .7f);
+        stage.box({side * .52f * back, 1.12f, .13f}, {.60f, 1.12f, .03f});
+      }
+      stage.st = C;
+      stage.box({0, .5f * back + 1.65f, .12f}, {.12f, .5f * back - 1.65f, .04f});
+    }
     auto p = [&](int i, int j, float o) {  // j: 0 at the mouth, K at the back, where it is lower
       const float t = PI * i / N, d = (float)j / K, r = (R + o) * (1 - .42f * d * d);
       return vec3{x1 - 1 - L * d, y0 + r * sinf(t) * 1.05f, -r * cosf(t)};
@@ -1346,7 +4675,16 @@
       m.quad(p(i, 0, 1.3f) + f, p(i + 1, 0, 1.3f) + f, p(i + 1, 0, -.1f) + f, p(i, 0, -.1f) + f);
       m.quad(p(i, 0, 1.3f) + f, p(i, 0, 1.3f) - f, p(i + 1, 0, 1.3f) - f, p(i + 1, 0, 1.3f) + f);
       m.quad(p(i + 1, 0, -.1f) + f, p(i + 1, 0, -.1f) - f, p(i, 0, -.1f) - f, p(i, 0, -.1f) + f);
-      m.st = I;
+      if (fine) {
+        // Narrow folded ribs across the bronze rim and a dark ring behind the stage.
+        const vec3 edge{.72f, 0, 0}, inset{.04f, 0, 0};
+        for (int j = 0; j < 3; ++j) {
+          const auto rib = [&](float r) { return lerp(p(i, 0, r), p(i + 1, 0, r), j / 3.f) + edge; };
+          m.cyl(rib(-.08f), rib(1.3f), .029f, .029f, 4, false);
+        }
+        m.quad(p(i, K, 0) + inset, p(i + 1, K, 0) + inset, p(i + 1, K, -1.4f) + inset, p(i, K, -1.4f) + inset);
+      }
+      m.st = W_;
       const vec3 c{x1 - 1 - L, y0, 0};
       m.quad(c, p(i + 1, K, 0), p(i, K, 0), p(i, K, 0));
       m.st = C;  // the outside of the back wall stands off from the inside, or the two shine through each other
@@ -2147,7 +5485,7 @@
         m.cyl({x, y + 2.14f, z}, {x, y + 2.59f, z}, 1.28f, .08f, 8, true);
       }
   }
-  // An open park gate. Leave the path clear between the taller piers.
+  // An open park gate. The optional arch carries the park name above the path.
   void townParkGate(const mat4 &X, const TownLook &k, bool fine) {
     const float w = k.num("w", 8) * .5f, d = k.num("wing", 4), h = k.num("h", 3.6f);
     const Finish stone = townMat(k, k.ink("wall", 0xbcb19a)), cap = S(0x9e9686, M_STONE, .89f, 0, .5f);
@@ -2165,6 +5503,52 @@
           lumpSolid(X, {-r, 0, a - r}, {r, y + .17f, a + r});
         }
       }
+    }
+    if (!k.has("arch")) return;
+    // The ironwork spans the gap between the tall piers. Each letter stands
+    // on the middle rail, following the curve and facing the street.
+    MB m = on(X, {}, {1, 0, 0});
+    m.st = S(0x27292a, M_METAL, .49f);
+    const float r = w - .57f;
+    auto rail = [&](float x, int i) {
+      const float q = x / r;
+      return h - .67f + .59f * i + (.74f + .12f * i) * (1 - q * q);
+    };
+    for (int i = 0; i < 3; i++) {
+      const int n = fine ? 32 : 12;
+      for (int j = 0; j < n; j++) {
+        const float x = r * (2.f * j / n - 1), z = r * (2.f * (j + 1) / n - 1);
+        strut(m, {x, rail(x, i), 0}, {z, rail(z, i), 0}, .063f, .09f);
+      }
+    }
+    for (float s : {-1.f, 1.f}) {
+      strut(m, {s * r, rail(r, 0), 0}, {s * r, rail(r, 2), 0}, .08f, .1f);
+      for (float y : {.88f, 2.01f}) strut(m, {s * w, y, 0}, {s * (w + d), y, 0}, .055f, .055f);
+      if (fine) for (float x = w + .68f; x < w + d - .49f; x += .19f)
+        m.cyl({s * x, .75f, 0}, {s * x, 2.14f, 0}, .016f, .016f, 5);
+    }
+    if (!fine) return;
+    for (int i = -6; i <= 6; i++) {
+      const float x = i * r / 7, y = .5f * (rail(x, 0) + rail(x, 1));
+      for (int j = 0; j < 12; j++) {
+        auto point = [&](float t) { return vec3{x + .206f * cosf(t), y + .32f * sinf(t), 0}; };
+        m.cyl(point(j * PI / 6), point((j + 1) * PI / 6), .018f, .018f, 4, false);
+      }
+    }
+    const auto &font = tType[10];
+    const std::string name = k.get("arch");
+    const float scale = 1.88f * r / std::max(.1f, typeW(font, name, 1));
+    float x = -.94f * r;
+    for (char c : name) {
+      const std::string letter(1, c);
+      const float dx = .5f * typeW(font, letter, scale);
+      x += dx;
+      if (c != ' ') {
+        MB q = m;
+        q.X = m.X * mTrans({x, rail(x, 1), .04f}) * mQuat(qaxis({0, 0, 1}, atanf(-1.72f * x / (r * r))));
+        typeSet(q, font, letter, 0, -inkOf(font, letter).x * scale, 0, scale, 0x18191a, 0);
+      }
+      x += dx;
     }
   }
   // Low stone edging with an iron chain between posts. Break the run at each path.
@@ -2197,6 +5581,83 @@
       y = h;
     }
   }
+  // Molly Bloom's at the railway. The two signs meet at a cut corner
+  // with a red turret over a dark stone pier.
+  void bloomsEntry(const mat4 &X, bool fine) {
+    MB m = on(X, {}, {1, 0, 0});
+    const Finish slate = S(0x424042, M_STONE, .89f), black = S(0x201e20, M_METAL, .45f),
+                 red = S(0x91212c, M_PLAIN, .62f);
+    m.st = slate;
+    for (float x : {-2.63f, 2.73f}) {
+      const vec3 a{x - .43f, -.51f, -.47f}, b{x + .43f, 2.67f, .89f};
+      m.bbox(a, b);
+      if (fine) hold(m, a, b, SF_CONCRETE, false);
+    }
+    m.st = black;
+    m.bbox({-2.28f, -.44f, -.42f}, {2.39f, 2.71f, .235f});
+    if (fine) hold(m, {-2.28f, -.44f, -.42f}, {2.39f, 2.71f, .235f}, SF_CONCRETE);
+    for (int i = 0; i < 4; i++) {
+      const float x = -1.59f + 1.06f * i;
+      m.st = S(0x282528, M_METAL, .17f);
+      flatWall(m, x - .48f, x + .48f, .16f, 2.5f, .264f);
+      m.st = red;
+      for (float y : {.11f, .88f, 2.12f, 2.55f}) m.box({x, y, .29f}, {.54f, .052f, .051f});
+      for (float d : {-.51f, .51f}) m.box({x + d, 1.33f, .292f}, {.046f, 1.33f, .054f});
+    }
+    m.st = S(0xab8854, M_METAL, .42f);
+    for (float x : {-.138f, .138f}) m.box({x, 1.24f, .38f}, {.022f, .245f, .054f});
+    m.st = red;
+    m.bbox({-3.09f, 2.59f, -.42f}, {2.85f, 4.1f, 1.017f});
+    if (fine) hold(m, {-3.09f, 2.59f, -.42f}, {2.85f, 4.1f, 1.017f}, SF_CONCRETE);
+    auto drum = [&](float a, float b, float r, Finish st) {
+      m.st = st;
+      m.cyl({2.87f, a, .352f}, {2.87f, b, .352f}, r, r, 8);
+    };
+    drum(-.51f, 2.63f, .797f, slate);
+    if (fine) hold(m, {2.26f, -.51f, -.26f}, {3.48f, 2.63f, .962f}, SF_CONCRETE);
+    drum(2.58f, 4.12f, 1.04f, red);
+    drum(4.12f, 5.28f, .787f, red);
+    for (float y : {2.6f, 4.11f, 5.25f})
+      drum(y, y + .071f, y > 5 ? .861f : 1.08f, black);
+    if (!fine) return;
+    for (int i = 0; i < 5; i++) {
+      const float a = (i - 1.5f) * PI * .25f;
+      MB face = on(m.X, {2.87f, 0, .352f}, {sinf(a), 0, cosf(a)});
+      face.st = black;
+      face.box({0, 4.72f, .733f}, {.093f, .444f, .014f});
+      face.st = red;
+      face.box({0, 4.72f, .751f}, {.052f, .398f, .012f});
+    }
+  }
+  void bloomsPatio(const mat4 &X, bool fine) {
+    MB m = on(X, {}, {1, 0, 0});
+    const Finish red = S(0x91212c, M_PLAIN, .62f);
+    m.st = red;
+    m.bbox({-3.42f, -.53f, -.83f}, {2.86f, 4.1f, 0});
+    if (fine) hold(m, {-3.42f, -.53f, -.83f}, {2.86f, 4.1f, 0}, SF_CONCRETE, false);
+    m.st = S(0x282328, M_METAL, .21f);
+    flatWall(m, -2.69f, 2.32f, .22f, 2.51f, .018f);
+    m.st = red;
+    for (int j = 0; j <= 8; j++)
+      m.box({-2.69f + j * .626f, 1.34f, .057f}, {.037f, 1.245f, .053f});
+    for (float y : {.2f, .72f, 1.28f, 1.92f, 2.52f})
+      m.box({-.185f, y, .061f}, {2.55f, .038f, .058f});
+    m.st = S(0x424042, M_STONE, .89f);
+    m.box({2.616f, 1.04f, .013f}, {.23f, 1.55f, .133f});
+  }
+  void bloomsSign(const mat4 &X, const TownLook &k, const char *name) {
+    const bool side = k.is("blooms", "side");
+    MB m = on(X, {side ? .426f : .102f, 3.34f, side ? .112f : .401f}, {1, 0, 0});
+    const float w = side ? 2.977f : 2.68f;
+    m.st = S(0x95232d, M_PLAIN, .66f);
+    m.box({}, {w, .729f, .127f});
+    for (float y : {-.657f, .657f})
+      m.box({0, y, .153f}, {w + .046f, .061f, .101f});
+    m.st = S(0x231f22, M_PLAIN, .63f);
+    m.box({0, 0, .14f}, {w - .442f, .464f, .039f});
+    m.box({0, .736f, .056f}, {w + .064f, .038f, .235f});
+    shopName(m, name, 12, 0, .014f, .201f, 2 * w - 1.43f, .484f, k.ink("ink", 0xecc77d), .082f, false);
+  }
   void townBoard(const mat4 &X, const TownLook &k, bool fine) {
     std::vector<std::string> row;
     for (const char *p = plazaRows(X, k); *p;) {
@@ -2204,6 +5665,7 @@
       row.push_back({p, p + n});
       p += n + (p[n] == ',');
     }
+    if (k.has("blooms") && row.size() == 1) return bloomsSign(X, k, row.front().c_str());
     const float h = k.num("h", .5f), w = k.num("w", 4), y = k.num("y", 0), d = k.num("d", .3f), q = h * 1.55f, foot = k.num("foot", 0), H = foot + row.size() * q + h * .3f;
     const bool panel = k.has("bg");
     if (panel) lump(X, {-d * .5f, y, -w * .5f}, {d * .5f, y + H, w * .5f}, S(k.ink("bg", 0), M_PLAIN, .6f), y > 0 ? 0 : 4);
@@ -2218,6 +5680,25 @@
     for (float s : {1.f, -1.f}) {
       if (s < 0 && !k.num("both", 0)) break;
       MB m = on(X, {panel ? s * d * .5f : 0, y, 0}, {s, 0, 0});
+      if (k.has("clippers") && row.size() == 2) {
+        const unsigned ink = k.ink("ink", 0x211f23);
+        shopName(m, row[0].c_str(), 0, 0, .46f, .018f, w - .28f, .133f, ink, 0, false);
+        shopName(m, row[1].c_str(), 0, 0, .216f, .018f, w - .17f, .221f, ink, 0, false);
+        continue;
+      }
+      if (k.has("cedar") && row.size() == 2) {
+        m.st = S(0x955b34, M_STONE, .86f);
+        m.box({0, foot * .5f - .12f, 0}, {w * .48f, foot * .5f + .12f, .085f});
+        m.st = S(0x372c28, M_METAL, .59f);
+        for (float x : {-.5f * w, .5f * w})
+          m.box({x, (H + foot) * .5f, 0}, {.046f, (H - foot) * .5f, .048f});
+        for (float t : {foot, H})
+          m.box({0, t, 0}, {w * .5f + .045f, .047f, .051f});
+        shopName(m, "THE", 0, -.79f, foot + .86f, .023f, .26f, .1f, 0x38261e, 0);
+        shopName(m, row[0].c_str(), 0, 0, foot + .64f, .023f, w - .21f, h, 0x38261e, 0);
+        shopName(m, row[1].c_str(), 0, 0, foot + .37f, .023f, w - .22f, .129f, 0x38261e, 0);
+        continue;
+      }
       for (size_t i = 0; i < row.size(); i++) {
         const char c = row[i][0];
         const bool red = c == '!', box = red || c == '+';
@@ -2229,6 +5710,22 @@
         if (box) {
           m.st = S(red ? k.ink("red", 0xc81c22) : k.ink("blue", 0x1c5a9c), M_PLAIN, .5f, .1f);
           m.bbox({-w * .5f + .06f, at - q * .46f, 0}, {w * .5f - .06f, at + q * .46f, .05f}, 16);
+        }
+        if (!i && k.has("archrise")) {
+          const Type &t = tType[0];
+          const float size = std::min(h, (w - h * .5f) / std::max(.1f, typeW(t, row[i], 1)));
+          const float width = typeW(t, row[i], size), rise = k.num("archrise", 0);
+          float x = -.5f * width;
+          if (written) signOf = row[i], signNo++;
+          for (char letter : row[i]) {
+            const std::string glyph(1, letter);
+            const float advance = typeW(t, glyph, size);
+            const float u = (2 * x + advance) / std::max(.01f, width);
+            if (letter != ' ')
+              typeSet(m, t, glyph, x + advance * .5f, at + rise * (.5f - u * u), .05f, size, k.ink("ink", 0x343232), 0);
+            x += advance;
+          }
+          continue;
         }
         shopName(m, row[i].c_str() + box, 0, 0, at, box ? .1f : .05f, w - h * .5f, h, box ? 0xffffff : k.ink("ink", 0xf4f4f0), k.num("glow", box ? .35f : .15f));
       }
@@ -2275,6 +5772,7 @@
   }
   // porch: a steep roof of beams on heavy posts, w wide, d deep, eave h, rise; behind it a glazed double door between coloured panels. No roof (rise 0): the door alone, in a dark recess
   void townPorch(const mat4 &X, const TownLook &k, bool fine) {
+    if (k.has("blooms")) return bloomsPatio(X, fine);
     const float w = k.num("w", 4), d = k.num("d", 3), h = k.num("h", 2.7f), rise = k.num("rise", 0), dw = k.num("doors", 1.9f), dh = 2.2f;
     const Finish beam = S(k.ink("col", 0x3c2c22), M_WOOD, .85f), roof = S(k.ink("roofcol", 0x3a3634), M_ROOF, .9f);
     MB m = on(X, {0, 0, 0}, {1, 0, 0});
@@ -2312,6 +5810,7 @@
     }
   }
   void townEntrance(const mat4 &X, const TownLook &k, bool fine) {
+    if (k.has("blooms")) return bloomsEntry(X, fine);
     const float w = k.num("w", 12), d = k.num("d", 7), y = k.num("y", 3.6f), t = k.num("t", .7f), dw = k.num("doors", std::min(w * .6f, 9.f));
     const Finish F = townMat(k, k.ink("wall", 0xe4e2da), "plain");
     lump(X, {-.2f, y, -w * .5f}, {d, y + t, w * .5f}, F, 0);
@@ -2430,6 +5929,10 @@
       const vec2 c = at((xa + xb) * .5f, (za + zb) * .5f);
       k.solid(SOL_WEDGE, {c.x, 0, c.y}, {(xb - xa) * .5f + .03f, 0, (zb - za) * .5f}, q.yaw + (yb < ya ? PI : 0), std::min(ya, yb) + lo, std::min(ya, yb) + hi, std::max(ya, yb) + hi, surf);
     }
+    bool spans(vec2 p) const {
+      const vec2 a = local({p.x, 0, p.y});
+      return fabsf(a.x) <= L && a.y >= -z0 && a.y <= z1;
+    }
     bool walk(vec2 p) const {  // on it or before its ends
       const vec2 l = local({p.x, 0, p.y});
       return fabsf(l.x) < E + 1.5f && l.y > z0 - .3f && l.y < z1 + .2f;
@@ -2494,17 +5997,85 @@
       const Finish P = S(k.ink("wall", 0xc0b8a4), M_STONE, .85f, 0, 1);
       if (s == "cenotaph") {  // stepped pylon with a tomb on top
         const float h = k.num("h", 11), w = k.num("w", 2.3f);
-        for (int i = 0; i < 3; i++) lump(X, {-w - 2.4f + i * .7f, i * .28f, -w * .7f - 2.4f + i * .7f}, {w + 2.4f - i * .7f, (i + 1) * .28f, w * .7f + 2.4f - i * .7f}, P);
-        static const float at[] = {0, .16f, .5f, .84f, .91f, 1}, in[] = {1.12f, 1, .92f, .84f, .7f, .55f};
-        for (int i = 0; i < 5; i++) lump(X, {-w * in[i], .84f + at[i] * h, -w * .7f * in[i]}, {w * in[i], .84f + at[i + 1] * h, w * .7f * in[i]}, P);
+        // Paving around the memorial. The first step extends below grade
+        // so that a slope across the lawn cannot leave it hanging.
+        const float front = w * .7f + 3.65f;
+        lump(X, {-w - 2.1f, -.36f, -front}, {w + 2.1f, .035f, front + .45f}, S(0xb9ae9d, M_STONE, .93f, 0, .45f));
+        for (int i = 0; i < 3; i++) {
+          const float x = w + 1.43f - i * .43f, z = w * .7f + 2.4f - i * .7f;
+          const vec3 lo{-x, i ? i * .28f : -.14f, -z}, hi{x, (i + 1) * .28f, z};
+          lump(X, lo, hi, P);
+          if (fine) lumpSolid(X, lo, hi, SF_CONCRETE);
+        }
+        // The plinth, the narrowing courses and the projecting lid.
+        const auto tier = [&](float lo, float hi, float width, Finish f) {
+          const float r = w * width;
+          lump(X, {-r, .84f + lo * h, -r * .7f}, {r, .84f + hi * h, r * .7f}, f, 0);  // the projecting cap is visible from below
+        };
+        const Finish cap = S(0xd1cab9, M_STONE, .86f, 0, .6f);
+        tier(0, .07f, 1.12f, P);
+        tier(.07f, .17f, 1.07f, P);
+        tier(.17f, .186f, 1.085f, cap);
+        for (int i = 0; i < 14; i++) {
+          const float a = .186f + .047f * i, r = .935f - i * .012f;
+          tier(a, a + .047f, r, S(rgb(0xada391) * (.86f + .11f * ((i * 5) % 4)), M_STONE, .9f, 0, .55f));
+        }
+        tier(.844f, .881f, .74f, P);
+        tier(.881f, .91f, .73f, cap);
+        tier(.91f, .968f, .68f, P);
+        tier(.968f, .981f, .72f, P);
+        tier(.981f, .989f, .745f, cap);
+        tier(.989f, 1, .45f, P);
         if (fine) {
+          MB chain = mb();
+          chain.X = X;
+          chain.st = S(0x242729, M_METAL, .53f, 0, .47f);
+          const float post = 1.58f;
+          for (float x : {-post, post}) {
+            chain.cyl({x, 0, front}, {x, 1, front}, .075f, .05f, 10);
+            for (float y : {.1f, .77f, 1.f}) chain.ball({x, y, front}, {.09f, .078f, .09f}, 8, 5);
+            chain.cyl({x, 1, front}, {x, 1.18f, front}, .061f, .006f, 8);
+          }
+          const auto link = [&](int j) {
+            const float u = j / 12.f - 1;
+            return vec3{post * u, .42f + .36f * u * u, front};
+          };
+          for (int j = 0; j < 24; j++) chain.cyl(link(j), link(j + 1), .018f, .018f, 5, false);
+          lumpSolid(X, {-post - .07f, 0, front - .07f}, {post + .07f, .78f, front + .07f}, SF_METAL);
           for (float e : {-1.f, 1.f}) {
             MB m = on(X, {0, 0, e * w * .7f}, {0, 0, e});
-            m.st = S(0x4a5a50, M_METAL, .6f, 0, .2f);
-            for (int i = -1; i < 2; i++) m.cyl({i * .8f, h * .2f, .2f}, {i * .8f, h * .55f, .3f}, .05f, .05f, 5);
+            // The front faces Dufferin. Each line sits on its own course.
+            const auto inscription = [&](int j, const char *text) {
+              const float y = .84f + h * (.186f + .047f * (j + .61f)), z = w * .7f * (.935f - j * .012f - 1);
+              // Keep the Korean War dates inside the middle block. The line below
+              // runs above the bed joint and behind the three flagstaffs.
+              const float width = j == 8 ? 1.52f : w * 1.55f;
+              shopName(m, text, 3, 0, y + (j == 7 ? .082f : 0.f), z + .018f, width, .185f, 0x514737, 0, false);
+            };
+            inscription(11, "M C M");
+            inscription(10, e > 0 ? "X X X I X" : "X L V");
+            if (e > 0) {
+              inscription(8, "KOREA  1950  1953");
+              inscription(7, "AFGHANISTAN   2001   2014");
+              const float y = .84f + .121f * h, z = .07f * w * .7f;
+              m.st = S(0xa98e5a, M_METAL, .48f, 0, .56f);
+              m.box({0, y, z + .027f}, {.75f, .29f, .033f});
+              m.st = S(0x402c20, M_METAL, .56f, 0, .25f);
+              flatWall(m, -.727f, .727f, y - .27f, y + .27f, z + .064f);
+              shopName(m, "IN HONOUR OF THOSE WHO DIED", 0, 0, y + .16f, z + .072f, 1.34f, .083f, 0xc5a675, 0, false);
+              shopName(m, "IN WAR AND CONFLICT", 0, 0, y + .058f, z + .072f, 1.2f, .083f, 0xc5a675, 0, false);
+            }
+            m.st = S(0x302f28, M_METAL, .48f, 0, .42f);
+            for (float x : {-.76f, 0.f, .76f}) {
+              const float low = .84f + h * .186f, high = low + h * .364f;
+              m.cyl({x, low, .073f}, {x, high, .073f}, .039f, .035f, 8);
+              for (float y : {low + .08f, low + .25f, high - .08f, high})
+                m.ball({x, y, .073f}, {.091f, .087f, .091f}, 8, 5);
+              for (float y : {low + .47f, high - .92f})
+                m.cyl({x, y, -.4f}, {x, y, .073f}, .035f, .035f, 6);
+            }
           }
           lumpSolid(X, {-w * 1.12f, 0, -w * .8f}, {w * 1.12f, h, w * .8f}, SF_CONCRETE);
-          lumpSolid(X, {-w - 2.4f, 0, -w * .7f - 2.4f}, {w + 2.4f, .28f, w * .7f + 2.4f}, SF_CONCRETE);
         }
       } else if (s == "statue") {  // figures of bronze on a high plinth
         const float h = k.num("h", 5);
@@ -2551,10 +6122,23 @@
           }
           m.st = F;
           for (int i = 0; i < n; i++) {
-            m.bbox({x(i), -.7f, z - .2f}, {x(i + 1), .15f, z + .2f});
+            m.bbox({x(i), -.38f, z - .2f}, {x(i + 1), .15f, z + .2f});
             for (float r : {.55f, 1.0f}) m.bbox({x(i), r, z - .06f}, {x(i + 1), r + .12f, z + .06f});
           }
-          for (int i = 0; fine && i < n; i++) w.solid(*this, x(i), x(i + 1), z - .2f, z + .2f, -.7f, 1.15f, SF_METAL);
+          for (int i = 0; fine && i < n; i++) w.solid(*this, x(i), x(i + 1), z - .2f, z + .2f, -.38f, 1.15f, SF_METAL);
+        }
+        // Floor beams at the hangers, with stringers and diagonal ties visible from the river.
+        m.st = F;
+        for (int i = 0; i < n; i++) {
+          const float a = x(i), b = x(i + 1);
+          m.bbox({a - .075f, -.51f, -z0 - .18f}, {a + .075f, -.27f, w.z0 + .04f}, 0);
+          m.bbox({a - .13f, -.55f, -z0 - .18f}, {a + .13f, -.51f, w.z0 + .04f}, 0);
+          if (!fine) continue;
+          for (int j = -2; j <= 2; j++) {
+            const float z = j * z0 * .32f;
+            m.bbox({a, -.42f, z - .055f}, {b, -.245f, z + .055f}, 0);
+          }
+          for (float z : {-z0, z0}) bar({a, -.525f, z}, {b, -.525f, -z}, .034f);
         }
         {  // the walk outside the southern truss, on brackets, as far as the pavement at both ends
           const float a = w.z0, b = w.z1;
@@ -2566,10 +6150,21 @@
             if (i < 0) continue;
             m.st = F;
             m.bbox({x(i) - .07f, -.45f, a}, {x(i) + .07f, -.12f, b});
-            m.bbox({x(i) - .035f, .02f, b - .07f}, {x(i) + .035f, 1.12f, b});
             if (i == n) break;
-            for (float r : {.3f, .58f, .86f, 1.1f}) m.bbox({x(i), r, b - .06f}, {x(i + 1), r + .04f, b - .01f});
-            if (fine) w.solid(*this, x(i), x(i + 1), b - .08f, b, -.45f, 1.14f, SF_METAL);
+            const auto rail = [&](float l, float r) {
+              if (r <= l) return;
+              const int count = std::max(1, (int)ceilf((r - l) / .29f));
+              if (fine) for (int j = 1; j < count; j++) {
+                const float p = lerp(l, r, (float)j / count);
+                m.bbox({p - .012f, .02f, b - .045f}, {p + .012f, 1.1f, b - .02f}, 0);
+              }
+              for (float p : {l, r}) m.bbox({p - .035f, .02f, b - .07f}, {p + .035f, 1.12f, b});
+              for (float y : {.13f, 1.1f}) m.bbox({l, y, b - .06f}, {r, y + .04f, b - .01f});
+              if (fine) w.solid(*this, l, r, b - .08f, b, -.45f, 1.14f, SF_METAL);
+            };
+            const float stair = k.num("stairx", -w.E);
+            rail(x(i), std::min(x(i + 1), stair - TownFlight::half));
+            rail(std::max(x(i), stair + TownFlight::half), x(i + 1));
           }
         }
         for (int i = 1; i < n; i++)

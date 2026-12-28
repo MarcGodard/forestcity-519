@@ -397,12 +397,16 @@ struct Net {
     std::string s;
     if (mine(d, t, s)) return saves.tag = t, saves.tag.account = who, true;
     if (!s.empty() && !saves.keep(s, "online")) return false;
+    // Sent by a game from before the book: the one here is kept.
+    const double born = !who.empty() && who == t.account ? d.born : 0;
+    const auto local = d.book;
     t = Tag();
     t.account = who, t.ids = {tagged(sid)};
     saves.tag = t;
     d = SaveData();
     if (bring && (save.empty() || sid == "old")) return (save.empty() || saves.keep(save, "online")) && (d = along(alone), d.title.clear(), true);
     if (!save.empty() && Saves::parse(save, d)) {
+      if (!d.book.kept && born > 0 && born == d.born && local.kept) d.book = local;
       if (!d.person.made()) d.person = alone.person;  // uploaded by a game from before there were any
       return true;
     }
@@ -1083,6 +1087,7 @@ struct Net {
       if (o.inside && noCabin(o.veh.kind)) continue;
       drawPerson(b, o.sk, g.plain ? wintered(g.look, g.shorn) : g.look, lodFor(L));
       if (!o.inside && L < 90) player.drawItem(o.sk, o.item, o.aim);
+      if (!o.item && L < 25) HandsetWorld::guest(b, o.sk, o.mode == PM_CAR);
       if (o.inside && VEH[o.veh.kind].cls != VC_CAR && o.veh.kind != VK_BMX) drawHelmet(o.sk, o.veh.col, L > 14);
     }
   }
@@ -1107,7 +1112,7 @@ struct Net {
   void talk() const {  // the last lines, over the map in the corner
     if (!on()) return;
     float y = ink.H - 250 - hud.gps;
-    if (typing) {
+    if (typing && to.empty()) {
       const std::string s = "Say: " + typed + (fmod(clock, 1) < .5 ? "_" : "");
       const float w = std::max(320.f, ink.width(FN_BODY, 18, s) + 28);
       ink.plate(20, y - 16, w, 32, .8f, 6);

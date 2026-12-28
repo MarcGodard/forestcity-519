@@ -35,6 +35,8 @@
     float area = 0;
     for (size_t i = 0; i < h.p.size(); i++) area += h.p[i].x * h.p[(i + 1) % h.p.size()].y - h.p[(i + 1) % h.p.size()].x * h.p[i].y;
     c.whole = fabsf(area) * .5f > T.a * T.b * 4 * .88f && fabsf(area) * .5f < T.a * T.b * 4 * 1.02f && h.p.size() < 7;
+    // One pitched roof across the full width at Wellington and Grey.
+    if (k.has("greyentry")) c.whole = true;
     c.wall = k.ink("wall", gTown.shade("pal_church", r.i(97), {0x9a5a42, 0xc4ae80, 0xa8a090, 0x8a7a68})), c.trim = k.ink("trim", 0xd0c4a8);
     c.roof = k.ink("roofcol", r.chance(.5f) ? 0x4a5250 : 0x54504a);
     c.b = k.num("nave", c.whole ? T.b : std::min(T.b * .62f, 9.f)), c.eave = k.num("eave", clampf(c.b * .9f, 4.2f, 10)), c.rise = k.num("rise", c.b * 1.05f);
@@ -74,6 +76,10 @@
       if (e < c.b) c.x1 = c.nx1 + .5f - 2 * c.ts - .3f;
     }
     d.in = d.p.x - c.x1;
+    if (k.has("greyentry")) {
+      const float bay = (c.nx1 - c.nx0) / Church::bays(c.nx1 - c.nx0);
+      d = {{c.nx1 - bay * .5f, -c.b}, {0, -1}, 1.98f, .3f, 0};
+    }
     c.door.push_back(d);
     ok &= c.x1 - c.x0 > 6 && c.bi > 2.3f && c.eave > 3.4f;
     for (float x : {c.x0, (c.x0 + c.x1) * .5f, c.x1})  // on a slope the lawn would stand in the pews
@@ -82,7 +88,7 @@
         ok &= gTown.lift(q.x, q.z) < h.base + Church::FL - .06f;
       }
     c.open = ok;
-    if (!ok || !c.whole) return c;
+    if (!ok || !c.whole || k.has("greyentry")) return c;
     const int n = Church::bays(c.nx1 - c.nx0);  // a path on the map that ends at a side wall leads to a door
     for (float s : {1.f, -1.f}) {
       int best = -1, most = 0, paved = 0, tried = 0;
@@ -178,7 +184,8 @@
     auto block = [&](vec3 lo, vec3 hi, int surf = SF_BRICK) {
       if (hi.x - lo.x > .02f && hi.z - lo.z > .02f) lumpSolid(X, lo, hi, surf);
     };
-    const float up = c.eave + c.rise * .4f, w = c.door[0].w * .5f, xf = c.door[0].p.x;
+    const bool front = c.door[0].bay < 0;
+    const float up = c.eave + c.rise * .4f, w = front ? c.door[0].w * .5f : 0, xf = c.door[0].p.x;
     block({c.nx0, -1, -c.b}, {c.x0, up, c.b});
     for (float q : {1.f, -1.f}) {
       const Church::Door *d = nullptr;
@@ -246,7 +253,9 @@
     };
     const float N = c.x1 - c.x0;
     line({c.x0, 0, c.bi}, {1, 0, 0}, 2 * c.bi, {}, true);
-    line({c.x1, 0, -c.bi}, {-1, 0, 0}, 2 * c.bi, {{c.bi - w, c.bi + w}}, true);
+    std::vector<vec2> frontGap;
+    if (front) frontGap.push_back({c.bi - w, c.bi + w});
+    line({c.x1, 0, -c.bi}, {-1, 0, 0}, 2 * c.bi, frontGap, true);
     for (float q : {1.f, -1.f}) {
       std::vector<vec2> gap;
       for (auto &d : c.door)

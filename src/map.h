@@ -548,6 +548,8 @@ struct Lane {
   int road = -1, idx = 0, n0 = -1, n1 = -1, phase = 0, left = -1, right = -1, turn = 0;
   bool link = false, bay = false, arrow = false;  // arrow: goes left on an arrow of its own only, see Traffic::arrows()
   bool against = false;  // runs against the points of its road
+  int over = -1;  // the lane cars move to because this one becomes a bus lane at its end
+  bool red = false, counter = false;  // reserved lane or link, and the far left one for buses coming the other way
   std::vector<int> next;
   std::vector<int> bus;  // paths only the buses of a line take: nobody else knows of them, see busLinks()
 };  // link: a path across a junction. turn: -1 left, 0 straight, 1 right, 2 U. bay: the one in the middle of a town road, only to turn left from; `right` of it lies the inner lane, which knows nothing of it
@@ -594,7 +596,7 @@ struct RoadMap {
     return a < 0 || b < 0 || a >= BX || b >= BZ ? -1 : b * BX + a;
   }
   // Nearest lane to a point; dir (optional) prefers lanes heading that way. Links are skipped unless asked for.
-  int nearest(vec3 p, float *s = nullptr, vec3 dir = {0, 0, 0}, bool links = false, float maxD = 30) const {
+  int nearest(vec3 p, float *s = nullptr, vec3 dir = {0, 0, 0}, bool links = false, float maxD = 30, bool car = false) const {
     if (gTown.on && p.y == 0) p.y = gTown.lift(p);  // a place on the map
     int best = -1;
     float bd = maxD, bs = 0;
@@ -604,7 +606,7 @@ struct RoadMap {
         if (b < 0) continue;
         for (int id : bin[b]) {
           const Lane &l = lane[id];
-          if (l.link && !links) continue;
+          if ((l.link && !links) || (car && l.red)) continue;
           for (size_t k = 1; k < l.p.size(); k++) {
             vec3 e = l.p[k] - l.p[k - 1];
             float L2 = dot(e, e);
@@ -879,9 +881,9 @@ struct RoadMap {
   };
   std::vector<vec3> route(vec3 a, vec3 b, vec3 heading = {0, 0, 0}, std::vector<Leg> *legs = nullptr) const {
     float sa = 0, sb = 0;
-    int la = nearest(a, &sa, heading, true, 60), lb = nearest(b, &sb, {0, 0, 0}, false, 60);
+    int la = nearest(a, &sa, heading, true, 60, true), lb = nearest(b, &sb, {0, 0, 0}, false, 60, true);
     std::vector<vec3> out;
-    if (la < 0) la = nearest(a, &sa, {0, 0, 0}, true, 90);
+    if (la < 0) la = nearest(a, &sa, {0, 0, 0}, true, 90, true);
     if (la < 0 || lb < 0) return out;
     std::vector<float> best(lane.size(), 1e9f);
     std::vector<int> from(lane.size(), -1);
@@ -903,7 +905,7 @@ struct RoadMap {
       if (lane[la].link)
         for (size_t i = 0; i < lane.size(); i++) {
           const Lane &l = lane[i];
-          if (!l.link || l.n0 != lane[la].n0 || (int)i == la) continue;
+          if (!l.link || l.red || l.n0 != lane[la].n0 || (int)i == la) continue;
           float d = 2.5f, s = 0;
           for (size_t k = 1; k < l.p.size(); k++) {
             const vec3 e = l.p[k] - l.p[k - 1];
@@ -930,8 +932,8 @@ struct RoadMap {
         };
         for (int n : lane[id].next) relax(n, cost(id));
         if (!lane[id].link) {
-          relax(lane[id].left, 1.5f);
-          relax(lane[id].right, 1.5f);
+          for (int to : {lane[id].left, lane[id].right})
+            if (to >= 0 && (!lane[to].red || !lane[to].next.empty())) relax(to, 1.5f);
           if (!bayOf.empty() && !lane[id].bay && lane[id].idx == 0) relax(bayOf[lane[id].road * 2 + lane[id].against], 1.5f);  // the lane to turn left from, of which this one knows nothing
         }
       }
@@ -1462,6 +1464,8 @@ struct RoadMap {
       addRoad(gTown.text(r.name), kind[std::min(r.rank, 5)], r.p, r.hw, offs(r.fwd), offs(r.back, true), r.spd, r.n0, r.n1, r.line.get(), &open[(size_t)(&r - gTown.road.data()) * 2]);
       for (size_t i = l0; i < lane.size(); i++) {
         Lane &l = lane[i];
+        l.red = !l.bay && busLane(r, l.against, l.idx);
+        l.counter = l.red && !r.back && !l.idx && r.fwd > 1;
         if (node[l.n1].signal) l.phase = armPhase[(size_t)(&r - gTown.road.data()) * 2 + !l.against];
       }
     }
@@ -1470,14 +1474,86 @@ struct RoadMap {
     connect();
     sweep();
     abreast();
+    reserveLanes();
     if (transit.open()) busLinks();
     hash();
+  }
+  // Keep the original curves for buses. Shift the car movements to the
+  // nearest ordinary lane, including left turns beside a contraflow lane.
+  void reserveLanes() {
+    const auto ordinary = [&](int i) {
+      if (!lane[i].red) return i;
+      for (int k : {lane[i].left, lane[i].right})
+        if (k >= 0 && !lane[k].red && !lane[k].bay) return k;
+      return -1;
+    };
+    const auto right = [&](int a, int k) { return !lane[a].counter && lane[a].right < 0 && lane[k].turn == 1; };
+    // No room to merge on a short piece before a bus lane: it belongs to it, and cars choose their lane in the crossing before.
+    for (int pass = 0; pass < 4; pass++)
+      for (int i = 0; i < (int)lane.size(); i++) {
+        Lane &l = lane[i];
+        if (l.link || l.bay || l.red || l.len > 45 || l.n1 < 0 || node[l.n1].rx >= 1 || l.next.size() != 1 || lane[l.next[0]].turn) continue;
+        const Lane &to = lane[lane[l.next[0]].next[0]];
+        const auto open = [&](int k) { return k >= 0 && !lane[k].red && !lane[k].bay; };
+        if (to.red && (open(l.left) || open(l.right))) l.red = true, l.counter = to.counter;
+      }
+    // Only enter from the previous block for a short approach to the turn.
+    std::vector<bool> approach(lane.size());
+    const int count = (int)lane.size();
+    std::vector<std::array<int, 4>> plain;  // a, b, the reserved link, whether a itself runs into the bus lane
+    for (int i = 0; i < count; i++)
+      if (lane[i].red && lane[i].len <= 45)
+        for (int k : lane[i].next)
+          if (right(i, k) && ordinary(lane[k].next[0]) >= 0) approach[i] = true;
+    for (int i = 0; i < count; i++) {
+      if (lane[i].link) continue;
+      for (size_t j = 0; j < lane[i].next.size();) {
+        const int k = lane[i].next[j], to = lane[k].next[0];
+        if (!lane[i].red && !lane[to].red) {
+          j++;
+          continue;
+        }
+        const bool corner = lane[i].red && right(i, k);
+        if ((!lane[i].red || corner) && (!lane[to].red || approach[to])) j++;
+        else {
+          lane[k].red = true;
+          lane[i].bus.push_back(k);
+          lane[i].next.erase(lane[i].next.begin() + j);
+        }
+        const int a = corner ? i : ordinary(i), b = ordinary(to);
+        if (a < 0 || b < 0 || (i == a && to == b)) continue;
+        if (node[lane[a].n1].rx < 1 && !lane[k].turn) {
+          plain.push_back({a, b, k, i == a});
+          continue;
+        }
+        bool have = false;
+        for (int q : lane[a].next) have |= lane[q].next[0] == b;
+        if (!have) link(a, b, lane[a].n1, lane[k].turn);
+      }
+    }
+    // A street cut in two has no room to swerve in. Cars stay in lane, or merge before it ends; the link is for who found no gap.
+    for (auto [a, b, k, ends] : plain) {
+      if (!lane[a].next.empty()) continue;
+      link(a, b, lane[a].n1, 0);
+      if (!ends) continue;
+      const int to = lane[k].next[0];
+      for (int i = a, n = 0; i >= 0 && n < 4; n++) {
+        const int side = lane[to].left == b ? lane[i].left : lane[i].right;
+        if (side < 0 || lane[side].red || lane[side].bay) break;
+        lane[i].over = side;
+        if (lane[i].len > 60) break;
+        int from = -1;
+        for (int e : node[lane[i].n0].in)
+          if (node[lane[i].n0].rx < 1 && !lane[e].red && lane[e].next.size() == 1 && lane[lane[e].next[0]].next[0] == i) from = e;
+        i = from;
+      }
+    }
   }
   // Where a bus goes over a crossing from one street into another and no lane of the pack leads there: a path of its own.
   void busLinks() {
     std::vector<std::vector<int>> of(gTown.road.size() * 2);  // without the lanes in the middle
     for (int i = 0; i < (int)lane.size(); i++)
-      if (const Lane &l = lane[i]; !l.link && !l.bay) of[l.road * 2 + l.against].push_back(i);
+      if (const Lane &l = lane[i]; !l.link && !l.bay && !l.counter) of[l.road * 2 + l.against].push_back(i);
     std::set<std::pair<int, int>> seen;
     for (auto *v : {&transit.way, &transit.lead})
       for (auto &w : *v)
@@ -1486,7 +1562,9 @@ struct RoadMap {
           if (g < 0 || h < 0 || of[g].empty() || of[h].empty() || !seen.insert({g, h}).second) continue;
           bool leads = false;
           for (int a : of[g]) {
-            for (int k : lane[a].next) leads |= lane[lane[k].next[0]].road * 2 + lane[lane[k].next[0]].against == h;
+            for (auto *list : {&lane[a].next, &lane[a].bus})
+              for (int k : *list)
+                if (const Lane &out = lane[lane[k].next[0]]; !out.counter && out.road * 2 + out.against == h) leads = true;
             if (const int b = bayOf[g]; b >= 0)
               for (int k : lane[b].next) leads |= lane[lane[k].next[0]].road * 2 + lane[lane[k].next[0]].against == h;
           }
@@ -1496,6 +1574,7 @@ struct RoadMap {
           const float ang = atan2f(da.x * db.z - da.z * db.x, dot(flat(da), flat(db)));
           const int turn = h == (g ^ 1) ? 2 : fabsf(ang) < .62f ? 0 : ang > 0 ? 1 : -1, a = turn > 0 && turn < 2 ? of[g].back() : turn ? of[g][0] : of[g].back(), b = turn == 2 || turn < 0 ? of[h][0] : of[h].back();
           link(a, b, lane[a].n1, turn);
+          lane[lane[a].next.back()].red = true;
           lane[a].bus.push_back(lane[a].next.back());
           lane[a].next.pop_back();
         }

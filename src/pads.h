@@ -12,6 +12,7 @@ struct Pads {
   enum { VIEW = 32, LB = 64, AIR = 128, BTN = 31 };  // with a rule: only while View or LB is held, only off the ground
   struct Where {
     int ctx = MENU;
+    bool phone = false;
     bool air = false, loose = false, bumper = false, plane = false, person = false, gears = false;  // gears: LB and RB change them, else LB takes out the phone. person: the page CHARACTER. loose: off the ground or on one wheel or a rail, where the stick balances. bumper: one to hold on to.
   };
   struct Rule {
@@ -53,8 +54,9 @@ struct Pads {
   PlatPad p;           // the one in use
 
   // One picture's worth. want: the game's keys the pad holds down. here: the window is in front. Returns true when the player has touched it.
-  bool step(Input &in, bool *want, float dt, const Where &w, bool here, bool *lost) {
+  bool step(Input &in, bool *want, float dt, const Where &w, bool here, bool *lost, const PlatPad *script = nullptr) {
     PlatPad all[4];
+    if (script) return all[0] = *script, readPads(in, want, dt, w, here, lost, all, 1);
     return readPads(in, want, dt, w, here, lost, all, platPads(all, 4));
   }
   bool readPads(Input &in, bool *want, float dt, const Where &w, bool here, bool *lost, PlatPad *all, int n) {
@@ -112,6 +114,11 @@ struct Pads {
         if (c == BOARD && w.bumper && b == PB_X) q.key = K_ACT;
         if (c == CAR && b == PB_LB && !view && !w.gears) q.key = K_T;
         if (w.person && (b == PB_LB || b == PB_RB)) q.key = K_Q;
+        if (w.phone && !view) {
+          if (b == PB_UP || b == PB_DOWN || b == PB_LEFT || b == PB_RIGHT) q.key = b == PB_UP ? K_NAVU : b == PB_DOWN ? K_NAVD : b == PB_LEFT ? K_NAVL : K_NAVR;
+          if (b == PB_A || b == PB_X) q.key = K_ACT;
+          if (b == PB_B) q.key = K_BACK;
+        }
         const int layer = view && (c <= TAPE || c == CASINO) && b != PB_VIEW ? VIEW : mod && b != PB_LB ? LB : 0;
         for (int pass = layer == LB ? 0 : 1; pass < 2 && q.key < 0; pass++)  // a button without a second meaning keeps its first
           for (const Rule &u : rules(c))
@@ -182,6 +189,7 @@ struct Pads {
     const int c = as >= 0 ? as : at.ctx;
     const bool air = (as >= 0 ? asAir : at.air) || row == "N M", loose = as >= 0 ? asAir : at.loose, plane = as >= 0 ? asPlane : at.plane;
     std::string w;
+    if (row == "ARROWS") return {{PB_UP}, {PB_DOWN}, {PB_LEFT}, {PB_RIGHT}};
     if (row == "ROWS") return {{PB_UP}, {PB_DOWN}};  // the switches beside the map
     if (row == "WHEEL") return {{PB_RIGHT}};
     if (row == "B N" || row == "1 2 3 4") return o;  // stations and weapons one way only, which the rows for B and the wheel say already
@@ -200,6 +208,8 @@ struct Pads {
       }
       const int k = keyOf(s);
       if (k < 0) return;
+      if (as < 0 && at.phone && k == K_ACT) return o.push_back({PB_A});
+      if (as < 0 && at.phone && k == K_T) return o.push_back({PB_B});
       if (k == K_METHOD && c <= SWIM && !air) return o.push_back({PB_VIEW});
       if (k == K_T && c == CAR && !at.gears) return o.push_back({PB_LB});
       if (k == K_ACT && c == BOARD && (at.bumper || as >= 0)) return o.push_back({PB_X});

@@ -229,6 +229,7 @@ struct Fishing : Sport {
           snd.play(SX_CHEER, .25f);
           const bool best = kg > mine;
           if (best) mine = kg, mineK = kind;
+          if (stamps.live) stamps.book.fish++, stamps.earn(Stamps::FISH);
           int &b = sports.best(FISH);
           const int g = (int)lroundf(kg * 1000);
           gDash.say(fmt("%.2f KG", kg), std::string("A ") + k.name + (g > b && b ? ". Your biggest ever" : best ? ". Your best today" : ""), 0x7af08a, 3);

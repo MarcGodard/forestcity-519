@@ -56,7 +56,7 @@ struct Wires {
       const bool some = std::any_of(all.begin(), all.end(), [&](const Rope &q) { return q.t == t.get(); });
       for (int i = 0; i < (int)t->cable.size(); i++) {
         const Kit::Cable &l = t->cable[i];
-        const float a = gone(l.a), b = l.house ? NEVER : gone(l.b);
+        const float a = gone(l.a), b = l.house || l.grounded ? NEVER : gone(l.b);
         if (a == NEVER && b == NEVER && !some) continue;
         const auto r = std::find_if(all.begin(), all.end(), [&](const Rope &q) { return q.t == t.get() && q.at == i; });
         if (a == NEVER && b == NEVER) {

@@ -198,15 +198,37 @@ struct TownTile {
     vec2 p;
     float yaw;
     uint8_t kind;
+    int8_t arms = -1;  // older packs infer crossarms from the street
+    float poleScale() const { return arms >= 0 && (arms & 4) ? 1.22f : 1.f; }
+    bool byRail() const { return arms >= 0 && (arms & 8); }
   };
   struct Wall {
     int kind;
     std::vector<vec2> p;
   };
-  enum { FX_BOX = 32, FX_TRANSFORMER = 33 };  // after signs
-  bool known = false, hydro = false;
+  enum { FX_BOX = 32, FX_TRANSFORMER = 33, FX_RISER = 34, FX_GUY = 35, FX_ARMS = 36, FX_DROP = 37, FX_EAVE = 38, FX_TOWER, FX_FROM, FX_TO, FX_STATION };  // after signs
+  struct Service {
+    vec2 pole;
+    vec3 wall;
+  };
+  struct Pylon {
+    vec2 p;
+    uint8_t tag;  // form and crossarm direction, as in city_grid.py
+    int form() const { return tag >> 5; }
+    float yaw() const { return (tag & 31) * (PI / 32); }
+    bool single() const { return form() == 2 || form() == 4; }
+    bool terminal() const { return form() == 3 || form() == 4; }
+    float width() const { return terminal() ? 3.1f : form() == 1 ? 3.4f : 5.2f; }
+    float lower() const { return terminal() ? 16.f : single() ? 24.f : 25.f; }
+  };
+  std::vector<Pylon> pylon, station;
+  std::vector<std::pair<Pylon, Pylon>> transmission;
+  std::vector<Service> service;
+  bool known = false, hydro = false, wired = false;
   std::vector<Fixed> fixed;
   std::vector<vec4> wire;  // from pole (x, y) to pole (z, w)
+  mutable std::once_flag measuredBanks;
+  mutable std::vector<vec3> raisedPoles;
   std::vector<vec4> movedPole;  // old and new foot, so the span in the next tile follows it
   std::vector<Wall> wall;
   std::vector<uint32_t> bin[32 * 32];  // triangles by 8 m cell: layer << 24 | first index / 3
@@ -276,6 +298,56 @@ struct TownTile {
 
 #include "highway.h"
 #include "plaza_shops.h"
+// Flight down a bank from the outer edge of a footway. The smooth slope
+// the player climbs and the treads on it use the same run and fall.
+struct TownFlight {
+  static constexpr float half = 1.f;
+  float x, z, run, fall;
+  vec2 head, along, down;
+  TownFlight(const TownThing &q, const TownLook &k)
+      : x(k.num("stairx", 0)), z(q.hw + 2.6f), run(k.num("run", 0)), fall(k.num("fall", 0)),
+        along{cosf(q.yaw), sinf(q.yaw)}, down{-along.y, along.x} {
+    head = q.p + along * x + down * z;
+  }
+  template<class Depth> void cut(TownTile &t, Depth water) const {
+    const vec2 a = head - along * (half + .30f), b = head + along * (half + .30f), d = down * run;
+    TownSides::Quad q{{a, b, b + d, a + d}, a, a, false};
+    for (vec2 p : q.p) {
+      q.lo = {std::min(q.lo.x, p.x), std::min(q.lo.y, p.y)};
+      q.hi = {std::max(q.hi.x, p.x), std::max(q.hi.y, p.y)};
+    }
+    if (q.lo.x < t.x0 || q.lo.y < t.z0 || q.hi.x > t.x0 + TownSides::T || q.hi.y > t.z0 + TownSides::T) return;
+    // The clipped riverbank can contain two elevations at the same point
+    // where an old approach met the water. Weld these thin wedges to the
+    // lower bank before cutting the steps. Keep the water mesh independent.
+    std::unordered_map<uint64_t, int16_t> bank;
+    for (int pass = 0; pass < 2; pass++)
+      for (auto &l : t.layer) {
+        if (l.dip.empty() || (l.k != TC_GRASS && l.k != TC_PATH && l.k != TC_WATER)) continue;
+        for (size_t i = 0; i < l.v.size(); i++) {
+          const vec2 p = l.v[i], local = p - head;
+          if (fabsf(dot(local, along)) > 8 || fabsf(dot(local, down)) > run + 14) continue;
+          const uint64_t key = (uint64_t)(uint32_t)lrintf(p.x * 64) << 32 | (uint32_t)lrintf(p.y * 64);
+          if (l.k == TC_WATER) {
+            if (!pass && l.dip[i] == 0) bank[key] = std::max(bank[key], (int16_t)lrintf(100 * (water(p) + CURB)));
+          } else if (!pass) bank[key] = std::max(bank[key], l.dip[i]);
+          else l.dip[i] = bank[key];
+        }
+      }
+    TownSides::cutQuads(t, {q}, false);
+    const int16_t cm = (int16_t)lrintf(100 * fall);
+    // At the last riser the original path sloped across the steps. Match
+    // the cut edge to the whole width of the landing, including the rails.
+    for (auto &l : t.layer) {
+      if (l.dip.empty() || (l.k != TC_GRASS && l.k != TC_PATH && l.k != TC_BANK)) continue;
+      for (size_t i = 0; i < l.v.size(); ++i) {
+        const vec2 r = l.v[i] - head - d;
+        if (fabsf(dot(r, along)) <= half + .31f && fabsf(dot(r, down)) < .05f) l.dip[i] = cm;
+      }
+    }
+    t.layer.push_back({TC_PATH, {a, b, b + d, a + d}, {0, 3, 2, 0, 2, 1}, {}, false, {0, 0, cm, cm}});
+  }
+};
 struct Town {
   static constexpr float T = 256;
   using Shop = TownHouse::Shop;
@@ -330,6 +402,7 @@ struct Town {
   };
   std::vector<BusLine> line;
   TownSides sides;
+  std::vector<TownFlight> flights;
   std::vector<Place> district, poi;  // poi kinds: 1 fuel 2 hospital 3 police 4 school 5 fire station 6 skate park 7 bus stop 8 with a shelter 9 with none 10 plane 11 helicopter 12 church 13 food for the poor
   struct Track {
     bool bridge;
@@ -511,6 +584,7 @@ struct Town {
     if (looks.empty()) looks.emplace_back();
     thing.resize(in.g<uint16_t>());
     banners.clear();
+    flights.clear();
     patios.clear();
     for (auto &q : thing) {
       q.look = in.g<uint16_t>();
@@ -521,6 +595,8 @@ struct Town {
       q.hw = in.g<float>();
       if (q.look >= (int)looks.size()) q.look = 0;
       if (looks[q.look].is("type", "banners")) banners.push_back(q);
+      if (const TownLook &k = looks[q.look]; k.is("type", "bowstring") && k.has("stairx") && k.num("run", 0) > 0 && k.num("fall", 0) > 0)
+        flights.emplace_back(q, k);
       if (const TownLook &k = looks[q.look]; k.is("type", "patio") && k.num("y", 0) <= 1)
         patios.push_back({q.p, {cosf(q.yaw), sinf(q.yaw)}, k.num("d", 8), k.num("w", 12)});
     }
@@ -1030,6 +1106,27 @@ struct Town {
           o.x = (o.bay + .5f) / k;
         }
     }
+    // A hand-drawn entrance is measured from the left as seen from the street.
+    // Keep one door for a shop mapped on two walls, retaining its index for hours.
+    const TownLook &look = looks[h.look];
+    if (!h.shop.empty() && look.has("seatwall") && look.has("seatx")) {
+      const int e = (int)look.num("seatwall", -1);
+      const float x = look.num("seatx", -1);
+      if (e >= 0 && e < c) {
+        const float w = len(h.p[e] - h.p[(e + 1) % c]);
+        if (w > 0 && x >= 0 && x <= w) {
+          bool placed = false;
+          for (auto &s : h.shop) {
+            if (look.has("seatname") ? !look.is("seatname", text(s.name)) : s.name != h.shop.front().name) continue;
+            if (placed) s.wall = 255;
+            else {
+              s.wall = e, s.x = x / w, s.bay = s.bays = 0, s.share = 0;
+              placed = true;
+            }
+          }
+        }
+      }
+    }
     h.shop.erase(std::remove_if(h.shop.begin(), h.shop.end(), [&](const TownHouse::Shop &q) { return q.wall == 255; }), h.shop.end());
   }
   const TownLook *front(int nm) const {
@@ -1157,6 +1254,7 @@ struct Town {
       if (fresh > l.v.size()) l.i.clear();
     }
     sides.cut(*t);
+    for (const auto &s : flights) s.cut(*t, [&](vec2 p) { return grid(deep, p.x, p.y); });
     if (!plazas.empty()) Plaza::pave(*t);
     for (size_t k = 0; k < t->layer.size(); k++) {
       TownLayer &l = t->layer[k];
@@ -1221,8 +1319,41 @@ struct Town {
     const uint8_t surveys = in.g<uint8_t>();
     t->known = surveys & 1;
     t->hydro = surveys & 2;
-    t->fixed.resize(in.g<uint16_t>());
-    for (auto &q : t->fixed) q.kind = in.g<uint8_t>(), q.p = xy(), q.yaw = in.g<uint8_t>() * (TAU / 256);
+    t->wired = surveys & 4;
+    const int nf = in.g<uint16_t>();
+    t->fixed.reserve(nf);
+    vec2 drop;
+    TownTile::Pylon start{};
+    int lo = -1;
+    for (int i = 0; i < nf; i++) {
+      TownTile::Fixed q;
+      q.kind = in.g<uint8_t>(), q.p = xy();
+      const uint8_t tag = in.g<uint8_t>();
+      q.yaw = tag * (TAU / 256);
+      if (q.kind >= TownTile::FX_TOWER && q.kind <= TownTile::FX_STATION) {
+        const TownTile::Pylon tower{q.p, tag};
+        if (q.kind == TownTile::FX_TOWER) t->pylon.push_back(tower);
+        if (q.kind == TownTile::FX_STATION) t->station.push_back(tower);
+        if (q.kind == TownTile::FX_FROM) start = tower;
+        if (q.kind == TownTile::FX_TO) t->transmission.emplace_back(start, tower);
+        continue;
+      }
+      if (q.kind == TownTile::FX_DROP) {
+        drop = q.p, lo = tag;
+        continue;
+      }
+      if (q.kind == TownTile::FX_EAVE && lo >= 0) {
+        const float y = (int16_t)(lo | (tag << 8)) * .01f;
+        t->service.push_back({drop, {q.p.x, y + CURB, q.p.y}});
+        lo = -1;
+        continue;
+      }
+      if (t->wired && (q.kind == TownTile::FX_POLE || q.kind == TownTile::FX_POLELAMP)) q.arms = 0;
+      if (q.kind == TownTile::FX_ARMS)
+        for (auto &p : t->fixed)
+          if (p.arms == 0 && p.p.x == q.p.x && p.p.y == q.p.y) p.arms = tag;
+      if (q.kind != TownTile::FX_ARMS) t->fixed.push_back(q);
+    }
     t->wire.resize(in.g<uint16_t>());
     for (auto &q : t->wire) {
       const vec2 a = xy(), b = xy();
@@ -1274,8 +1405,13 @@ struct Town {
   // During parse only this tile is available, even if a wire crosses its edge.
   void clearCrossings(TownTile &t) const {
     for (auto &f : t.fixed) {
-      if (f.kind > TownTile::FX_YIELD && f.kind != TownTile::FX_LAMP2) continue;
-      if (f.p.x >= t.x0 + T || f.p.y >= t.z0 + T || !onCrossing(f.p, 2, true)) continue;
+      const bool sign = f.kind >= TownTile::FX_SIGN && f.kind <= TownTile::FX_SIGN_END;
+      if (f.kind > TownTile::FX_YIELD && f.kind != TownTile::FX_LAMP2 && !sign) continue;
+      if (f.p.x >= t.x0 + T || f.p.y >= t.z0 + T) continue;
+      // A widened corner can put the pole of a stop sign in the road.
+      const TownClass ground = f.kind == TownTile::FX_STOP ? t.at(f.p.x, f.p.y) : TC_N;
+      const bool inRoad = ground == TC_ROAD || ground == TC_SETT || ground == TC_DECK;
+      if (!inRoad && !onCrossing(f.p, 2, true)) continue;
       const auto fits = [&](vec2 p) {
         if (p.x < t.x0 + .3f || p.y < t.z0 + .3f || p.x > t.x0 + T - .3f || p.y > t.z0 + T - .3f) return false;
         for (vec2 d : {vec2{0, 0}, vec2{.25f, 0}, vec2{-.25f, 0}, vec2{0, .25f}, vec2{0, -.25f}}) {
@@ -1283,6 +1419,14 @@ struct Town {
           if (low(k) || k == TC_WATER || k == TC_HARD) return false;
         }
         if (onCrossing(p, 2, false)) return false;
+        if (sign) {  // Keep the sign on its corner.
+          const vec2 d = p - f.p;
+          for (float s = .5f; s < len(d); s += .5f) {
+            const vec2 q = f.p + norm(d) * s;
+            const TownClass k = t.at(q.x, q.y);
+            if (k == TC_ROAD || k == TC_SETT || k == TC_DECK) return false;
+          }
+        }
         for (auto &q : t.fixed)
           if (&q != &f && len(p - q.p) < 1) return false;
         return t.clearOfHouses(p, .6f);
@@ -1290,10 +1434,10 @@ struct Town {
       bool found = false;
       for (float r = .5f; r <= 7 && !found; r += .5f)
         for (int i = 0; i < 16; i++) {
-          const float a = i * TAU / 16;
+          const float a = i * TAU / 16 + (inRoad ? f.yaw - PI * .5f : 0);
           const vec2 p = f.p + vec2{cosf(a), sinf(a)} * r;
           if (!fits(p)) continue;
-          if (f.kind == TownTile::FX_POLE || f.kind == TownTile::FX_POLELAMP) t.movedPole.push_back({f.p.x, f.p.y, p.x, p.y});
+          if (f.kind == TownTile::FX_POLE || f.kind == TownTile::FX_POLELAMP || f.kind == TownTile::FX_LAMP) t.movedPole.push_back({f.p.x, f.p.y, p.x, p.y});
           f.p = p;
           found = true;
           break;

@@ -370,7 +370,7 @@
         m.st = S(0xb0b6b8, M_METAL, .5f, 0, .35f);
         m.cyl({0, 0, 0}, {0, 5.6f, 0}, .075f, .05f, 8, false);
         m.cyl({0, 5.6f, 0}, {0, 5.95f, 0}, .07f, .16f, 8, false);  // a funnel
-        m.st = S(0xffe2b0, M_GLOW, .5f, .55f);
+        m.st = streetLampGlass();
         m.cyl({0, 5.93f, 0}, {0, 5.96f, 0}, .27f, .27f, 8);
         m.st = S(0xa4aaac, M_METAL, .5f, 0, .3f);  // and a saucer on it, bright below
         m.cyl({0, 5.95f, 0}, {0, 6.05f, 0}, .36f, .33f, 12);
@@ -383,17 +383,18 @@
       case PR_POLELAMP_NEW:
       case PR_POLE_MAIN:
       case PR_POLELAMP_MAIN: {
-        const bool lit = isPoleLamp(k), main = k >= PR_POLE_MAIN;
+        const bool lit = isPoleLamp(k), main = k >= PR_POLE_MAIN, single = k == PR_POLE_NEW || k == PR_POLELAMP_NEW;
         MB m = mb();
-        const Finish wood = S(k == PR_POLE_NEW || k == PR_POLELAMP_NEW ? 0x8f8570 : 0x7c756b, M_PLAIN, .95f), pin = S(0x8c9094, M_STONE, .4f);
+        const Finish wood = S(single ? 0x8f8570 : 0x7c756b, M_PLAIN, .95f), pin = S(0x8c9094, M_STONE, .4f);
         m.st = wood;
         m.cyl({0, 0, 0}, {0, PROPS[k].h, 0}, .17f, .11f, 8);
-        if (main)
+        if (main || single)
           for (float y : {ARM_LO, ARM_HI}) {  // across the wires: along x, which is also the way the light reaches. townWires() hangs its wires on the pins
+            if (single && y == ARM_HI) break;
             m.st = wood;
             m.bbox({-1.15f, y - .06f, .1f}, {1.15f, y + .06f, .2f});
             m.st = pin;
-            for (float x : {-1.05f, -.35f, .35f, 1.05f}) m.cyl({x, y, .15f}, {x, y + .24f, .15f}, .045f, .03f, 5);
+            for (float x : {-1.05f, .35f, 1.05f}) m.cyl({x, y, .15f}, {x, y + .24f, .15f}, .045f, .03f, 5);
           }
         else {
           m.st = pin;
@@ -405,7 +406,7 @@
           m.st = S(0x9aa0a2, M_METAL, .5f, 0, .5f);
           m.tube({{.1f, 7.2f, 0}, {.9f, 7.65f, 0}, {2, 7.86f, 0}}, .035f, 6);
           m.box({2.3f, 7.9f, 0}, {.38f, .07f, .14f});
-          m.st = S(0xffe2b0, M_GLOW, .5f, .55f);
+          m.st = streetLampGlass();
           m.box({2.32f, 7.82f, 0}, {.28f, .02f, .1f});
         }
         solid(SOL_CYL, {0, 0, 0}, {.16f, 0, .16f}, 0, 0, 9.8f, 9.8f, SF_WOOD, true);
@@ -497,7 +498,7 @@
           m.st = S(0x4a4e50, M_METAL, .5f, 0, .2f);
           m.box({s * .3f, 8.9f, 0}, {.24f, .03f, .03f});
           m.box({s * .78f, 8.9f, 0}, {.275f, .05f, .15f});
-          m.st = S(0xffe2b0, M_GLOW, .5f, .55f);
+          m.st = streetLampGlass();
           m.box({s * .78f, 8.84f, 0}, {.22f, .015f, .11f});
         }
         solid(SOL_CYL, {0, 0, 0}, {.3f, 0, .3f}, 0, 0, .8f, .8f, SF_CONCRETE, true);

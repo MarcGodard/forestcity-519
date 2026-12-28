@@ -605,6 +605,7 @@ struct FreeSkate : Skating {  // by the bandshell, for nothing but the pleasure,
     if (!Sports::alone() || !sports.ask("lace up", false, 5)) return;
     places.dip([this] {
       if (hero.mode != PM_FOOT) return places.pay(5);
+      stamps.earn(Stamps::RINK);
       onIce(this, {rink->gate(), rink->hw - 1.4f});
       man[0].yaw = -PI * .5f;
       runs = false, part = 0, seen = -1;

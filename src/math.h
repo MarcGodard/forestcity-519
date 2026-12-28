@@ -306,6 +306,7 @@ enum Key {
   K_AIM,
   K_CLIP,  // Y
   K_WRONG,  // 0
+  K_NAVU, K_NAVD, K_NAVL, K_NAVR, K_TOUCH, K_BACK,  // phone, leaving WASD free
   K_COUNT
 };  // F G H E Q X (or ctrl) V T 1-5 RETURN, left mouse, right mouse
 struct Input {

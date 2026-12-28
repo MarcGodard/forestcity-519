@@ -3,8 +3,8 @@
 //     He waits at a stop, the bus stops for him, he gets in at the front, pays,
 //     sits down or stands, looks out, rings, and gets out at either door. The
 //     mode is PM_RIDE: his place is one inside the bus (l), whoever drives it.
-//     Others get in and out as well. The card at the stop and the one on board
-//     are drawn here; looking up routes and trips is bus_page.h.
+//     Others get in and out as well. The sign at the stop is here, the phone on
+//     board in handset_bus.inc and looking up routes and trips in bus_page.h.
 //     Fare: 3.50 in cash, good for 90 minutes on any bus (London Transit,
 //     www.londontransit.ca/fares-and-passes/fares, read 2026-12-25).
 // ============================================================================
@@ -29,7 +29,7 @@ struct Riding {
   // the list on the card
   bool open = false;
   size_t at = 0;
-  float openT = 0, cardA = 0;
+  float openT = 0, cardA = 0, noticeT = 0;
   int stop = -1;  // the stop he stands at
   float stood = 0;
   float lingers = 0;  // seconds the clock and the buses still wait for him after he has left the pole: a door may open a way off
@@ -62,9 +62,11 @@ struct Riding {
 
   // ---- in and out ----
   bool pay(const char *no) {
+    if (gear.on(Gear::PASS)) stamps.earn(Stamps::FARE);
     if (Transit::now() < paid || gear.on(Gear::PASS)) return true;
     const long d = coin ? 3 : 4;
     if (hero.cash < d) return gDash.talk("DRIVER", "Sorry, it's $3.50. There's a bank machine around the corner."), false;
+    stamps.earn(Stamps::FARE);
     hero.cash -= d, coin = !coin;
     snd.play(SX_CASH, .5f);
     paid = Transit::now() + GOOD;
@@ -78,7 +80,7 @@ struct Riding {
   void enters(Buses::Run &q, const Vehicle &c) {
     on = true, gen = q.gen, door = -1, seat = -1, open = false, out = 0;
     q.keep = true, q.held = 1.5f, q.need = 0;
-    told = q.next;
+    told = q.next, noticeT = 8;
     l = c.local(hero.p);
     l.y = .36f;
     yaw = wrapPi(hero.yaw - c.yaw()), busYaw = c.yaw();
@@ -147,11 +149,11 @@ struct Riding {
   void step(float dt) {
     if (!transit.on) return;
     folk(dt);
-    gBusOffer = false, gRideList = on && open;
+    gBusOffer = false;
     said = std::max(0.f, said - dt);
     if (on && hero.mode != PM_RIDE) end();
     if (hero.mode == PM_RIDE && !on && !gRail.on) player.toFoot(hero.p, hero.yaw);
-    if (on) ride(dt);
+    if (on) noticeT = std::max(0.f, noticeT - dt), ride(dt);
     else if (!gigs.phone() && !(gigs.asks && missions.cur == Missions::GIG) && afoot()) boards(dt), planned();
     else toDoor = 0;
   }
@@ -191,7 +193,6 @@ struct Riding {
     BusLook &o = gBusLook[gen];
     const Buses::Halt *h = q->to();
     const bool stands = q->here && !q->going && q->open > .7f && a.v < .1f;
-    gRideOut = stands;
     if (seat >= 0 && o.seats >> seat & 1 && does != SIT) seat = -1, way.clear(), choose(o.seats);
     sp = 0;
     if (does == WALK) {
@@ -231,6 +232,8 @@ struct Riding {
       gDash.talk("DRIVER", fmt("Sorry, folks, I'm %.0f minutes down, so I turn back here. The next one takes your transfer.", q->late / 60), 5);
       leaveBy(0);
     }
+    if (stands && !gRideOut) noticeT = 6;
+    gRideOut = stands;
     const bool phone = gigs.phone();  // then they are for that
     if (phone) open = enter = false;
     if (door < 0 && does != WALK && !phone) {
@@ -249,7 +252,7 @@ struct Riding {
         }
         if (gKeys.act) {
           gKeys.act = false;
-          if (!q->bell && h) q->bell = true, snd.play(SX_BELL, .7f, 0, 1.15f);
+          if (!q->bell && h) q->bell = true, noticeT = 4, snd.play(SX_BELL, .7f, 0, 1.15f);
         }
         if (enter) {
           if (does == SIT) does = STAND, l = {seatAt(seat).x + .15f, floor_(seatAt(seat).x), 0}, seat = -1, t = 0;
@@ -260,7 +263,7 @@ struct Riding {
     }
     if (!phone) gKeys.act = gKeys.retry = false;  // or the bank they drive past would take it
     if (h && told != q->next) {  // called out like in the real one
-      told = q->next;
+      told = q->next, noticeT = 7;
       if (!h->first) gDash.talk("NEXT STOP", transit.stop[h->stop].name, 3.2f);
     }
     if (h && h->last && transit.trip[h->trip].next < 0 && q->here) {  // to the garage
@@ -318,17 +321,20 @@ struct Riding {
   void list(Buses::Run &q) {
     const auto o = ahead(q);
     openT += DT;
-    if (o.empty() || openT > 14 || enter) return void(open = enter = false);
+    if (openT > 14) return void(open = false);
     const size_t n = o.size() + 1;  // the last: his phone
     at = std::min(at, n - 1);
-    if (gKeys.retry) gKeys.retry = false, at = (at + 1) % n, openT = 0, snd.play(SX_CLICK, .4f, 0, 1.6f);
-    if (go != 0 && fmodf(openT, .16f) < DT) at = (size_t)std::max(0, std::min((int)n - 1, (int)at - (go > 0 ? 1 : -1))), openT = fmodf(openT, .16f);
     if (!gKeys.act) return;
     gKeys.act = false, open = false;
     if (at == o.size()) return gigs.open(missions.cur == Missions::GIG);
     const Buses::Halt h = *o[at];
     const TownStop *p = poleOf(wayOf(h), h.k);
-    places.dip([this, h, p] { rideTo(h.stop, h.arr, p); });
+    places.dip([this, h, p] {
+      // The rest of a ride he skips follows the route, even round the corners.
+      if (p && on && stamps.live)
+        if (const auto *b = bus()) stamps.book.bus += std::max(0.f, h.m - b->m);
+      rideTo(h.stop, h.arr, p);
+    });
   }
   // The ride is over and he stands at that stop. Alone the clock goes on by it; among others it is everybody's.
   void rideTo(int s, double when, const TownStop *p) {
@@ -386,13 +392,12 @@ struct Riding {
       std::stable_sort(come.begin(), come.end(), [](const Transit::Come &a, const Transit::Come &b) { return a.t < b.t; });
       if (come.size() > 5) come.resize(5);
     }
-    if (Keys::spoken(Keys::STOP) || missions.talking()) return void(open = false);
+    if (Keys::spoken(Keys::STOP) || missions.talking() || gigs.phone()) return void(open = false);
     if (open) {
       openT += dt;
       Keys::claim(Keys::STOP);
       if (openT > 14 || come.empty()) return void(open = false);
       at = std::min(at, come.size() - 1);
-      if (gKeys.retry.hit) gKeys.retry = false, at = (at + 1) % come.size(), openT = 0, snd.play(SX_CLICK, .4f, 0, 1.6f);
       if (gKeys.act.hit) {
         gKeys.act = false, open = false;
         const auto &c = come[at];
@@ -591,96 +596,67 @@ struct Riding {
   }
 
   // ---- on the screen ----
+  // Two lines at the same height in every row. Narrow the longest names after wrapping.
+  static void busName(const std::string &s, float x, float y, float w, vec4 col, float size = 14) {
+    const auto line = [&](const std::string &name, float h) {
+      const size_t start = ink.vb.size();
+      const float width = ink.text(FN_BODY, size, x, h, col, name);
+      if (width <= w) return;
+      const auto &q = ink.tf;
+      for (size_t i = start; i < ink.vb.size(); i++) {
+        auto &v = ink.vb[i];
+        const float u = ((v.x - q.x) * q.c + (v.y - q.y) * q.s) / (q.k * q.k);
+        const float d = (u - x) * (w / width - 1);
+        v.x += d * q.c, v.y += d * q.s;
+      }
+    };
+    if (ink.width(FN_BODY, size, s) <= w) return line(s, y);
+    const size_t mid = s.size() / 2;
+    const auto left = s.rfind(' ', mid), right = s.find(' ', mid);
+    const auto cut = left == std::string::npos || (right != std::string::npos && right - mid < mid - left) ? right : left;
+    if (cut == std::string::npos) return line(s, y);
+    const float dy = (size + 1) * .5f;
+    line(s.substr(0, cut), y - dy);
+    line(s.substr(cut + 1), y + dy);
+  }
   void show(bool help) {
-    const bool want = transit.on && (on || (stop >= 0 && stood > .4f)) && !help && !missions.talking() && !hero.dead && !hero.busted && !gigs.phone();
+    const bool want = transit.on && !on && !open && stop >= 0 && stood > .4f && !hud.phoneRoom && !help && !missions.talking() && !hero.dead && !hero.busted && !gigs.phone();
     cardA = damp(cardA, want ? 1.f : 0.f, 11, 1 / 60.f);
     if (cardA < .03f || !want) return;
     Ink::Dim dim(ink, cardA);
-    const float w = 330, X = ink.W - 28, x = X - w;
+    const float w = 348, X = ink.W - 28, x = X - w;
     const vec4 pale = Ink::C(Ink::PAPER), soft = Ink::C(Ink::PAPER, .62f), amber = Ink::C(0xffa81c);
-    if (on) {
-      const Buses::Run *q = bus();
-      if (!q || !q->to()) return;
-      const auto &way_ = wayOf(*q->to());
-      const auto o = ahead(*q);
-      const size_t from = open ? (at > 5 ? at - 5 : 0) : 0, n = std::min<size_t>(o.size() + open - from, open ? 9 : 4), his = mineIn(o);
-      const bool marks = his < o.size() && o[his]->stop == buses.mine.to;
-      const float h = 74 + n * 25 + (open ? 34 : 0), y = hud.cornerY + 40;
-      ink.plate(x, y, w, h, .84f, 8);
-      hud.take(x, y, w, h);
-      head(x, y, w, way_.no, way_.to);
-      if (q->bell || (q->here && !q->going)) ink.text(FN_CAPS, 13, X - 14, y + 56, Ink::C(0xff5a4a), q->here ? "DOORS OPEN" : "STOP REQUESTED", 1);
-      ink.text(FN_BODY, 14, x + 14, y + 56, soft, open ? "Ride on to" : "Next stops");
-      float r = y + 76;
-      for (size_t j = from; j < from + n; j++, r += 25) {
-        const size_t i = !open && marks && his >= n && j + 1 == n ? his : j;  // the last line is for his, however far
-        const bool mine = marks && i == his;
-        if (open && i == at) ink.box(x + 8, r - 12, w - 16, 24, 5, Ink::C(0xffa81c, .22f));
-        if (i == o.size()) {
-          ink.text(FN_BODY, 16, x + 14, r, pale, "Take out the phone");
-          continue;
-        }
-        float in_ = 0;
-        if (mine) {
-          const std::string s = i ? "GET OFF" : "NEXT: GET OFF";
-          const float sw = ink.width(FN_CAPS, 12, s) + 12;
-          ink.box(x + 12, r - 9, sw, 18, 4, amber);
-          ink.text(FN_CAPS, 12, x + 18, r + .5f, Ink::C(Ink::NIGHT), s);
-          in_ = sw + 6;
-        }
-        ink.fit(FN_BODY, 16, x + 14 + in_, r, mine ? amber : i == from && !open ? pale : Ink::C(Ink::PAPER, .8f), transit.stop[o[i]->stop].name, w - 100 - in_);
-        ink.text(FN_BODY, 15, X - 14, r, soft, Transit::clock(o[i]->arr + (q->late > 45 ? q->late : 0)), 1);
-      }
-      if (open) foot(x + 14, r + 8, at == o.size() ? "Phone" : "Go there", "Next");
-      return;
-    }
     const auto &s = transit.stop[stop];
     const size_t n = come.size();
-    const float h = 88 + std::max<size_t>(1, n) * 25 + 32, y = hud.cornerY + 40;
+    const float pitch = 36, h = 120 + std::max<size_t>(1, n) * pitch, y = hud.cornerY + 40;
     ink.plate(x, y, w, h, .84f, 8);
     hud.take(x, y, w, h);
-    ink.text(FN_CAPS, 22, x + 14, y + 24, amber, s.code ? fmt("%d", s.code) : "BUS");
+    ink.text(FN_CAPS, 22, x + 14, y + 26, amber, s.code ? fmt("%d", s.code) : "BUS");
     const float nw = ink.width(FN_CAPS, 22, s.code ? fmt("%d", s.code) : "BUS") + 26;
-    ink.fit(FN_BODY, 17, x + nw, y + 24, pale, s.name, w - nw - 12);
+    busName(s.name, x + nw, y + 26, w - nw - 12, pale, 16);
     std::string r;
     for (int k : s.routes) r += (r.empty() ? "" : ", ") + transit.route[k].no;
-    ink.fit(FN_BODY, 14, x + 14, y + 48, soft, r.empty() ? "Nobody gets on here" : "Routes " + r, w - 90);
-    ink.text(FN_BODY, 14, X - 14, y + 48, soft, Env::clock(gEnv.hour), 1);
-    float q = y + 76;
-    if (!n) ink.text(FN_BODY, 16, x + 14, q, pale, "No more buses today"), q += 25;
-    for (size_t i = 0; i < n; i++, q += 25) {
+    busName(r.empty() ? "Nobody gets on here" : "Routes " + r, x + 14, y + 61, w - 120, soft);
+    ink.text(FN_BODY, 14, X - 14, y + 61, soft, Env::clock(gEnv.hour), 1);
+    float q = y + 98;
+    if (!n) ink.text(FN_BODY, 16, x + 14, q, pale, "No more buses today"), q += pitch;
+    for (size_t i = 0; i < n; i++, q += pitch) {
       const auto &w_ = transit.way[transit.trip[come[i].trip].way];
-      if (open && i == at) ink.box(x + 8, q - 12, w - 16, 24, 5, Ink::C(0xffa81c, .22f));
       ink.text(FN_CAPS, 15, x + 14, q, amber, w_.no);
-      ink.fit(FN_BODY, 15, x + 58, q, pale, w_.to, w - 150);
-      const int m = (int)floor((come[i].t - Transit::now()) / 60);
+      busName(w_.to, x + 58, q, w - 150, pale);
+      const int m = (int)ceil((come[i].t - Transit::now()) / 60);
       ink.text(FN_BODY, 15, X - 14, q, soft, m < 1 ? "now" : m < 60 ? fmt("%d min", m) : Transit::clock(come[i].t), 1);
     }
-    if (open) foot(x + 14, q + 8, gEnv.live ? "Wait" : "Skip the wait", "Next");
-    else {
+    {
       float k = x + 14;
       if (n && !Keys::spoken(Keys::STOP)) {
-        k += ink.key(k, q + 8, "E", 13) + 7;
-        ink.text(FN_BODY, 15, k, q + 8.5f, soft, gEnv.live ? "Choose one" : "Skip the wait");
+        k += ink.key(k, q, "E", 13) + 7;
+        ink.text(FN_BODY, 15, k, q + .5f, soft, gEnv.live ? "Choose one" : "Skip the wait");
       }
       k = X - 14 - ink.width(FN_BODY, 15, "Routes, trips") - 7 - 24;
-      k += ink.key(k, q + 8, "M", 13) + 7;
-      ink.text(FN_BODY, 15, k, q + 8.5f, soft, "Routes, trips");
+      k += ink.key(k, q, "M", 13) + 7;
+      ink.text(FN_BODY, 15, k, q + .5f, soft, "Routes, trips");
     }
-  }
-  static void head(float x, float y, float w, const std::string &no, const std::string &to) {  // like the sign of the bus
-    ink.box(x + 8, y + 8, w - 16, 34, 4, Ink::C(0x0c0c0b));
-    ink.text(FN_CAPS, 22, x + 18, y + 25.5f, Ink::C(0xffa81c), no);
-    const float nw = ink.width(FN_CAPS, 22, no) + 30;
-    ink.fit(FN_CAPS, 15, x + nw, y + 25.5f, Ink::C(0xffa81c), to, w - nw - 16);
-  }
-  static void foot(float x, float y, const char *e, const char *t_) {
-    float k = x;
-    k += ink.key(k, y, "E", 14, Ink::CAB) + 7;
-    ink.text(FN_BODY, 16, k, y + .5f, Ink::C(Ink::PAPER), e);
-    k += ink.width(FN_BODY, 16, e) + 20;
-    k += ink.key(k, y, "T", 14) + 7;
-    ink.text(FN_BODY, 16, k, y + .5f, Ink::C(Ink::PAPER), t_);
   }
 };
 static Riding riding;

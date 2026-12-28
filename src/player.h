@@ -715,13 +715,13 @@ struct Player {
     bool sprint = in.down[K_MANUAL] && wl > .1f && !aiming && windedT <= 0;
     const float lawn = ground && !Snow::lies() && W.ground(hero.p.x, hero.p.z, hero.p.y + .1f).surf == SF_GRASS ? (gear.on(Gear::STICK) ? 0 : sim.on ? 1.f : .5f) * (1 + .5f * sat(gEnv.wet)) : 0;  // soft ground gives under every step
     if (sprint) {
-      hero.stamina -= dt / 14 * (1 + .2f * lawn);
+      hero.stamina -= dt / (stamps.level() >= 1 ? 14.7f : 14.f) * (1 + .2f * lawn);
       if (hero.stamina <= 0) {
         hero.stamina = 0;
         windedT = 2.5f;
       }
     } else
-      hero.stamina = std::min(1.f, hero.stamina + dt / 9 * breath());
+      hero.stamina = std::min(1.f, hero.stamina + dt / 9 * breath() * (stamps.level() >= 3 ? 1.05f : 1.f));
     windedT -= dt;
     float top = sneaking ? 1.6f : aiming ? 2.3f : sprint ? 7.1f : 4.0f;
     top *= 1 - (sprint ? .12f : .05f) * lawn;
@@ -834,7 +834,7 @@ struct Player {
     float wl = len(w);
     bool fast = in.down[K_MANUAL] && windedT <= 0 && wl > .1f;
     if (fast) {
-      hero.stamina -= dt / (gear.on(Gear::WINGS) ? 20 : 10);
+      hero.stamina -= dt / (gear.on(Gear::WINGS) ? 20 : 10) / (stamps.level() >= 2 ? 1.05f : 1.f);
       if (hero.stamina <= 0) windedT = 3;
     } else
       hero.stamina = std::min(1.f, hero.stamina + dt / 14);
@@ -890,8 +890,9 @@ struct Player {
       for (float s = .2f; s < .95f; s += .15f) {
         vec3 q = hero.p + e * s;
         float y = W.ground(q.x, q.z, hero.p.y + 6.6f).y;
-        if (const float wq = waterY(q.x, q.z), low = wq + 1.1f; gTown.on && wq > -100 && y > low)  // a bridge, not a wall, when the water goes on below: he swims under it
-          if (const float bed = W.ground(q.x, q.z, low).y; bed < y - .5f) y = bed;
+        // Ask from the swimmer's height. Even a low deck leaves water below.
+        if (const float wq = waterY(q.x, q.z); gTown.on && wq > -100 && y > wq + 1.1f)
+          y = W.ground(q.x, q.z, hero.p.y + .5f).y;
         if (y < hero.p.y + 1.3f) continue;
         vec3 z = q + e * .45f;
         z.y = floorAt(z, y + .3f);
@@ -2896,6 +2897,7 @@ struct Player {
       const vec3 back = qrot(s.veh >= 0 ? s.veh_[s.veh].q : quat(), {-.55f, -.55f, 0});  // and low, or his cap stands in the inside mirror
       k.j[J_HEAD] += back;
       drawPerson(b, k, look, 0);
+      HandsetWorld::draw(b, s.sk, s.phoneLift, s.phoneFold);
       return;
     }
     if (s.mode == PM_CAR && s.veh >= 0 && noCabin(s.veh_[s.veh].kind)) return;  // inside
@@ -2903,6 +2905,7 @@ struct Player {
     if (hide || denAt(s.pos) || len(over) < .42f || (s.mode == PM_FOOT && over.y > 0 && over.y < .9f && len(flat(v.eye - s.pos)) < .25f)) return;  // the last: he crouches in a room and sees out of his own eyes
     drawPerson(b, s.sk, look, 0);
     drawItem(s.sk, s.item, s.aim);
+    HandsetWorld::draw(b, s.sk, s.phoneLift, s.phoneFold);
     lit(b, s);
     if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM && s.mode != PM_RIDE) fx.feet(s.sk, len(s.pos - v.eye));
   }

@@ -3,11 +3,12 @@
 # requires-python = ">=3.10"
 # dependencies = ["shapely>=2.1", "numpy"]
 # ///
-"""Overhead wires along streets whose poles all carry a light: the rows fixtures() of city_bake.py strings begin at a pole without one, so those streets had none.
-And poles with wires along country roads for which the city lists none. The last thing city_bake.py does; by itself this adds them to the pack that is there
-(once: what it finds is taken as given):
+"""Rewire a city pack after the streets, buildings and crossings are in place.
 
   uv run tools/city_wires.py london-on [other.city]
+
+Where a lighting survey exists, replace the network citywide, including after
+a partial bake. Else extend the original pole rows and fill in country roads.
 """
 import math, struct, sys
 from collections import Counter, defaultdict
@@ -80,30 +81,48 @@ def string(poles, wires, roads, walls):
     return [(*P[i], *P[j]) for i, j in more if len(seen[i]) > 2]
 
 
-def walls(u, ox, oz):  # of the houses of an unpacked tile
+def footprints(u, ox, oz, headers=None):  # of the houses of an unpacked tile
     q = shapes(u); c = struct.unpack_from("<H", u, q)[0]; q += 2
     for _ in range(c):
+        if headers is not None: headers.append(struct.unpack_from("<BBHHhH", u, q))
         k = u[q + 19]; v = struct.unpack_from(f"<{2 * k}h", u, q + 20); q += 20 + 4 * k; P = [(ox + a / 64, oz + b / 64) for a, b in zip(v[::2], v[1::2])]
-        yield from ((*a, *b) for a, b in zip(P, P[1:] + P[:1]))
+        if k >= 3: yield P
         k = u[q]; q += 1
         for _ in range(k): q += 1 + u[q]
+
+
+def walls(u, ox, oz):
+    for p in footprints(u, ox, oz):
+        yield from ((*a, *b) for a, b in zip(p, p[1:] + p[:1]))
+
+
+def crossings(c):
+    # Include both landings, as in Town::onCrossing.
+    at, n = c.text
+    for line in c.head[at:at + n].splitlines():
+        if not line.startswith(b"ramp="): continue
+        x, z, a, b = map(float, line.split()[1:5])
+        d = math.hypot(a - x, b - z)
+        if d < 2: continue
+        u, v = 2 * (a - x) / d, 2 * (b - z) / d
+        yield (x - u, z - v), (a + u, b + v)
 
 
 HARD = {0, 1, 3, 4, 10, 11, 13, 14, 16}  # TownClass: roads, pavements, paths, lots and drives, water, decks, gravel
 
 
-def ground(u, ox, oz):  # triangles of what no pole stands in
+def ground(u, ox, oz, classes=HARD):  # triangles of what no pole stands in
     q = 1; o = []
     for _ in range(u[0]):
         k, nv, ni = struct.unpack_from("<BII", u, q); q += 9; low = k & 128; k &= 127
-        if k in HARD:
+        if k in classes:
             x, z = (((steps(u, q + 2 * nv * n, nv, 2) + 32768) % 65536 - 32768) / 64 for n in (0, 1)); i = laced(u, q + (6 if low else 4) * nv, ni, 2 if nv < 65536 else 4); P = [(ox + a, oz + b) for a, b in zip(x.tolist(), z.tolist())]
             o += [(P[a], P[b], P[c]) for a, b, c in zip(i[::3], i[1::3], i[2::3])]
         q += 4 * nv + (2 * nv if low else 0) + (nv if k == 15 else 0) + ni * (2 if nv < 65536 else 4)
     return o
 
 
-def country(c, poles, walls):
+def country(c, poles, walls, spacing=110):
     """A row of poles along one side of each country road without any."""
     g = defaultdict(list); out = []
     for p in poles: g[int(p[0] // 256), int(p[1] // 256)].append(p)
@@ -144,7 +163,7 @@ def country(c, poles, walls):
                 t = todo.pop(0) - at; ux, uz = (q[0] - p[0]) / l, (q[1] - p[1]) / l
                 for d in (0, 5, -5, 9, -9):
                     x, z = p[0] + ux * (t + d) - uz * s * (r["hw"] + 4.6), p[1] + uz * (t + d) + ux * s * (r["hw"] + 4.6)
-                    if not (4 < x - c.x0 < W - 4 and 4 < z - c.z0 < H - 4) or near(x, z, 110): break  # the city knows of poles here
+                    if not (4 < x - c.x0 < W - 4 and 4 < z - c.z0 < H - 4) or near(x, z, spacing): break  # the city knows of poles here
                     k = (int(x // CELL), int(z // CELL))
                     if any(off(x, z, g_) < g_[4] + 2 for g_ in segs.get(k, ())) or any(off(x, z, w) < 3 for i in (-1, 0, 1) for j in (-1, 0, 1) for w in wg.get((k[0] + i, k[1] + j), ())) or hard(x, z) or any(off(x, z, t) < 7 for t in tg.get(k, ())): continue
                     out.append((x, z, math.atan2(uz, ux) + math.pi / 2)); break
@@ -152,7 +171,10 @@ def country(c, poles, walls):
     return out
 
 
-def put(name, path=None, only=None):  # only: tiles just baked anew, the others have theirs
+def put(name, path=None, only=None):
+    import city_feeds
+    if city_feeds.required(name): return city_feeds.put(name, path)
+    # Without a survey, only extend the rows in freshly baked tiles.
     c = Pack(name, path); path = path or f"{ROOT}/cities/{name}.city"
     poles, wires, W = [], [], []
     for i, j, u in c.tiles():
@@ -184,8 +206,4 @@ def put(name, path=None, only=None):  # only: tiles just baked anew, the others 
     c.save(new, path); print(path, len(poles), "poles,", len(row), "more in the country,", len(wires), "wires and", len(more), "more")
 
 
-if __name__ == "__main__":
-    import city_feeds
-    lighting = city_feeds.required(sys.argv[1])
-    put(*sys.argv[1:])
-    if lighting: city_feeds.put(*sys.argv[1:])
+if __name__ == "__main__": put(*sys.argv[1:])

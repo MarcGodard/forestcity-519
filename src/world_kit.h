@@ -254,7 +254,7 @@ enum PropKind {
   PR_LAMP2,    // light with two arms, on a median
   PR_LAMPG,    // and the usual one outside down town: pale grey
   PR_SHELTER_B,  // bus shelter down town: black, with a hipped roof
-  PR_POLE_NEW,   // hydro pole of pale new wood
+  PR_POLE_NEW,   // pale wood, one crossarm
   PR_POLELAMP_NEW,
   PR_POLE_MAIN,  // and of a main road: taller, two crossarms
   PR_POLELAMP_MAIN,
@@ -374,6 +374,7 @@ struct Kit {
     float sag, r;
     bool house, can, hot, lead;  // to an eave and no second pole; a transformer; carries current at the top; the one that is heard
     uint32_t v0, nv;             // its corners in overhead
+    bool grounded = false;       // guy or riser, fixed at its foot
   };
   struct Ledge {  // a stretch of a low wall that falls by itself
     vec3 a, b;       // its ends, on the ground
@@ -563,7 +564,7 @@ struct Kit {
 
   // A fixture that can be hit: drawn as an instance of its prototype. y is the ground it stands on.
   void prop(int kind, vec3 p, float yaw = 0, uint32_t tag = 0) {
-    if (underDeck(p, PROPS[kind].h)) return;
+    if (!gTown.on && underDeck(p, PROPS[kind].h)) return;  // the Manhattan viaduct
     Prop q;
     q.kind = kind;
     q.p = p;
@@ -583,6 +584,7 @@ struct Kit {
 #include "kit_east_side.inc"
 #include "kit_river_bridge.inc"
 #include "kit_jersey.inc"
+#include "kit_grid.inc"
 #include "kit_town.inc"
 #include "kit_yards.inc"
 #include "kit_docks.inc"

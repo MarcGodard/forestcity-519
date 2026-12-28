@@ -531,7 +531,7 @@ struct Clips {
   enum Say { QUIET, SAVED, SORRY };
   Say say = QUIET;
   float sayT = 0;
-  static constexpr float SHOWN = 9;  // seconds the corner says that a clip is saved
+  bool offers() const { return say == SAVED && sayT < 9 && left == 0; }  // the corner says a clip is saved, and Y sends it
   std::string news, last;  // news: what went wrong; last: the newest clip
   std::atomic<int> left{0};  // jobs not done yet
   float held = 0;            // how long the key is down
@@ -715,7 +715,7 @@ struct Clips {
       if (held > .45f && held < 90) wants = true, held = 99;
     } else {
       if (held > 0 && held < 90) {
-        if (say == SAVED && sayT < SHOWN) wants = send = true;  // while the corner offers it
+        if (offers()) wants = send = true;
         else save(tape);
       }
       held = 0;

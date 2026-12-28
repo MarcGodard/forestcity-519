@@ -54,6 +54,11 @@ def clean(p):
     return Polygon(o) if len(o) > 2 else p
 
 
+def entry_wall(P, door):
+    return min((j for j in range(min(32, len(P) - 1)) if math.dist(P[j], P[j + 1]) > 2.6),
+               key=lambda j: LineString(P[j:j + 2]).distance(door), default=None)
+
+
 def cut(B, seats, fronts, cuttable):
     """B: buildings as city_bake.py has them, more are added. seats: as shops.seat() gives them. Returns the new seats."""
     out, lost, made = {}, Counter(), 0; tree = STRtree([b[0] for b in B])
@@ -67,8 +72,7 @@ def cut(B, seats, fronts, cuttable):
             f = fronts[shop[3]]
             if "entry" not in f: continue
             door = Point(f["entry"])
-            e = min((j for j in range(min(n, 32)) if math.dist(P[j], P[j + 1]) > 2.6),
-                    key=lambda j: LineString(P[j:j + 2]).distance(door), default=None)
+            e = entry_wall(P, door)
             if e is None: continue
             if len(v) == 1:  # sole tenant, even on a chamfer too short for a shop bay
                 B[i] = (s, ROW | b[1] & ~63, height(f), rows(f) + 1, b[4], b[5] | 1 << e, e, *b[7:11], "own=1\n" + b[11])
@@ -154,4 +158,16 @@ def cut(B, seats, fronts, cuttable):
         for t, z in new[1:]:
             if z: out[len(B)] = z
             B.append(t)
+    # A corner unit can be measured along the street but entered from the lot.
+    for i, v in out.items():
+        if len(v) != 1: continue
+        entry = fronts.get(v[0][3], {}).get("sideentry")
+        if entry is None: continue
+        b = B[i]
+        P = list(b[0].exterior.coords)
+        door = Point(entry)
+        e = entry_wall(P, door)
+        if e is None or LineString(P[e:e + 2]).distance(door) > 2: continue
+        B[i] = (*b[:5], b[5] | 1 << e, e, *b[7:])
+        out[i] = [(e, .5, *v[0][2:])]
     return out, made, lost

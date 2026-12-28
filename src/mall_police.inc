@@ -32,9 +32,9 @@ void Police::mallWatch(float dt) {
   }
   if (damaged || danger) mallTrouble = gTime + 3;
   bool warned = guardTime > 0;
-  if (warned && len(flat(hero.v)) < .3f) guardIdle += dt;
-  else guardIdle = 0;
   if (!damaged && !danger && guardCheck > gTime) return;
+  if (len(flat(hero.v)) < .3f) guardIdle += gTime - guardCheck + .2f;
+  else guardIdle = 0;
   guardCheck = gTime + .2f;
   static int told = -1;
   if (told != gEnv.day && gEnv.hour > 12 && !floor->mall->open() && floor->mall->open(Mall::HALL)) told = gEnv.day, gDash.hint("The shops are closed. The doors stay open a little longer.", 6);
@@ -63,14 +63,14 @@ void Police::mallWatch(float dt) {
       } else if (wanted()) {
         if (unseen > .65f) spotted();
       } else if (!warned) {
-        guardTime = gTime;
+        guardTime = gTime, guardIdle = 0;
         n.say = "We're closed. Head for the nearest exit, please.";
         n.sayT = 3.2f;
         n.aloud = false;
         gDash.hint("Walk up to an exit. The doors open from inside.", 5);
       } else if (gTime - guardTime > 75 || (gTime - guardTime > 12 && guardIdle > 9)) {
         crime(.35f, 1, hero.p, true);
-        guardTime = gTime;
+        guardTime = gTime, guardIdle = 0;
         n.say = "Control, I need an officer here.";
         n.sayT = 2.7f;
         n.aloud = false;
@@ -149,7 +149,7 @@ void Police::mallDispatch() {
   }
   if (!gate) return;
   if (best > (games ? 10 : 4)) {
-    if (!approaches && !way.empty()) return;
+    if (!approaches && !way.empty()) return;  // from inside a shut shop there is no route: they come to the nearest door
     way.clear();
   }
   int count = 0;

@@ -290,6 +290,7 @@ struct Sled : Sport {
         const float a = man[0].done < 0 ? 1e3f - hill().of(man[0].p).x : man[0].done, b = man[1].done < 0 ? 1e3f - hill().of(man[1].p).x : man[1].done;
         wins[a < b ? 0 : 1]++;
         if (man[0].done > 0) {
+          stamps.earn(Stamps::SLED);
           int &best = sports.best(SLED);
           const int k = (int)lroundf(man[0].done * 100);
           if (!best || k < best) best = k;

@@ -9,7 +9,7 @@
   // corn=steps  a gable of steps, how many: steps, tall         corn=crest  a round headed crest in the middle, tall, crestw its share of the width
   // bal         balconies row:i in iron, balc its colour        stairs  fire stairs x0:x1:colour       pipe  x:colour:width, a flue up the wall
   // arcade      how many blind bows side by side under the roof: n:colour
-  // paint       letters painted down the wall: TEXT:x:y of its middle:length:size:colour
+  // paint       letters painted down the wall (up with paintup): TEXT:x:y of its middle:length:size:colour
   // At the ground:
   // display     records, books or pottery in the windows of a front whose trade leaves it open
   // shirts      pairs of T-shirts hung in a window, x:upper colour:lower colour
@@ -63,6 +63,8 @@
     m.st = S(hex(rgb(col) * .82f), M_STONE, .8f, 0, .5f);
     for (int i = 0; i < N; i++) {
       const vec2 a = at(i), b = at(i + 1);
+      m.quad({b.x, b.y, .22f}, {a.x, a.y, .22f}, {a.x, a.y, -.32f}, {b.x, b.y, -.32f});
+      m.quad({b.x, b.y, -.32f}, {a.x, a.y, -.32f}, {a.x, a.y + .16f, -.32f}, {b.x, b.y + .16f, -.32f});
       m.quad({a.x, a.y, .22f}, {b.x, b.y, .22f}, {b.x, b.y + .16f, .22f}, {a.x, a.y + .16f, .22f});
       m.quad({a.x, a.y + .16f, .22f}, {b.x, b.y + .16f, .22f}, {b.x, b.y + .16f, -.32f}, {a.x, a.y + .16f, -.32f});
     }
@@ -100,7 +102,8 @@
       for (auto &q : partList(k.get("paint"))) {
         MB o = m;
         mat4 t = mTrans({partNum(q, 1, .5f) * w, partNum(q, 2, G + 3), 0});
-        const vec3 a{0, -1, 0}, b{1, 0, 0}, n{0, 0, 1};
+        const float direction = k.has("paintup") ? 1.f : -1.f;
+        const vec3 a{0, direction, 0}, b{-direction, 0, 0}, n{0, 0, 1};
         for (int i = 0; i < 3; i++) t.m[i] = (&a.x)[i], t.m[4 + i] = (&b.x)[i], t.m[8 + i] = (&n.x)[i];
         o.X = m.X * t;
         shopName(o, q[0].c_str(), (int)k.num("font", 0), 0, 0, fine ? .16f : .3f, partNum(q, 3, 4), partNum(q, 4, .8f), partInk(q, 5, 0x1c1c1e));
@@ -124,6 +127,24 @@
       }
     } else if (corn == "crest") {
       roundCrest(m, w * .5f, top, w * k.num("crestw", .5f) * .5f, k.num("tall", 1.6f), k.ink("crestc", cor), fine, true);
+    }
+    if (k.has("marqueelights") && w > 9) {
+      const float c = w * .5f;
+      stone(k.ink("crestc", cor));
+      for (float s : {-1.f, 1.f}) {
+        const float x = c + 2.98f * s;
+        m.bbox({x - 1.27f, top - .12f, -.3f}, {x + 1.27f, top + .44f, .1f}, 0);
+        m.bbox({x - .45f, top + .42f, -.3f}, {x + .45f, top + .82f, .1f}, 0);
+        m.bbox({x - .5f, top + .82f, -.32f}, {x + .5f, top + .94f, .16f}, 0);
+        m.cyl({x, top + .94f, -.11f}, {x, top + 1.28f, -.11f}, .21f, .13f, 8);
+        m.ball({x, top + 1.47f, -.11f}, {.19f, .29f, .19f}, 8, 5);
+        if (fine) {
+          const float u = c + 1.65f * s;
+          disc(m, u, top + .31f, .38f, .18f, m.st, 12);
+          disc(m, u, top + .31f, .22f, .21f, S(0x847667, M_STONE, .88f), 12);
+          stone(k.ink("crestc", cor));
+        }
+      }
     }
     if (k.has("turret"))
       for (float x : {.36f, w - .36f}) {
@@ -256,7 +277,11 @@
     m.st = f;
     if (s == "diamond") disc(m, x, y, r, z, f, 4);
     else if (s == "leaf") m.quad({x, y - r, z}, {x + r * .6f, y - r * .1f, z}, {x, y + r, z}, {x - r * .6f, y - r * .1f, z});
-    else if (s == "clover") {
+    else if (s == "dollar") {
+      shopName(m, "S", 0, x, y, z, 2 * r, 2 * r / letterW('S'), hex(f.col));
+      m.st = f;
+      flatWall(m, x - .075f * r, x + .075f * r, y - 1.26f * r, y + 1.26f * r, z + .007f);
+    } else if (s == "clover") {
       for (vec2 q : {vec2{0, .45f}, vec2{-.48f, -.18f}, vec2{.48f, -.18f}}) disc(m, x + q.x * r, y + q.y * r, r * .5f, z, f, 12);
       m.quad({x - r * .28f, y - r, z}, {x + r * .28f, y - r, z}, {x + r * .06f, y + r * .1f, z}, {x - r * .06f, y + r * .1f, z});
     } else if (s == "cherry") {
@@ -371,6 +396,20 @@
       }
     }
   }
+  static void wallLamps(MB &m, const Dress &k, float x0, float w) {
+    for (auto &q : partList(k.get("wlamp"))) {
+      const float x = x0 + partNum(q, 0, .5f) * w, y = partNum(q, 1, 4.2f);
+      m.st = S(0x1c1d1f, M_METAL, .5f, 0, .4f);
+      m.bbox({x - .015f, y, 0}, {x + .015f, y + .03f, .5f}, 16), m.bbox({x - .015f, y - .2f, .47f}, {x + .015f, y, .5f}, 8);
+      m.quad({x - .17f, y - .34f, .62f}, {x + .17f, y - .34f, .62f}, {x + .05f, y - .2f, .5f}, {x - .05f, y - .2f, .5f});
+      for (float s : {-1.f, 1.f}) {
+        const vec3 A{x + s * .17f, y - .34f, .36f}, B{x + s * .17f, y - .34f, .62f}, C{x + s * .05f, y - .2f, .5f};
+        s < 0 ? m.quad(A, B, C, C) : m.quad(B, A, C, C);
+      }
+      m.st = S(0xffd9a0, M_GLOW, .5f, .16f);
+      m.bbox({x - .08f, y - .37f, .42f}, {x + .08f, y - .33f, .56f}, 8);
+    }
+  }
   void groundParts(MB &m, const Dress &k, const std::vector<Bay_> &bay, float x0, float w, float H, float proud, int font, uint32_t seed) {
     for (auto &q : partList(k.get("shirts"))) {
       const float x = x0 + partNum(q, 0, .5f) * w;
@@ -394,6 +433,10 @@
     if (const float d = k.num("paving", 0); d > 0) {
       m.st = S(0xb4aca0, M_SIDEWALK, .9f);
       m.bbox({x0, -.14f, 0}, {x0 + w, .018f, d}, 4);
+    }
+    if (const float d = k.num("entrypad", 0); d > 0) {
+      m.st = S(0xaba69c, M_SIDEWALK, .86f);
+      m.bbox({x0, -.25f, 0}, {x0 + w, k.num("padtop", .045f), d}, 16);
     }
     for (auto &q : partList(k.get("more"))) {
       const float bw = partNum(q, 2, 1) * (partNum(q, 2, 1) < 0 ? -w : 1), bh = partNum(q, 3, .6f), x = x0 + clampf(partNum(q, 0, .5f) * w, bw * .5f, w - bw * .5f), y = partNum(q, 1, 3), z = std::max(.1f, proud) + .05f;
@@ -433,17 +476,20 @@
         }
       } else shopName(m, q[6].c_str(), (int)partNum(q, 7, (float)font), x, y + bh * .5f, z + .03f, bw - .12f, bh * .72f, partInk(q, 5, 0x1c1c1e));
     }
-    for (auto &q : partList(k.get("wlamp"))) {
-      const float x = x0 + partNum(q, 0, .5f) * w, y = partNum(q, 1, 4.2f);
-      m.st = S(0x1c1d1f, M_METAL, .5f, 0, .4f);
-      m.bbox({x - .015f, y, 0}, {x + .015f, y + .03f, .5f}, 16), m.bbox({x - .015f, y - .2f, .47f}, {x + .015f, y, .5f}, 8);
-      m.quad({x - .17f, y - .34f, .62f}, {x + .17f, y - .34f, .62f}, {x + .05f, y - .2f, .5f}, {x - .05f, y - .2f, .5f});
-      for (float s : {-1.f, 1.f}) {
-        const vec3 A{x + s * .17f, y - .34f, .36f}, B{x + s * .17f, y - .34f, .62f}, C{x + s * .05f, y - .2f, .5f};
-        s < 0 ? m.quad(A, B, C, C) : m.quad(B, A, C, C);
+    wallLamps(m, k, x0, w);
+    if (k.has("crosspanel")) {  // Quantum, five panels above the fascia
+      const float a = x0 + .44f * w, b = x0 + .96f * w;
+      m.st = S(0x948265, M_STONE, .89f);
+      m.bbox({a, 3.96f, 0}, {b, 4.59f, .09f}, 16);
+      m.st = S(k.ink("crosspanel", 0xcbb995), M_STONE, .82f);
+      for (float y : {3.96f, 4.59f}) m.box({(a + b) * .5f, y, .13f}, {(b - a) * .5f, .045f, .07f});
+      for (int i = 0; i <= 5; i++) {
+        const float x = lerp(a, b, i * .2f), e = x + (b - a) * .2f;
+        m.box({x, 4.275f, .13f}, {.045f, .31f, .07f});
+        if (i == 5) break;
+        strut(m, {x, 3.98f, .12f}, {e, 4.57f, .12f}, .07f, .08f);
+        strut(m, {x, 4.57f, .13f}, {e, 3.98f, .13f}, .07f, .08f);
       }
-      m.st = S(0xffd9a0, M_GLOW, .5f, .16f);
-      m.bbox({x - .08f, y - .37f, .42f}, {x + .08f, y - .33f, .56f}, 8);
     }
     for (auto &q : partList(k.get("flag"))) {  // hangs from a pole that leans out
       const float x = x0 + partNum(q, 0, .5f) * w, y = partNum(q, 1, 3.6f), L = .95f;
@@ -491,7 +537,13 @@
       const float x = x0 + partNum(q, 0, .1f) * w, z = .5f;
       m.st = S(partInk(q, 1, 0x3a3c40), M_PLAIN, .8f);
       m.bbox({x - .27f, 0, z - .27f}, {x + .27f, .56f, z + .27f}, 4);
-      for (vec3 o : {vec3{0, .84f, 0}, vec3{-.16f, .72f, .1f}, vec3{.17f, .74f, .06f}}) m.crown({x + o.x, o.y, z + o.z}, {.3f, .28f, .3f}, rgb(0x4a6a34), x + o.x * 5);
+      // These are seen from a few steps away. Use the sprigs from a porch
+      // pot instead of crossing whole tree crowns at eye level.
+      Rng plant(seed + (uint32_t)fabsf(101.f * x));
+      m.st = S(0x3b2e22, M_PLAIN, .95f);
+      m.box({x, .56f, z}, {.24f, .008f, .24f});
+      leaves(m, {x, .56f, z}, .46f, false, plant);
+      for (float a : {-.13f, .13f}) leaves(m, {x + a, .56f, z + .1f}, .31f, false, plant);
       if (q.size() > 2) {
         m.st = S(partInk(q, 2, 0xd84a5a), M_PLAIN, .8f);
         for (int i = 0; i < 6; i++) m.box({x - .25f + i * .1f, .82f + .07f * (i * 5 % 3), z + .22f + .03f * (i % 2)}, {.035f, .035f, .02f}, 16);

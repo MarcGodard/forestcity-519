@@ -72,6 +72,7 @@ The large headers (`vehicles.h`, `audio.h`, `player.h`, `street_life.h`, `crash.
 
 ## Work and validation
 
+- Controls: every action has to work on a gamepad (`src/pads.h`), where hardly a button is free. Use an existing key such as `K_ACT`, arrows and OK before adding one, and give one key one meaning.
 - Make the smallest coherent change at the owning source, in the house style: plain C++17, comments that say what a thing is for in plain words, no new abstractions without need.
 - After C++ changes, build on the platform at hand. macOS: the `clang++` command in `README.md`. Linux: `make` (or `make dev` for a quick, slow-running build).
 - A build proves it compiles, not that it plays right. For visible or gameplay changes, run the game or a `GRIDLOCK_SHOTS` take and look; when that was not done, say so.

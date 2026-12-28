@@ -39,10 +39,9 @@ struct Friends {
   float newsT = 0;
   bool there = false;  // this server has contacts
   bool unseen = false;  // he is on nobody's map
-  bool wants = false;  // the page is to be opened from the street
   std::string asks;    // who has offered his number just now
   double askAt = 0;    // the real time: the page can be open meanwhile, and then the game stands still
-  float cardA = 0, metT = 0;
+  float metT = 0;
   std::string met;  // the one beside him, and how long already
   std::string note;
   bool good = false, live = false;  // about note; the page is before him
@@ -115,8 +114,8 @@ struct Friends {
         if (!mine) tell("read", key(ref));
       } else if (!mine)
         newsOf = c->name, news = Net::plain(m["text"].s, 320), newsT = 9;
-      if (!mine) snd.play(SX_PAGER, .5f, 0, 1.2f);
-      else snd.play(SX_CLICK, .5f, 0, 1.6f);
+      if (!mine) snd.play(SX_BUZZ, .55f);
+      else snd.play(SX_TAP, .5f, 0, 1.2f);
     } else if (t == "places") {
       spot_.clear(), spotT = Net::real();
       for (auto &q : m["l"].kids) {
@@ -129,7 +128,7 @@ struct Friends {
       word("Thank you. It has been passed on.", true);
     else if (t == "number") {
       asks = Net::plain(m["name"].s, 40), askAt = Net::real();
-      snd.play(SX_PAGER, .6f);
+      snd.play(SX_BUZZ, .6f);
     } else if (t == "offered")
       word("Offered your number to " + Net::plain(m["name"].s, 40) + ".", true);
     else if (t == "friend") {
@@ -213,68 +212,6 @@ struct Friends {
     gKeys.act = false, metT = 99;
     tell("number", named(g->name));
   }
-  void draw(bool help) {  // the offer of somebody else, like one of the other apps
-    const bool up = !asks.empty() && free() && !gigs.phone() && !help;
-    cardA = damp(cardA, up ? 1.f : 0.f, 11, 1 / 60.f);
-    if (!up) return newsT > 0 && !help && !missions.talking() && !gigs.phone() ? notice() : void();
-    Ink::Dim dim(ink, cardA);
-    const vec4 dark = Ink::C(0x24282c);
-    const float w = 312, H = 142, x0 = ink.W - 28 - w, y0 = ink.H * .5f - 130 + 30 * (1 - cardA);
-    const auto [x, y] = room(x0, y0, w, H);
-    shell(x, y, w, H, 0x2f7a48, "NEW CONTACT?");
-    ink.fit(FN_CAPS, 22, x + 22, y + 66, dark, asks, w - 44);
-    ink.text(FN_BODY, 16, x + 22, y + 89, dark, "wants to trade numbers");
-    float k = x + 22, q = y + 116;
-    if (mine() && still(hero.v)) {
-      k += ink.key(k, q, "E", 15, Ink::CAB) + 7;
-      ink.text(FN_BODY, 18, k, q, dark, "Yes");
-      k += ink.width(FN_BODY, 18, "Yes") + 24;
-      k += ink.key(k, q, "T", 15) + 7;
-      ink.text(FN_BODY, 18, k, q, dark, "No");
-    } else  // E is for the door he stands at
-      ink.text(FN_BODY, 16, k, q, Ink::C(0x6a665c), still(hero.v) ? "Step aside, or answer in Contacts" : "Stop to answer");
-    ink.text(FN_CAPS, 17, x + w - 22, q, Ink::C(0x6a665c), fmt("%d", (int)ceilf(std::max(0.f, LASTS - asked()))), 1);
-    hud.take(x, y, w, H);
-  }
-  // Where nothing else of the picture has its place yet: there, under what is there, or at the left, where he does not hide himself. The card of a house for sale stands where this one would.
-  static std::pair<float, float> room(float x, float y, float w, float h) {
-    for (const float x1 = x; x == x1 || x == 28; x = x == x1 ? 28 : -1) {
-      float q = y;
-      for (int k = 0; k < 8; k++) {
-        const auto b = std::find_if(hud.busy.begin(), hud.busy.end(), [&](const auto &r) { return r.x < x + w + 6 && r.x + r.w > x - 6 && r.y < q + h + 6 && r.y + r.h > q - 6; });
-        if (b == hud.busy.end()) return {x, q};
-        q = b->y + b->h + 18;
-        if (q + h > ink.H - 16) break;
-      }
-    }
-    return {28, y};
-  }
-  void notice() const {
-    const auto l = ink.fold(FN_BODY, 16, news, 268);
-    const size_t n = std::min<size_t>(3, l.size());
-    const float w = 312, H = 40 + 20 * n, y0 = hud.cornerY + 62;
-    const auto [x, y] = room(ink.W - 28 - w, y0, w, H);
-    Ink::Dim dim(ink, sat(newsT * 2) * sat((9 - newsT) * 5));
-    ink.plate(x, y, w, H, .82f, 9);
-    ink.icon(IC_PHONE, x + 20, y + 18, 16, Ink::C(0x7af08a));
-    ink.fit(FN_CAPS, 16, x + 36, y + 18.5f, Ink::C(Ink::PAPER), newsOf, w - 110);
-    if (gTown.on && (missions.cur < 0 || missions.cur == Missions::GIG)) {  // T is for something else on other jobs
-      const float k = ink.width(FN_BODY, 14, "Phone");
-      ink.text(FN_BODY, 14, x + w - 14, y + 18, Ink::C(Ink::DUST), "Phone", 1);
-      ink.key(x + w - 14 - k - 7 - ink.keysW("T", 11), y + 18, "T", 11);
-    }
-    for (size_t i = 0; i < n; i++) ink.text(FN_BODY, 16, x + 20, y + 42 + 20 * i, Ink::C(Ink::PAPER), l[i] + (i + 1 == n && l.size() > n ? " ..." : ""));
-    hud.take(x, y, w, H);
-  }
-  static void shell(float x, float y, float w, float h, unsigned col, const std::string &title) {  // the phone of gigs.h
-    ink.shade(x - 6, y - 2, w + 12, h + 14, 20, 16, Ink::C(0, .5f));
-    ink.box(x, y, w, h, 20, Ink::C(0x121417));
-    ink.box(x + 7, y + 7, w - 14, h - 14, 14, Ink::C(0xf6f1e4));
-    ink.box(x + 7, y + 7, w - 14, 36, 14, Ink::C(col)), ink.box(x + 7, y + 26, w - 14, 17, 0, Ink::C(col));
-    ink.icon(IC_PHONE, x + 28, y + 25, 19, Ink::C(Ink::PAPER));
-    ink.fit(FN_CAPS, 18, x + 46, y + 25.5f, Ink::C(Ink::PAPER), title, w - 70);
-  }
-
   std::string brief() const {  // beside CONTACTS in a menu
     int n = 0;
     for (auto &c : card) n += c.on;
@@ -298,7 +235,7 @@ struct Friends {
   Row on_{-1};                     // the row the cursor is on: others may come and go around it
   int at = 0, sure = -1;  // sure: what he is asked about once more
   void open() {
-    leave(), note.clear();
+    leave(), note.clear(), drawn.clear();
     at = was = 0, live = true, newsT = 0, page_ = "new";
     sort();
     if (on()) tell("contacts", "\"v\":1");
@@ -413,7 +350,7 @@ struct Friends {
   std::string key_() const { return who + "/" + ref + fmt("/%d/%d", more, sure); }
   // True: leave. hit, over: what the mouse has clicked and lies on, -1 nothing.
   bool steer(int dx, int dy, bool ok, bool esc, int hit, int over) {
-    const auto click = [](float p) { snd.play(SX_CLICK, .3f, 0, p); };
+    const auto click = [](float p) { snd.play(SX_TAP, .36f, 0, p * .68f); };
     if (!ref.empty() && !by(ref) && !in(gone, ref) && !shut(who)) top();  // taken off by the other one
     if (writing() && !by(ref)) hush();
     if (writing()) {  // the letters go to net.key(); what comes here is a pad or the mouse
@@ -541,10 +478,3 @@ struct Friends {
 };
 static Friends friends;
 bool Net::phone(const Js &m) { return friends.hear(m); }
-bool Gigs::book(std::string &s) {
-  if (!friends.on()) return false;
-  const int n = friends.fresh();
-  s = n ? fmt("Contacts: %d new", n) : "Contacts";
-  return n > 0;
-}
-void Gigs::bookOpen() { friends.wants = true; }

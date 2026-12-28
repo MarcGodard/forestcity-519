@@ -874,8 +874,8 @@ struct Footwork {
     vec3 at{}, dir{};
     float pitch = 0, lift = 0;
   } foot[2], from;
-  vec3 last{}, offset[2]{}, velocity[2]{};
-  float time = 0, swing[2]{}, progress = 0, launch = 0;
+  vec3 last{}, offset[2]{}, velocity[2]{}, knee[2]{};
+  float time = 0, swing[2]{}, phase[2]{}, progress = 0, launch = 0;
   int who = -1, stepping = -1;
   bool slow = false;
 
@@ -909,8 +909,11 @@ struct Footwork {
       } else if (!small) {
         // A new landing takes the position from the clip. During the
         // swing, give back any correction made on the previous support.
-        if (slow || (air == 0 && swing[q] == 0)) offset[q] = s.at - next.at;
-        if (air == 0 && swing[q] > 0 && !slow) offset[q] = {};
+        // Slowing down can move toe off back past the shoe. Only a new
+        // cycle is a fresh landing.
+        const bool landed = c < phase[q] && !slow;
+        if (slow || (air == 0 && !landed)) offset[q] = s.at - next.at;
+        if (landed) offset[q] = {};
         const float limit = sc * .19f;
         if (air == 0 && len(offset[q]) > limit) offset[q] = norm(offset[q]) * limit;
         next.at += offset[q] * (1 - air);
@@ -920,11 +923,22 @@ struct Footwork {
           next.lift = lerp(s.lift, next.lift, launch);
         }
         float turn = sat((air - swing[q]) / std::max(.001f, 1 - swing[q]));
-        if (dot(s.dir, dir) > .6f && !(air == 0 && swing[q] > 0)) next.dir = norm(lerp(s.dir, dir, turn));
+        if (dot(s.dir, dir) > .6f && !landed) next.dir = norm(lerp(s.dir, dir, turn));
+        // A new stride can place the swinging shoe much farther ahead.
+        // Give it time to get there without snapping the knee straight.
+        const vec3 origin = s.at + flat(n.p - last);
+        const vec3 travel = next.at - origin + U * (next.lift - s.lift);
+        const float reach = dt * std::max(4.8f * sc, n.speed * 1.3f);
+        if (dot(travel, travel) > reach * reach) {
+          const vec3 step = travel * (reach / len(travel));
+          next.at = origin + flat(step);
+          next.lift = s.lift + step.y;
+        }
+        next.pitch = s.pitch + clampf(next.pitch - s.pitch, -14 * dt, 14 * dt);
         if (dt > 0) velocity[q] = (next.at - s.at) / dt;
         s = next;
       }
-      swing[q] = air;
+      swing[q] = air, phase[q] = c;
     }
     if (small && !reset && dt > 0) {
       // Take short alternating steps to gather the feet or turn in place.
@@ -980,13 +994,27 @@ struct Footwork {
     }
     for (int j : {J_PELVIS, J_HIPL, J_HIPR, J_CHEST, J_NECK, J_HEAD, J_LOOK, J_SHL, J_SHR, J_ELL, J_ELR, J_HAL, J_HAR, J_PML, J_PMR})
       k.j[j].y -= std::min(lower, .09f * sc);
+    float rise = 0;
     for (int q = 0; q < 2; q++) {
       int h = q ? J_HIPR : J_HIPL;
       vec3 was = k.j[h + 2];
       k.j[h + 1] = ik2(k.j[h], k.j[h + 2], THIGH * sc, SHIN * sc, pole[q]);
+      // Near full extension even a small change of reach can snap the
+      // knee. Limit its swing, letting the shoe follow the shin.
+      const vec3 delta = k.j[h + 1] - n.p - knee[q];
+      const float step = dt * 5.1f * sc;
+      if (!reset && dot(delta, delta) > step * step) {
+        const vec3 aim = n.p + knee[q] + norm(delta) * step;
+        k.j[h + 1] = k.j[h] + norm(aim - k.j[h]) * (THIGH * sc);
+        k.j[h + 2] = k.j[h + 1] + norm(was - k.j[h + 1]) * (SHIN * sc);
+        rise = std::max(rise, was.y - k.j[h + 2].y - foot[q].lift);
+      }
+      knee[q] = k.j[h + 1] - n.p;
       k.j[q ? J_TOER : J_TOEL] += k.j[h + 2] - was;
       k.j[q ? J_SOR : J_SOL] += k.j[h + 2] - was;
     }
+    if (rise > 0)
+      for (auto &p : k.j) p.y += rise;
   }
 };
 struct Shown {
@@ -1612,8 +1640,10 @@ static void pigeon(MB &b, const BirdS &q, int i, bool fine) {
                  G(-.080f, .006f, .038f, .042f, c),
                  G(-.01f, .004f, .058f, .058f, c),
                  G(.045f, .014f, .054f, .050f, c),
-                 G(.075f, .026f, .036f, .036f, c)};
-  b.loft(body, 6, fine ? 9 : 5);
+                 G(.075f, .026f, .036f, .036f, c),
+                 G(.087f, .032f, .024f, .023f, c),
+                 G(.093f, .036f, 0, 0, c)};
+  b.loft(body, 8, fine ? 9 : 5);
   vec3 hd = vec3{.092f + walk + pk * .030f, .096f - pk * .040f, 0};
   Ring neck[] = {{{.040f, .024f, 0}, {.024f, .036f, 0}, {0, 0, .044f}, c, M_CLOTH, .6f},
                  {{.070f + pk * .008f, .054f - pk * .008f, 0}, {.027f, .010f, 0}, {0, 0, .034f}, nk, M_CLOTH, .45f},
