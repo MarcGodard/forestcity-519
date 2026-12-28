@@ -107,7 +107,7 @@ screens and controller; tests on Windows and Mac; a second city.
 - Realism before anything else. In sight the real London, out of sight may be invented; see `CONTRIBUTING.md`.
 - Leave seasonal and event decorations out of the permanent street, including road paint, banners and window displays. Keep the red banners on Richmond north of Central.
 - No children, no strollers, no wounds or blood, no jokes about homeless or sick people, no real shop shown as shady, no real person copied, shelters never marked.
-- Independent businesses by name and, since 28 December 2026, with the emblem from their own sign; chains with invented names and never a logo. Tasks of a business are on, `OFF` in `src/tale_locals.h` when it wants out; ads only after its yes.
+- Independent businesses by name and, since 28 December 2026, with the emblem from their own sign; chains with invented names and never a logo. Local tasks are `ON` by default as of 28 December 2026. Use `OFF` in `src/tale_locals.h` when a business wants out. Ads still require its permission.
 - Break-ins: nobody at home, no street addresses. No aim help. The army comes after ten minutes of five stars in a tank.
 - Photographs, from the air or of houses, are for looking only: never in the repository or the game.
 - The secret ways to travel and the places of hidden things stay out of notes, website, pictures and commit messages.

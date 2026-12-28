@@ -223,6 +223,7 @@
       farTree({t.x, t.y > 40 && t.x < 0 ? 1.4f : CURB, t.y}, lf[k++ % 4]);
   }
   void protoProp(int k) {  // prototypes stand on y = 0 and face +x
+    if (k == PR_ENTRY || k == PR_SHEER) return homeTrim(k);
     if (k >= PR_DISPLAY && k <= PR_GRILLE) return mallProp(k);
     const float y0 = CURB;
     bool shift = true;

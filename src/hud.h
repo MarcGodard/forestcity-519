@@ -1495,7 +1495,7 @@ struct Hud {
       heard = station;
     }
     if (hero.riding()) book[L_CAR].done = true;
-    bool indoors = ::W.mallAt(s.pos) || ::W.onMallRoof(s.pos);
+    bool indoors = ::W.mallAt(s.pos) || ::W.onMallRoof(s.pos) || RowHouse::inside(s.pos);
     if (indoors && (lesson == L_CAR || lesson == L_HURT)) lesson = -1;
     if (hero.aim > .6f && gun()) book[L_GUN].done = true;
     if (foot && (player.act == Player::A_CLIMB || player.act == Player::A_FENCE || player.act == Player::A_VAULT)) book[L_WALL].done = true;
@@ -1694,7 +1694,7 @@ struct Hud {
         if (::W.mallAt(s.pos)) {
           for (auto &key : row)
             if (!strcmp(key.k, "F")) key = {"E", "Shop, work"};
-        } else if (::W.onMallRoof(s.pos))
+        } else if (::W.onMallRoof(s.pos) || RowHouse::inside(s.pos))
           row.erase(std::remove_if(row.begin(), row.end(), [](const KeyRow &q) { return !strcmp(q.k, "F"); }), row.end());
       }
       if (s.mode == PM_RIDE && gRail.on == 1) row = {{"E", "Sleep until there"}, {"F", "Get off"}, {"C", "Camera"}, {"M", "Map"}};

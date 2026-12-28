@@ -96,6 +96,7 @@
 //   scale=k  draws pictures with that share of the points in either direction
 //   free  no story job (the first one keeps the police away); free=1 no chase of the police after others either
 //   mallpeople  count the crowd and log the shift. mallbag  go to the lost bag. mallalarm  startle them
+//   footrun=sprint,x,z,x,z,...  as mallrun with world coordinates
 //   mallrun=sprint,x,z,x,z,...  follow points on the plan, on foot (give a span)
 //   malls  routes from the food court to every store and exit on each floor
 //   malllevel=1  start an interior take on the upper floor
@@ -3093,7 +3094,7 @@ struct Take {
             c.text.erase(0, end + 1);
           }
           if (c.text.empty()) in.hand = 1, in.brake = speed > 1.5f;
-        } else if (c.what == "mallrun") {
+        } else if (c.what == "mallrun" || c.what == "footrun") {
           mallRun(c, want);
         } else if (c.what == "shorewalk") {
           shoreWalk(c, want, i);

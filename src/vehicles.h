@@ -5628,7 +5628,9 @@ enum SnapFlag {
   SNF_LAND = 64,
   SNF_BRAKE = 128,
   SNF_BOARD = 256,
-  SNF_HIDE = 512
+  SNF_HIDE = 512,
+  SNF_EMBER = 1024,
+  SNF_BREATH = 2048
 };  // BOARD: draw the skateboard. HIDE: the player is inside something closed
 enum PMode {
   PM_FOOT,
@@ -5905,6 +5907,27 @@ struct Fx {
     for (int i = 0; i < n; i++)
       add(p + r.dir() * .05f, dir + r.dir() * sp * r.r(.3f, 1), life * r.r(.5f, 1), s * r.r(.6f, 1.2f), s * 1.8f, c, a, kind, grav, .8f);
   }
+  struct Tip {
+    vec3 p, dir;
+    float glow;
+    explicit Tip(const Skel &k) {
+      const vec3 *j = k.j;
+      vec3 hand = j[J_HAR] + norm(j[J_HAR] - j[J_ELR])*.081f;
+      vec3 f = norm(flat(cross(j[J_CHEST]-j[J_PELVIS],j[J_HIPR]-j[J_HIPL])));
+      glow = 1 - smooth(.21f,.46f,len(hand-j[J_HEAD]));
+      dir = norm(f+vec3{0,.34f-.54f*glow,0});
+      p = hand + dir*.103f;
+    }
+    void draw(MB b) const {
+      b.st = S(0x562c14,M_PLAIN,.64f);
+      b.cyl(p-dir*.154f,p-dir*.009f,.011f,.012f,10);
+      b.st = S(0xff5415,M_GLOW,.45f,.54f+1.56f*glow);
+      b.cyl(p-dir*.011f,p,.012f,.009f,10);
+      b.st = S(0x756962,M_STONE,.94f);
+      b.cyl(p-dir*.003f,p+dir*.004f,.008f,.006f,8);
+      if (glow > .02f) R.light(p,vec3{.91f,.19f,.045f}*glow,.32f);
+    }
+  };
   void ripple(float x, float z) {
     R.rip[ripI & 7] = {x, z, 0, 1};
     ripI++;
@@ -6406,6 +6429,19 @@ struct Fx {
       add(p, {r.r(-.8f, .1f), -.5f, r.r(-.4f, .3f)}, 11, .050f, .050f, rgb(lc[r.i(4)]) * r.r(.75f, 1), 1, LEAF, .1f, .9f);
     }
     float sp = len(s.vel);
+    if (s.flags & SNF_EMBER) {
+      Tip tip(s.sk);
+      vec3 c{.41f,.437f,.48f};
+      if (r.chance(dt * 34)) {
+        vec3 drift{.017f + .033f*sinf(s.t*2.1f), .227f, .039f*cosf(s.t*3.7f)};
+        add(tip.p, drift, r.r(4.2f,6.3f), .004f, .083f, c, .043f, VAPOUR, -.012f, .15f);
+      }
+      if ((s.flags & SNF_BREATH) && r.chance(dt * 18)) {
+        vec3 d = norm(s.sk.j[J_LOOK] - s.sk.j[J_HEAD]);
+        add(s.sk.j[J_HEAD] + d*.113f - vec3{0,.048f,0}, d*r.r(.47f,.81f) + r.dir()*.089f,
+            r.r(4,7), .024f, .34f, c, .033f, VAPOUR, -.094f, .63f);
+      }
+    }
     if (s.flags & SNF_GRIND) {
       bool mt = s.flags & SNF_METAL;
       for (int i = rate(10, mt ? 260 : 60, dt); i > 0; i--) {

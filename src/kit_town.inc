@@ -3010,7 +3010,10 @@
     }
   }
 #include "kit_plazas.inc"
+#include "kit_baracoa.inc"
   void townBuilding(const TownHouse &h, bool fine) {
+    if (h.p.size() == 4 && fabsf(h.p[0].x + 1018) < .6f && fabsf(h.p[0].y - 1343.7f) < .6f &&
+        gTown.file == "london-on" && !h.shop.empty() && !strncmp(gTown.text(h.shop[0].name), "BARACOA", 7)) return townBaracoa(h, fine);
     if (townArgyle(h, fine) || townPlaza(h, fine)) return;
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) shopLawn(h);
     if (h.plan.style || h.kind == TB_SHED) {

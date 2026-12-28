@@ -1,17 +1,19 @@
 // SMALL TASKS AT LOCAL BUSINESSES, one each: llm-wiki/locals.md. Everybody in them is made up.
-// The first word of a line is its switch, ON or OFF. OFF when that business wants out: nobody stands there, nothing is offered, nothing is on the page.
+// The first word of each line is its switch. OFF when a business wants out.
 namespace tale {
 namespace locals {
 enum { A, B, C_, D };  // people of a task, in the order of its list
 template <unsigned SEED, int FEM, int AGE, unsigned TOP, unsigned LEGS = 0x2a2b30>
 static Look one() { return folk(SEED, FEM, AGE / 100.f, 1 + SEED % 3, TOP, LEGS); }
-// Chosen by hand: an older man, grey hair, clear glasses.
 static Look shopkeeper() {
-  Look l;
-  uint32_t s = 710;
-  do l = folk(++s, false, .7f, 0, 0x5c6672, 0x3a3430);
-  while (l.skin.y < .64f);
-  return l.glasses = 1, l.longS = true, l.hair = rgb(0xb4b0a8), l;
+  Look l{};
+  l.part = PART_DRESSED;
+  l.age = .72f, l.skin = rgb(0xe0b291), l.hair = rgb(0xb8b6ae), l.hairT = 11;
+  l.face = 3, l.town = 83, l.eyes = 1, l.glasses = 1;
+  l.shirt = l.longS = true, l.top = l.top2 = rgb(0x8296a3), l.pat = 2;
+  l.belly = .23f, l.pants = rgb(0x393735), l.legT = 2;
+  l.shoeT = 1, l.shoe = rgb(0x463732), l.sole = rgb(0x302c29);
+  return l;
 }
 static bool forced() {  // for the scripted runs only
   static const bool f = getenv("GRIDLOCK_SHOTS") && getenv("GRIDLOCK_LOCALS");
@@ -188,6 +190,58 @@ struct Road {
 static Road road;
 static const vec2 PIPE{-754.3f, 1763.2f};
 
+// The paper survives a dash to the car. Shelter stops the damage.
+static void keepDry(Run &r, float dt) {
+  const Vehicle *v = hero.riding() && hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
+  if (hero.mode == PM_SWIM || (v && v->wetT > .5f)) return r.fail("The parcel went under");
+  if (hero.mode == PM_RIDE || (v && v->s().cls == VC_CAR)) return;
+  if (gEnv.rain > .18f && gEnv.white < .5f && W.ray(hero.p + vec3{0, 1.35f, 0}, {0, 1, 0}, 16) >= 16) {
+    r.calm -= gEnv.rain * dt / 55;
+    if (r.calm <= 0) return r.fail("The paper soaked through");
+  }
+}
+
+// The gap in the south fence is the way in. The last conversation is up on the third tier.
+static const Spot gate = at(-749.4f, 86.6f, 75);
+static void bleachers(Run &r, float) {
+  if (r.still != 2) return;
+  const float yaw = -.79f;
+  const vec3 row = norm(vec3{21.8f, 0, 21.7f}), p = onLand(gTown.up({-747, 5, 60.14f}));
+  CastMember &a = missions.act[A];
+  a.put(r.id(A), p, yaw + .22f), a.pose = PK_SIT;
+  player.toFoot(p + row * 1.05f, yaw - .22f);
+  mcam.yaw = cam.yaw = yaw;
+}
+static void backAtGate(Run &r, float) {
+  if (r.still != 2) return;
+  const vec3 p = gate.at();
+  missions.act[A].put(r.id(A), p, PI / 2);
+  player.toFoot(Player::freeNear(onLand(p + vec3{0, 0, 1.6f}), p.y + 1), -PI / 2);
+  mcam.yaw = cam.yaw = hero.yaw;
+}
+
+static void scorebook(Run *r, const Memory &, MB &b, const Snap &, const View &) {
+  if (!r || !missions.onBench()) return;
+  const vec3 row = norm(flat(hero.p - missions.act[A].p));
+  b.X = mAt(missions.act[A].p + row * .53f, -.79f);
+  b.st = S(0x4a281d, M_CLOTH, .75f);
+  b.box({0, .018f, 0}, {.134f, .018f, .181f});
+  for (float d : {-.087f, .087f}) {
+    b.st = S(0xffefca, M_PLAIN, .8f);
+    b.box({0, .038f, d}, {.125f, .004f, .084f});
+    b.st = S(0x778399, M_PLAIN, .85f);
+    for (int i = -4; i <= 4; ++i) {
+      b.box({i * .022f, .043f, d}, {.0008f, .0005f, .07f});
+      b.box({0, .043f, d + i * .017f}, {.102f, .0005f, .0006f});
+    }
+  }
+  b.st = S(0xe99b21, M_PLAIN, .6f);
+  b.cyl({.013f, .049f, .091f}, {-.062f, .049f, .053f}, .005f, .005f, 6);
+  b.st = S(0xcfad83, M_PLAIN, .7f);
+  b.cyl({.013f, .049f, .091f}, {.026f, .049f, .098f}, .005f, .001f, 6);
+  b.X = mat4();
+}
+
 static const Task ALL[] = {
     {ON, "reverie", "THE COURSES", "Reverie on Piccadilly Street. The kitchen says every order once.",
      {{"JO", one<611, 1, 35, 0xe8e6e0>, at(-309, -1182.5f, 66), open(17, 20, 0x70)}},
@@ -253,11 +307,26 @@ static const Task ALL[] = {
      {talk({{A, "Breathe out, then move. Never the other way round."}, {A, "You hold the stone over the setting. I bend the claws. If it falls, we both crawl."}}), pass(2, "At the bench"), play(Claws())},
      130, 1, "A steady hand", "It will hold for eighty years"},
 
-    {ON, "baracoa", "SEVENTY PERCENT", "Baracoa on Wharncliffe Road South. A cabinet full of dry wood does not like the weather.",
-     {{"LEN", shopkeeper, at(-1004.4f, 1347.1f, 0), open(10, 18)}},
-     open(10, 18),
-     {talk({{A, "It is all cedar in there, and cedar breathes. Seventy percent. Not sixty-nine because you are bored."}, {A, "A little water, a little air. Then you wait. The waiting is the job."}}), play(Humid())},
-     80, 1, "Kept an eye on the weather in a box", "The needle has gone to sleep"},
+    {ON, "baracoa", "THE SHORT PENCIL", "Frank is at the south gate of Labatt Park. His granddaughter is writing down his stories. She has a question about the ninth inning.",
+     {{"FRANK", one<709, 0, 79, 0x40594d, 0x766451>, gate, open(10, 17, 0x7e)},
+      {"LEN", shopkeeper, at(-1011.31f, 1344.405f, 90), When().hours(10, 18).week(0x7e)}},
+     open(10, 17, 0x7e),
+     {talk({{A, "My granddaughter's writing up how I met her gran. She's bringing the old scorebook. I'd better be here when she gets back."},
+            {A, "Could you pick up my cigar at Baracoa on Wharncliffe? I've paid. It's about as long as my pencil."},
+            {YOU, "Can I see the pencil?"}, {A, "Len's got it."}}),
+      go(at(-1011.91f, 1346.22f), "Find Len at Baracoa, 173 Wharncliffe Road South", 1.62f).onFoot(),
+      wait(When().hours(10, 18).week(0x7e), "Wait for Baracoa to open"),
+      talk({{YOU, "I'm after a cigar about the length of a pencil."}, {B, "Frank's? Depends what inning it is."},
+            {B, "I've got the pencil taped to his order. Mind the cabinet while I find it? A little air or water. Aim for seventy."}}),
+      play(Humid()),
+      give(A, "the parcel", "Back to Frank at the ballpark. Keep it dry and in one piece").smooth("PARCEL").also(keepDry),
+      pass(1, "Two seats by the first base line").also(bleachers),
+      talk({{A, "Right here, ninth inning, 1968. A woman caught a foul ball. I asked for her number."},
+            {A, "She wrote it on my arm. Rained all the way home down Wharncliffe. Last digit washed off."},
+            {YOU, "Did you find her?"}, {A, "Made nine good friends on the phone. Married the tenth."},
+            {A, "Between us, it was the sixth inning. Don't tell my granddaughter. She's enjoying herself."}}).onBench(),
+      pass(1).also(backAtGate)},
+     0, 1, "Kept Frank company", "The score is still in dispute", {}, scorebook},
 
     {ON, "willies", "THE TWELFTH HAIRCUT", "Willie's Clippers on Richmond Street. Somebody is learning, on somebody.",
      {{"SAM", one<721, 0, 20, 0x3a4a6a>, kerb(-318, -1322), open(10, 17, 0x7e)}},

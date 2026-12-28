@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Small Tasks at Local Businesses
-description: One small task for each local business, what is played, how it fails and pays, and the switch that takes it out when the business asks.
+description: One small task for each local business, what is played, how it fails and pays, and the switch for a business that wants out.
 tags: [london, shops, tasks, gameplay]
 status: draft
 generated:
@@ -16,18 +16,20 @@ sources:
 # Small tasks at local businesses
 
 They stand in `src/tale_locals.h`, a line of a table each, in the
-[story kit](stories.md); the small games on a panel are in `src/plays.h`. A task
-that speaks for a real business is **on** since 28 December 2026: the owner of
-the game tells each business and asks whether it wants out. One that does gets
-`OFF` as the first word of its line. Off means: no person at the door, no
-marker, no line on the page. Its shop front stays, as that of every shop on the map.
+[story kit](stories.md); the small games on a panel are in `src/plays.h`. The first
+word of each entry is its switch. Tasks start `ON`. Set one to `OFF` when
+a business wants out. Its people, marker and story listing disappear.
+Its shop front stays on the map.
 
 Everybody who speaks is made up. No task says anything about a business that is
-not public, and none says anything bad. No task sells or praises tobacco or
-drink. Fronts have the name in plain letters, never a logo.
+not public, and none says anything bad. A grandfather may ask for one cigar
+he has paid for. Only adults take part. No cigarettes, cigar brands or cigar
+logos, praise of tobacco, health or strength benefit, or money from the shop.
+No task sells or praises drink. An independent shop can have its own emblem.
+Chains have invented names and signs.
 
-Every task pays a little, can be left at any moment, and can be done again on
-another day. Failing never costs money: he may try again at once.
+Most tasks pay a little. Each can be left at any moment and done again on
+another day. Failing never costs money and he may try again at once.
 
 ## With a place
 
@@ -42,7 +44,7 @@ another day. Failing never costs money: he may try again at once.
 | Balboni's Donut Shop, Hamilton Road | 8 to 12 | Two dozen, still warm, to an office on Richmond Street. Glaze sticks to the lid if he brakes hard | delivery, driving with care | the box is on the floor | $120 |
 | Jill's Table, King Street | shop hours | Four customers say what they want to cook. He takes the right pot from the wall | choosing | two wrong pots | $75 |
 | Endo Jewellers, Richmond Street | Tue to Sat, 10 to 17 | Holds a stone over its setting while the hand shakes, until the four claws are down | steady hand | the stone falls three times | $130 |
-| Baracoa, Wharncliffe Road South | shop hours | The humidity in the cabinet is off. A little water, a little air, and it has to stay between two lines for a while | keeping a balance | it runs away twice | $80 |
+| Baracoa, Wharncliffe Road South | Mon to Sat, 10 to 17 | Pick up Frank's parcel, mind the humidity gauge and get back to the ballpark for his story | keeping a balance, carrying | the gauge runs away twice, a soaking or hard knocks | karma 1 |
 | Willie's Clippers, Richmond Street | 10 to 17 | Sits as the model for somebody who learns to cut. He must not move, whatever is said or flies past | sitting still | he moves three times | a free haircut, $40 |
 | German Canadian Club, Cove Road | May to October, 8 to 20, dry | Drags the mat over a clay court before the first players come, line beside line, nothing left out | covering ground on foot | ten minutes are over | $100 |
 | Laser Quest, Carling Street | Wed to Sat, 18 to 22 | He chooses: the follow spot at a sound check, or a round of laser tag for the blue team, all of them grown up | tracking, or cover and fire | too long in the dark, or hit three times | $110 |
@@ -89,7 +91,7 @@ the road, one about the clock.
 | Balboni's, with the box | "Brake like your grandmother is holding the coffee." |
 | Jill's Table, behind the counter | "He wants to make paella in a soup pot. Help me save him from that." |
 | Endo, at the bench | "Breathe out, then move. Never the other way round." |
-| Baracoa, at the cabinet | "Seventy percent. Not sixty-nine because you are bored." |
+| Baracoa, at the cabinet | "Frank's? Depends what inning it is." |
 | Willie's Clippers, the learner | "I have done this eleven times. Ten of them were a melon." |
 | German Canadian Club, at the net | "Line beside line. The court remembers where you were lazy." |
 | Laser Quest, at the desk | "She says she'll stand still. She has never stood still." |

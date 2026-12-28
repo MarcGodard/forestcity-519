@@ -232,6 +232,10 @@ struct Mall {
   struct Screen {
     float left, right;
     bool south;
+    float depth() const { return south ? 14.5f : 19.f; }
+    float halfWidth() const { return (right - left) * .5f - .57f; }
+    bool giant() const { return right - left > 15; }
+    float height() const { return halfWidth() * (giant() ? 1.02f : .93f); }
     int rows() const { return south ? 6 : 8; }
     int seats() const { return int((right - left - 3.15f) / .99f); }
     mat4 frame(mat4 f) const { return f * mAt({(left + right) / 2, 0, south ? -45.f : -50.f}, south ? PI : 0); }

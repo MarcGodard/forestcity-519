@@ -219,7 +219,11 @@
       if (fine && w.down) malls.resize(floors), props.resize(m.p);
       // townTile adds the height of the lot. Keep racks on their own slab.
       for (size_t j = m.p; j < props.size(); j++) props[j].p.y += mall->base - gTown.lift(props[j].p);
-    } else townBuilding(h, fine);
+    } else {
+      townBuilding(h, fine);
+      if (w.down)
+        while (props.size() > m.p && (props.back().kind == PR_ENTRY || props.back().kind == PR_SHEER)) props.pop_back();
+    }
     if (w.down) {
       bed.resize(beds), homeWay.erase(homeWay.begin() + ways, homeWay.end());  // nothing is planted along rubble, and no path leads to it
       vec3 col{.55f, .45f, .40f};

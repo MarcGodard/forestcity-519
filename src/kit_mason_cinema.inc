@@ -2,8 +2,8 @@
   // level aisle down to the front, with the stepped aisle opposite it.
   void masonScreen(MB m, const Mall::Screen &s, int number) {
     m.X = s.frame(m.X);
-    float w = (s.right - s.left) / 2, depth = s.south ? 14.5f : 19.f;
-    bool wide = number == 6;
+    float w = (s.right - s.left) / 2, depth = s.depth();
+    bool wide = s.giant();
     Finish night = insideMall(0x1e1c28), velvet = insideMall(0x6d2337), ash = insideMall(0x343243);
     Finish edge = insideMall(0xffb871, .47f), vinyl = insideMall(0x292737), trim = insideMall(0x16161c);
     auto wall = [&](vec3 a, vec3 b) {
@@ -21,10 +21,10 @@
     m.st = night;
     m.bbox({-w, 9.8f, -depth}, {w, 10, 0});
     // Projection and acoustic panels.
-    float b = w - .57f, h = b * (wide ? 1.02f : .93f), z = .57f - depth;
+    float b = s.halfWidth(), h = s.height(), z = .57f - depth;
     m.st = trim;
     m.box({0, 1.41f + h * .5f, z - .12f}, {b + .24f, h * .5f + .23f, .11f});
-    m.st = insideMall(0xffffff, 0, .89f);
+    m.st = insideMall(0x10ffff + ((number * 19) << 16), 0, .89f);
     m.quadUV({-b, 1.41f, z}, {b, 1.41f, z}, {b, 1.41f + h, z}, {-b, 1.41f + h, z}, {0, 0, 1, 1});
     for (float side : {-1.f, 1.f}) {
       float x = (w - .207f) * side;

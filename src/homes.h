@@ -296,13 +296,25 @@ struct Homes {
     int kind = 0;  // 1 a nap, 2 the night, 3 the toilet
     float t = 0;
     vec3 p, way, cam;
+    float use = 0;
   } idle;
+#include "mall_seats.inc"
   bool keys(const Input &in) {
     if (!idle.kind) return false;
-    if (idle.t > .6f && (in.hit[K_UP] || in.hit[K_DOWN] || in.hit[K_LEFT] || in.hit[K_RIGHT] || in.hit[K_ACT] || in.hit[K_OLLIE])) idle.kind = 0;
+    if (idle.kind == 4 && idle.t > .4f && in.hit[K_ACT] && !idle.use && shopping.parcels > 0) {
+      --shopping.parcels;
+      idle.use = .01f;
+      gKeys.act = false;
+      snd.play(SX_CLICK, .43f, 0, .81f);
+      return true;
+    }
+    if (idle.t > .6f && (in.hit[K_UP] || in.hit[K_DOWN] || in.hit[K_LEFT] || in.hit[K_RIGHT] || in.hit[K_ACT] || in.hit[K_OLLIE])) {
+      idle.kind = 0;
+      gKeys.act = false;
+    }
     return true;
   }
-  void lounge(float dt) {
+  void homeRest(float dt) {
     if (idle.kind) {
       idle.t += dt;
       if (hero.dead || hero.busted || hero.mode != PM_FOOT || hero.heat > 0) idle.kind = 0;
@@ -351,11 +363,62 @@ struct Homes {
       }
     }
   }
+  void sideEntry() {
+    const float x = RowHouse::x - 7.295f, z = RowHouse::z + 3.705f;
+    if (fabsf(hero.p.x - x) > 4 || fabsf(hero.p.z - z) > 4 || gTown.file != "london-on") return;
+    W.near(x, z, 1, [&](int, const Solid &s) {
+      if (s.prop < 0 || W.props[s.prop].kind != PR_ENTRY) return false;
+      vec3 d = hero.p - W.props[s.prop].p;
+      bool was = s.yb < -500;
+      bool lined = fabsf(d.x) < .78f && fabsf(d.y) < 1.9f;
+      bool open = lined && d.z < 0 && d.z > -1.68f;
+      if (lined && d.z >= 0 && d.z < 1.75f && shopping.visitT > 0 && hero.mode == PM_FOOT) {
+        if (was) open = true;
+        else if (!gDash.owned() && !missions.ask && !missions.talking() && !places.busy()) {
+          gDash.own("[E] Go up");
+          if (gKeys.act) gKeys.act = false, open = true, gDash.tipT = 0;
+        }
+      }
+      if (was && lined && fabsf(d.z) < .42f) open = true;
+      if (open != was) {
+        W.setGrille(s.prop, open);
+        snd.play(SX_CLICK, .42f, 0, open ? .81f : .61f);
+      }
+      return true;
+    });
+  }
+  bool restHere(float dt) {
+    if (idle.kind == 4) {
+      idle.t += dt;
+      if (hero.dead || hero.busted || hero.mode != PM_FOOT || hero.heat > 0 || len(hero.p - idle.p) > 1.75f) {
+        idle.kind = 0;
+        return true;
+      }
+      if (idle.use > 0 && (idle.use += dt) >= 75) idle.use = 0;
+      gDash.own(!idle.use && shopping.parcels ? "[E] Light it" : "[E] Stand up");
+      return true;
+    }
+    if (idle.kind || !RowHouse::inside(hero.p) || hero.mode != PM_FOOT || hero.dead || hero.busted || hero.heat > 0 ||
+        missions.cur >= 0 || missions.ask || gDash.owned() || places.busy() || !player.ground || player.act != Player::A_MOVE) return false;
+    for (int i : {0,1}) {
+      vec3 p = RowHouse::chair(i) + vec3{RowHouse::x,hero.p.y,RowHouse::z};
+      vec3 f = yawDir(RowHouse::facing(i)), d = hero.p - p;
+      if (hero.p.y < .9f || hero.p.y > 1.42f || dot(d,f) < .36f || len(d) > 1.36f) continue;
+      gDash.own("[E] Sit down");
+      if (gKeys.act) {
+        gKeys.act = false;
+        player.hv = {};
+        idle = {4,0,p + f*.045f + vec3{0,.482f,0},f,p + vec3{2.29f,1.43f,i ? .994f : -.994f}};
+      }
+      return true;
+    }
+    return false;
+  }
   void write(Snap &s) const {
     if (!idle.kind) return;
     NpcS n;
     n.id = 0;
-    n.pose = idle.kind == 3 ? PK_SIT : PK_NONE;
+    n.pose = idle.kind >= 3 ? PK_SIT : PK_NONE;
     n.p = idle.p, n.yaw = atan2f(idle.way.z, idle.way.x);
     Skel k = npcSkel(n, player.look, s);
     if (idle.kind < 3) {  // the standing man laid on his back
@@ -366,15 +429,53 @@ struct Homes {
         j = idle.p + f * (d.y - tall) + vec3{0, .13f + dot(d, f), 0} + o * dot(d, o);
       }
     }
+    if (idle.kind == 4) {
+      vec3 *j = k.j;
+      vec3 up{0,1,0}, f = idle.way, side = cross(f,up);
+      k.hid = 0;
+      float t = fmodf(idle.use,9.6f), a = smooth(.23f,1.36f,t) * (1-smooth(2.64f,3.77f,t));
+      vec3 gaze = norm(lerp(norm(j[J_LOOK]-j[J_HEAD]),f-up*.081f,a));
+      j[J_LOOK] = j[J_HEAD] + gaze * len(j[J_LOOK]-j[J_HEAD]);
+      for (int q : {0,1}) {
+        int arm = q ? J_SHR : J_SHL;
+        float z = q ? 1.f : -1.f;
+        vec3 hand = idle.p + f*.287f + side*(z*.389f) + up*(q && idle.use ? .468f : .307f);
+        if (q) hand = lerp(hand,j[J_HEAD]+f*.207f+side*.109f-up*.126f,a);
+        float sc = player.look.scale;
+        j[arm+1] = ik2(j[arm],hand,UARM*sc,FARM*sc,side*(z*.74f)-up-f*.45f);
+        j[arm+2] = hand;
+        j[q ? J_PMR : J_PML] = hand - side*(.097f*z);
+      }
+      s.heading = n.yaw;
+      s.aim = {};
+      if (idle.use) {
+        s.flags |= SNF_EMBER;
+        if (t > 3.34f && t < 4.51f) s.flags |= SNF_BREATH;
+      }
+    }
+    if (watching()) {
+      k.hid = 0;
+      k.j[J_LOOK] = k.j[J_HEAD] + norm(idle.cam - k.j[J_HEAD]) * len(k.j[J_LOOK] - k.j[J_HEAD]);
+      s.heading = n.yaw;
+      s.aim = {};
+    }
     s.sk = k;
     s.flags &= ~SNF_BOARD, s.item = 0;
   }
   void film(View &v) const {
     if (!idle.kind) return;
+    if (watching()) return screenView(v);
+    if (idle.kind == 4) {
+      v.eye = idle.cam;
+      v.at = idle.p + vec3{0,.42f,0};
+      v.fov = .856f, v.roll = 0;
+      return;
+    }
     v.eye = idle.cam, v.at = (idle.kind < 3 ? idle.p - idle.way * .8f : idle.p + vec3{0, .7f, 0}), v.fov = 1.25f, v.roll = 0;
   }
   void step(float dt) {
-    lounge(dt);
+    sideEntry();
+    if (!cinemaSeat(dt) && !restHere(dt)) homeRest(dt);
     old.erase(std::remove_if(old.begin(), old.end(), [](vec3 m) { return len(flat(hero.p - m)) > VEIL + 10; }), old.end());
     if (back > 0) places.pay(back, "Your old house is off the map. Your down payment came back."), back = 0;
     if (astray) gDash.say("YOUR HOUSE IS GONE", "It is not on the new map. You are back in the first flat.", SALE, 6), astray = false;

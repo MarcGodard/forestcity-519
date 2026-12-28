@@ -1087,7 +1087,8 @@ struct Net {
       if (o.inside && noCabin(o.veh.kind)) continue;
       drawPerson(b, o.sk, g.plain ? wintered(g.look, g.shorn) : g.look, lodFor(L));
       if (!o.inside && L < 90) player.drawItem(o.sk, o.item, o.aim);
-      if (!o.item && L < 25) HandsetWorld::guest(b, o.sk, o.mode == PM_CAR);
+      if (L < 25 && (o.flags & SNF_EMBER)) Fx::Tip(o.sk).draw(b);
+      else if (!o.item && L < 25) HandsetWorld::guest(b, o.sk, o.mode == PM_CAR);
       if (o.inside && VEH[o.veh.kind].cls != VC_CAR && o.veh.kind != VK_BMX) drawHelmet(o.sk, o.veh.col, L > 14);
     }
   }
