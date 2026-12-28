@@ -799,7 +799,7 @@ struct World {
       vec3 u = yawDir(q.yaw);
       float side = dot(d, vec3{-u.z, 0, u.x});
       if (!key && (q.tag == Mall::CINEMA_LINK || q.tag == Mall::GAMES_LINK)) return false;
-      if (!key && side > (s.yb < -500 ? .82f : 0.f)) return false;
+      if (!key && (side > (s.yb < -500 ? .82f : 0.f) || fabsf(dot(d, u)) > s.hx + .4f)) return false;
       for (auto &hold : heldGrilles)
         if (hold.first == s.prop) {
           hold.second = gTime + .65f;
@@ -812,7 +812,7 @@ struct World {
       return false;
     });
   }
-  void releaseGrilles() {
+  void releaseGrilles(vec3 who) {
     for (size_t j = 0; j < heldGrilles.size();) {
       auto [i, until] = heldGrilles[j];
       if (until > gTime && until < gTime + 1) {
@@ -820,6 +820,10 @@ struct World {
         continue;
       }
       const Prop &q = props[i];
+      if (len(q.p - who) < 1.6f && until < gTime + 1) {  // not onto him
+        heldGrilles[j++].second = gTime + .2f;
+        continue;
+      }
       auto m = Mall::nearby({q.p.x, q.p.z});
       if (m) setGrille(i, m->open(q.tag));
       heldGrilles[j] = heldGrilles.back();
@@ -1518,7 +1522,7 @@ struct World {
         if (t->state != Tile::LIVE && t->kind != TK_WATER && t->kind != TK_LAND) gap |= block ? t->d < NEAR_R : t->d < 1;
       if (!gap) {
         if (!arcades.empty() && Mall::nearby({p.x, p.z})) passGrille(p);
-        if (!heldGrilles.empty()) releaseGrilles();
+        if (!heldGrilles.empty()) releaseGrilles(p);
         return;
       }
       LAP("World::stream (WAITING for the tile under him)");
