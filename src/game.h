@@ -293,7 +293,7 @@ struct Game {
     Cost::Laps laps;
     laps.to("tick: player, keys");
     Input none;
-    const Input &k = control && !beam.on() && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() && !fair.keys(in) && !burgle.keys(in) ? in : none;
+    const Input &k = control && !beam.on() && !highScore.keys(in) && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() && !fair.keys(in) && !burgle.keys(in) ? in : none;
     Input mute;
     if (missions.ask && &k != &none) mute = k, mute.hit[K_ACT] = mute.down[K_ACT] = false;  // E answers the phone, not a bumper or a pump
     const Input &keys = missions.ask && &k != &none ? mute : k;
@@ -364,6 +364,7 @@ struct Game {
     tale::oak::work(DT);
     stories.step(DT);   // beside somebody of a story as well
     if (!W.arcades.empty()) mallWork.offer();
+    if (highScore.on || !W.arcades.empty()) highScore.step();
     work.step();        // in its ring E is for the shift, also with a shop door in reach
     shopping.step(DT);  // at the door of a shop E is for what it sells
     garages.step(DT);
@@ -398,6 +399,7 @@ struct Game {
     player.write(cur);
     if (missions.cur == Missions::MALL) mallWork.write(cur);
     estate.write(cur);
+    if (highScore.on) highScore.write(cur);
     tale::oak::tick(cur);
     cars.write(cur);
     net.write(cur);
@@ -741,7 +743,7 @@ struct Game {
   // ---- a pad ----
   Pads::Where doing() const {
     Pads::Where w;
-    w.ctx = mode == TITLE || mode == PAUSE ? front.page == Front::CHART ? Pads::CHART : Pads::MENU : mode == REPLAY ? (int)Pads::TAPE : (casino.at >= 0 || mallWork.panel) ? (int)Pads::CASINO : Hud::guide(hero.mode, hero.veh);
+    w.ctx = mode == TITLE || mode == PAUSE ? front.page == Front::CHART ? Pads::CHART : Pads::MENU : mode == REPLAY ? (int)Pads::TAPE : (casino.at >= 0 || mallWork.panel || highScore.on) ? (int)Pads::CASINO : Hud::guide(hero.mode, hero.veh);
     w.person = w.ctx == Pads::MENU && front.page == Front::PERSON;
     if (w.ctx == Pads::BOARD) w.air = sk8.st == SK_AIR, w.loose = sk8.st != SK_GROUND || sk8.manual, w.bumper = sk8.tow >= 0 || sk8.towCan >= 0;
     if (hero.veh < 0) return w;
@@ -879,7 +881,7 @@ struct Game {
       memset(in.hit, 0, sizeof in.hit);
       return;
     }
-    if (mode == PLAY && net.on() && in.hit[K_OK] && !missions.talking() && !places.busy() && casino.at < 0) {
+    if (mode == PLAY && net.on() && in.hit[K_OK] && !missions.talking() && !places.busy() && casino.at < 0 && !highScore.on) {
       in.hit[K_OK] = false;
       net.type();
     }
@@ -975,6 +977,7 @@ struct Game {
         missions.film(v);
         estate.film(v);
         fair.film(v);
+        if (highScore.on) highScore.film(v);
         v.fade *= 1 - beam.dark();
         if (len(v.eye - e) > .05f) sim.seat = sim.glass = sim.scope = false;  // somebody else's camera
         clips.see(v, sim.seat || sim.glass);
@@ -1102,7 +1105,7 @@ struct Game {
       R.thin = gBeamThin;
       if (gBeamThin < 4) player.draw(q, s, v), him.upload(h, true), R.inst(&him, mat4());
       R.thin = 0;
-    } else
+    } else if (!(mode == PLAY && highScore.on && len(v.eye - highScore.screen) < 1))
       player.draw(b, s, v);
     R.thin = gBeamThin;
     if (gBeamThin < 4 && (s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))

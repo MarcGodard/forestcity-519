@@ -185,18 +185,19 @@
       }
       return true;
     };
-    auto fineLand = [&](const Cut &p) {  // the speedway has a ground of its own, eight times as fine
-      if (!gTown.oval.on || water) return false;
+    auto fineLand = [&](const Cut &p) -> const FineLand * {
+      if (water || !(gTown.oval.on || gTown.terrace.on)) return nullptr;
       vec3 m{0, 0, 0};
       for (int i = 0; i < p.n; i++) m += p.v[i].p / (float)p.n;
-      return gTown.oval.in(m.x, m.z);
+      return gTown.detail(m.x, m.z);
     };
-    const float fineG = gTown.oval.step * (farView ? 4 : 1);
     auto lay = [&](const Cut &q) {
-      if (const Underpass *u = pit(q))
-        carve(q, *u);
-      else if (!fineLand(q) || !chop(q, gTown.oval.x0, gTown.oval.z0, fineG, [&](const Cut &f) { emitCut(f); }))
-        emitCut(q);
+      if (const Underpass *u = pit(q)) return carve(q, *u);
+      if (const FineLand *f = fineLand(q)) {
+        float step = f->step * (farView ? (f == &gTown.oval ? 4 : 2) : 1);
+        if (chop(q, f->x0, f->z0, step, [&](const Cut &p) { emitCut(p); })) return;
+      }
+      emitCut(q);
     };
     for (size_t t = 0; t + 2 < in.size(); t += 3) {
       Cut c;
@@ -3651,6 +3652,7 @@
     townOdds(t, fine);
     townPast(t, fine);
     townOval(t, fine);
+    masonBank(t, fine);
     townTrees(t, fine);
     if (fine) {
       const Mark m = mark();

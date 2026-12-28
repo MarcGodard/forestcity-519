@@ -131,6 +131,12 @@ static void mallPeople() {
       left += field[floor->cell(n.p)] * MallPaths::step;
     }
   }
+  if (highScore.on && highScore.game == HighScore::ORBIT)
+    fprintf(stderr, "mall orbit ready %.2f over %d score %d best %d angle %.2f radius %.0f cells %d fuel %.1f\n", highScore.ready, highScore.over,
+            highScore.score, highScore.best[1], highScore.orbit.angle, highScore.orbit.radius, highScore.orbit.cells, highScore.orbit.fuel);
+  else if (highScore.on)
+    fprintf(stderr, "mall cabinet ready %.2f over %d score %d best %d distance %.1f lane %.2f passed %d\n", highScore.ready, highScore.over,
+            highScore.score, highScore.best[0], highScore.race.travel, highScore.race.lane, highScore.race.passed);
   fprintf(stderr, "mall play %.2f cash %ld hp %.2f outfit %d hair %d job %d pass %d stage %d mask %d panel %s shifts %d task %s tip %s\n", gTime,
           long(hero.cash), hero.hp, shopping.outfit, shopping.hair, missions.cur == Missions::MALL ? mallWork.job : -1, life.staffPass, mallWork.stage,
           mallWork.left, mallWork.panel ? mallWork.panel->state().c_str() : "-", work.shifts, gDash.task.c_str(), gDash.tip.c_str());

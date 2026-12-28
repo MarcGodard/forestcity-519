@@ -203,6 +203,7 @@
 #include "src/burgle.h"
 #include "src/stories.h"
 #include "src/mall_work.h"
+#include "src/mall_arcade.h"
 #include "src/saves.h"
 #include "src/wire.h"
 #include "src/net.h"

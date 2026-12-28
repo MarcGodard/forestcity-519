@@ -792,6 +792,7 @@ struct Town {
       for (size_t i = 0; i < gn; i++) (*g)[i] = (int16_t)(in.g<int16_t>() + (i % gx ? (*g)[i - 1] : 0));
       for (size_t i = gx; i < gn; i++) (*g)[i] = (int16_t)((*g)[i] + (*g)[i - gx]);
     }
+    terrace.on = false;
     level();
     oval.on = false;
     oval.read([&](const std::string &k) {
@@ -827,6 +828,7 @@ struct Town {
     }
   }
   void level();  // see water.h
+  static void slab(TownHouse &h);  // same place
   void paint();  // see town_lines.h
   // ---- past the last tile, see edge.h ----
   struct Way {  // a road that leads out of the city, drawn on from where the pack ends
@@ -860,7 +862,16 @@ struct Town {
     if (slope) *slope = vec2{dx, dz} * (.01f / G);
     return (h + dx * s + dz * t) * .01f;
   }
-  float land(float x, float z, vec2 *slope = nullptr) const { return past(x, z) ? beyond(x, z, slope) : oval.in(x, z) ? oval.grid(x, z, slope) : grid(hill, x, z, slope); }  // as if no street were dug into it
+  FineLand terrace;
+  const FineLand *detail(float x, float z) const {
+    if (oval.in(x, z)) return &oval;
+    return terrace.in(x, z) ? &terrace : nullptr;
+  }
+  float land(float x, float z, vec2 *slope = nullptr) const {  // as if no street were dug into it
+    if (past(x, z)) return beyond(x, z, slope);
+    if (const FineLand *f = detail(x, z)) return f->grid(x, z, slope);
+    return grid(hill, x, z, slope);
+  }
   Oval oval;  // the speedway, see speedway.h
   std::vector<Underpass> cuts;
   std::vector<uint8_t> dug;  // by square of the grid: which of them, from 1
@@ -925,7 +936,7 @@ struct Town {
   vec3 up(vec3 p, bool atop = false) const { return atop ? onLand(p) : vec3{p.x, p.y + (p.y > .3f ? plain(p.x, p.z) : lift(p)), p.z}; }  // a raised road does not follow a bank below it. atop: of a road that goes over a cut, its heights are above the land
   // Normal as light should see it: no creases.
   vec3 shine(float x, float z) const {
-    const float e = oval.in(x, z) ? 3 : 11;
+    const float e = terrace.in(x, z) ? 1 : oval.in(x, z) ? 3 : 11;
     return norm(vec3{land(x - e, z) - land(x + e, z), 2 * e, land(x, z - e) - land(x, z + e)});
   }
   static vec3 normal(vec2 slope) { return norm(vec3{-slope.x, 1, -slope.y}); }
@@ -1197,7 +1208,7 @@ struct Town {
       const int h = in.g<uint16_t>(), w = in.g<uint8_t>(), x = in.g<uint8_t>(), k = in.g<uint8_t>(), s = in.g<uint16_t>(), sells = in.g<uint8_t>();
       if (h < (int)t->house.size() && s > 0 && s < (int)str.size()) t->house[h].shop.push_back({s, w, x / 255.f, (char)k, (char)sells, -1, i});
     }
-    for (auto &h : t->house) settle(h);
+    for (auto &h : t->house) settle(h), slab(h);
     t->fence.resize(in.g<uint16_t>());
     for (auto &q : t->fence) q.a = xy(), q.b = xy(), q.kind = in.g<uint8_t>();
     t->tree.resize(in.g<uint16_t>());

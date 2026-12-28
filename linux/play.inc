@@ -2639,6 +2639,31 @@ struct Take {
           v.v = d * c.n[0] + flat(p - v.p) * 4.f, v.health = 1;  // no speed downwards: he is put on the ground, and it would add up
           v.q = qbasis(norm(d), {0, 1, 0}), v.w = {0, 0, 0};
           mcam.yaw = atan2f(d.z, d.x);
+        } else if (c.what == "bankdrive") {
+          if (hero.veh < 0) continue;
+          const Vehicle &car = cars.v[hero.veh];
+          const vec3 f = norm(flat(car.fwd()));
+          const float speed = car.speed();
+          float x = 0, z = 0;
+          int end = 0;
+          if (!c.done) c.text.erase(0, c.text.find(',') + 1);
+          in.rim = true;
+          while (sscanf(c.text.c_str(), "%f,%f%n", &x, &z, &end) == 2) {
+            vec3 d = vec3{x, 0, z} - flat(car.p);
+            float dist = len(d);
+            bool last = end == int(c.text.size());
+            if (dist > (last ? 2.f : 4.8f)) {
+              float turn = 2 * (f.x * d.z - f.z * d.x) / (dist * dist);
+              in.steer = clampf(atanf((car.s().axF - car.s().axR) * turn) / car.s().steer, -1, 1);
+              float v = std::min(c.n[0] - 2 * fabsf(in.steer), last ? dist : 20.f);
+              in.gas = sat((v - speed) * .52f);
+              in.brake = sat((speed - v) * .35f);
+              break;
+            }
+            fprintf(stderr, "bankdrive %.1f %.1f at %.2f health %.2f\n", x, z, t, car.health);
+            c.text.erase(0, end + 1);
+          }
+          if (c.text.empty()) in.hand = 1, in.brake = speed > 1.5f;
         } else if (c.what == "mallrun") {
           mallRun(c, want);
         } else if (c.what == "shorewalk") {

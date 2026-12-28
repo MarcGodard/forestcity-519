@@ -97,4 +97,8 @@ struct Waters {
   }
 };
 static void levelRinks(Town &t);  // grounds.h
+// A mall stands where its plan says, the pack keeps the height its lot had. Foundation, holes and rubble go by h.base.
+void Town::slab(TownHouse &h) {
+  if (auto m = Mall::building(h)) h.base = m->base;
+}
 void Town::level() { Waters::level(*this), levelRinks(*this), Mall::level(*this); }

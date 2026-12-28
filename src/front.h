@@ -1538,6 +1538,7 @@ struct Front {
   void paint(bool play, bool tape, const Snap &s, const View &v, float dt, GLuint fb, int pw, int ph) {
     ink.begin(fb, pw, ph);
     if (play && tale::plays.whole()) tale::plays.draw(false);  // he looks through a telescope: nothing else on the screen
+    else if (play && highScore.on && !hud.help) highScore.draw();
     else if (play) {
       ui.begin(pw, ph);
       player.sight(v);
@@ -1662,7 +1663,7 @@ std::array<long, 16> Saves::marks() const {
           (estate.veil[0] << 20) + estate.moved * 2 + estate.asked,
           burgle.sum(),
           bank.has[0] ^ bank.has[1] << 5 ^ bank.days,
-          sports.sum(),
+          sports.sum() ^ highScore.best[0] ^ (highScore.best[1] << 1),
           stories.changes * 0x1000003L + (long)(work.last & 0xffffff) ^ (long)(gear.owned * 3 + gear.worn + gear.with * 5 + gear.armHome[1] * 7 + gear.armHome[2] * 11 + gear.armHome[3] * 13 & 0xffffff) ^ (long)(cards.have * 0x9e3779b97f4a7c15ull >> 40)};
 }
 SaveData Saves::take() const {
@@ -1690,6 +1691,7 @@ SaveData Saves::take() const {
   std::copy(trades.done, trades.done + Trades::KINDS, d.trades), std::copy(trades.care, trades.care + Trades::KINDS, d.tradeCare), d.tradePaid = trades.earned;
   d.oval = speedway.best, d.ovalDay = speedway.day, d.ovalRuns = speedway.starts, d.ovalWins = speedway.wins, d.ovalTop = speedway.top, d.ovalEight = speedway.ahead8;
   std::copy(sports.kept, sports.kept + Sports::KEEP, d.sport);
+  std::copy(highScore.best, highScore.best + 2, d.cabinet);
   std::copy(bank.has, bank.has + 2, d.bank), std::copy(bank.grown, bank.grown + 2, d.bankNew), std::copy(bank.week, bank.week + Bank::WEEK, d.bankWeek);
   d.bankEver = bank.ever, d.bankOwn = bank.own, d.bankReal = bank.real, d.bankRest = bank.rest, d.bankLuck = bank.luck, d.bankDays = bank.days;
   d.tales = stories.save();
@@ -1776,6 +1778,8 @@ void Saves::apply(const SaveData &d) {
   trades.reset(d.trades, d.tradeCare, d.tradePaid);
   speedway.best = d.oval, speedway.day = d.ovalDay, speedway.starts = d.ovalRuns, speedway.wins = d.ovalWins, speedway.top = d.ovalTop, speedway.ahead8 = d.ovalEight;
   sports.reset(d.sport);
+  highScore.on = false;
+  std::copy(d.cabinet, d.cabinet + 2, highScore.best);
   stories.load(d.tales);
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;

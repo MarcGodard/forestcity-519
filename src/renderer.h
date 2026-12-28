@@ -1257,18 +1257,33 @@ void main(){
         sky=(vec3(.076,.15,.29)+vec3(2.4,1.06,.22)*exp(-58.*stripe*stripe))*wake;
       }
       c=uCinema.z>.5?sky*lit:vec3(.004);
+    } else if(par>.6&&par<.61){   // Orbit, between games
+      vec2 p=(uv-.5)*vec2(1.12,1.);
+      float r=length(p), t=uTime+vC.r*21.;
+      vec3 sky=vec3(.012,.006,.062)+.51*step(.984,h21(floor(p*48.)));
+      if(r<.15) sky=mix(vec3(.14,.02,.34),vec3(.05,.75,1.05),.5+3.*p.y+.12*sin(p.y*180.+uTime));
+      if(min(abs(r-.227),abs(r-.36))<.006) sky=vec3(.34,.12,.63);
+      if(length(p-.36*vec2(cos(t),sin(t)))<.033) sky=vec3(1.4,.42,.08);
+      if(length(p-.227*vec2(sin(t*1.5),cos(t*1.5)))<.036) sky=vec3(1.6,1.8,1.);
+      c=uGames.z>.5?lit*sky:vec3(.003);
     } else if(par>.845&&par<.865){   // Moving lane markings, distant lamps and the tail lights ahead
-      float h=max(.01,.58-uv.y), s=(uv.x-.5)/h+.2*sin(uTime*.8+h*4.);
-      float run=.95/h+uTime*4.;
-      vec3 picture=uv.y>.58?vec3(.055,.18,.53):vec3(.021,.012,.079);
+      float t=uTime+vC.r*15.;
+      float h=max(.01,.58-uv.y), s=(uv.x-.5)/h+.2*sin(t*.8+h*4.);
+      float run=.95/h+t*4.;
+      vec3 picture=vec3(.021,.012,.079);
+      if(uv.y>.58){
+        picture=mix(vec3(.94,.18,.11),vec3(.046,.016,.15),smoothstep(.58,1.,uv.y));
+        if(length((uv-vec2(.61,.77))*vec2(1.12,1.))<.12) picture=vec3(1.6,.78,.27);
+        if(uv.y<.6+.12*h11(floor(uv.x*23.))) picture=vec3(.034,.016,.098);
+      }
       if(h>.01&&abs(s)<.96){
         picture=vec3(.046,.056,.089);
         if(abs(s)>.85) picture=mix(vec3(.1,.8,.95),vec3(.93,.09,.21),step(.5,fract(run)));
         if(abs(abs(s)-.31)<.027&&fract(run*1.4)<.54) picture=vec3(.99,.79,.31);
       }
-      vec2 car=abs(vec2(s-.34*sin(uTime*.91),h-.24));
+      vec2 car=abs(vec2(s-.34*sin(t*.91),h-.24));
       if(car.x<.29&&car.y<.046) picture=car.y<.013&&car.x>.115?vec3(2.,.03,.01):vec3(.028,.008,.045);
-      c=lit*picture;
+      c=uGames.z>.5?lit*picture:vec3(.003);
     } else if(par>.65&&par<.845){
       float sky=.82+.26*ns(vP.xz*.056+uTime*.002);
       c=alb*(.017+2.8*uPal[16].w*sky);

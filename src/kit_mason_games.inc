@@ -86,7 +86,6 @@
 
     // Back to back banks. Race seats face the glowing road on the cabinet.
     const unsigned ink[] = {0xfe5041, 0x48d6ff, 0xffb631, 0x6eeb9b, 0xa677ff};
-    const char *titles[] = {"REDLINE", "DROP IN", "RUSH 97", "ORBIT", "VOLT"};
     auto machine = [&](float x, float z, float turn, int kind, bool race) {
       MB c = m;
       c.X = m.X * mAt({x, 0, z}, turn);
@@ -102,13 +101,15 @@
       c.box({0, .78f, .69f}, {.56f, .026f, .011f});
       c.st = insideMall(0x563e91, .13f);
       for (float t : {-.59f, .59f}) c.box({t, 1.22f, 0}, {.012f, .88f, .23f});
-      shopName(c, titles[kind], 0, 0, 2.15f, .542f, 1.09f, .21f, 0xffffff, .44f);
+      shopName(c, race ? "REDLINE" : "ORBIT", 0, 0, 2.15f, .542f, 1.09f, .21f, 0xffffff, .44f);
       c.st = neon;
       for (float t : {-.555f, .555f}) c.box({t, 1, .39f}, {.024f, .96f, .026f});
       c.box({0, .24f, .38f}, {.425f, .041f, .02f});
+      // Vary the timing of the idle screens along each bank.
+      unsigned phase = unsigned(51 + int(113 * (x + 21) + 77 * z) % 172);
+      c.st = insideMall((phase << 16) | 0x4668, 0, race ? .855f : .605f);
+      c.quadUV({-.51f, .95f, .38f}, {.51f, .95f, .38f}, {.51f, 1.86f, .38f}, {-.51f, 1.86f, .38f}, {0, 0, 1, 1});
       if (race) {
-        c.st = insideMall(0x334668, 0, .855f);
-        c.quadUV({-.51f, .95f, .38f}, {.51f, .95f, .38f}, {.51f, 1.86f, .38f}, {-.51f, 1.86f, .38f}, {0, 0, 1, 1});
         c.st = black;
         c.cyl({0, .89f, .52f}, {0, .98f, .74f}, .15f, .18f, 9);
         c.box({0, .12f, 1.17f}, {.41f, .119f, .59f});
@@ -125,34 +126,26 @@
           c.box({t * .418f, .17f, 1.16f}, {.016f, .023f, .604f});
           strut(c, {t * .15f, .64f, 1.751f}, {0, .46f, 1.751f}, .046f, .044f);
         }
-        shopName(c, titles[kind], 0, 0, .912f, 1.75f, .44f, .09f, 0xffd7ac, .31f);
+        shopName(c, "REDLINE", 0, 0, .912f, 1.75f, .44f, .09f, 0xffd7ac, .31f);
         hold(c, {-.38f, 0, .68f}, {.38f, 1.26f, 1.73f}, SF_METAL);
       } else {
-        c.st = insideMall(0x362356, .28f);
-        c.quad({-.51f, .95f, .38f}, {.51f, .95f, .38f}, {.51f, 1.86f, .38f}, {-.51f, 1.86f, .38f});
-        c.st = neon;
-        for (int j = 0; j < 4; j++) {
-          float h = .31f + .19f * sinf(j * 5 + kind);
-          c.box({j * .23f - .34f, 1.07f + h * .5f, .39f}, {.085f, h * .5f, .009f}, 31);
-        }
-        c.box({-.24f, .98f, .56f}, {.046f, .115f, .046f});
-        for (float t : {.12f, .26f}) c.box({t, .893f, .56f}, {.05f, .02f, .05f});
+        c.st = iron;
+        c.box({0, .455f, .387f}, {.13f, .136f, .015f});
+        c.st = black;
+        c.box({0, .402f, .405f}, {.058f, .034f, .009f});
+        c.st = hot;
+        c.box({0, .523f, .404f}, {.015f, .036f, .014f});
+        c.st = iron;
+        c.cyl({-.24f, .88f, .56f}, {-.24f, 1.05f, .56f}, .02f, .017f, 6, false);
+        c.st = insideMall(ink[kind], .21f);
+        c.ball({-.24f, 1.052f, .56f}, {.054f, .054f, .054f}, 7, 4);
+        for (float t : {.12f, .26f}) c.cyl({t, .88f, .56f}, {t, .909f, .56f}, .053f, .044f, 8);
       }
     };
-    for (int i = 0; i < 4; i++)
-      for (int j = 0; j < 3; j++)
-        for (int k = 0; k < 4; k++)
-          for (int s : {0, 1}) {
-            bool race = (i + j) % 3 == 0;
-            float x = (j == 2 ? 18.f : -13.f + j * 11) + (k - 1.5f) * 1.32f;
-            machine(x, 14 + i * 6.55f + (s ? -.48f : .48f), s * PI, race ? (i % 2 ? 2 : 0) : (k + j + i) % 5, race);
-          }
+    Mall::cabinets(machine);
     for (float z : {14.f, 21.f, 28.f, 35.f}) {
       block(iron, {4, 0, z - .56f}, {5.35f, 4.89f, z + .56f});
       board({5.5f, 2.91f, z}, 1.65f, -PI / 2, z == 14 ? "RELOAD" : "PLAY");
-      for (float x : {6.37f, 13.62f})
-        for (int j = -1; j <= 1; j++)
-          machine(x, z + j * 1.31f, x < 10 ? -PI / 2 : PI / 2, (int(z) + j) % 5, false);
     }
     // Prize wheels face the main aisle. The stair approach stays open behind them.
     for (float x : {6.f, 14.f, 19.f}) {

@@ -1,5 +1,7 @@
 // Plans are in the units and orientation of the survey. Everything standing in
 // the city, including the furniture, uses ordinary world metres.
+#include "mall_bank.inc"
+
 struct Mall {
   enum Hours { SHOP, HALL, NORTH, GAMES, GAMES_DOOR, GAMES_LINK, CINEMA, CINEMA_DOOR, CINEMA_LINK, COFFEE, LIBRARY, BOOKS, BRANCH, SNACK, HOURS };
   struct Door {
@@ -222,6 +224,7 @@ struct Mall {
   static const Mall &masonUpper();
   mat4 gamesFrame() const { return along({411, 776}, {463, 828}); }
   bool gamesRoom(vec3 pt) const;
+  template <class F> static void cabinets(F machine);
   std::vector<Line> descents;  // routes from an upper floor to exits below
   bool hasDescent() const { return !descents.empty(); }
   mat4 cinemaFrame() const { return along({995, 549}, {1024, 578}); }
@@ -248,6 +251,10 @@ struct Mall {
   }
   static bool approach(vec2 pt) {
     auto site = nearby(pt);
+    if (site && site->seed == 15344 && pt.x > -2559 && pt.x < -2497) {
+      MasonBank b(pt.x);
+      if (pt.y >= b.crest - 5 && pt.y <= b.toe + 1) return true;
+    }
     if (site && site->seed == 62131) {
       // The east plaza is paved right up to the bank and the patio.
       vec3 d = vec3{pt.x, 0, pt.y} - site->at(site->doors[2].at);
@@ -291,6 +298,7 @@ struct Mall {
   static void level(Town &t) {
     if (t.file != "london-on") return;
     masonGrade(t);
+    MasonBank::grade(t);
     // Contours run through White Oaks. Carry the slab to the pavement at its doors.
     const Mall &m = white();
     vec3 u = xdir(m.X, {1, 0, 0}), v = xdir(m.X, {0, 0, 1});

@@ -615,6 +615,7 @@
   }
 #include "kit_white_outside.inc"
 #include "kit_mason_outside.inc"
+#include "kit_mason_bank.inc"
 #include "kit_west.inc"
 #include "kit_cherry.inc"
 #include "kit_citi.inc"

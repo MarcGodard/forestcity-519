@@ -10,14 +10,26 @@
 //     cars go, and metres in from it.
 // ============================================================================
 static inline vec2 lerp(vec2 a, vec2 b, float t) { return a + (b - a) * t; }
-struct Oval {
+struct FineLand {
   bool on = false;
-  bool calm = false;  // an evening with him in it goes by as in life, see Riding::ask()
-  float crowd = 0;    // how full the benches are, 0 to 1
-  bool shut = false;  // the gate in turn two, while they race
   float x0 = 0, z0 = 0, x1 = 0, z1 = 0, step = 2;
   int w = 0, h = 0;
   std::vector<float> y;                          // the ground, by corner of the grid
+  bool in(float x, float z) const { return on && x > x0 && z > z0 && x < x1 && z < z1; }
+  float grid(float x, float z, vec2 *slope = nullptr) const {  // triangles cut as those of Town::grid
+    const float u = clampf((x - x0) / step, 0, w - 1.001f), v = clampf((z - z0) / step, 0, h - 1.001f);
+    const int a = (int)u, b = (int)v;
+    const float *q = &y[(size_t)b * w + a];
+    const float s = u - a, t = v - b, dx = s >= t ? q[1] - q[0] : q[w + 1] - q[w], dz = s >= t ? q[w + 1] - q[1] : q[w] - q[0];
+    if (slope) *slope = vec2{dx, dz} * (1 / step);
+    return q[0] + dx * s + dz * t;
+  }
+};
+
+struct Oval : FineLand {
+  bool calm = false;  // an evening with him in it goes by as in life, see Riding::ask()
+  float crowd = 0;    // how full the benches are, 0 to 1
+  bool shut = false;  // the gate in turn two, while they race
   std::vector<vec2> wall, line, concrete, pitwall, island[3], pitback[2], poleIn, poleOut, poleLot;
   std::vector<vec2> room;                        // by station of line: how far to the right (wall) and to the left (inside) of it there is track
   std::vector<float> at, bend;                   // by station of line: metres from the first one, and how sharply it turns, 1/m
@@ -67,15 +79,6 @@ struct Oval {
       }
     }
     return best < 9;
-  }
-  bool in(float x, float z) const { return on && x > x0 && z > z0 && x < x1 && z < z1; }
-  float grid(float x, float z, vec2 *slope = nullptr) const {  // triangles cut as those of Town::grid
-    const float u = clampf((x - x0) / step, 0, w - 1.001f), v = clampf((z - z0) / step, 0, h - 1.001f);
-    const int a = (int)u, b = (int)v;
-    const float *q = &y[(size_t)b * w + a];
-    const float s = u - a, t = v - b, dx = s >= t ? q[1] - q[0] : q[w + 1] - q[w], dz = s >= t ? q[w + 1] - q[1] : q[w] - q[0];
-    if (slope) *slope = vec2{dx, dz} * (1 / step);
-    return q[0] + dx * s + dz * t;
   }
   static bool inside(const std::vector<vec2> &p, float x, float z) {
     bool o = false;

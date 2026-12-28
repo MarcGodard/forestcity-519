@@ -18,6 +18,7 @@ struct SaveData {
   float gigStars = Gigs::FIRST;  // the phone's work, see gigs.h
   int busCoin = 0;          // fifty cents he has over from his last fare, see riding.h
   int sport[Sports::KEEP] = {};  // see sports.h
+  int cabinet[2] = {};  // High Score, Masonville
   int gigRides = 0, gigDrops = 0;
   long gigPaid = 0;
   int trades[Trades::KINDS] = {};  // jobs done and how well, see trades.h
@@ -103,6 +104,7 @@ struct SaveData {
     v.num("gig_rating", gigStars, 1, 5);
     v.num("bus_coin", busCoin, 0, 1);
     v.row("sport", sport, Sports::KEEP, 0, 99999);
+    v.row("cabinet", cabinet, 2, 0, 9999999);
     v.num("gig_rides", gigRides, 0, 9999999);
     v.num("gig_deliveries", gigDrops, 0, 9999999);
     v.num("gig_earned", gigPaid, 0, 999999999);
