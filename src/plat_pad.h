@@ -48,7 +48,7 @@ struct PlatRim {
     AXES = 64,
     BUTTONS = 160,
     HAT = 128
-  };          // HAT: the little cross as four buttons: up, down, left, right
+  }; // HAT: the little cross as four buttons: up, down, left, right
   int id = 0; // from the same count as the pads
   char name[80] = "",
        key[16] = "";     // key: maker and model, the same at every start

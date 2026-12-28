@@ -226,8 +226,8 @@ struct ThingsPage {
         cards.has(at)    ? c.back
         : !cards.have    ? at == 0
                                ? "They say a red tin lies in Victoria Park, by "
-                              "the half eggshell where bands play. Look low."
-                            : "One tin has to come first."
+                                 "the half eggshell where bands play. Look low."
+                               : "One tin has to come first."
         : cards.told(at) ? c.hint
                          : "The card before this one knows where it is.";
     for (auto &t : ink.wrap(FN_BODY, 20, text, tw))

@@ -8,12 +8,12 @@
 //      processor and graphics, so that the street does not stutter. The page
 //      CLIPS of the menu shows, cuts, sends and deletes what was saved.
 // ============================================================================
-#include "phone.h"
-#include "qr.h"
 #include <dirent.h>
-#include <future>
 #include <spawn.h>
 #include <sys/resource.h>
+#include <future>
+#include "qr.h"
+#include "phone.h"
 extern char **environ;
 
 // ---- other programs, always as a list of words and never through a shell ----

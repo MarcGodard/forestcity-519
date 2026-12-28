@@ -857,9 +857,9 @@ struct CarBuild {
 
   static CarDef defOf(int k);
 
-#include "car_pumper.inc"
 #include "car_shapes.inc"
 #include "car_stock.inc"
+#include "car_pumper.inc"
 #define WORK_CAB
 #include "car_work.inc"
 #undef WORK_CAB
@@ -1576,8 +1576,8 @@ struct Fx {
   void jet(const View &v, vec3 f, vec3 p0, vec3 v0, float T, float w0, float w1,
            float a, float seed, int seg);
 
-#include "fx_hose.inc"
 #include "fx_water.inc"
+#include "fx_hose.inc"
   void streams(const View &v, vec3 f);
 
   void emitQuads(const View &v);

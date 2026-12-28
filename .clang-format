@@ -1,0 +1,6 @@
+# Default LLVM style, except: never re-sort #include lines. The headers are
+# not self-contained; they rely on the dependency order the splitter wrote
+# (prelude, math, cost, ... own header in its section place). Sorting puts
+# the file's own header first and the rest alphabetical, which no longer
+# compiles (588dd1b). If includes must change, restore order from 4dd6ad3.
+SortIncludes: Never

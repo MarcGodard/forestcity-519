@@ -15,10 +15,10 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <CoreText/CoreText.h>
+#include <Security/SecureTransport.h>
 #include <OpenGL/OpenGL.h>
 #include <OpenGL/gl3.h>
 #include <OpenGL/gl3ext.h>
-#include <Security/SecureTransport.h>
 #include <mach-o/dyld.h>
 #include <mach/mach_time.h>
 #include <objc/message.h>
@@ -45,9 +45,9 @@
 #include <cstring>
 #include <deque>
 #include <functional>
-#include <map>
 #include <memory>
 #include <mutex>
+#include <map>
 #include <queue>
 #include <random>
 #include <set>

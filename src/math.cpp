@@ -1,5 +1,5 @@
-#include "math.h"
 #include "prelude.h"
+#include "math.h"
 
 // The shared mutable globals declared in math.h. Exactly one instance each,
 // program-wide: before the TU split they were plain statics in the single TU;

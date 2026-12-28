@@ -1,4 +1,4 @@
-// What people say in a city pack, in place of the lines above it in street_life.h. The one pack is London, Ontario: they say sorry, also when it is his fault.
+// What people say in a city pack, in place of the lines in street_life.cpp above where this is included. The one pack is London, Ontario: they say sorry, also when it is his fault.
 // * before a line: only said when it is cold out. +: only on a warm dry day.
 #define HERE(name, ...)                                    \
   static const char *const name##_here[] = {__VA_ARGS__}; \

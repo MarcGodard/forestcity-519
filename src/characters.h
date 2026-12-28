@@ -230,7 +230,7 @@ enum Garment {
   G_SKIRT,
   G_RIB,
   G_SHORT
-};            // CUFFED: sleeve of a shirt, KNIT: of a pullover, SHORT: of a tee
+}; // CUFFED: sleeve of a shirt, KNIT: of a pullover, SHORT: of a tee
 struct Skin { // lofted cloth and limbs, plus trim laid on the last tube
   MB *mb = nullptr;
   int n = 0, sg = 0, lap = 0;

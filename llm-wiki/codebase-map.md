@@ -98,7 +98,7 @@ they disagree.
 | `src/play.h` | - | seats of the playground swings, moving in the wind |
 | `src/drivers.h` | 10 | computer drivers (`Pilot`) chasing, fleeing, racing |
 | `src/street_life.h` | 11 | the crowd: who is out, where they go, what they do |
-| `src/street_talk.inc` | 11 | what people say in a city pack (polite Londoners), in place of the New York lines in `street_life.h` |
+| `src/street_talk.inc` | 11 | what people say in a city pack (polite Londoners), in place of the New York lines in `street_life.cpp` (included there, after the tables it patches) |
 | `src/police.h` | 12 | wanted stars, officers, roadblocks, helicopter |
 | `src/skating.h` | 13 | 120 Hz skateboard simulation and tricks |
 | `src/edge.h` | 5b | what lies past the last tile of a city pack: hills and roads that run on, where they come apart into lines, the last line, who may go how far. Its shader half is in `GLSL_COMMON` of `renderer.h` |

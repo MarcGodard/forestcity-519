@@ -170,11 +170,11 @@ struct Trades {
   static std::string far_(float m);
   void page();
 
+#include "trades_plough.inc"
+#include "trades_tow.inc"
+#include "trades_repo.inc"
 #include "trades_bins.inc"
 #include "trades_fire.inc"
-#include "trades_plough.inc"
-#include "trades_repo.inc"
-#include "trades_tow.inc"
   void take(int k);
 
   void failed(const char *a, const std::string &b, float mark);

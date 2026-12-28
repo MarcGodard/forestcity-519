@@ -3,8 +3,8 @@
 #include <cstddef>
 #include <cstdlib>
 namespace sign {
-#include "sign/blake2b.c"
 #include "sign/tweetnacl.c"
+#include "sign/blake2b.c"
 void randombytes(u8 *, u64) {
   abort();
 } // only for making keys, which happens elsewhere

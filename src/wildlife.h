@@ -4,25 +4,13 @@
 // black squirrels: small pools near the player that live in the bird slots of a
 // Snap behind the pigeons, so a replay shows them. Whatever comes at them, they
 // get away. The lights in Victoria Park hang on the trees that stand there.
-#define WILD_SAYS(name, ...)                                                   \
-  static const char *const name##_v[] = {__VA_ARGS__};                         \
-  static Lines name{name##_v, (int)(sizeof name##_v / sizeof *name##_v)};
-WILD_SAYS(L_GOOSE, "They have the right of way. They have always had it.",
-          "That goose has been on that lawn since April. I think he pays rent.",
-          "Don't look him in the eye.", "Sorry, goose!",
-          "You go around him. Everybody goes around him.")
-WILD_SAYS(
-    L_SQUIRREL, "The squirrels are black here. You get used to being watched.",
-    "Ohio got its black squirrels from us. We never got a thank you card.")
-WILD_SAYS(L_RAIL, "There it is.",
-          "I'm not late. I'm on Richmond, and there's a train.",
-          "Every time. Every single time.", "Count the cars. It helps.")
-WILD_SAYS(L_FEAST, "First time I ever hoped for a train.",
-          "Oh, look at the lights on it!", "Worth the cold.")
-WILD_SAYS(L_LIGHTS,
-          "They hung the lights in the park. I may have teared up a bit.",
-          "Every year I say I will only stay five minutes.")
-#undef WILD_SAYS
+// The geese's and squirrels' lines. Defined once in wildlife.cpp: as statics
+// here they were a separate copy in every file that included this header.
+extern Lines L_GOOSE;
+extern Lines L_SQUIRREL;
+extern Lines L_RAIL;
+extern Lines L_FEAST;
+extern Lines L_LIGHTS;
 
 struct Wildlife {
   static constexpr int GEESE = 24, SQ = 14;

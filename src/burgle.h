@@ -300,9 +300,9 @@ struct Burgle {
 
   long sum() const;
 
-#include "burgle_draw.inc"
-#include "burgle_guard.inc"
 #include "burgle_pawn.inc"
+#include "burgle_guard.inc"
+#include "burgle_draw.inc"
 };
 extern Burgle burgle;
 bool denAt(vec3 p);
