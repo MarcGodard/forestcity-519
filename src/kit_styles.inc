@@ -102,6 +102,17 @@
     const float U = gTown.homely[h.plan.style - 1].num("unit", 0);
     return U > 0 && w > 4.4f ? std::max(1, (int)roundf(w / U)) : 0;
   }
+  // A row can face a lawn even with a parking lane behind it.
+  static bool homeUnitDrive(vec2 gate, vec2 out) {
+    bool drive = false;
+    for (float t : {.6f, 1.3f, 2.3f, 3.3f}) {
+      const vec2 p = gate + out * t;
+      const TownClass ground = gTown.at(p.x, p.y);
+      if (ground == TC_LOT || ground == TC_ROAD || ground == TC_SETT) drive = true;
+      else if (ground != TC_APRON && ground != TC_WALK && ground != TC_PAVED) return false;
+    }
+    return drive;
+  }
   static float homeUnitDoor(float w, int n, int i) { return (i + (i & 1 ? .8f : .2f)) * w / n; }  // two and two beside each other
   // The front door of a house with a plan: its foot on the wall, and along that wall to the right.
   static vec2 homeDoor(const TownHouse &h, vec2 *side) {
@@ -567,7 +578,8 @@
           if (front) {
             // The downhill end of a row can be a storey above the yard.
             const float gateX = s > 0 ? x0 + U - 2.95f : x0 + .35f;
-            const bool g = k.num("unit_garage", 0) > 0 && U > 5.4f && T > 4 && fabsf(homeLand(m, h, gateX + 1.3f, .3f)) < .45f;
+            const bool g = k.num("unit_garage", 0) > 0 && U > 5.4f && T > 4 && fabsf(homeLand(m, h, gateX + 1.3f, .3f)) < .45f &&
+                           homeUnitDrive(a + d * (gateX + 1.3f), out);
             homeLeaf(m, q, dx, b0, fine, homeInk(homePick(k, "paint", c.f(), "33271f")));
             const float D = homeEntry(m, q, entry, dx, U, b0, F, x0 + .1f, x0 + U - .1f, floors > 1, fine);
             if (g)

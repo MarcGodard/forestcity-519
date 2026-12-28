@@ -97,9 +97,8 @@ def corners(c, center, arms):
     return []
 
 
-def observed(c, lines, signals, styles, studs):
+def observed(c, data, lines, signals, styles, studs):
     # What was seen at this arm goes before an older marking on the map.
-    data = city_cross.read(f"{ROOT}/tools/cities/{c.name}.crossings.json")
     tree = STRtree(lines)
     for q in data.get("places", []) + [dict(x=x, z=z, arms=[dict(cross="lines")]) for x, z in data.get("two_lines", [])]:
         arms = [q] if q.get("cross") else [a for a in q["arms"] if a.get("cross")]
@@ -287,10 +286,13 @@ def crossings(c, base):
                     ramps[q["id"]] = q
     c.bus_arrows = city_bus.lanes(c, buses.values())
     lines, signals, styles, studs = [], [], [], []
+    marked = set()
     def record(l, t, at):
         lines.append(l)
         signals.append(t.get("crossing") == "traffic_signals" or at.get("crossing") == "traffic_signals")
         style = paint(t) or paint(at)
+        if any(q.get("crossing:markings") or q.get("crossing") == "marked" for q in (t, at)):
+            marked.add(len(lines) - 1)
         # At a stop sign the older markings are usually just two lines.
         styles.append(style or ("lines" if t.get("crossing") == "uncontrolled" and not signals[-1] else "ladder"))
         studs.append(at.get("tactile_paving", t.get("tactile_paving", "yes" if style == "ladder" else "no")) == "yes")
@@ -304,27 +306,58 @@ def crossings(c, base):
             asphalt = c.tree["asphalt"][0]
             if len(parts) > 1 and not at and l.length < 8 and asphalt is not None and not measured(asphalt, l): continue
             record(l, q["tags"], min(at, key=lambda v: v[0].distance(l.centroid))[1] if at else {})
-    observed(c, lines, signals, styles, studs)
+    data = city_cross.read(f"{ROOT}/tools/cities/{c.name}.crossings.json")
+    observed(c, data, lines, signals, styles, studs)
     c.markings = [int(k != "no") + 2 * b + 4 * (k == "lines") for k, b in zip(styles, studs)]
     # A plaza entrance can have signals and a marked walk even when its
     # road is only a service way. Keep the asphalt level through the walk.
-    mouths = []
     service, drives = c.tree["service"]
+    mouths = []
+    for a, b, width in data.get("mouths", []):
+        axis = LineString([a, b])
+        mouth = axis.buffer(width / 2, cap_style=2)
+        # The map often narrows to one car just inside the lot. Taper to that lane.
+        if service is not None:
+            u = (np.asarray(b) - a) / axis.length
+            tip = shapely.Point(b + u * 6)
+            lanes = [drives[i] for i in service.query(tip, predicate="dwithin", distance=width / 2)
+                     if drives[i][0].intersects(axis.buffer(2)) and drives[i][1] >= 1.6]
+            if len(lanes) == 1:
+                drive, w = lanes[0]
+                end = drive.interpolate(drive.project(tip))
+                if width > 2 * w + 1 and end.distance(tip) < 4:
+                    v = np.array([-u[1], u[0]]) * w
+                    tail = LineString([end.coords[0] - v, end.coords[0] + v])
+                    mouth = mouth.union(tail).convex_hull
+        mouths.append(mouth)
+    aisles = []
     if service is not None:
-        for l, light, paint_ in zip(lines, signals, c.markings):
-            if not light or not paint_ & 1: continue
+        for j, l in enumerate(lines):
+            if not c.markings[j] & 1 or not signals[j] and j not in marked: continue
             for i in service.query(l, predicate="crosses"):
                 drive, w = drives[i]
-                if w < 3: continue
                 p = drive.intersection(l)
                 if p.geom_type != "Point" or p.distance(l.centroid) > 3: continue
-                mouths.append(drive.intersection(p.buffer(12)).buffer(w, cap_style=2, quad_segs=3))
+                if signals[j] and w >= 3:
+                    mouths.append(drive.intersection(p.buffer(12)).buffer(w, cap_style=2, quad_segs=3))
+                elif w >= 1.6 and not measured(c.tree["asphalt"][0], l):
+                    # Keep the asphalt of an aisle visible through a marked walk.
+                    aisles.append(drive.intersection(p.buffer(4)).buffer(w, cap_style=2, quad_segs=3))
+    c.tree["painted_lane"] = (STRtree(aisles) if aisles else None, aisles)
     c.tree["mouth"] = (STRtree(mouths) if mouths else None, mouths)
     splitters(c, links.values(), lines, signals, c.markings)
     refuges = landings(c, links.values(), lines)
     refuges.extend(continuous(lines, c.markings))
     c.tree["refuge"] = (STRtree(refuges) if refuges else None, refuges)
     c.tree["ramp"] = (STRtree(lines) if lines else None, lines)
+
+
+def kerb_walks(name):
+    """Where the road moved during construction, keep the walks with it."""
+    areas = city_cross.read(f"{ROOT}/tools/cities/{name}.roads.json").get("kerb_walks", [])
+    def both(street, p):
+        return any(street == road and all(x <= a <= X and z <= b <= Z for a, b in p) for road, x, z, X, Z in areas)
+    return both
 
 
 def surveyed(c):
@@ -356,6 +389,26 @@ def surveyed(c):
     c.tree["bulb"] = STRtree([b.ground for b in bulbs]), bulbs
     for r in c.tree["road"][1]:
         r["real"] = measured(asphalt, LineString(r["p"]))
+
+
+def along_kerb(kerbs, paving):
+    """Keep a walk beside a widened road where the new asphalt covers its centre."""
+    if not paving or kerbs.is_empty: return []
+    edge = kerbs.boundary
+    if edge is None: return []
+    out = []
+    shapely.prepare(kerbs)
+    for l, w in paving:
+        if not kerbs.intersects(l): continue
+        for lost in shapely.get_parts(l.intersection(kerbs)):
+            if lost.length < 2: continue
+            for lip in shapely.get_parts(edge.intersection(lost.buffer(4, cap_style=2))):
+                # A walk across a side street must not follow it round the corner.
+                if lip.length < 2: continue
+                a, b = lip.coords[0], lip.coords[-1]
+                if abs(lost.project(shapely.Point(a)) - lost.project(shapely.Point(b))) < .75 * lip.length: continue
+                out.append(lip.buffer(2 * w, quad_segs=3))
+    return out
 
 
 def sidewalks(c, name, pave):
@@ -434,17 +487,21 @@ def put(name, path=None):
     pave = [LineString(p) for _, p in layer(c, name, "sidewalk")]
     if not pave: return
     asphalt = STRtree(survey.surface(*survey.asphalt([p for _, p in layer(c, name, "road")])))
+    both = kerb_walks(name)
     roads = []
     for i, r in enumerate(c.roads):
         if not r["town"] or r["core"]: continue
         l = LineString(r["p"])
-        if l.length and measured(asphalt, l): roads.append((i, r, l))
+        if l.length and (measured(asphalt, l) or both(c.str[r["name"]], r["p"])): roads.append((i, r, l))
     if not roads: return
     rows = offsets(list(sidewalks(c, name, pave)), roads)
     lines, at, found, missing = [], 0, 0, 0
     for i, r, l in roads:
         end = at + math.ceil(l.length / 5)
         for side in (0, 1):
+            # Give raised sections the same walk as the approach.
+            if (not side or r["b"]) and both(c.str[r["name"]], r["p"]):
+                rows[side, at:end] = round(10 * (r["hw"] + .9))
             text, size = steps(rows[side, at:end], l.length)
             lines.append(("walk", f"{i} {side}{text}"))
             found += size

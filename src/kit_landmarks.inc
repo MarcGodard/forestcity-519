@@ -743,7 +743,7 @@
   }
   // church: aisles along the outline, a nave with a pitched roof through the middle.
   //   nave (half width) eave rise aisle (heights) tran tw (transept: how far forward of the middle, half width) apse roofcol tracery
-  //   tower front | right | left | twin | none, ts (half width) th (height) crown pin | spire | pyramid | battlement, sh (height of spire) crowncol clock rose fleche
+  //   tower front | right | left | twin | part (over the door) | none, ts (half width) th (height) crown pin | spire | pyramid | battlement, sh (height of spire) crowncol clock rose fleche
   //   paired: two lights per bay and a buttress between bays. slate: colour of the stripes across the roof
   void townChurch(const TownHouse &h, const TownLook &k, bool fine) {
     const Church C = churchPlan(h);
@@ -909,9 +909,9 @@
       if (k.has("rose")) {
         rose(m, c, eave * .86f, b * .52f, trim, fine);
         arch(m, c, eave + rise * .42f, 1.9f, rise * .3f, .07f, trim);
-      } else if (tw != "front")
+      } else if (tw != "front" && tw != "part")
         lancet(m, c, eave * .55f, b * .62f, eave * .45f + rise * .5f, trim, fine, bars ? bars : 0xd8d4c8);
-      if (tw == "none" || tw == "right" || tw == "left" || tw == "twin" || tw == "steeple") {
+      if (tw == "none" || tw == "part" || tw == "right" || tw == "left" || tw == "twin" || tw == "steeple") {
         portal(m, c, C.door[0].w, std::min(4.4f, eave * .6f), !open);
         if (tw == "twin") {
           m.st = W_;  // porch with its own little gable

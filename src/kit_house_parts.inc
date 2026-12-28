@@ -769,7 +769,7 @@
   void homeDrive(const TownHouse &h, const Drive &d) {
     Rng r(h.seed * 61 + 3);
     const bool gate = h.plan.gate != 255, narrow = d.half < 1.7f;
-    const float u = r.f(), from = gate ? .02f : d.from - 1.f;
+    const float u = r.f(), from = gate ? .02f : std::min(0.f, d.from) + .08f;  // stay on the strip, clear of the lawn
     const int y = h.plan.year;
     enum { OLD, FRESH, SLABS, STONES, TRACKS, GRAVEL } kind = OLD;
     if (y < 1955 && narrow) kind = u < .20f ? TRACKS : u < .40f ? SLABS : u < .52f ? GRAVEL : u < .62f ? STONES : u < .74f ? FRESH : OLD;

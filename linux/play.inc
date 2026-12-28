@@ -160,7 +160,9 @@
 //   feel=1  speed, breath, health, ice, the nearest car and what else gear changes, twice a second (give a span)
 //   spans=1  what hangs low over the tracks, by line and metre
 //   newest=k,on  a part of parts.h on or off, by its place there
-//   swim=1  into the nearest water    bridge=n  into the water before the n-th bridge of a street, facing it    swims  where he is, once a second (give a span)
+//   swim=1  into the nearest water    bridge=n  facing bridge n (n,1 from the other side, -1 swims under every bridge both ways)    swims  where he is, once a second (give a span)
+//   knees=1  sudden changes of speed at every phase of a walk
+//   streets=1  compare signs, landings, bars and lanes throughout the city    streets=2  driveways    streets=3  traffic at stops and in red lanes (give a span)
 //   border=d,n,p  d m past the border on the n-th wide road that goes out, looking out; p=1: with a pin back in the city
 //   ace=1  plays the games of the fair well (give a span)
 //   arm=k  he finds a bat (3), pistol (4), submachine gun (5), see PickKind
@@ -721,6 +723,10 @@ struct Take {
         }
       }
       fprintf(stderr, "tour: %zu houses, %d rooms, %d ways that are no good\n", Homes::all().size(), rooms, bad);
+    } else if (c.what == "knees") {
+      knees();
+    } else if (c.what == "streets") {
+      streets((int)n[0]);
     } else if (c.what == "walknet") {
       walkNet();
     } else if (c.what == "sidewalks") {
@@ -1208,10 +1214,15 @@ struct Take {
           if (!all || len(flat(m - was)) < 60) continue;
           was = m;
           const float up = m.y - gTown.waterAt(m.x, m.z);
+          if (n[0] < 0) {
+            swimAcross(k++, m, o, up);
+            continue;
+          }
           if (k++ != (int)n[0]) continue;
-          const vec3 q = m - o * 14.f;
+          const vec3 way = n[1] ? -o : o, q = m - way * 14.f;
           ::W.stream(q, {0, 0, 0}, true);
-          player.toFoot({q.x, gTown.waterAt(q.x, q.z) + .3f, q.z}, atan2f(o.z, o.x));
+          player.toFoot({q.x, gTown.waterAt(q.x, q.z) + .3f, q.z}, atan2f(way.z, way.x));
+          mcam.yaw = cam.yaw = hero.yaw;
           fprintf(stderr, "bridge: %d at %.0f %.0f, %.1f m over the water\n", (int)n[0], m.x, m.z, up);
         }
       fprintf(stderr, "bridge: %d in all\n", k);
@@ -2863,6 +2874,8 @@ struct Take {
           if (ticks % 600 == 0) fprintf(stderr, "parked t %.0f hour %.2f at %.0f %.0f v %.1f: %zu places near, %d appeared and %d vanished in the picture, %d out of it; at most %d only drawn within 40 m, %d times one drawn through something\n", t, gEnv.hour, hero.p.x, hero.p.z, len(hero.v), traffic.near_.size(), came, went, hid, ghost, through);
         } else if (c.what == "clear" && c.span) {
           act(c);
+        } else if (c.what == "streets" && c.span) {
+          streetTraffic(t);
         } else if (c.what == "swims") {
           if (fmodf(gTime, 1) < DT) fprintf(stderr, "swims: %.1f at %.1f %.1f %.1f, %.2f over the water, mode %d act %d\n", gTime, hero.p.x, hero.p.y, hero.p.z, hero.p.y - gTown.waterAt(hero.p.x, hero.p.z), (int)hero.mode, player.act);
         } else if (c.what == "under") {

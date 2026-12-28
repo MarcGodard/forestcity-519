@@ -1256,8 +1256,13 @@ struct Town {
   // During parse only this tile is available, even if a wire crosses its edge.
   void clearCrossings(TownTile &t) const {
     for (auto &f : t.fixed) {
-      if (f.kind > TownTile::FX_YIELD && f.kind != TownTile::FX_LAMP2) continue;
-      if (f.p.x >= t.x0 + T || f.p.y >= t.z0 + T || !onCrossing(f.p, 2, true)) continue;
+      const bool sign = f.kind >= TownTile::FX_SIGN && f.kind <= TownTile::FX_SIGN_END;
+      if (f.kind > TownTile::FX_YIELD && f.kind != TownTile::FX_LAMP2 && !sign) continue;
+      if (f.p.x >= t.x0 + T || f.p.y >= t.z0 + T) continue;
+      // A widened corner can put the pole of a stop sign in the road.
+      const TownClass ground = f.kind == TownTile::FX_STOP ? t.at(f.p.x, f.p.y) : TC_N;
+      const bool inRoad = ground == TC_ROAD || ground == TC_SETT || ground == TC_DECK;
+      if (!inRoad && !onCrossing(f.p, 2, true)) continue;
       const auto fits = [&](vec2 p) {
         if (p.x < t.x0 + .3f || p.y < t.z0 + .3f || p.x > t.x0 + T - .3f || p.y > t.z0 + T - .3f) return false;
         for (vec2 d : {vec2{0, 0}, vec2{.25f, 0}, vec2{-.25f, 0}, vec2{0, .25f}, vec2{0, -.25f}}) {
@@ -1265,6 +1270,14 @@ struct Town {
           if (low(k) || k == TC_WATER || k == TC_HARD) return false;
         }
         if (onCrossing(p, 2, false)) return false;
+        if (sign) {  // Keep the sign on its corner.
+          const vec2 d = p - f.p;
+          for (float s = .5f; s < len(d); s += .5f) {
+            const vec2 q = f.p + norm(d) * s;
+            const TownClass k = t.at(q.x, q.y);
+            if (k == TC_ROAD || k == TC_SETT || k == TC_DECK) return false;
+          }
+        }
         for (auto &q : t.fixed)
           if (&q != &f && len(p - q.p) < 1) return false;
         return t.clearOfHouses(p, .6f);
@@ -1272,7 +1285,7 @@ struct Town {
       bool found = false;
       for (float r = .5f; r <= 7 && !found; r += .5f)
         for (int i = 0; i < 16; i++) {
-          const float a = i * TAU / 16;
+          const float a = i * TAU / 16 + (inRoad ? f.yaw - PI * .5f : 0);
           const vec2 p = f.p + vec2{cosf(a), sinf(a)} * r;
           if (!fits(p)) continue;
           if (f.kind == TownTile::FX_POLE || f.kind == TownTile::FX_POLELAMP) t.movedPole.push_back({f.p.x, f.p.y, p.x, p.y});

@@ -16,6 +16,7 @@ from collections import Counter
 from multiprocessing import Pool
 
 import numpy as np
+import shapely
 from scipy.spatial import cKDTree
 from shapely import STRtree
 from shapely.geometry import LineString, Point, Polygon
@@ -171,6 +172,26 @@ class Known:
         s = (inn & hi).sum(1) / np.maximum(1, inn.sum(1)) - (~inn & hi).sum(1) / np.maximum(1, (~inn).sum(1)) - .02 * np.hypot(*TRY.T)
         return p + TRY[s.argmax()], h
 
+    def low_shop(k, g, main):
+        """A low roof observed across the shop rules out guessed upper floors."""
+        if k.patch is None: return None
+        P = np.asarray(g.exterior.coords)[:-1]
+        a, u, o, width = frame(P, main)
+        if width < 1: return None
+        outline = Polygon(np.column_stack(((P - a) @ u, (P - a) @ o)))
+        x0, z0, x1, z1 = outline.bounds
+        cells = k.cells(g, a, u, o, [(x0, x1, z0, z1)])
+        if cells is None: return None
+        p, h = cells
+        inside = shapely.contains_xy(outline.buffer(-.8), *p.T)
+        roof = h[inside]
+        if len(roof) < max(20, .44 * g.area) or (roof > 2.2).mean() < .8: return None
+        # A taller front can have a deep single storey addition behind it.
+        front = h[inside & (p[:, 1] > -6) & (p[:, 0] > 0) & (p[:, 0] < width)]
+        if len(front) >= 8 and np.median(front) >= 6: return None
+        top = float(np.percentile(roof, 85))
+        return max(4.1, top) if top < 5.9 else None
+
     def drive(k, a, u, o, x0, x1):
         """Edges of asphalt that run up to the house: pairs of them 2.2 to 7.4 m apart. (middle along the front, width) of the best, one in front of the house before one beside it."""
         if k.st is None: return None
@@ -265,7 +286,11 @@ class Known:
         dx, dz, half = 0, 0, 0
         if dr:
             front = max([q[3] for q in W if q[1] - .9 < dr[0] < q[2] + .9], default=None); half = min(dr[1] / 2, 3); dx = dr[0]; dz = front if front is not None else min(-3, z1 - 6)
-            if gar: dx = next(q[1] for q in W if q[0] == gar[0]) + gar[1] + gar[2] / 2; half = min(max(half, gar[2] / 2 + .05), gar[2] / 2 + .4)
+            if gar:
+                # Another wall can stand several metres ahead of a recessed garage.
+                left, along, _, _ = frame(Q, gar[0])
+                dx, dz = left + along * (round(gar[1] * 10) * .1 + gar[2] / 2)
+                half = min(max(half, gar[2] / 2 + .05), gar[2] / 2 + .4)
         def room(f, clear):  # where along a wall a door may be: beside the garage, and with clear beside the drive
             o = [(.8, f[4] - .8)]; no = [(gar[1] - .95, gar[1] + gar[2] + .95)] if gar and gar[0] == f[0] else []
             if clear and dr and dx + half > f[1] and dx - half < f[2]: no.append((dx - f[1] - half - clear, dx - f[1] + half + clear))

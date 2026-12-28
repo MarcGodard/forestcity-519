@@ -49,7 +49,7 @@ struct TownLines {
   static constexpr float OPEN = 34;  // metres in which a lane begins or ends
   struct Half {                      // one direction of a road, seen by those who drive it
     int n = 0;                       // lanes
-    float L = 0;
+    float L = 0, bar = 0;
     int next = -1, prev = -1, k = 0;  // what follows, what comes before; lane i goes on as lane i + k
     bool plain = false;               // to what follows: nothing else meets there
     bool say = true;                  // long enough, or bent, so that the lanes go by its own middle: see say()
@@ -411,7 +411,16 @@ struct TownLines {
     for (int e : {0, 1}) {
       const int nd = e ? r.n1 : r.n0;
       const auto &node = T.node[nd];
-      if (node.p.y > .3f || ends[nd].size() < 3) continue;
+      if (node.p.y > .3f) continue;
+      // A plaza or campus entrance need not be a road on the map.
+      const float measured = half[2 * id + !e].bar;
+      if (!node.signal && r.halt(e) && measured > 0 && measured < l.len() - 2) {
+        const float x = e ? l.len() - measured : measured;
+        const vec3 d = norm(flat(l.point(x + 1, 0) - l.point(x - 1, 0)));
+        l.stop[e] = {l.point(x, 0), e ? -d : d, measured};
+        continue;
+      }
+      if (ends[nd].size() < 3) continue;
       // At a pedestrian crossover the side street stops. Both directions
       // on the through road yield at the same ladder, without a stop bar.
       const bool yield = !node.signal && !r.halt(e);
@@ -948,6 +957,12 @@ struct TownLines {
     lead();
     grows();
     rims();
+    for (size_t a = 0; (a = T.look.find("\nbar=", a)) != std::string::npos; ++a) {
+      unsigned id, e;
+      float d;
+      if (sscanf(T.look.c_str() + a + 5, "%u %u %f", &id, &e, &d) == 3 && id < T.road.size() && e < 2)
+        half[2 * id + !e].bar = d;
+    }
     for (size_t i = 0; i < T.road.size(); i++) draw(i);
     // Keep the copies on both sides of a tile edge in agreement.
     for (auto &tile : T.ramps)
@@ -957,6 +972,10 @@ struct TownLines {
   }
 };
 void Town::paint() { TownLines{*this}; }
+static bool busLane(const TownRoad &r, int d, size_t i) {
+  const auto &row = r.arrows[d];
+  return i < row.size() && row[i] == 'B' && r.line && r.line->cut[d].size() == row.size() + 1;
+}
 // Metres free between the outer lane and the kerb, s metres along r. side 0: to the right of p.
 static float kerbRoom(const TownRoad &r, int side, float s) {
   if (!r.line || r.bike[side].kind) return 0;
@@ -967,6 +986,8 @@ static float kerbRoom(const TownRoad &r, int side, float s) {
 }
 static bool kerbParks(const TownRoad &r, int side, float s) {
   if (!r.town() || r.high() || r.tunnel() || r.ring() || r.rank < 2 || r.rank > 5 || r.spd > 17 || r.mid < 0) return false;
+  const int d = r.back ? side : 0;
+  if (busLane(r, d, side && !r.back ? 0 : (d ? r.back : r.fwd) - 1)) return false;
   if (kerbRoom(r, side, s) > 2.25f) return true;
   // on a narrow street of houses those who drive go round them, as anywhere: on one side of it only
   return r.rank == 5 && r.fwd && r.back && r.cars() >= 4 && !r.bike[side].kind && (r.cars() >= 5.2f || side == (r.name & 1));

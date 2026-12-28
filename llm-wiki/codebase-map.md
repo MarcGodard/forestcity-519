@@ -43,10 +43,10 @@ Trust the files over this table when they disagree.
 | `src/speedway.h` | 4a3 | Delaware Speedway: its own ground every 2 m, wall, drivers' line, metres round the track. Sources and guesses: [speedway](speedway.md) |
 | `src/water.h` | - | London's water places: Fanshawe Dam, the rink, the jets, the bog's boardwalk; also levels the road over the dam as the pack is read |
 | `src/grounds.h` | - | grounds for sports: rinks, basketball courts (positions from OpenStreetMap), the toboggan hill, holes of the disc golf course, the two tennis domes at the university with their doors; levels the land under rinks and domes as the pack is read |
-| `src/town_lines.h` | 4c | where the lanes of a city pack's roads are painted and driven: which piece runs on into which, tapers, splits, lanes to turn from (`TownRoad::line`); paint, wheel tracks and traffic all read it |
+| `src/town_lines.h` | 4c | where the lanes of a city pack's roads are painted and driven: which piece runs on into which, tapers, splits, lanes to turn from (`TownRoad::line`); paint, wheel tracks and traffic all read it. `busLane` checks the red paint for drawing, traffic and parking. For measured stop bars, `bar=` in the pack gives `TownLines::crossings` the distance used for the sign by `fixtures` |
 | `src/town_words.h` | — | every sign text and spoken line passes through `here()`; a city's `words` override New York's |
 | `src/json.h` | - | a small JSON reader, for `net.h` and `ads.h` |
-| `src/map.h` | 4 | Midtown's real grid, 34th–60th Street, 12th Avenue to 1st |
+| `src/map.h` | 4 | Midtown's real grid, 34th to 60th Street, 12th Avenue to 1st. Also the lane graph for both maps. In a town `RoadMap::reserveLanes` keeps car links off the red lanes except for right turns |
 | `src/ads.h` | 4b | ads: reads `ads/ads.json` and its PNGs into the atlas, decides by date and place who hangs where (outside businesses only online), changes signs out of sight, counts views of business ads for `net.h` to send |
 | `src/crossings.h` | — | where streets meet rails: tracks laid flat, how rough each crossing is (wheels, sounds) |
 | `src/wreck.h` | — | which buildings and playground pieces of a city pack are broken into or have come down |
@@ -95,7 +95,7 @@ Trust the files over this table when they disagree.
 | `src/wildlife.h` | — | geese of the river parks, squirrels, the December lights in Victoria Park, the player and a train; the birds sit behind the pigeons in `Snap::bird` |
 | `src/replay.h` | 15 | every tick recorded; Z replays; cameras |
 | `src/collection.h` | — | collection day: bags, green bins and blue boxes at the kerb, the two trucks that fetch them and their crews |
-| `src/traffic.h` | 16 | road traffic: who appears where, which are real cars, junctions, how far over or under the limit each kind drives in a city pack (`goes()`), slow drivers and learners |
+| `src/traffic.h` | 16 | road traffic: who appears where, which are real cars, junctions, stopping at a sign even on a short approach (`needsStop`), how far over or under the limit each kind drives in a city pack (`goes()`), slow drivers and learners |
 | `src/kerb.h` | 16 | cars at the kerb of a city pack: where there is room (`kerbParks()` in town_lines.h), how many at what hour, what holds a place free |
 | `src/buses.h` | 16b | the buses of the timetable: which are near, their way lane by lane, stops, time points, ways over plazas without lanes |
 | `src/places.h` | 17 | pickups, lost tapes, stunt jumps, spray shops, stalls |
@@ -174,10 +174,10 @@ Trust the files over this table when they disagree.
 | `kit_west_side.inc`, `kit_east_side.inc` | Manhattan landmarks and Central Park |
 | `kit_river_bridge.inc` | the river, the bridge |
 | `kit_jersey.inc` | New Jersey terrain and roads |
-| `kit_town.inc` | one tile of a city pack including roads, crossings, lamp posts with red banners and the shared upper floors of shop rows |
-| `kit_yards.inc` | before the houses of a city pack: finding the driveway each has (cars on them: `Traffic::driveways`), shrubs, hedges and beds along the front |
+| `kit_town.inc` | one tile of a city pack including roads, walks across widened bridges (`townDeck`), marked crossings over streets and parking aisles (`townCrosswalk` and `townPaint`), lamp posts with red banners and the shared upper floors of shop rows |
+| `kit_yards.inc` | before the houses of a city pack: finding the driveway each has and keeping parking spaces clear of walls (`houseDrive`, cars on them: `Traffic::driveways`), shrubs, hedges and beds along the front |
 | `kit_docks.inc` | truck yards: worn asphalt or concrete bays round plants (`yardAt`), and at the places of `trades_places.inc` roller doors with numbers, bumpers, painted bays, tyre and oil marks |
-| `kit_styles.inc` | houses by the part of town they stand in: kinds of houses are data ("houses" in the city's JSON, keys in its top comment), storeys, roofs, garage, door and drive are each house's own (`TownHouse::plan`). Without that a house is drawn by `townHouse()` and `townOldHouse()` as before |
+| `kit_styles.inc` | houses by the part of town they stand in: kinds of houses are data ("houses" in the city's JSON, keys in its top comment), storeys, roofs, garage, door and drive are each house's own (`TownHouse::plan`). For repeated townhouse doors, `homeUnitDrive` checks the pavement before drawing a garage. Without a plan a house is drawn by `townHouse()` and `townOldHouse()` as before |
 | `kit_house_parts.inc` | what those houses are made of close by: holes in the wall with sashes, doors and garage doors in them (whole again from afar, `Vtx::lod`), gutters, porches and what stands on them, meters, coolers, bins, ivy, paths, drives, pumpkins and strings of light by the date (`homeTime()`) |
 | `kit_signs.inc` | road signs of Ontario: faces, one kind of prop for all, where they stand; those on the city's own map come through `tools/city_signs.py` |
 | `kit_fronts.inc` | known shop fronts in a city pack ("fronts" in its JSON, by name on the board); its top comment lists the keys |
@@ -214,6 +214,10 @@ Trust the files over this table when they disagree.
   (ALSA), `screen.cpp` (X11, GLX, XInput2), `window.inc` (replaces the Cocoa
   window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for guns and the army: `army.inc`, for the stories: `tales.inc`, `oak.inc`; the word `letters`, shops whose name cannot be read: `letters.inc`; the words for banks: `banks.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`; break-ins: `burgle.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
   `linux/fonts`.
+  City checks in `linux/stroll.inc` inside `Take` include `knees` (walks with changes of pace), `swimAcross`
+  (`bridge=-1`, both ways at every bridge), `streets` (`streets=1`, signs,
+  crossings, bars and bus lanes), `driveEnds` (`streets=2`, drives against walls, grass before garage doors including townhouses)
+  and `streetTraffic` (span of `streets=3`, who stops and who uses the red lanes).
 - Windows: `linux/port.h`, `paint.cpp`, `window.inc` and `play.inc` as well, with
   `windows/screen.cpp` (Win32, WGL, raw mouse), `sound.cpp` (WASAPI), `posix.cpp`
   and `include/` (the POSIX calls the game makes; files and sockets told apart by
@@ -234,7 +238,7 @@ Trust the files over this table when they disagree.
 | `tools/city_fetch.py` | download OpenStreetMap data into `citydata/<name>/` |
 | `tools/city_open.py` | fetch a city's own open-data layers (ArcGIS) |
 | `tools/city_levels.py` | heights of street and track at railway bridges, and of walls between streets, out of the federal lidar model, once, into `tools/cities/<name>.levels.json`; the baker takes both from there |
-| `tools/city_hills.py` | heights of land and water from a city's contour lines, used by the baker |
+| `tools/city_hills.py` | heights of land and water from a city's contour lines, bridge approaches meeting the ground at junctions in `decks`, used by the baker |
 | `tools/city_rail.py` | heights of the railway tracks, their banks, bridges and crossings, used by the baker |
 | `tools/city_under.py` | streets mapped as tunnels under a track: the cut they go down in; tracks mapped as tunnels under a street (`Bore`): the cutting, and the street raised over it; banks between two streets that a wall holds (`Wall`, "walls" in the city's file). Used by the baker |
 | `tools/sound_check.py` | measures the takes of the word `listen`: dBA, L10, L90, octaves, clipping, clicks, repeats |
@@ -251,12 +255,12 @@ Trust the files over this table when they disagree.
 | `tools/city_transit.py` | the city's real buses out of the agency's open schedule (GTFS): every route and branch with its streets, stops with name and number, all trips by day; writes `cities/<name>.bus` beside the pack. Belongs to one bake: run it again after each (city_bake.py does) and for a new schedule. What does not fit: `tools/cities/<name>.bus.txt` |
 | `tools/bus_check.py` | compares that file with the schedule: every trip of every day, every way against the agency's line |
 | `tools/city_places.py` | businesses from Overture Maps that OpenStreetMap lacks, used by the baker |
-| `tools/city_fronts.py` | cuts a house of its own, as wide and high as it says, out of the block for every described front |
+| `tools/city_fronts.py` | `cut` gives each described front a house of its own and uses `entry_wall` to place a door, including a `sideentry` on the finished outline |
 | `tools/city_shops.py` | shop names and invented chain names, used by the baker |
 | `tools/city_hours.py` | opening hours of shops: reads `opening_hours` of the map into the weeks of the pack, the last part of a tile; run alone it tests itself |
 | `tools/city_signs.py` | turns the city's own road signs to their roads; used by the baker, or alone to put them into the pack that is there |
 | `tools/city_turns.py` | turns that are not allowed, from OpenStreetMap, into the pack (`noturn=`); traffic and GPS have no lane for them |
-| `tools/city_walks.py` | surveyed sidewalks, crossings and openings in islands for the baker; lines `walk=` and `ramp=` of the pack |
+| `tools/city_walks.py` | surveyed sidewalks, crossings and openings in islands for the baker. `along_kerb` keeps walks beside widened roads. `kerb_walks` covers streets that moved under construction, including their bridges. Lines `walk=` and `ramp=` of the pack |
 | `tools/city_walk.py` | walks every sidewalk, path, crossing, median and curb of a pack, with `linux/stroll.inc` (words `sidewalks`, `walknet`); tables and lists of pictures, see [streets](streets.md) |
 | `tools/city_patch.py` | bakes some tiles, or all, into a pack that is there |
 | `tools/city_paths.py` | bicycle paths and trails for both maps, lines `path=` |
@@ -272,8 +276,8 @@ Trust the files over this table when they disagree.
 | `tools/city_shore.py` | the slopes beside water, for the baker; see [banks](banks.md) |
 | `tools/city_ground.py` | looks for grooves, holes, steps and seams in the ground of a pack, and draws it from above; run it after a bake |
 | `tools/city_land.py` | federal lidar as height points every 16 m where the City has no contour lines |
-| `tools/city_houses.py` | year, kind, storeys, roof, garage, door and driveway of every house, out of the heritage register, the dates of the sewers, the lidar and the city's base map; used by the baker, or alone on the pack that is there |
-| `tools/city_bake.py` | build `cities/<name>.city`. Applies `shop_rows` after cutting individual fronts, lays forecourts and plazas, and adds small `parking_lots` to the rows from `tools/city_lots.py`. `VERSION` must match the reader |
+| `tools/city_houses.py` | `Known.low_shop` checks store roofs for guessed upper floors. Year, kind, storeys, roof, garage, door and driveway of every house, out of the heritage register, the dates of the sewers, the lidar and the city's base map; used by the baker, or alone on the pack that is there |
+| `tools/city_bake.py` | build `cities/<name>.city`. `garage_levels` and `driveways` fit garage approaches, side drives and parking spaces to the house walls and ground. Applies `shop_rows` after cutting individual fronts, lays forecourts and plazas, and adds small `parking_lots` to the rows from `tools/city_lots.py`. `VERSION` must match the reader |
 | `tools/city_play.py` | lays out every playground and skate park inside its outline, used by the baker; what is known of a city's own in `tools/cities/<name>.play.json`; its `grounds`: yards measured by hand, with wood, clearings, slabs, trees, parked cars, things of wood |
 | `tools/ads.py` | checks, mends and previews the ads in `ads/`; its table of sizes is `Ads::form` in `src/ads.h` |
 | `tools/ads_art.py` | draws the made-up ads and the game's own |
@@ -283,9 +287,9 @@ Trust the files over this table when they disagree.
 | `tools/city_info.py` | print what a pack holds |
 | `tools/cities/<name>.json` | per-city settings: title, start, districts, palette, words, landmarks |
 | `tools/cities/<name>.courts.json` | tennis and pickleball courts measured on aerial photos: place, direction, colours |
-| `tools/cities/<name>.crossings.json` | lanes, medians and crosswalks of crossings as read off the city's aerial photographs, with the year; places of signals from its open data |
+| `tools/cities/<name>.crossings.json` | lanes, medians and crosswalks of crossings as read off the city's aerial photographs, with the year; places of signals from its open data. `mouths` gives measured widths and positions of entrances across marked walks |
 | `tools/cities/<name>.numbers.txt` | the number of every name of a pack, by line. Fronts are drawn by it, so it only ever grows |
 | `tools/cities/<name>.arrows.json` | arrows on the asphalt as read off the same photographs: place, driving direction, a letter for each lane. Goes into the text part of the pack (`city_bake.py <name> --text` is enough); `src/town_lines.h` finds the road, and an arrow whose lane is missing stays away |
-| `tools/cities/<name>.roads.json` | lanes, middle and kerbs of main roads every 200 m between the crossings, read off the same photographs; `between()` in city_cross.py uses it, `city_aerial.py <name> between` compares; `entrances`: driveways of plazas and schools the city has a signal at |
+| `tools/cities/<name>.roads.json` | lanes, middle and kerbs of main roads every 200 m between the crossings, read off the same photographs. `stops` names the approaches that stop at ambiguous junctions in `fixtures`, `bars` locates their measured stop lines and `kerb_walks` gives the stretches with sidewalks on both sides. `between()` in city_cross.py uses it, `city_aerial.py <name> between` compares; `entrances`: driveways of plazas and schools the city has a signal at |
 | `tools/cities/<name>.bikes.json` | bicycle lanes and tracks as the city lists them, and the points where the lane is green on its photographs |
 | `cities/` | baked packs and radio lists the game reads |
