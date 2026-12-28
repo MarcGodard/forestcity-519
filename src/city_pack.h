@@ -1283,6 +1283,7 @@ struct Town {
       q.kind = in.g<uint8_t>();
       q.size = in.g<uint8_t>();
     }
+    if (!plazas.empty()) Plaza::fell(*t);
     const uint8_t surveys = in.g<uint8_t>();
     t->known = surveys & 1;
     t->hydro = surveys & 2;
