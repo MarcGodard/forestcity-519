@@ -272,6 +272,19 @@
       m.st = ivory;
       m.cyl({1.26f, 1.02f + j * .06f, -2.59f}, {1.26f, 1.11f + j * .06f, -2.59f}, .053f, .074f, 8);
     }
+    if (menu.kind == Mall::DOGS) {
+      m.st = steel;
+      m.box({x, 1.108f, -.38f}, {.52f, .056f, .25f});
+      for (int j = -4; j <= 4; j++) {
+        float u = x + j * .105f;
+        m.st = dark;
+        m.cyl({u, 1.159f, -.617f}, {u, 1.159f, -.147f}, .046f, .046f, 6);
+        if (j % 3 == 0) continue;
+        m.st = insideMall(0xba5d32);
+        m.cyl({u - .05f, 1.209f, -.51f}, {u - .05f, 1.209f, -.253f}, .029f, .029f, 7);
+      }
+      return;
+    }
     if (menu.kind == Mall::BURGERS || menu.kind == Mall::CHICKEN || menu.kind == Mall::GRILL) {
       m.st = dark;
       m.box({x, 1.068f, -.38f}, {.73f, .015f, .268f});
@@ -395,6 +408,8 @@
     const bool food = k == 'r' || k == 'y', let = k == 'v';
     Fascia f = shopLook(q.store.name, q.store.trade);
     bool library = q.store.hours == Mall::LIBRARY;
+    if (q.store.hours == Mall::SNACK || !strcmp(f.name, "FOREST CITY FURNITURE"))
+      f.bg = 0x214b5a, f.fg = 0xffefca, f.trim = 0xe99d43, f.font = 0;
     if (library) f.bg = 0xf5f4ec, f.fg = 0x285477, f.font = 0;
     if (p.seed == 37261 && k == 'g' && q.store.hours == Mall::SHOP) f.bg = 0x284c36, f.fg = 0xffd33e, f.font = 0;
     if (strstr(q.store.name, "The Real Thrift")) f.bg = 0x15151b, f.fg = 0xffdd6d, f.font = 0;
@@ -547,8 +562,8 @@
         }
       }
       const char *menu[] = {k == 'y' ? "TREATS" : "SPECIALS", k == 'y' ? "TO GO" : "COMBOS", "DRINKS"};
-      const char *items[] = {meal.main, meal.side, k == 'y' ? (meal.kind == Mall::CANDY ? "BAG   8" : meal.kind == Mall::SCOOPS ? "DOUBLE   8" : "DUO   8") : "MEAL   12",
-                             k == 'y' ? "BOX   15" : "SIDES   4", "TEA   2", k == 'y' ? "COCOA   5" : "POP   3"};
+      const char *items[] = {meal.main, meal.side, k == 'y' ? (meal.kind == Mall::DOGS ? "COMBO   8" : meal.kind == Mall::CANDY ? "BAG   8" : meal.kind == Mall::SCOOPS ? "DOUBLE   8" : "DUO   8") : "MEAL   12",
+                             meal.kind == Mall::DOGS ? "ROLL   3" : k == 'y' ? "BOX   15" : "SIDES   4", "TEA   2", k == 'y' ? "COCOA   5" : "POP   3"};
       for (int j = 0; j < 3; j++) {
         float x = c * (.4f + .6f * j), h = w * .14f;
         bool bright = (meal.kind + j) % 3 == 1;
@@ -607,7 +622,9 @@
   void mallDoor(MB m, float w, const Mall::Door &d, bool fine, bool low, int porch) {
     float a = w * .5f, top = d.freight ? 5.26f : low ? 6.53f : 8.85f, h = d.freight ? 3.7f : 2.76f;
     const Finish steel = S(0x33363c, M_METAL, .35f, 0, .83f), cap = S(0xdededa, M_METAL, .44f);
-    if (porch == -6) whiteMarketDoor(m, a, d.sign, fine);
+    if (porch == -10 || porch == -11) whiteWest(m, a, porch == -11, fine);
+    else if (porch == -8 || porch == -9) whiteHomeDoor(m, a, porch == -9, fine);
+    else if (porch == -6) whiteMarketDoor(m, a, d.sign, fine);
     else if (porch == -5 || porch == -7) whiteTower(m, a, fine, porch == -7);
     else if (porch == -4) whiteEast(m, a, fine);
     else if (porch == -3) citiPorch(m, a, fine, !strcmp(d.sign, "CLARENCE"));
@@ -820,6 +837,9 @@
     };
     guide({181, 210}, PI, "GUEST SERVICES", "BRADLEY EXIT");
     guide({111, 403}, PI, "FOOD COURT", "WEST EXIT");
+    guide({54, 382}, PI / 2, "FOOD COURT", "WEST EXIT");
+    guide({109, 824}, PI / 4, "GUEST SERVICES", "SOUTHWEST EXIT");
+    guide({706, 667}, -PI / 2, "FURNITURE", "WELLINGTON EXIT");
     guide({239, 499}, PI / 2, "FOOD COURT", "GUEST SERVICES");
     guide({354, 783}, -PI / 4, "GUEST SERVICES", "SOUTH EXIT");
     guide({650, 499}, -PI / 2, "FOOD COURT", "WELLINGTON EXIT");
@@ -887,7 +907,10 @@
         if (fine) malls.back().gates.push_back({xform(frame.X, {0, p.base + CURB + .055f, 0}), xdir(frame.X, {0, 0, 1}), d.freight, d.hours});
         if (p.rise && fine) hold(frame, {-half - 1, -.95f, -.16f}, {half + 1, .01f, 5.5f}, SF_CONCRETE, false);
         int porch = p.seed == 37261 ? -3 : p.seed == 50885 ? -2 : p.seed == 37655 ? -1 : 0;
-        if (p.seed == 62131) porch = j == 0 ? -5 : j == 1 ? -6 : j == 2 ? -4 : j == 5 ? -7 : 0;
+        if (p.seed == 62131 && !d.freight) {
+          constexpr int entries[] = {-5, -6, -4, -8, -9, -7, -10, -11};
+          if (j < int(sizeof entries / sizeof *entries)) porch = entries[j];
+        }
         if (p.seed == 15344 && !d.freight && d.hours == Mall::HALL) porch = p.above ? j + 3 : j + 1;
         mallDoor(frame, 2 * half, d, fine, low, porch);
       }
@@ -906,6 +929,12 @@
     if (p.seed == 62131) {
       mallHall(p);
       whiteAnchors(p);
+      mallPoster(p, {46, 370}, {88, 370}, 1);
+      mallPoster(p, {690, 682}, {665, 651}, 2);
+      mallPoster(p, {727, 682}, {690, 682}, 1);
+      mallAmenity(p, {64, 389}, PI / 2, 2);
+      mallAmenity(p, {52, 373}, 0, 0);
+      mallAmenity(p, {701, 677}, PI, 2);
       mallPoster(p, {98, 358}, {155, 301}, 0);
       mallPoster(p, {551, 436}, {478, 436}, 3);
       mallPoster(p, {466, 605}, {416, 605}, 2);

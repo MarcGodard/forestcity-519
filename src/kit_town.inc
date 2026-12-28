@@ -3772,6 +3772,11 @@
     for (auto &w : openWalls(t.wall, bowsAt(t))) {
       if (w.p.size() < 2) continue;
       const vec2 e = w.p[0];
+      // The planters at the south steps replace both surveyed ledges.
+      if (auto p = Mall::nearby(e); p && p->seed == 62131) {
+        vec3 a = p->at(p->doors[5].at);
+        if (len(e - vec2{a.x, a.z}) < 13 && len(w.p.back() - vec2{a.x, a.z}) < 13) continue;
+      }
       Rng r((int)(e.x * 7) * 31 + (int)(e.y * 7));
       const bool core = len(e) < 900;
       const int c = core ? (r.chance(.6f) ? 0 : 2) : r.i(5);

@@ -60,8 +60,9 @@ struct Plaza {
       vec2 d = p - vec2{2040, 5809};
       float x = dot(d, vec2{.98404f, -.17794f}), z = dot(d, vec2{.17794f, .98404f});
       if (x > -118 && x < 114 && z > -210 && z < -120) return true;
+      if (x > 137 && x < 147 && z >= 18 && z < 98) return true;
       if (x > 11 && x < 22 && z > 125 && z < 138) return true;
-      return x > 137 && x < 166 && z > -55 && z < 18;
+      return x > 137 && x < 174 && z > -55 && z < 18;
     }
     bool ox = site == OX_LOT;
     vec2 d = p - (ox ? oxCorner : oakCorner);
