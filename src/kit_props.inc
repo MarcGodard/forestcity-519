@@ -906,10 +906,7 @@
     vec3 c = vec3{x, by + .47f, z} - r * .24f;
     rail({c - f * .95f, c + f * .95f}, SF_WOOD, name);
   }
-  void picnic(float x, float z, float yaw) {
-    float by = ground(x, z, 3).y;
-    MB m = mb();
-    m.X = mAt({x, by, z}, yaw);
+  static void picnicBoards(MB m) {
     m.st = S(0x8a5c34, M_WOOD, .7f);
     for (int i = 0; i < 5; i++) m.box({0, .74f, -.3f + i * .15f}, {1.0f, .022f, .068f});
     for (float s : {-.72f, .72f})
@@ -925,6 +922,12 @@
         m.X = X;
       }
     }
+  }
+  void picnic(float x, float z, float yaw) {
+    float by = ground(x, z, 3).y;
+    MB m = mb();
+    m.X = mAt({x, by, z}, yaw);
+    picnicBoards(m);
     solid(SOL_BOX, {x, 0, z}, {1.0f, 0, .37f}, yaw, 0, by + .76f, by + .76f, SF_WOOD, true);
     for (float s : {-.72f, .72f})
       solid(SOL_BOX, vec3{x, 0, z} + vec3{-sinf(yaw) * s, 0, cosf(yaw) * s}, {1.0f, 0, .14f}, yaw, 0, by + .46f, by + .46f, SF_WOOD, true);

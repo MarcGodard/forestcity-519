@@ -2409,7 +2409,7 @@
         if (const TownLook *q = gTown.front(s.name)) {
           if (q->has("all")) wrap = q;
           if (q->has("ridge")) gable = q;
-          if (sloping(*q) || q->has("mandala")) pitched = true;
+          if (sloping(*q) || q->has("mandala") || q->has("sagi")) pitched = true;
           l.G = q->num("G", l.G);
           l.wall = q->ink("wall", l.wall);
           l.trim = q->ink("base", l.trim);
@@ -2484,6 +2484,17 @@
         edged[i] = true;
         pawnWall(m, w, l.G, total, *wrap, !own.empty(), fine);
         if (own.empty()) continue;
+      }
+      if (wrap && wrap->has("sagi")) {
+        edged[i] = true;
+        const bool entry = own.size() == 1 && gTown.front(h.shop[own.front()].name) == wrap;
+        if (entry) sagiPorch(m, *wrap, w, total, h.base, fine);
+        else {
+          // The rear tenant keeps its own door and shop window.
+          m.st = townMat(*wrap, l.wall, "brick");
+          flatWall(m, 0, w, own.empty() ? 0 : l.G, total);
+          if (own.empty()) continue;
+        }
       }
       if (wrap && wrap->has("mandala")) {
         // Only the recessed wall has a shop bay. The other walls have house windows.
@@ -2576,7 +2587,7 @@
           if (dy < 0) m.st = wallOf(l), flatWall(m, x0, x1, lo.G + dy, lo.G);
           if (whole(i) && lo.G < total) m.st = wallOf(l), flatWall(m, x0, x1, lo.G, total);
         }
-        if (wrap && (wrap->has("mandala") || wrap->has("pawncorner"))) continue;
+        if (wrap && (wrap->has("mandala") || wrap->has("sagi") || wrap->has("pawncorner"))) continue;
         std::vector<const TownLook *> known(mods.size());
         for (size_t k = 0; k < mods.size(); k++)
           if (mods[k].art < 0 && !own.empty()) known[k] = gTown.front(h.shop[-1 - mods[k].art].name);
@@ -2986,6 +2997,38 @@
             }
           }
       if (!who) return;
+      // The restaurant is identified on the roadside pylon. The arch is blank.
+      if (!big && gTown.looks[who->look].has("craftfarmacy")) {
+        MB m = mb();
+        const Finish rim = S(0x242427,M_METAL,.62f), ink = S(0xf0eee6,M_PLAIN,.82f,.051f);
+        m.st = rim;
+        m.cyl({0,-.44f,0},{0,2.21f,0},.092f,.092f,10);
+        m.box({0,2.35f,0},{1.046f,.445f,.154f});
+        m.box({0,3.97f,0},{1.047f,1.14f,.171f});
+        for (float s : {-1.f,1.f}) {
+          MB panel = facade({0,0,0},{s,0,0},{0,0,s});
+          panel.st = ink;
+          flatWall(panel,-.97f,.97f,1.972f,2.724f,.16f);
+          panel.st = rim;
+          for (float y : {2.16f,2.36f,2.56f}) flatWall(panel,-.97f,.97f,y,y+.008f,.164f);
+          shopName(panel,"craft",10,-.268f,4.34f,.211f,1.15f,.455f,0xf5efe7,.09f,false);
+          shopName(panel,"farmacy",10,0,3.85f,.199f,1.84f,.47f,0xf5efe7,.09f,false);
+          shopName(panel,"DISPENSING DELICIOUSNESS",0,0,3.46f,.204f,1.62f,.094f,0xf5efe7,.05f,false);
+          // Fluted oyster shell above the y.
+          panel.st = ink;
+          for (int i=0;i<=5;i++) {
+            vec3 a{.78f,4.034f,.192f};
+            for (int j=1;j<=12;j++) {
+              const float t = j/12.f, u = i*.2f;
+              const vec3 b{.78f-.395f*t+(.46f*u-.23f)*sinf(2.64f*t),
+                           4.034f+.768f*t+(.186f*u-.093f)*sinf(2.92f*t)+.023f*sinf(22*t),.192f};
+              strip(panel,a,b,{0,0,1},i==0 || i==5 ? .018f : .01f);
+              a=b;
+            }
+          }
+        }
+        return;
+      }
       std::vector<std::pair<float, const Town::Shop *>> near_;
       for (auto &s : who->shop) {
         const vec2 a = who->p[(s.wall + 1) % who->p.size()], b = who->p[s.wall % who->p.size()];
@@ -3660,6 +3703,26 @@
         for (int i = std::max(0, ta - 1); i <= std::min(gTown.nx - 1, ta + 1); i++)
           for (auto &h : gTown.get(i, j).house)
             if (h.kind == TB_HOUSE && h.y0 <= 0 && (houseAge(h) == TA_OLD || houseAge(h) == TA_POSTWAR) && !gTown.looks[h.look].has("facade")) eave.push_back({&h, 0});
+    // A nearby house can be on the far side of a court (Cove Road).
+    // Don't run a service wire over the playing area. A drop spans at
+    // most 25 m, with another 14 m to the centre of a court.
+    std::vector<const TownThing *> courts;
+    if (!eave.empty())
+      for (const auto &q : gTown.thing)
+        if (q.p.x > t.x0 - 40 && q.p.x < t.x0 + Town::T + 40 && q.p.y > t.z0 - 40 && q.p.y < t.z0 + Town::T + 40 &&
+            gTown.looks[q.look].is("type", "court")) courts.push_back(&q);
+    const auto overCourt = [&](vec2 a, vec2 b) {
+      for (const auto *q : courts) {
+        const vec2 u{cosf(q->yaw), sinf(q->yaw)}, d = b - a, c = q->p - a;
+        const bool small = gTown.looks[q->look].is("sport", "pickleball");
+        const float L = small ? 6.705f : 11.885f, W = small ? 3.05f : 5.485f;
+        // Separating axes of the two sidelines and the wire.
+        const vec2 r = c * 2 - d;
+        if (fabsf(dot(r, u)) <= 2 * L + fabsf(dot(d, u)) && fabsf(cross2(r, u)) <= 2 * W + fabsf(cross2(d, u)) &&
+            fabsf(cross2(c, d)) <= L * fabsf(cross2(d, u)) + W * fabsf(dot(d, u))) return true;
+      }
+      return false;
+    };
     std::vector<vec2> done;
     const auto drops = [&](vec2 p, vec2 n) {
       if (p.x < t.x0 || p.y < t.z0 || p.x >= t.x0 + Town::T || p.y >= t.z0 + Town::T) return;
@@ -3681,7 +3744,7 @@
             if (const float l = len(c - p); l < bd && dot(c - p, n) * s > l * .5f) bd = l, best = &e, at = c;
           }
         }
-        if (!best) continue;
+        if (!best || overCourt(p, at)) continue;
         if (!best->y) {
           const TownHouse &h = *best->h;
           float H = std::max(2.6f, h.H - .4f);

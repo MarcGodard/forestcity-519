@@ -2,6 +2,7 @@
   // Coordinates are those of TownFront: x out of the front, z to the right as one leaves, y above the pavement.
   struct Church {
     static constexpr float FL = .48f, DH = 2.35f;  // height of the floor, of a door
+    float floor = FL, approach = 2.6f;
     TownFront T;
     bool whole = false, open = false;  // whole: the nave is all there is
     unsigned wall = 0, trim = 0, roof = 0;
@@ -31,14 +32,37 @@
     Rng r(h.seed * 3 + 11);
     Church c;
     c.T = townFront(h, k, true);
-    if (k.has("wesley")) {
+    if (k.has("gabriel")) {
+      // Centre the room on the short Elizabeth Street wall. The annex
+      // projects farther north than the portico.
+      for (size_t i=0;i<h.p.size();++i) {
+        const vec2 a = h.p[i], b = h.p[(i+1)%h.p.size()];
+        if (len(b-a) < 12) continue;
+        const vec2 u = norm(vec2{b.y-a.y,a.x-b.x});
+        if (u.x > -.9f || u.y < .24f) continue;
+        const vec2 front = (a+b)*.5f;
+        float depth = 0;
+        for (vec2 p : h.p) depth = std::max(depth,dot(front-p,u));
+        const vec2 mid = front-u*(depth*.5f);
+        c.T = {mAt({mid.x,CURB,mid.y},atan2f(u.y,u.x)), depth*.5f, len(b-a)*.5f};
+        break;
+      }
+      c.floor = 1.52f;
+      c.approach = 5.32f;
+    }
+    if (k.has("nelson")) {
+      // The L-shaped addition at the rear is outside the room.
+      c.floor = 1.88f;
+      c.approach = 6.35f;
+    }
+    if (k.has("wesley") || k.has("nelson")) {
       // The short wall facing Askin sets the width, clear of the rear addition.
       const vec2 u = {c.T.X.m[0], c.T.X.m[2]};
       const vec2 v{-u.y, u.x};
       float front = -1e6f, lo = 1e6f, hi = -1e6f;
       for (vec2 p : h.p) front = std::max(front, dot(p, u));
       for (vec2 p : h.p) if (dot(p, u) > front - 1.5f) lo = std::min(lo, dot(p, v)), hi = std::max(hi, dot(p, v));
-      if (hi - lo > 20) {
+      if (hi - lo > (k.has("nelson") ? 9 : 20)) {
         const vec2 mid = u * (front - c.T.a) + v * ((lo + hi) * .5f);
         c.T.X = mAt({mid.x, CURB, mid.y}, atan2f(u.y, u.x));
         c.T.b = (hi - lo) * .5f;
@@ -50,11 +74,14 @@
     c.whole = fabsf(area) * .5f > T.a * T.b * 4 * .88f && fabsf(area) * .5f < T.a * T.b * 4 * 1.02f && h.p.size() < 7;
     // One pitched roof across the full width at Wellington and Grey.
     if (k.has("greyentry")) c.whole = true;
+    if (k.has("nelson") || k.has("sava")) c.whole = false;
+    if (k.has("sava")) c.approach = 5.4f, c.floor = .57f;
     c.wall = k.ink("wall", gTown.shade("pal_church", r.i(97), {0x9a5a42, 0xc4ae80, 0xa8a090, 0x8a7a68})), c.trim = k.ink("trim", 0xd0c4a8);
     c.roof = k.ink("roofcol", r.chance(.5f) ? 0x4a5250 : 0x54504a);
     c.b = k.num("nave", c.whole ? T.b : std::min(T.b * .62f, 9.f)), c.eave = k.num("eave", clampf(c.b * .9f, 4.2f, 10)), c.rise = k.num("rise", c.b * 1.05f);
     c.aisle = k.num("aisle", c.whole ? c.eave : c.eave * .55f);
     c.nx0 = -T.a + (c.whole ? 0 : .3f), c.nx1 = T.a + (c.whole ? 0 : .1f);
+    if (k.has("gabriel")) c.nx1 = T.a;
     // End the vaulted room before the roof slopes down over the apse.
     if (k.has("apse") && !c.whole && c.eave > c.aisle + 4 && c.b > 4) {
       c.apse = std::min(c.b * .59f, T.a * .3f);
@@ -88,6 +115,10 @@
       ok &= e > d.w * .5f + .2f;
       if (e < c.b) c.x1 = c.nx1 + .5f - 2 * c.ts - .3f;
     }
+    if (k.has("grace")) d.p.y = 1.16f, d.w = 1.95f;
+    if (k.has("gabriel")) d.p.y = 2.12f, d.w = 1.64f;
+    // Through the second opening of the four-arch porch.
+    if (k.has("sava")) d.p.y = 1.1f, d.w = 1.72f;
     // At St James the door is beside the four lower windows.
     if (k.has("wesley")) d.p.y = 6.36f, d.w = 1.94f;
     if (k.has("askin")) d.p.y = -6.46f, d.w = 1.94f;
@@ -96,15 +127,16 @@
       const float bay = (c.nx1 - c.nx0) / Church::bays(c.nx1 - c.nx0);
       d = {{c.nx1 - bay * .5f, -c.b}, {0, -1}, 1.98f, .3f, 0};
     }
+    if (k.has("pioneer")) d = {{c.nx1 - 3.69f, -c.b}, {0, -1}, 1.79f, .3f, 0};
     c.door.push_back(d);
     ok &= c.x1 - c.x0 > 6 && c.bi > 2.3f && c.eave > 3.4f;
     for (float x : {c.x0, (c.x0 + c.x1) * .5f, c.x1})  // on a slope the lawn would stand in the pews
       for (float z : {-c.bi, 0.f, c.bi}) {
         const vec3 q = T.at(x, 0, z);
-        ok &= gTown.lift(q.x, q.z) < h.base + Church::FL - .06f;
+        ok &= gTown.lift(q.x, q.z) < h.base + c.floor - .06f;
       }
     c.open = ok;
-    if (!ok || !c.whole || k.has("greyentry")) return c;
+    if (!ok || !c.whole || k.has("grace") || k.has("pioneer") || k.has("greyentry")) return c;
     const int n = Church::bays(c.nx1 - c.nx0);  // a path on the map that ends at a side wall leads to a door
     for (float s : {1.f, -1.f}) {
       int best = -1, most = 0, paved = 0, tried = 0;
@@ -189,7 +221,7 @@
   // from: where its mesh begins.
   void churchOpen(const TownHouse &h, const Church &c, const Mark &from) {
     const mat4 &X = c.T.X;
-    const float FL = Church::FL, DH = Church::DH, s = c.rise * .86f / c.bi;
+    const float FL = c.floor, DH = Church::DH, s = c.rise * .86f / c.bi;
     convexCut(mesh, from.i, X, {{1, 0, 0, c.x1}, {-1, 0, 0, -c.x0}, {0, 1, s, c.eave + c.rise * .86f}, {0, 1, -s, c.eave + c.rise * .86f}, {0, 0, 1, c.bi}, {0, 0, -1, c.bi}});
     for (auto &d : c.door) {
       const vec3 n{d.n.x, 0, d.n.y}, r{-n.z, 0, n.x};
@@ -321,7 +353,8 @@
         m.st = brass;
         m.bbox({-.09f, FL + .95f, std::min(-e * (len - .04f), -e * (len - .1f))}, {.09f, FL + 1.35f, std::max(-e * (len - .04f), -e * (len - .1f))}, 0);
       }
-      if (d.bay < 0 && (gTown.looks[h.look].has("askin") || gTown.looks[h.look].has("wesley"))) continue;  // steps built with the portals
+      if (gTown.looks[h.look].has("pioneer")) continue;  // side landing and steps in villageSide
+      if (d.bay < 0 && (gTown.looks[h.look].has("askin") || gTown.looks[h.look].has("wesley") || gTown.looks[h.look].has("mary") || gTown.looks[h.look].has("nelson") || gTown.looks[h.look].has("sava") || gTown.looks[h.look].has("grace") || gTown.looks[h.look].has("gabriel"))) continue;  // steps built with the portals
       for (int i = 0; i < 3; i++) {  // steps
         const float x = .8f + i * .4f, y = FL - i * .16f, z = (d.bay < 0 ? std::max(3.f, g + 1) : g + .7f) + i * .4f;
         lump(D, {0, -1, -z}, {x, y, z}, S(0xa8a49a, M_STONE, .85f, 0, 1), 0);
@@ -343,7 +376,7 @@
   // What stands in it: benches before an altar, or where people pray on the floor, carpet.
   void churchRoom(const TownHouse &h, const Church &c) {
     const mat4 &X = c.T.X;
-    const float FL = Church::FL, B = c.bi;
+    const float FL = c.floor, B = c.bi;
     const std::string name = h.name > 0 ? gTown.text(h.name) : "";
     auto is = [&](std::initializer_list<const char *> w) {
       for (auto *q : w)

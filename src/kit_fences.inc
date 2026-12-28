@@ -162,8 +162,21 @@
     const auto key = [](vec2 p) { return std::array<int, 2>{int(lroundf(p.x * 32)), int(lroundf(p.y * 32))}; };
     struct End { vec2 p; int style; float yaw; };
     std::vector<End> ends;
+    // The mapped runs at Saint Mary's are open iron pickets along Lyle.
+    vec2 gate{}, out{};
+    float frontage = 0;
+    for (const auto &h : t.house)
+      if (h.kind == TB_CHURCH && gTown.looks[h.look].has("mary")) {
+        const TownFront front = townFront(h, gTown.looks[h.look], true);
+        const vec3 p = front.at(front.a, 0, 0);
+        gate = {p.x, p.z}, out = {front.X.m[0], front.X.m[2]}, frontage = front.b + 1;
+      }
+    const auto iron = [&](const TownTile::Fence &q) {
+      const vec2 mid = (q.a + q.b) * .5f - gate;
+      return frontage > 0 && dot(mid, out) > 1 && dot(mid, out) < 10 && fabsf(cross2(mid, out)) < frontage;
+    };
     for (auto &q : t.fence) {
-      const int style = q.kind & F::STYLE;
+      const int kind = q.kind & F::STYLE, style = kind == 2 && iron(q) ? 6 : kind;
       if (style > 8 || walled(q)) continue;
       const vec2 d = q.b - q.a;
       const float L = len(d), yaw = atan2f(d.y, d.x);

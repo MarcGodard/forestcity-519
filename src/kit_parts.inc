@@ -439,6 +439,198 @@
       m.bbox({x - .08f, y - .37f, .42f}, {x + .08f, y - .33f, .56f}, 8);
     }
   }
+  // LeFood on Richmond. The three characters sit above their readings.
+  static void leFood(MB m, float l, float y, float w, float h, float z, unsigned ink) {
+    const float size = std::min(h * .335f, w * .106f);
+    m.st = S(ink, M_PLAIN, .55f, .04f);
+    // Square-ended pen in a 16 by 16 cell, measured down from the top.
+    struct Stroke { float x, y, u, v; };
+    auto write = [&](float cx, float cy, float width, float nib, std::initializer_list<Stroke> lines) {
+      const float scale = width / 16, r = nib * scale * .5f;
+      auto point = [&](float x, float t) { return vec3{cx + (x - 8) * scale, cy + (8 - t) * scale, z}; };
+      for (Stroke a : lines) {
+        vec3 p = point(a.x, a.y), q = point(a.u, a.v);
+        const vec3 d = norm(q - p) * r, b{-d.y, d.x, 0};
+        p = p - d;
+        q = q + d;
+        m.quad(p - b, q - b, q + b, p + b);
+      }
+    };
+    const float x = l + .104f * w, step = .16f * w, c = y + h * .59f;
+    write(x, c, size, 2.16f, { // 小
+      {3,2,2,13},{2,13,1,13},{8,1,8,14.5f},{8,14.5f,5.7f,14.5f},{13,2,14,13},{14,13,15,13}});
+    write(x + step, c, size, 1.58f, { // 粉
+      {3.8f,1,3.8f,15},{1,1.5f,1.6f,4},{6.5f,1.5f,6,4},{1,6,6.5f,6},
+      {3,7,1,14},{4.6f,8,6,12},{9.4f,3.7f,8.4f,6.6f},{9,1.5f,13.5f,1.5f},
+      {13.5f,1.5f,15,6.6f},{8,8.8f,14.7f,8.8f},{14.7f,8.8f,14.7f,14.7f},
+      {14.7f,14.7f,13,14.7f},{10.5f,9,8.6f,14.8f}});
+    write(x + 2 * step, c, size, 1.6f, { // 馆
+      {2.3f,1,1,5.4f},{2,2.8f,5.6f,2.8f},{5.6f,2.8f,5.1f,5},{2.8f,6,2.8f,14.8f},{2.8f,14.8f,5,14},
+      {11,1,11.4f,2},{7,3.6f,7,2},{7,2,15,2},{15,2,15,3.6f},{7.8f,5,7.8f,15},
+      {7.8f,5,14,5},{14,5,14,8.2f},{14,8.2f,8,8.2f},{8,11.3f,14.6f,11.3f},
+      {14.6f,11.3f,14.6f,15},{14.6f,15,8,15}});
+    for (float t : {.5f, 1.5f}) {
+      const float u = x + t * step;
+      flatWall(m, u - .009f, u + .009f, c - size * .55f, c + size * .55f, z);
+    }
+    // The small right-hand column reads 乐食 and 鲜食店.
+    const float a = l + w * .856f, b = y + h * .49f, f = y + h * .202f, r = size * .407f;
+    write(a - r * .56f, b, r, 1.15f, {
+      {3,3,13,1},{3,3,2,7},{2,7,15,7},{8,4,8,15},{8,15,6,15},{4,10,1,14},{12,10,15,14}});
+    for (vec2 p : {vec2{a + r * .56f,b},vec2{a,f}})
+      write(p.x, p.y, r, 1.15f, {
+        {1,5,8,1},{8,1,15,5},{8,3,8,5},{4,5,4,15},{4,15,8,14},{4,5,12,5},{4,7.5f,12,7.5f},
+        {4,10,12,10},{12,5,12,10},{7,10,15,15},{11,12.6f,14,11}});
+    write(a - r * 1.12f, f, r, 1.15f, {
+      {3,1,1,4},{3,2,7,2},{7,2,5,5},{1.5f,5,7,5},{1.5f,5,1.5f,11.5f},{4.2f,5,4.2f,11.5f},
+      {7,5,7,11.5f},{1.5f,8,7,8},{1.5f,11.5f,7,11.5f},{1,15,7,14},{10,1,11,3},{14,1,13,3},
+      {9,4,15,4},{9,7.5f,15,7.5f},{9,11,15,11},{12,4,12,15}});
+    write(a + r * 1.12f, f, r, 1.15f, {
+      {8,1,9,3},{3,3,15,3},{3,3,3,10},{3,10,1,15},{9,5,9,10},{9,7,15,7},
+      {5,10,14,10},{5,10,5,15},{14,10,14,15},{5,15,14,15}});
+    for (float t : {.64f, .343f}) lozenge(m, a, y + t * h, .015f, .015f, z);
+    m.st = S(0x733337, M_PLAIN, .62f);
+    lozenge(m, l + .518f * w, y + .724f * h, size * .137f, size * .279f, z);
+    const char *roman[] = {"XIAO", "FEN", "GUAN"};
+    for (int i = 0; i < 3; ++i)
+      shopName(m, roman[i], 8, x + step * i, y + h * .332f, z + .007f, size * .85f, h * .079f, ink, .04f, false);
+    shopName(m, "LeFood", 8, a, y + h * .766f, z + .007f, w * .162f, h * .105f, ink, .04f, false);
+  }
+
+  // Richmond and Albert. Read the name around the corner, with the
+  // red flower on the short face directly over the entrance.
+  static void mexicanHouse(MB m, const std::vector<Bay_> &bay, float a, float w, float y, float h, bool side) {
+    const float x = a + w * .5f;
+    const Finish silver = S(0xc3bdaf, M_METAL, .51f), black = S(0x16161f, M_PLAIN, .62f);
+    m.st = black;
+    m.box({x, y, .073f}, {.5f * w + .031f, h * .5f, .101f});
+    m.st = silver;
+    for (float s : {-1.f, 1.f}) m.box({x, y + s * .5f * h, .09f}, {.5f * w + .045f, .029f, .108f});
+    auto flower = [&](float u, float v, float r) {
+      const Finish red = S(0xc32836, M_PLAIN, .67f, .045f);
+      for (int j = 0; j < 8; j++) {
+        const float t = TAU * j / 8;
+        const vec3 dir{cosf(t), sinf(t), 0}, p{u, v, .189f}, q = p + dir * (r * .71f);
+        m.st = red;
+        strip(m, p, q, {0, 0, 1}, r * .34f);
+        disc(m, q.x, q.y, r * .23f, .193f, red, 12);
+      }
+      disc(m, u, v, r * .263f, .201f, black);
+      disc(m, u, v, r * .183f, .208f, S(0xf5b736, M_PLAIN, .64f));
+    };
+    // The little cactus and hat on the fascia and the projecting sign.
+    auto crest = [&](MB o, float u, float v, float z, float r) {
+      o.st = black;
+      flatWall(o, u - 1.3f*r, u + 1.3f*r, v - r, v + r, z);
+      o.st = S(0xd68e2c, M_PLAIN, .68f);
+      flatWall(o, u - 1.1f*r, u + 1.1f*r, v - .87f*r, v - .27f*r, z + .005f);
+      o.st = S(0x93ab46, M_PLAIN, .66f);
+      for (int j = -1; j <= 1; ++j) {
+        const float x1 = u + (j * .38f - .48f) * r, top = v + (j ? .27f : .71f) * r;
+        flatWall(o, x1 - .133f*r, x1 + .133f*r, v - .26f*r, top, z + .01f);
+        disc(o, x1, top, .133f*r, z + .014f, o.st, 8);
+      }
+      flatWall(o, u - .87f*r, u - .09f*r, v - .41f*r, v - .19f*r, z + .018f);
+      const vec3 p{u + .49f*r, v + .03f*r, z + .023f}, d{.75f*r, -.34f*r, 0};
+      o.st = S(0xffda88, M_PLAIN, .62f);
+      strip(o, p - d, p + d, {0,0,1}, .23f*r);
+      strip(o, p, p + vec3{.26f*r,.59f*r,0}, {0,0,1}, .67f*r);
+      o.st = S(0xb53020, M_PLAIN, .63f);
+      const vec3 q = p + vec3{.079f*r,.18f*r,.007f};
+      strip(o, q - d*.45f, q + d*.45f, {0,0,1}, .148f*r);
+    };
+    if (!side) {
+      flower(x, y, h * .445f);
+      // A narrow, two-column sign over the corner, readable from both streets.
+      const float bx = a + w - .28f;
+      m.st = black;
+      for (float t : {4.13f, 5.82f}) m.box({bx, t, .22f}, {.043f, .042f, .24f});
+      m.st = S(0x8b2525, M_METAL, .57f);
+      m.box({bx, 5.01f, .83f}, {.108f, 1.23f, .41f});
+      m.box({bx, 6.44f, .83f}, {.131f, .233f, .65f});
+      for (float s : {-1.f, 1.f}) {
+        MB o = acrossWall(m, bx, 5.01f, s, false);
+        const float u = -s * .83f;
+        o.st = black;
+        flatWall(o, u - .336f, u + .336f, -1.17f, 1.17f, .118f);
+        for (int j = 0; j < 7; ++j) {
+          const float t = (3 - j) * .306f;
+          const char left[] = {"MEXICAN"[j], 0};
+          shopName(o, left, 10, u - .15f, t, .126f, .235f, .251f, j == 3 ? 0x9eb646 : 0xfff4dc);
+          if (j == 0 || j == 6) disc(o, u + .15f, t, .076f, .129f, S(0xda3838, M_PLAIN, .64f));
+          else {
+            const char right[] = {"HOUSE"[j - 1], 0};
+            shopName(o, right, 10, u + .15f, t, .126f, .235f, .251f, j == 2 ? 0xf3b449 : 0xfff4dc);
+          }
+        }
+        crest(o, u, 1.43f, .14f, .21f);
+      }
+      for (const auto &b : bay) if (b.k == 'd') {
+        m.st = S(0xd85d22, M_PLAIN, .7f);
+        for (float d : {-1.f, 1.f}) m.box({x + d * (b.b - b.a) * .5f, 1.19f, -.16f}, {.042f, 1.19f, .19f});
+        shopName(m, "565", 8, x, 2.44f, .055f, .34f, .12f, 0xf1e9dc, .03f);
+      }
+      return;
+    }
+    const bool albert = w > 7;
+    const float u = albert ? a + w - 2.58f : a + 1.91f;
+    shopName(m, albert ? "MEXICAN" : "HOUSE", 10, u, y, .196f, albert ? 4.72f : 3.47f, h * .75f, 0xf6efe5, .065f, false);
+    crest(m, albert ? a + w - 5.58f : a + w - .71f, y, .186f, .344f);
+    for (const auto &b : bay) if (b.k == 'w') {
+      const float v = .5f * (b.a + b.b), r = .5f * (b.b - b.a);
+      m.st = silver;
+      for (float s : {-1.f, 1.f}) {
+        m.box({v + s * (r + .042f), 1.555f, .027f}, {.047f, .9f, .048f});
+        m.box({v, 1.555f + s * .86f, .028f}, {r + .095f, .044f, .05f});
+      }
+      // Food boards between the windows and entrance. Draw the colours
+      // of the printed plates, then the names and the petals on the glass.
+      const char *word = albert ? "BURROS" : "TACOS";
+      const float p = albert ? (b.b + a + w) * .5f : (a + b.a) * .5f;
+      const Finish maize = S(0xf2aa2a, M_PLAIN, .73f), tomato = S(0xaf3222, M_PLAIN, .77f),
+                   leaf = S(0x74962f, M_PLAIN, .75f), paper = S(0xffdf9e, M_PLAIN, .72f);
+      if ((albert ? a + w - b.b : b.a - a) > 1.16f) {
+        m.st = silver;
+        m.box({p, 1.63f, .034f}, {.519f, .708f, .047f});
+        m.st = maize;
+        flatWall(m, p - .478f, p + .478f, .96f, 2.30f, .09f);
+        disc(m, p, 1.44f, .454f, .098f, paper, 24);
+        for (int j = 0; j < 3; ++j) {
+          const float c = p + (j - 1) * .235f;
+          const vec3 d{.087f, -.045f, 0}, a0{c - .118f, 1.61f, .105f}, b0{c + .094f, 1.22f, .105f};
+          m.st = j == 1 ? tomato : S(0x8a4225, M_PLAIN, .82f);
+          strip(m, a0, b0, {0, 0, 1}, .176f);
+          m.st = maize;
+          strip(m, a0 + d, b0 + d, {0, 0, 1}, .042f);
+          for (int k = 0; k < 6; ++k) {
+            const vec3 q = a0 + (b0 - a0) * (k * .18f) - d * (k % 2 ? .75f : .32f);
+            disc(m, q.x, q.y, .042f, .114f, k % 3 ? leaf : tomato, 6);
+          }
+        }
+        m.st = tomato;
+        flatWall(m, p - .478f, p + .478f, 1.91f, 2.19f, .105f);
+        shopName(m, word, 2, p, 2.05f, .114f, .8f, .206f, 0xffefca);
+      }
+      shopName(m, word, 10, v, 1.022f, .02f, r * 1.23f, .37f, 0xffefe3, .05f, false);
+      for (float d : {-1.f, 1.f}) {
+        const vec3 o{v + d * r * .705f, .904f, .033f};
+        for (int j = 0; j < 3; ++j) {
+          const float t = .25f + .55f * j;
+          const vec3 q = o + vec3{d * cosf(t), sinf(t), 0} * .213f;
+          m.st = albert && j == 1 ? tomato : maize;
+          strip(m, o, q, {0, 0, 1}, .062f);
+          disc(m, q.x, q.y, .057f, .041f, m.st, 9);
+        }
+      }
+      m.st = black;
+      m.box({v, 1.32f, .082f}, {r, .016f, .019f});
+      for (int i = 0; i < 7; ++i) {
+        const float p = v + (i - 3) * .28f * r;
+        m.cyl({p, .749f, .082f}, {p, 1.36f, .082f}, .009f, .009f, 5);
+        m.ball({p, 1.365f, .082f}, {.039f, .039f, .039f}, 6, 4);
+      }
+    }
+  }
   // Hamilton Road. The pink vinyl continues from the glass door onto
   // the panes either side. Leave the centre of the ring transparent.
   static void balbonis(MB m, const std::vector<Bay_> &bay, float H, float cx, float width, float cy, float height) {
@@ -458,12 +650,12 @@
     const Type &script = tType[5];
     const vec2 bounds = inkOf(script, "Balboni's");
     const float size = std::min(.526f * width / std::max(.1f, typeW(script, "Balboni's", 1)),
-                                .79f * height / std::max(.1f, bounds.y - bounds.x));
+                                .73f * height / std::max(.1f, bounds.y - bounds.x));
     if (written) signOf = "Balboni's", signNo++;
     for (int i : {0, 1})
-      typeSet(m, script, "Balboni's", cx - .196f * width + .015f * i, cy - size * .5f * (bounds.x + bounds.y) - .014f + .028f * i,
+      typeSet(m, script, "Balboni's", cx - .157f * width + .015f * i, cy - size * .5f * (bounds.x + bounds.y) - .014f + .028f * i,
               .24f + .016f * i, size, i ? 0xfaf9f5 : 0x364853, .05f);
-    shopName(m, "DONUT SHOP", 2, cx + .27f * width, cy - .074f, .245f, width * .373f, .49f * height, 0x242330, .04f, false);
+    shopName(m, "DONUT SHOP", 2, cx + .235f * width, cy - .021f, .245f, width * .373f, .49f * height, 0x242330, .04f, false);
     for (int i : {0, 2}) {
       const float a = bay[i].a, b = bay[i].b;
       m.st = S(0x595958, M_STONE, .91f);
@@ -821,7 +1013,7 @@
       m.bbox(a, b, 4);
       hold(m, a, b, SF_BRICK, false);
     };
-    if (deck > 0)
+    if (deck > 0 && !k.has("sagi"))  // Sagi has steps at the outer edge of the veranda.
       for (auto &q : bay)
         if (q.k == 'd' || q.k == 't') {
           const int n = std::max(1, (int)ceilf(deck / .17f));

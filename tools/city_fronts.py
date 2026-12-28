@@ -59,6 +59,19 @@ def entry_wall(P, door):
                key=lambda j: LineString(P[j:j + 2]).distance(door), default=None)
 
 
+def chamfer(coords, wall, distance):
+    """Cut back the right corner seen from the street. Keep the first
+    vertex on the approach wall, then the new door, then the return."""
+    a, b, c = coords[wall - 1], coords[wall], coords[(wall + 1) % len(coords)]
+    def end(p):
+        k = distance / math.dist(b, p)
+        return tuple(x + (y - x) * k for x, y in zip(b, p))
+    if min(math.dist(a, b), math.dist(b, c)) < distance + 2.7: return coords
+    p, q = end(a), end(c)
+    if math.dist(p, q) < 2.7: return coords
+    return coords[:wall] + [p, q] + coords[wall + 1:]
+
+
 def cut(B, seats, fronts, cuttable):
     """B: buildings as city_bake.py has them, more are added. seats: as shops.seat() gives them. Returns the new seats."""
     out, lost, made = {}, Counter(), 0; tree = STRtree([b[0] for b in B])
@@ -154,6 +167,23 @@ def cut(B, seats, fronts, cuttable):
         for r, p in enumerate(left):
             k = ROW if k0 in (HOUSE, SHED) else k0
             new.append((tuple_(p, k, b[2] if k == k0 else max(b[2], 4.6), max(1, b[3]), -1, b[11], 0 if r == 0 else 20 + r), sit[r]))
+        # After the other tenants have their places, a sole corner shop
+        # can put its entrance on a chamfer, e.g. Richmond and Albert.
+        for r, (unit, tenants) in enumerate(new):
+            if len(tenants) != 1: continue
+            e, _, _, name, *_ = tenants[0]
+            dist = fronts.get(name, {}).get("chamfer")
+            if not dist: continue
+            old = list(unit[0].exterior.coords)[:-1]
+            pts = chamfer(old, e, dist)
+            if len(pts) == len(old) or len(pts) > 32: continue
+            p = Polygon(pts)
+            if not p.is_valid or not p.within(unit[0].buffer(.001)): continue
+            # Preserve the two street faces and mark only party walls blind.
+            faces = {(e - 1) % len(pts), e, e + 1}
+            mask = sum(1 << j for j in faces)
+            blind = ",".join(str(j) for j in range(len(pts)) if j not in faces)
+            new[r] = ((p, *unit[1:5], mask, e, *unit[7:11], f"own=1\nblind={blind}\n"), [(e, .5, *tenants[0][2:])])
         B[i] = new[0][0]; out[i] = new[0][1]
         for t, z in new[1:]:
             if z: out[len(B)] = z

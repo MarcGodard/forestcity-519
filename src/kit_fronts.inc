@@ -651,6 +651,256 @@
     board(on(m.X, {4.47f,3.19f,d-.014f}, {0,0,1}), .909f);
     board(on(m.X, {end,3.19f,3.03f}, {1,0,0}), .754f);
   }
+  // 175 Wortley Road. The shop plan supplies the red door and the dining room.
+  // The name is out by the garden, on a board read along the street.
+  void sagiPorch(MB m, const TownLook &k, float w, float top, float base, bool fine) {
+    const Finish brick = townMat(k, k.ink("wall", 0xa45740), "brick"),
+                 black = S(0x262429, M_WOOD, .8f), slate = S(0x353438, M_ROOF, .81f);
+    const float c = w * .5f, deck = k.num("deck", .68f), d = 2.31f;
+    m.st = brick;
+    flatWall(m, 0, w, k.num("G", 3.59f), top);
+    homeRoof(m.X, 0, w, -10.94f, .036f, top, 2.43f, .236f, 1, slate, brick, 0x242426, fine);
+    homeRoof(m.X, -1.78f, .96f, -7.24f, -3.08f, top, .78f, .135f, 2, slate, brick, 0x242426, fine);
+    m.st = black;
+    for (float s : {-1.f, 1.f})
+      strut(m, {c + s * (c + .25f), top - .21f, .249f}, {c, top + 2.44f, .249f}, .162f, .133f, true);
+    m.box({c,top + .025f,.092f}, {.624f,.896f,.082f});
+    m.st = S(0x4b5357, M_METAL, .31f);
+    flatWall(m, c - .56f, c + .56f, top - .81f, top + .86f, .182f);
+    m.st = S(0xbdbeb3, M_WOOD, .68f);
+    m.box({c,top + .27f,.212f}, {.56f,.024f,.024f});
+    m.st = black;
+    m.box({c,top - .892f,.147f}, {.695f,.05f,.093f});
+    if (fine) {
+      m.box({c,top + 1.56f,.21f}, {1.18f,.05f,.047f});
+      for (int i = -4; i <= 4; ++i)
+        strut(m,{c,top + 2.38f,.21f},{c + i * .272f,top + 1.56f,.21f},.046f,.054f);
+    }
+    // The right end of the veranda has its own little gable over the steps.
+    const float door = w - k.num("pier", .36f) - .62f, left = door - .902f, right = door + .902f;
+    m.st = black;
+    m.bbox({0,-.36f,0},{w,deck,d});
+    hold(m,{0,-.36f,0},{w,deck,d},SF_WOOD,false);
+    m.box({c,3.47f,1.2f}, {c + .15f,.136f,1.29f});
+    hold(m,{-.15f,3.334f,-.09f},{w + .15f,3.606f,2.49f},SF_WOOD,false);
+    homeRoof(m.X, 0, w, -.04f, d + .04f, 3.626f, .35f, .126f, 2, slate, black, 0x242426, fine);
+    homeRoof(m.X, left - .04f, right + .04f, 1.05f, d + .17f, 3.63f, .68f, .116f, 1, slate, black, 0x242426, fine);
+    for (float x : {.124f, left * .5f, left, right}) {
+      m.box({x,(deck + 3.37f) * .5f,d - .108f},{.077f,(3.37f - deck) * .5f,.078f});
+      hold(m,{x - .077f,deck,d - .186f},{x + .077f,3.37f,d - .03f},SF_WOOD,false);
+    }
+    const vec2 foot = porchSteps(m, base, fine, door, .902f, d, deck);
+    const auto rail = [&](vec3 a, vec3 b) {
+      const vec3 rise{0,.97f,0}, low{0,.12f,0};
+      strut(m, a + rise, b + rise, .092f,.097f);
+      strut(m, a + low, b + low, .07f,.075f);
+      if (!fine) return;
+      int n = std::max(1, (int)roundf(len(b - a) / .154f));
+      for (int i = 1; i < n; ++i) {
+        const vec3 p = lerp(a,b,(float)i / n);
+        strut(m, p + low, p + rise, .046f,.044f);
+      }
+      hold(m, a - vec3{.045f,a.y - b.y,.045f}, b + vec3{.045f,.98f + a.y - b.y,.045f}, SF_WOOD, false);
+    };
+    rail({.124f,deck,d - .108f}, {left,deck,d - .108f});
+    for (float x : {.124f,right}) rail({x,deck,.09f}, {x,deck,d - .108f});
+    if (foot.x > d) for (float x : {left,right}) {
+      rail({x,deck,d - .108f}, {x,foot.y,foot.x - .15f});
+      m.box({x,foot.y + .516f,foot.x - .15f}, {.073f,.567f,.073f});
+    }
+
+    const auto grade = [&](float x, float z) { return gTown.lift(xform(m.X,{x,0,z})) - base + .025f; };
+    const auto point = [&](float x, float z) { return vec3{x,grade(x,z),z}; };
+    m.st = S(0x5d5754, M_ROOF, .92f);
+    for (int j = 0; j < 12; ++j) {
+      float a = d + j, b = a + 1;
+      m.quad(point(0,a), point(0,b), point(w,b), point(w,a));
+    }
+    if (fine) {
+      Rng rng(175);
+      for (float x : {.53f, left - .48f}) homePot(m, {x,deck,1.75f}, .281f, rng, homeTime(gEnv.day));
+      for (float z : {4.34f,7.42f,10.5f}) {
+        MB table = m;
+        table.X = m.X * mTrans(point(2.05f,z)) * mYaw(PI * .5f);
+        picnicBoards(table);
+        hold(table, {-1,0,-.37f}, {1,.76f,.37f}, SF_WOOD);
+        for (float v : {-.72f,.72f}) hold(table, {-1,0,v - .14f}, {1,.46f,v + .14f}, SF_WOOD);
+      }
+    }
+    const vec3 garden = point(.83f,12.85f);
+    MB sign = on(m.X, garden, {1,0,0});
+    sign.st = black;
+    for (float x : {-.539f,.539f}) sign.box({x,.907f,0},{.066f,1.006f,.067f});
+    for (float y : {.54f,1.68f}) sign.box({0,y,0},{.792f,.062f,.077f});
+    sign.st = S(0x22252e, M_PLAIN, .74f);
+    sign.box({0,1.11f,0},{.49f,.523f,.039f});
+    hold(sign, {-.61f,0,-.068f},{.61f,1.91f,.068f},SF_WOOD,false);
+    for (float s : {-1.f,1.f}) {
+      MB panel = on(sign.X, {0,1.11f,0}, {0,0,s});
+      // Red script on the garden board. Draw the entire loop below the g.
+      panel.st = S(0xde3b2d, M_PLAIN, .64f, .034f);
+      const auto pen = [&](vec2 a, vec2 b, vec2 c, float width) {
+        vec3 prev{a.x, a.y, .052f};
+        const int count = fine ? 12 : 5;
+        for (int i = 1; i <= count; ++i) {
+          const float t = (float)i / count, s = 1 - t;
+          const vec2 p = a * (s*s) + b * (2*s*t) + c * (t*t);
+          const vec3 end{p.x, p.y, .052f};
+          strip(panel, prev, end, {0,0,1}, width);
+          prev = end;
+        }
+      };
+      pen({-.192f,.142f},{-.168f,.273f},{-.302f,.174f},.018f);
+      pen({-.302f,.174f},{-.369f,.116f},{-.262f,.047f},.029f);
+      pen({-.262f,.047f},{-.139f,-.061f},{-.294f,-.099f},.027f);
+      pen({-.294f,-.099f},{-.410f,-.126f},{-.382f,-.003f},.019f);
+      for (float x : {-.073f,.146f}) {
+        pen({x+.05f,.085f},{x-.058f,.182f},{x-.09f,-.012f},.019f);
+        pen({x-.09f,-.012f},{x-.094f,-.163f},{x+.042f,.018f},.026f);
+        pen({x+.054f,.123f},{x+.04f,.019f},{x+.034f,-.057f},.023f);
+      }
+      pen({-.039f,-.057f},{-.032f,-.108f},{.023f,-.029f},.018f);
+      pen({.180f,-.057f},{.271f,-.195f},{.081f,-.264f},.027f);
+      pen({.081f,-.264f},{-.085f,-.283f},{.042f,-.143f},.018f);
+      pen({.226f,.085f},{.274f,.125f},{.319f,.121f},.016f);
+      pen({.319f,.121f},{.222f,-.166f},{.374f,-.017f},.024f);
+      disc(panel,.329f,.18f,.023f,.052f,panel.st,10);
+      if (!fine) continue;
+      panel.st = S(0xddd6c3,M_PLAIN,.75f);
+      for (vec2 p : {vec2{-.37f,.294f},vec2{-.299f,.39f},vec2{-.15f,.271f},vec2{.23f,.32f},vec2{.34f,-.379f},vec2{-.25f,-.246f}})
+        lozenge(panel,p.x,p.y,.009f,.014f,.05f);
+    }
+    if (fine) {
+      Rng rng(28);
+      for (int i = 0; i < 6; ++i) leaves(m, point(.21f + (i % 2) * .21f,11.84f + .37f * i),.38f,false,rng);
+    }
+  }
+  // London Mechanics Institute, Dundas Street. The two pairs of dormers
+  // flank a projecting stair tower with a separate, curved mansard.
+  static void instituteFront(MB m, float w, float G, float top, float total, Finish brick, bool fine) {
+    const Finish limestone = S(0xbab2a3, M_STONE, .82f), ashlar = S(0x948982, M_STONE, .86f),
+                 oak = S(0x935735, M_WOOD, .68f), slate = S(0x43404a, M_ROOF, .74f),
+                 sash = S(0x304d4e, M_WOOD, .55f), pane = S(0x415565, M_METAL, .18f);
+    const float c = w * .5f, t = .124f * w, F = (top - G) * .5f, crown = top + 4.82f;
+    auto cornice = [&](float x, float y, float r, float z) {
+      m.st = ashlar;
+      m.box({x, y - .2f, z}, {r, .18f, .16f});
+      m.st = limestone;
+      m.box({x, y, z}, {r + .08f, .072f, .25f});
+      if (fine) {
+        const int n = (int)(r * 2.7f);
+        for (int i = 0; i <= n; ++i)
+          m.box({x - r + .2f + (2 * r - .4f) * i / n, y - .33f, z + .09f}, {.075f, .25f, .12f});
+      }
+    };
+    auto peak = [&](float x, float y, float r, float z, float h) {
+      const vec3 left{x - r, y, z}, right{x + r, y, z}, p{x, y + h, z};
+      m.st = limestone;
+      m.quad(left, right, p, p);
+      m.st = oak;
+      strut(m, left, p, .14f, .24f);
+      strut(m, p, right, .14f, .24f);
+      if (!fine) return;
+      m.st = ashlar;
+      m.box(p, {.094f, .18f, .15f});
+      m.st = slate;
+      m.box(p + vec3{0,.14f,0}, {.067f, .12f, .092f});
+    };
+    auto light = [&](float x, float y, float r, float h, float z, bool archTop) {
+      const float head = y + h;
+      if (archTop) {
+        arch(m, x, y, 2*r+.21f, h+.12f, z+.04f, ashlar, false, 8);
+        arch(m, x, y, 2*r, h, z+.06f, sash, false, 8);
+        arch(m, x, y+.05f, 2*r-.12f, h-.12f, z+.08f, pane, false, 8);
+      } else {
+        m.st = sash;
+        flatWall(m, x-r, x+r, y, head, z+.06f);
+        m.st = pane;
+        flatWall(m, x-r+.06f, x+r-.06f, y+.05f, head-.06f, z+.08f);
+      }
+      m.st = limestone;
+      m.box({x,y-.06f,z+.05f},{r+.14f,.065f,.15f});
+      if (!fine) return;
+      m.st = sash;
+      m.box({x,y+h*.56f,z+.097f},{r,.036f,.022f});
+      for (float d : {-1.f,1.f}) {
+        m.st = ashlar;
+        m.box({x+d*r,head-.29f,z+.08f},{.087f,.14f,.087f});
+        m.st = limestone;
+        m.box({x+d*r,head-.16f,z+.1f},{.123f,.049f,.1f});
+      }
+    };
+    m.st = brick;
+    flatWall(m,0,w,G,top,.032f);
+    m.bbox({c-t,G,-3.8f},{c+t,crown,.39f});
+    cornice(c,G,c-.1f,.16f);
+    cornice(c,G+.1f,t+.12f,.48f);
+    m.st = limestone;
+    m.box({c,G+F,.065f},{c-.12f,.083f,.12f});
+    m.box({c,G+F,.41f},{t,.18f,.09f});
+    for (float d : {-1.f,1.f}) {
+      for (float x : {c+d*(t-.23f), c+d*(c-.32f)}) {
+        const bool inner = fabsf(x-c)<t;
+        const float z = inner ? .5f : .14f;
+        m.st = brick;
+        m.box({x,(G+top)*.5f,z-.08f},{.28f,(top-G)*.5f,.145f});
+        m.st = limestone;
+        for (float y : {G+.24f,G+F,top-.42f})
+          m.box({x,y,z},{.36f,.21f,.15f});
+        if (inner) {
+          m.st = ashlar;
+          for (int i=0;i<8;++i)
+            m.box({x,(i+.5f)*G/8,.09f},{.39f,G/16-.011f,.135f});
+        }
+      }
+      const float mid = c+d*(c+t)*.5f, r = (c-t)*.5f;
+      cornice(mid,top,r-.09f,.16f);
+      const float a = mid-r+.03f, b = mid+r-.03f, y = top+3.3f;
+      m.st = slate;
+      m.quad({a,top,.16f},{b,top,.16f},{b,y,-.72f},{a,y,-.72f});
+      m.quad({a,y,-.72f},{b,y,-.72f},{b,total,-3.1f},{a,total,-3.1f});
+      for (float x : {a,b}) {
+        const vec3 p{x,top,.16f},q{x,y,-.72f},u{x,total,-3.1f},v{x,total,.16f};
+        m.quad(p,q,u,v);
+        m.quad(v,u,q,p);
+      }
+      for (float s : {-1.f,1.f}) {
+        const float x = mid+s*r*.398f;
+        for (int i=0;i<2;++i) {
+          const float sill = G+F*i+.38f;
+          light(x,sill,.68f,F-.99f,.04f,i==1);
+          peak(x,sill+F-.96f,1.08f,.24f,i ? .28f : .53f);
+        }
+        m.st = limestone;
+        m.bbox({x-.88f,top,-.65f},{x+.88f,top+2.59f,.21f});
+        light(x,top+.2f,.68f,2.34f,.22f,true);
+        peak(x,top+2.56f,1.13f,.36f,.48f);
+      }
+      for (int i=0;i<3;++i) {
+        const float x = c+d*.45f, y0 = i==2 ? top+.23f : G+i*F+.4f;
+        light(x,y0,.399f,i==2 ? 2.41f : F-.95f,.4f,i>0);
+      }
+    }
+    peak(c,G+2*F-.53f,1.26f,.61f,.43f);
+    peak(c,top+2.74f,1.26f,.61f,.41f);
+    cornice(c,crown-.58f,t,.53f);
+    peak(c,crown-.52f,t+.29f,.72f,.79f);
+    // The little opening above the pediment is a window.
+    m.st = slate;
+    for (int i=0;i<6;++i) {
+      auto edge = [&](int j, int n) {
+        const float a = j*PI/12, r = t*(.44f+.56f*cosf(a));
+        return vec3{c+((n==0 || n==3) ? -r : r),crown-.5f+2.56f*sinf(a),-1.81f+(n<2 ? r : -r)};
+      };
+      for (int n=0;n<4;++n)
+        m.quad(edge(i,n),edge(i,(n+1)%4),edge(i+1,(n+1)%4),edge(i+1,n));
+    }
+    m.box({c,crown+2.07f,-1.81f},{t*.46f,.08f,t*.46f});
+    m.st = limestone;
+    m.box({c,crown+1.21f,-.03f},{.51f,.58f,.5f});
+    arch(m,c,crown+.72f,.62f,.97f,.49f,pane,false,9);
+    peak(c,crown+1.76f,.65f,.53f,.31f);
+  }
   void knownFront(MB &m, const TownLook &k, float w, float G, float total, int seed, bool fine, vec2 joint = {}) {
     const Finish wall = townMat(k, k.ink("wall", 0xb8a884), "brick");
     const std::string corn = k.get("corn", "bracket");
@@ -663,6 +913,8 @@
     m.quad({w, total, -.3f}, {0, total, -.3f}, {0, top, -.3f}, {w, top, -.3f});
     m.quad({0, top, .02f}, {w, top, .02f}, {w, top, -.3f}, {0, top, -.3f});
     for (float s : {.02f, w - .02f}) m.quad({s, total, -.3f}, {s, total, .02f}, {s, top, .02f}, {s, top, -.3f}), m.quad({s, total, .02f}, {s, total, -.3f}, {s, top, -.3f}, {s, top, .02f});
+    if (k.has("institute") && w > 15 && top > G + 7)
+      return instituteFront(m, w, G, top, total, wall, fine);
     const bool carved = k.has("stonework") && w > 8.4f && top > G + 5.6f;
     if (carved) {
       if (fine) flatWall(m, 0, w, G, top, .02f);
