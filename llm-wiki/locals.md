@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Small Tasks at Local Businesses
-description: One small task for each local business, what is played, how it fails and pays, and the switch that keeps it off until the business has agreed.
+description: One small task for each local business, what is played, how it fails and pays, and the switch that takes it out when the business asks.
 tags: [london, shops, tasks, gameplay]
 status: draft
 generated:
@@ -17,9 +17,10 @@ sources:
 
 They stand in `src/tale_locals.h`, a line of a table each, in the
 [story kit](stories.md); the small games on a panel are in `src/plays.h`. A task
-that speaks for a real business is **off** until that business has said yes: the
-first word of its line, `NOT_YET` or `AGREED`. Off means: no person at the door, no marker, no line on
-the page. Its shop front stays, as that of every shop on the map.
+that speaks for a real business is **on** since 28 December 2026: the owner of
+the game tells each business and asks whether it wants out. One that does gets
+`OFF` as the first word of its line. Off means: no person at the door, no
+marker, no line on the page. Its shop front stays, as that of every shop on the map.
 
 Everybody who speaks is made up. No task says anything about a business that is
 not public, and none says anything bad. No task sells or praises tobacco or
@@ -159,7 +160,6 @@ Waits for others:
 - A full bake: six shops, the front of Endo, the observatory and three things on
   it are in `tools/cities/london-on.json`. A trial bake of them went through with
   every front on a wall, and pictures of all of them were looked at.
-- Each switch waits for the yes of that business.
 - **The second Balboni's stands in a guessed unit** of the plaza at Fanshawe Park
   Road and Wonderland Road, on the Fanshawe side. Which door it is has to be
   looked up.

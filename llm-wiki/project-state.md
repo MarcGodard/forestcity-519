@@ -434,7 +434,7 @@ Decided by the owner on 2026-12-25:
   He plays a test copy first. Old saves need not load and 0.2 need not work beside it: nobody plays yet.
 - Realism may cost some frame rate. How far was set by the agent and told to him, he did not object: 72 a second for 95 % of pictures on a GTX 1080 at 1080p.
 - For the version after 0.3, each on a branch of its own: `stories` with `tale-shift`, `tale-water`, `tale-oak`, `tale-oval`; `trades` (trailers, plough, tow, garbage, then repossession);
-  `sports`; `explore` (gear page, load of 4 or 10 with a backpack, weapons count, 40 cards, trains, fair); `locals` (shops; each task off until its business agreed; observatory);
+  `sports`; `explore` (gear page, load of 4 or 10 with a backpack, weapons count, 40 cards, trains, fair); `locals` (shops; each task with a switch to take it out; observatory);
   `custom` (paint, stripes, flames, wheels at a shop); `real-downtown`, `real-houses`, `real-street`, `motors`, `real-sound`, `real-sky` (stars, moon and planets as over London at that minute).
 - Tracks in snow and ice fade. Passing cars may play a real station loud enough to look for it on the dial; no broadcast music in clips.
 - Map online: contacts see each other with name at once, one switch hides from all, strangers have no dot. Texts 30 days, reported ones 90, read only for reports, suspected abuse and upkeep.
