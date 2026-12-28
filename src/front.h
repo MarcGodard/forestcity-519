@@ -1842,6 +1842,7 @@ void Saves::apply(const SaveData &d) {
   speedway.best = d.oval, speedway.day = d.ovalDay, speedway.starts = d.ovalRuns, speedway.wins = d.ovalWins, speedway.top = d.ovalTop, speedway.ahead8 = d.ovalEight;
   sports.reset(d.sport);
   stories.load(d.tales);
+  handset.loadMail();
   if (Cards::here()) stamps.remember(d);
   M.pitched = d.asked;
   M.raced = (uint32_t)d.races;

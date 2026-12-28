@@ -114,6 +114,10 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 
 With the phone open, choose with the **arrows** and press **E**, or point and click. **WASD** still moves or steers. At a bus stop **E** opens departures. On board, **T** opens the stops. Use the same arrows and **E** in either list and **T** to close it.
 
+Open **CANOE** in a car or **CHIPMUNK** to deliver. Compare pay, distance including pickup, time and special requests. **E** takes the highlighted trip. **T** puts the phone away and keeps you online. Between trips **T** brings back the offers with **Go offline** selected, so **T** then **E** still signs off. Choose **Home** for the other apps. Both apps pay for estimated travel time and stops. The quote stays fixed if you take a detour. Tips come on top. Both apps use the same rating. At 4.80 stars you get three choices and 10% extra pay. At 4.90 you can take long trips and earn 15% extra. Below four stars you get one offer at a time.
+
+**Contacts** also holds texts from London. **T** then **E** reads a new one. Choose a message with up and down. **E** can mark a shift on the map, answer a friend from a story or bring up a regular's offer. You still choose whether to take the trip. A regular tips extra for five stars. With other players online, use left and right to switch between **London** and **Players**. Story notes stay with your save. Shift invitations and repeat customers last for this play session.
+
 On a pad, bring the phone up with **left on the cross** on foot, **right** on a board or two wheels, or **LB** in a car. **View + LB** also works, including with manual gears. Use the cross to choose, **A** to select and **B** to go back or close. The left stick still moves or steers. With just an offer showing, use **X** to accept on foot or in a car, **left on the cross** on a board or two wheels. The phone button declines.
 
 The map legend's **Paths and trails** switch shows or hides paths on both the city map and the radar.

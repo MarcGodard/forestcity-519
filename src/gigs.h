@@ -20,7 +20,9 @@ struct Gigs {
     std::string name;
     char sells = 0;
   };
+  enum { BASIC, PATIENT, HURRY, BRITTLE, GRUMP, GENEROUS, LOUD, SHADY, LONG_RUN, STACK, REGULAR };
   struct Order {
+    int kind = BASIC, slot = 0;
     Place from, to;
     std::string who, what;
     uint32_t seed = 0;  // who comes to the door or to the kerb
@@ -28,7 +30,7 @@ struct Gigs {
     float way = 0, heat = 1, shape = 1, frail = 1;  // metres; how hot and how whole the goods are; what a knock does to them
     bool hot = false, food = false, done = false;
     std::shared_ptr<const JobMap> map;
-    float surge = 1;
+    float pickup = 0, distance = 0, seconds = 0, surge = 1;  // fixed when quoted
   };
 
   // ---- kept in the save ----
@@ -52,12 +54,13 @@ struct Gigs {
   Rng r{(uint32_t)time(nullptr) * 17u + 5};
 
   void reset(float rate, int rides_, int drops_, long sum) {
-    rating = rate, rides = rides_, drops = drops_, earned = sum;
+    rating = roundf(rate * 100) / 100, rides = rides_, drops = drops_, earned = sum;
     as = OFF, stop();
+    regular = Customer();
     last = hpOf = ride = Missions::Slot(), nextT = tipT = clock = soft = 0, stars = 5, hp = 1;
   }
   void stop(bool keepPage = false) {
-    job.clear(), offer.clear(), find = Find();
+    job.clear(), offer.clear(), clearChoices(), requested = false;
     if (!keepPage) row.clear();
     aboard = errand = chased = false;
     offerT = out = bye = waitT = knockT = 0;
@@ -238,7 +241,7 @@ struct Gigs {
     return l;
   }
   float eta(float way) const { return way / (means() == MOTOR ? 8.5f : means() == PEDALS ? 5.6f : 5.2f); }
-  bool seek() {  // true: an offer is there
+  bool seek(int slot = 0) {  // true: an offer is there
     //                                HOUSE FOOD BAR CAFE SHOP CORNER CAMPUS HOSPITAL STATION AIRPORT ARENA
     static const float FROM[6][KINDS] = {{8, 0, 0, 0, 0, .3f, 0, 1, .5f, 1, 0},   {8, 0, 0, 1, .3f, 0, .5f, 1, 1, .5f, 0}, {4, 2, 0, 1, 2, 0, 2, 1, 1, 1, .3f},
                                          {3, 1, 0, 1, 3, 0, 3, 1, 1, 1, .3f},     {4, 3, 1, 0, 1, 0, 2, 1, 1, 1, 1},     {2, 1, 7, 0, 0, .3f, .5f, .5f, .5f, .5f, 2}},
@@ -260,7 +263,12 @@ struct Gigs {
     } else if (find.step == 1) {
       if (find.kind < 0 || find.tries % 6 == 0) find.kind = as == DRIVER ? deal(TO[h]) : (int)HOUSE;
       const bool trip = find.kind >= CAMPUS;
-      if (pick(find.kind, o.from.p, as == DRIVER ? 500.f : m == LEGS ? 90.f : 250.f, as == DRIVER ? trip && rating > 4.8f && r.chance(.1f) ? 14000.f : trip ? 2800.f : 1500.f : REACH[1][m], o.to) && o.to.name != o.from.name) find.step = 2;
+      const bool far = slot == 2 && rating >= 4.9f;
+      const float reach = as == DRIVER ? 1500 : REACH[1][m];
+      const float lo = far ? reach : as == DRIVER ? 500.f : m == LEGS ? 90.f : 250.f;
+      const float hi = far ? reach * (m == MOTOR ? 2.7f : 1.7f) : trip ? 2200.f : reach;
+      if (pick(find.kind, o.from.p, lo, hi, o.to) && o.to.name != o.from.name) find.step = 2;
+      if (find.tries % 800 == 0) find.step = 0, find.kind = -1;
     } else if (find.step == 2) {
       const Vehicle *c = missions.mine();
       const vec3 head = c ? c->fwd() : vec3{0, 0, 0};
@@ -275,9 +283,10 @@ struct Gigs {
       find.near_ = o.map->near_, o.way = o.map->way;
       if (find.near_ <= 0 || find.near_ > 6000) return find = Find(), false;
       if (o.way < 80 || o.way > 6 * len(flat(o.to.p - o.from.p)) + 600) return find = Find(), false;
-      price(o, find.near_, 65);
+      price(o, find.near_);
       near_ = find.near_, offer = {o};
-      if (as == COURIER && rating >= 4.5f && drops >= 5 && m != LEGS && r.chance(.4f)) second();
+      if (as == COURIER && rating >= 4.5f && m != LEGS && slot == 1 && o.frail < 1.3f) second();
+      variety(slot);
       find = Find();
       return true;
     }
@@ -287,20 +296,31 @@ struct Gigs {
     Order o;
     o.from = offer[0].from;
     for (int k = 0; k < 6; k++)
-      if (pick(HOUSE, offer[0].to.p, 60, 600, o.to)) {
+      if (pick(HOUSE, offer[0].to.p, 60, 600, o.to) && len(flat(offer[0].to.road - o.to.road)) > 30) {
         o.way = 1.35f * len(flat(o.to.road - offer[0].to.road));  // streets are longer than the crow's way
-        price(o, 0, 30);
+        price(o, 0, true);
         offer.push_back(o);
         return;
       }
   }
-  // A passenger pays the cab rate between kerbs. Deliveries pay for the time, including pickup and stops.
-  static constexpr float MINUTE = 50;
-  void price(Order &o, float fetch, float stops) {
-    o.surge = rush(as).x;
-    const float x = o.surge * (rating >= 4.8f ? 1.15f : rating < 4 ? .9f : 1.f);
-    const float base = as == DRIVER ? Missions::cabFare(len(flat(o.to.road - o.from.road))) : (eta(o.way) + eta(fetch) + stops) / 60 * MINUTE;
-    o.pay = std::max(10L, lroundf(base * x));
+  // Both apps pay for the same real minutes, including pickup. Waiting and detours cannot raise a quote.
+  static constexpr float MINUTE = 46;
+  void price(Order &o, float fetch, bool secondDrop = false) {
+    const int m = means();
+    const bool foot = m == LEGS;
+    // A runner can cross the street instead of circling the block in a one-way system.
+    const auto walk = [](vec3 a, vec3 b, float road) {
+      const float d = len(flat(b - a));
+      return clampf(road, d, 1.45f * d + 30);
+    };
+    o.pickup = foot && !secondDrop ? walk(hero.p, o.from.p, fetch) : fetch;
+    o.distance = o.pickup + (foot && !secondDrop ? walk(o.from.p, o.to.p, o.way) : o.way);
+    const float stops = secondDrop || as == DRIVER ? 30 : foot ? 25 : m == PEDALS ? 45 : 65;
+    o.seconds = o.distance / (m == MOTOR ? 10.f : m == PEDALS ? 5.6f : 4.4f) + stops;
+    // A busy hour mostly brings more calls. Save the bigger premiums for difficult trips.
+    o.surge = 1 + std::min(.12f, (rush(as).x - 1) * .15f);
+    const float x = o.surge * (rating >= 4.9f ? 1.15f : rating >= 4.8f ? 1.10f : rating < 4 ? .9f : 1.f);
+    o.pay = lroundf(o.seconds / 60 * MINUTE * x);
     static const char *F[] = {"Priya", "Fatima", "Olivia", "Hannah", "Chloe", "Sophie", "Mei", "Aisha", "Doreen", "Emma", "Brenda", "Nadia"}, *M[] = {"Liam", "Noah", "Mateo", "Omar", "Dev", "Tyler", "Gord", "Lucas", "Kwame", "Yusuf", "Diego", "Wayne"};
     o.seed = r.next();
     o.who = (castLook(C_FARE, o.seed).fem ? F : M)[r.i(12)];
@@ -342,7 +362,7 @@ struct Gigs {
     const char *no;
     int item = -1;
   };
-  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP, CONFIRM, BOOK, BUSES, BUSMAP, BUSEND, TALES, TALEEND, CHAPTER, PLAN, WALLET, ALBUM, FILMS, HOME, TRADE = 100 };  // TRADE and on: a page of trades.h, from + 30 in the middle of a job
+  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP, CONFIRM, BOOK, BUSES, BUSMAP, BUSEND, TALES, TALEEND, CHAPTER, PLAN, WALLET, ALBUM, FILMS, HOME, BIDS, TAKE, TRADE = 100 };  // TRADE and on: a page of trades.h, from + 30 in the middle of a job
   std::vector<Row> row;  // the page that is open, empty: none
   std::string title;     // of a page that is not his own
   size_t at = 0;
@@ -350,16 +370,19 @@ struct Gigs {
   bool yes = false, no = false;
   static const char *app(int as_) { return as_ == COURIER ? "CHIPMUNK" : "CANOE"; }
   bool inBook() const { return row.size() == 1 && row[0].does == BOOK; }
+#include "gig_offers.inc"
   bool phone() const { return !row.empty() || !offer.empty(); }
   static bool sitting() { return casino.at >= 0 || estate.idle.kind || hero.mode == PM_SPORT; }  // at a table, in bed or at a game the keys mean something else
   // Before the shops, beds and churches: while the phone asks, or at the door of an order, the keys are for that.
   void listen() {
     yes = no = false;
-    if (gEnv.slept > 0) {  // he slept with the supper beside him
+    if (gEnv.slept > 0) {
+      clearChoices(), offer.clear();  // he slept with the supper beside him
       for (auto &o : job) o.heat = std::max(0.f, o.heat - gEnv.slept / 40);
       clock -= gEnv.slept * 60, gEnv.slept = 0;
     }
     if (missions.cur >= 0 && missions.cur != Missions::GIG && missions.cur != Missions::STORY && (row.empty() || row[0].does < TRADE + 30)) offer.clear(), row.clear();  // he works for somebody else now
+    if (by >= 0 && (missions.cur >= 0 || hero.dead || hero.busted)) clearChoices();
     missions.ask = false;
     if (!gTown.on || hero.dead || hero.busted || places.busy()) return;
     if (sitting()) return offer.clear(), row.clear();
@@ -382,17 +405,27 @@ struct Gigs {
       tipT += dt;
       if (t0 < 45 && tipT >= 45 && gDash.tipT <= 0 && wheels() && fits(COURIER, *wheels())) gDash.hint("Press T for your phone: drive people or bring them supper, for money", 7);
     }
+    const bool ready = as && !sitting() && hero.heat <= 0 && !bar(as);
+    if (ready && offer.empty() && !choosingStop && (row.empty() || browsing() || title.empty())) fill(dt);
     if (!row.empty()) return quiet(), page(dt);
     if (offer.empty()) {
       if (choosingStop) return;  // an order must not take E from the bus list
-      if (gKeys.retry.hit && missions.failT <= 0 && !sitting() && !missions.talking()) return gKeys.retry = false, open(false);
-      if (!as || sitting() || missions.restT > 0 || hero.heat > 0 || bar(as) || (nextT -= dt) > 0) return;
-      if (seek()) offerT = THINK, snd.play(SX_BUZZ, .6f);
+      if (gKeys.retry.hit && missions.failT <= 0 && !sitting() && !missions.talking()) {
+        gKeys.retry = false;
+        open(false);
+        if (as && row[at].does == BIDS) {
+          row.clear(), showBids();
+          at = row.size() - 1;  // T then E still signs off.
+        }
+        return;
+      }
+      if (!ready || missions.restT > 0 || (nextT -= dt) > 0 || choices.empty()) return;
+      selectBid(0), offerT = THINK, snd.play(SX_BUZZ, .6f);
       return;
     }
     quiet();
     gDash.blip(offer[0].from.road, colour(as), BI_JOB, true);
-    if (no || (offerT -= dt) <= 0 || bar(as)) {
+    if (no || (offerT -= dt) <= 0 || bar(as) || hero.heat > 0) {
       if (no) snd.play(SX_CLICK, .5f, 0, .8f);
       offer.clear();
       return rest();
@@ -411,7 +444,8 @@ struct Gigs {
     missions.sideBegin(Missions::GIG);
     stop();
     job = o;
-    clock = eta(n) + 50;
+    if (job.front().kind == REGULAR) regular.taken = true;
+    clock = (eta(n) + 50) * allowance(job[0]);
     stars = 5, soft = sayT = 0;
     feelStart();
     snd.play(SX_CATCH, .6f, 0, 1.3f);
@@ -479,8 +513,8 @@ struct Gigs {
   }
   void rate(float s) {
     s = clampf(s, 1, 5);
-    const int n = std::min(rides + drops + 5, 30);
-    rating = clampf(rating + (s - rating) / n, 1, 5);
+    // A good evening counts even after hundreds of trips.
+    rating = roundf(clampf(rating + std::max(-.35f, (s - rating) * .2f), 1, 5) * 100) / 100;
   }
   const Order &now_() const { return job[job.size() > 1 && job[0].done]; }  // the one he is busy with
   void giveUp() {
@@ -510,15 +544,28 @@ struct Gigs {
                            : as == DRIVER && aboard ? o.who + " told the officer you seemed nice" : aboard ? "The police kept " + o.what : o.who + " has seen it on the news", 0xff5a4a, 4);
     end();
   }
+  long tipFor(const Order &o, int k, Rng &rng) const {
+    if (o.kind == GRUMP) return 0;
+    if (k == 5 && (o.kind == GENEROUS || o.kind == REGULAR)) return lroundf(o.pay * .45f);
+    static const float T[] = {0, 0, 0, .04f, .13f, .22f};
+    const float chance = (k > 4 ? .85f : k > 3 ? .55f : k > 2 ? .25f : 0.f) * (rating < 4 ? .5f : rating >= 4.8f ? 1.15f : 1.f);
+    if (!rng.chance(chance)) return 0;
+    return std::max(1L, lroundf(o.pay * T[k] * rng.r(.7f, rating >= 4.9f ? 1.8f : 1.45f)));
+  }
   void paid(const Order &o, float s, const std::string &word) {
     const int k = (int)clampf(roundf(s), 1, 5);
-    static const float T[] = {0, 0, 0, .04f, .13f, .22f};
-    const long tip = r.chance(k > 4 ? .9f : k > 3 ? .65f : k > 2 ? .3f : 0.f) ? std::max(1L, lroundf(o.pay * T[k] * r.r(.7f, 1.7f))) : 0;
+    if (!regular.app && k == 5 && o.kind != SHADY && o.kind != GRUMP)
+      regular = {as, o.seed, o.who};
+    const long tip = tipFor(o, k, r);
+    const float before = rating;
     rate((float)k);
     (as == DRIVER ? rides : drops)++;
     earned += o.pay + tip;
-    places.pay(o.pay + tip, (fmt("%d of 5 stars, ", k) + (tip ? fmt("$%ld tip. ", tip) : std::string("no tip. ")) + word).c_str());
-    if (k > 3) karma.add(k > 4 ? 1.f : .5f, as == DRIVER ? "A good ride" : "Right to the door");
+    const std::string news = before < 4 && rating >= 4 ? "Full pay again" : before < 4.8f && rating >= 4.8f ? "Three offers, +10% pay" :
+                             before < 4.9f && rating >= 4.9f ? "Long runs, +15% pay" : word;
+    places.pay(o.pay + tip, (fmt("%d stars, ", k) + (tip ? fmt("$%ld tip. ", tip) : std::string("no tip. ")) + news).c_str());
+    if (o.kind == SHADY) karma.add(-3, "Off the books");
+    else if (k > 3) karma.add(k > 4 ? 1.f : .5f, as == DRIVER ? "A good ride" : "Right to the door");
   }
   static vec3 stand(const Place &q) {  // where somebody waits: up on the pavement beside the lane
     if (q.lane >= 0) {
@@ -603,10 +650,16 @@ struct Gigs {
       stars -= clampf(-clock / 45, 0, 1.2f);
       if (c->health < .6f) stars -= .7f;
       if (hero.heat > 0) stars -= .5f;
-      clock = eta(o.way) * 1.15f + 45;
+      clock = (eta(o.way) * 1.15f + 45) * allowance(o);
       feelStart(), waitT = 0;
       gDash.line.clear(), gDash.lineT = 0;
-      say(o, c->health < .6f ? "Hi. Is the car supposed to look like that? It has character." : slow ? "There you are! I was about to walk." : hi[r.i(6)]);
+      say(o, o.kind == SHADY ? "If anyone asks, you never saw me. Especially my boss." :
+             o.kind == LOUD ? "GO KNIGHTS GO! Sorry. Still got my arena voice on." :
+             o.kind == GRUMP ? "My last driver missed the light. Twice." :
+             o.kind == HURRY ? "I told them five minutes. That was five minutes ago." :
+             o.kind == REGULAR ? "There you are! I saved your number under Good Driver." :
+             o.kind == GENEROUS ? "Keep the coffee in the cup and I'll make it worth your while." :
+             c->health < .6f ? "Hi. Is the car supposed to look like that? It has character." : slow ? "There you are! I was about to walk." : hi[r.i(6)]);
       return;
     }
     // ---- with somebody beside him ----
@@ -643,7 +696,7 @@ struct Gigs {
       if (sayT <= 0) say(o, quick[r.i(3)]), sayT = 14;
     }
     if (hero.heat >= 1 && !chased) chased = true, stars -= 1, say(o, "Those lights are not for us, are they? Oh. They are for us."), sayT = 8;
-    if (waitT > 9 && waitT - dt <= 9 && sayT <= 0 && gDash.line.empty()) say(o, o.to.kind == AIRPORT ? air[r.i(2)] : o.from.kind == BAR ? late[r.i(3)] : chat[r.i(8)]);
+    if (waitT > 9 && waitT - dt <= 9 && sayT <= 0 && gDash.line.empty()) say(o, o.kind == LOUD ? "I SAID, YOU CAN TURN THE RADIO DOWN!" : o.to.kind == AIRPORT ? air[r.i(2)] : o.from.kind == BAR ? late[r.i(3)] : chat[r.i(8)]);
     stars = std::max(stars, 1.f);
     gDash.timer = std::max(0.f, clock);
     gDash.meter = sat((stars - 1) / 4), gDash.meterName = "MOOD";
@@ -691,7 +744,7 @@ struct Gigs {
       gDash.talk(o.from.name, o.hot ? r.chance(.5f) ? "Hot out of the kitchen. Go, go. Drive safe, but go." : hand[r.i(4)] : hand[r.i(4)]);
       float w = 0;
       for (auto &q : job) w += q.way;
-      clock = whole = eta(w) * 1.15f + 45 + 25 * job.size();
+      clock = whole = (eta(w) * 1.15f + 45 + 25 * job.size()) * allowance(o);
       feelStart();
       return;
     }
@@ -747,7 +800,8 @@ struct Gigs {
                       *W3[] = {"Oh. Well. It all goes to the same place.", "Did it... roll? Never mind. Thank you.", "Sorry, was it far? It feels like it was far."},
                       *W1[] = {"Is it supposed to be flat?", "I'll... put it in the freezer. Thanks. I guess.", "Sorry, I think this one's finished. As a food."};
     static const char *C1[] = {"Delivered, more or less", "It was worth a try", "The raccoons are happy"};
-    say(o, s > 3.9f ? W5[o.hot ? r.i(4) : r.i(2) * 2] : s > 2.4f ? W3[r.i(3)] : W1[r.i(3)]);
+    say(o, o.kind == REGULAR && s > 4.49f ? "You again! I knew I picked the right person." :
+           o.kind == GRUMP ? "Took you long enough. I was watching the clock." : s > 3.9f ? W5[o.hot ? r.i(4) : r.i(2) * 2] : s > 2.4f ? W3[r.i(3)] : W1[r.i(3)]);
     paid(o, s, s > 3.9f ? "Right to the door" : C1[r.i(3)]);
     for (auto &q : job)
       if (!q.done) return;
