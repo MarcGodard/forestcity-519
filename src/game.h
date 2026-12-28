@@ -335,10 +335,12 @@ struct Game {
     for (auto &q : army.wreck) traffic.stray.push_back({q.first, q.second, gTime});
     army.wreck.clear();
     net.place();
+    rivals.place();
     trains.step(DT);
     edge.step();
     laps.to("tick: cars (physics)");
     speedway.steer(DT);
+    rivals.steer(DT);
     cars.step(DT);
     wires.spark(DT);
     laps.to("tick: people");
@@ -378,7 +380,9 @@ struct Game {
     carvings.step(DT);
     remember.step();
     cards.step();
+    rivals.step(DT);
     speedway.step(DT);
+    rivals.record();
     estate.step(DT);  // before the bed upstairs, which is at the same door
     fires.step(DT);  // before the trades: beside the truck E is for the hose
     trades.step(DT);

@@ -241,7 +241,7 @@ struct Friends {
     if (on()) tell("contacts", "\"v\":1");
   }
   void close() { live = false, hush(); }
-  void leave() { who.clear(), ref.clear(), said.clear(), more = false, sure = -1, hush(); }
+  void leave() { racing = false, who.clear(), ref.clear(), said.clear(), more = false, sure = -1, hush(); }
   void hush() {
     if (!net.to.empty()) net.typing = false, net.to.clear();
   }
@@ -261,10 +261,19 @@ struct Friends {
       if (q.second.name == name) return &q.second;
     return nullptr;
   }
+  // The page of the races, rivals.h.
+  bool racing = false;
+  std::vector<Row> track() const;
+  static bool trackAct(const Row &r), trackTurns(int does);
+  static void trackTurn(const Row &r, int dx);
+  void trackRow(std::vector<Row> &o) const;
+  const std::string &trackNote() const;
+  void toTrack() { leave(), was = at, at = 0, racing = true, who = "Races", tell("race", "\"do\":\"laps\""); }
   std::vector<Row> rows() const {
     std::vector<Row> o;
     if (!on()) return o;
     if (sure >= 0) return {{BACK, "NO, LEAVE IT"}, {SURE, std::string("YES, ") + verb(sure)}};
+    if (racing) return track();
     if (!who.empty()) {
       if (shut(who)) return {{UNBLOCK, "UNBLOCK", "you hear each other again"}, {REPORT, "REPORT", "to the operator of the game"}, {BACK, "BACK"}};
       if (in(gone, ref)) return {{BLOCK, "BLOCK", "silence between you, he is not told"}, {REPORT, "REPORT", "to the operator of the game"}, {BACK, "BACK"}};
@@ -292,6 +301,9 @@ struct Friends {
         if (h.name == q.second) s = "\"" + h.text + "\"";
       o.push_back({ONE, q.second, s, q.second, &q == &l[0] ? "NEAR YOU" : ""});
     }
+    std::vector<Row> t;
+    trackRow(t);
+    if (!t.empty() && t[0].dot) o.insert(o.end(), t.begin(), t.end());  // somebody waits
     bool first = true;
     for (auto &h : heard) {
       const bool near = std::any_of(l.begin(), l.end(), [&](const std::pair<float, std::string> &q) { return q.second == h.name; });
@@ -302,6 +314,7 @@ struct Friends {
     for (auto &c : card) o.push_back({ONE, c.name, (c.fresh ? fmt("%d new, ", c.fresh) : "") + where(c), c.ref, &c == &card[0] ? "CONTACTS" : "", false, c.fresh ? 0xffc531u : c.on ? 0x4ac070u : 0x6a665cu});
     for (auto &c : gone) o.push_back({ONE, c.name, "no contact any more", c.ref, &c == &gone[0] ? "REMOVED" : ""});
     for (auto &c : blocked) o.push_back({ONE, c.name, "", c.ref, &c == &blocked[0] ? "BLOCKED" : ""});
+    if (!t.empty() && !t[0].dot) o.insert(o.end(), t.begin(), t.end());
     o.push_back({UNSEEN, "HIDE ME ON THE MAP", unseen ? "ON: your contacts only see that you are online" : "OFF: your contacts see where you are", "", "THE MAP"});
     return o;
   }
@@ -313,6 +326,8 @@ struct Friends {
   }
   void act(const Row &r) {
     note.clear();
+    if (r.does == 60) return toTrack();
+    if (racing) return trackAct(r) ? top() : (void)(note = trackNote(), good = false);
     switch (r.does) {
       case ANSWER: return asked() > SOON ? answer(true) : void();
       case ONE:
@@ -351,6 +366,7 @@ struct Friends {
   // True: leave. hit, over: what the mouse has clicked and lies on, -1 nothing.
   bool steer(int dx, int dy, bool ok, bool esc, int hit, int over) {
     const auto click = [](float p) { snd.play(SX_TAP, .36f, 0, p * .68f); };
+    if (racing && !trackNote().empty()) note = trackNote(), good = false;
     if (!ref.empty() && !by(ref) && !in(gone, ref) && !shut(who)) top();  // taken off by the other one
     if (writing() && !by(ref)) hush();
     if (writing()) {  // the letters go to net.key(); what comes here is a pad or the mouse
@@ -379,6 +395,7 @@ struct Friends {
     if (over >= 0 && over < n) at = over;
     if (hit >= 0 && hit < n) at = hit, ok = true;
     at = std::max(0, std::min(at, n - 1));
+    if (dx && n && racing && trackTurns(r[at].does)) trackTurn(r[at], dx), click(1.6f);
     if (dx && n && r[at].does == SEND) quick = (quick + dx + (int)quicks().size()) % (int)quicks().size(), click(1.6f);
     keep();
     if (ok && n) click(1.8f), act(r[at]);
@@ -400,7 +417,7 @@ struct Friends {
     else if (who.empty() && card.empty()) say("Nobody yet. Stand next to another player and press E, or choose him here while he is near: if he says yes as well, you are in each other's phone. It is the phone of the game: no real phone number is asked for.", Ink::PAPER);
     else if (by(ref)) ink.text(FN_BODY, 17, x + w - 124, y + 24, C(Ink::DUST), where(*by(ref)), 1);
     else if (in(gone, ref)) say("No contact any more. For a week you can still block and report " + who + ", and what " + who + " has written to you goes along.", Ink::PAPER);
-    else if (!who.empty() && !shut(who))
+    else if (!who.empty() && !racing && !shut(who))
       for (auto &h : heard)
         if (h.name == who) say("\"" + h.text + "\"", Ink::PAPER);
     const bool thread = on() && by(ref) && sure < 0 && !more;

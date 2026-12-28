@@ -179,6 +179,7 @@ struct Wire {
   struct Msg {
     bool text;
     std::string s;
+    double at = 0;  // when it came, on the clock of Net::real(): it may lie here for a whole picture
   };
   std::atomic<int> state{IDLE};
   std::string why;  // in words for the player, once DOWN
@@ -421,7 +422,7 @@ struct Wire {
       if (part.size() > MOST) return fail("The server sent too much at once."), false;
       if (!fin) continue;
       std::lock_guard<std::mutex> l(m);
-      if (in.size() < 4000) in.push_back({partText, std::move(part)});
+      if (in.size() < 4000) in.push_back({partText, std::move(part), std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()});
       part.clear();
     }
   }

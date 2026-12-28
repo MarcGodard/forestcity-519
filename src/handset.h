@@ -92,6 +92,11 @@ struct Handset {
     if (gigs.inBook() && mail.town && !mail.at && fold > .97f) mail.unread = false;
     const bool ridingNotice = riding.on && riding.noticeT > 0 && riding.door < 0;
     if (friends.live && !gigs.inBook()) friends.close();
+    if (rivals.shutPhone) rivals.shutPhone = false, gigs.row.clear();
+    if (rivals.wantPage) {
+      rivals.wantPage = false;
+      if (!gigs.phone()) gigs.title = "Contacts", gigs.at = 0, gigs.row = {{Gigs::BOOK, "Contacts", nullptr}}, openBook(), mail.town = false, friends.toTrack(), snd.play(SX_TAP, .5f, 0, 1.4f);
+    }
     const int who = caller();
     if (who >= 0 && who != onLine) snd.play(SX_BUZZ, .6f);
     onLine = who;

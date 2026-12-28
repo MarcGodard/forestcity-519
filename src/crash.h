@@ -2380,7 +2380,7 @@ inline void Garage::step(float dt) {
     Shell &a = sh[i];
     done[i] = true;
     for (Vehicle &o : v) {
-      if (!o.on || done[o.id] || riding(o)) continue;
+      if (!o.on || done[o.id] || riding(o) || o.airy || a.c->airy) continue;
       float R = a.h->R + gHull[o.kind].R;
       vec3 d = o.p - a.O;
       if (dot(d, d) > R * R) continue;
@@ -5066,6 +5066,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
                                                       .5f)
                                               : 0;
     if (at == s.veh && gBeamThin) R.thin = gBeamThin;
+    if (at < VEH_MAX && at != s.veh && v[at].airy && v[at].on && v[at].gen == o.gen) R.thin = 2;
     if (sp.cls != VC_CAR) {
       drawBike(o, vw, D);
       continue;

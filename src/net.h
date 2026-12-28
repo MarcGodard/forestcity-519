@@ -152,6 +152,7 @@ struct Net {
   double statSent = 0;
   std::string dir;
 
+  bool alone = false;  // he races, see rivals.h: of the others only those he races are there
   bool on() const { return phase == IN; }
   bool pretend = false;  // only the clock of others, for tests
   bool shared() const { return pretend || (on() || (again && clock - lostT < 60)); }  // a line that breaks for a moment does not throw the sun about
@@ -253,7 +254,7 @@ struct Net {
   void say(const std::string &s) { wire.send(true, s); }
   std::string wear() const { return fmt("{\"outfit\":%d,\"hair\":%d,\"karma\":%d", shopping.outfit, shopping.hair, (int)karma.v) + (shopping.me.made() ? ",\"person\":" + shopping.me.text() : "") + "}"; }
   void greet() {
-    const std::string head = fmt("\"v\":%d,\"friends\":1,\"look\":", VERSION) + wear();
+    const std::string head = fmt("\"v\":%d,\"friends\":1,\"race\":1,\"look\":", VERSION) + wear();
     if (!farewell.empty()) say(signout(farewell));
     else if (!pass.empty()) say("{\"t\":\"account\"," + head + ",\"token\":" + Js::quote(pass) + "}"), wipe(pass), phase = CHECKING, knows = false, greetT = clock;
     else if (token.empty()) say("{\"t\":\"signin\"," + head + "}");
@@ -320,7 +321,7 @@ struct Net {
     for (auto &q : guest) q.second.sayT += dt;
     if (phase == CALLING && wire.state == Wire::UP && !greeted) greeted = true, greet();
     Wire::Msg m;
-    for (int k = 0; k < 400 && wire.next(m); k++) m.text ? hear(Js::read(m.s)) : !m.s.empty() && m.s[0] == 2 ? near(m.s) : void();  // 3 was a dot for everybody on the map: only friends are on it, friends.h
+    for (int k = 0; k < 400 && wire.next(m); k++) m.text ? hear(Js::read(m.s)) : m.s.empty() ? void() : m.s[0] == 2 ? near(m.s) : m.s[0] == 4 || m.s[0] == 5 ? rival(m.s, m.at) : void();  // 3 was a dot for everybody on the map: only friends are on it, friends.h
     if (phase == CHECKING && !knows && clock - greetT > 5) {  // an older server passes over what it does not know, and waits 10 s for something it does
       note = "This server cannot sign you in from here yet, so do it once in the browser.";
       phase = CALLING;
@@ -418,9 +419,11 @@ struct Net {
   void restart() { say("{\"t\":\"reset\",\"id\":\"" + id() + "\",\"base\":\"" + sid + "\"}"); }
 
   bool phone(const Js &m);  // friends.h. True: it was for the contacts alone
+  bool track(const Js &m);  // rivals.h, the same for races
+  void rival(const std::string &b, double at);
   void hear(const Js &m) {
     const std::string &t = m["t"].s;
-    if (phone(m)) return;
+    if (phone(m) || track(m)) return;
     if (t == "signin") {
       phase = SIGNIN;
       url = m["url"].s, code = plain(m["code"].s, 8);
@@ -785,7 +788,7 @@ struct Net {
     for (auto &q : guest) {
       Guest &g = q.second;
       while (g.was.size() > 2 && g.was[1].t < clock - g.off - LATE - .5) g.was.pop_front();
-      g.here = clock - g.heard < 4 && at(g.was, clock - g.off - LATE, g.now) && len(g.now.p - hero.p) < 600;
+      g.here = !alone && clock - g.heard < 4 && at(g.was, clock - g.off - LATE, g.now) && len(g.now.p - hero.p) < 600;
       const Pose &o = g.now;
       const int line = g.here ? lineOf(o) : -1;
       bool car = g.here && o.car && len(o.carP - hero.p) < 450 && !(line >= 0 && seated(g.now, line));

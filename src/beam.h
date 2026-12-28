@@ -30,7 +30,9 @@ struct Beam {
 
   // ---- when not: a line for the map, or null ----
   static const char *why() {
-    if (gEnv.live || net.shared()) return "NOT AMONG OTHERS";
+    return gEnv.live || net.shared() ? "NOT AMONG OTHERS" : busy();
+  }
+  static const char *busy() {
     if (hero.dead || hero.busted || hero.mode == PM_ENTER) return "NOT NOW";
     if (hero.heat > 0) return "NOT WITH THE POLICE AFTER YOU";
     if (hero.mode == PM_RIDE) return gRail.on == Fair::WHEEL ? "NOT ON THE WHEEL" : gRail.on ? "NOT ON A TRAIN" : "NOT ON A BUS";

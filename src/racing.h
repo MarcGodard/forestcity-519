@@ -8,7 +8,8 @@
 //     lift, run high or low, lean on each other, push too hard and spin. On all
 //     other days, ten to eight, the track is open for laps with a clock.
 //     Who does not sign in sees the same show from the stands.
-//     Everybody else's half of a race among friends: llm-wiki/speedway.md.
+//     Races among friends, and laps against theirs: rivals.h, which borrows the
+//     track, the drivers, the flags and the clock from here.
 // ============================================================================
 static int crewPaint();  // tale_oval.h: the race car his crew brings along, as a number of RACER, or -1
 struct Speedway {
@@ -21,9 +22,10 @@ struct Speedway {
   static constexpr float PACE_V = 23, HOT = 1.58f;  // metres a second behind the pace car; side grip of the best driver's car, see profile()
   static constexpr vec2 SHED{-13710, 5932};  // before the long side of the technical shed
   struct Entry {
+    std::string name;  // of a friend, see rivals.h
     int paint = 0, car = -1, hint = -1, laps = -1, place = 0, grid = 0;
     uint32_t gen = 0;
-    bool you = false, out = false, home = false, spun = false;
+    bool you = false, out = false, home = false, spun = false, far_ = false;  // far_: he has been on the other side of the track since he was last at the line
     float skill = .8f, s = 0, left = 0, lapT = 0, last = 0, best = 0, quali = 0, t = 0;  // t: when he finished
     float lane = 0, want = 0, think = 0, nerve = 1, push = 0, snap = 0, stopT = 0, wrong = 0, mu = HOT, thr = 0, wave = 0, slow = 0, cap = 0;  // cap: never faster than this, 0: as fast as he can
     float prog() const { return laps + s / gTown.oval.round; }
@@ -622,7 +624,7 @@ struct Speedway {
         }
     signedIn = renting = false, paid = 0, crew = -1;
     clearField();
-    stage = IDLE, flag = F_NONE;
+    stage = IDLE, flag = F_NONE, among = false;
     gDash.clearJob();
   }
 
@@ -634,7 +636,7 @@ struct Speedway {
   }
   void clear() {  // another game is loaded
     if (hero.veh >= 0) cars.v[hero.veh].lee = 1;
-    signedIn = renting = false, stage = IDLE, flag = F_NONE, paid = session = 0;
+    signedIn = renting = false, stage = IDLE, flag = F_NONE, among = false, paid = session = 0;
     gTown.oval.calm = false;
     clearField();
     rolling = false, lap = lapBest = lapT = 0, saidDay = showDay = -1;
@@ -643,7 +645,7 @@ struct Speedway {
   // ---- signing in ----
   void desk() {
     const vec3 p{SHED.x, gTown.lift(SHED.x, SHED.y) + CURB, SHED.y};
-    if (missions.cur >= 0 || hero.dead || hero.busted || places.dipT >= 0 || signedIn || !near2(p, hero.p, hero.veh >= 0 ? 9 : 5, 3)) return;
+    if (!desks || missions.cur >= 0 || hero.dead || hero.busted || places.dipT >= 0 || signedIn || !near2(p, hero.p, hero.veh >= 0 ? 9 : 5, 3)) return;
     if (hero.veh >= 0 && V2(cars.v[hero.veh]) > 2) return;
     const Vehicle *his = hero.veh >= 0 ? &cars.v[hero.veh] : nullptr;
     crew = crewPaint();
@@ -713,11 +715,14 @@ struct Speedway {
   }
 
   // ---- every tick ----
+  bool among = false, desks = true;  // among: rivals.h has the track; desks: nobody else asks at the shed
+  bool ghostOn = false;
+  float ghostGap = 0;  // seconds behind the lap he races
   bool robot = false;  // a test drives his car as well
   bool guest = false, booked = false;  // booked: a story has the track, said anew every tick
   float guestS = 0, guestLeft = 0, guestV = 0;
   void steer(float dt) {  // before the cars move
-    if (e.empty() && pace < 0) return;
+    if (among || (e.empty() && pace < 0)) return;
     guest = false;  // he drives about among them without having signed in: the gate is open during the show
     if (hero.veh >= 0 && hero.veh != pace && std::none_of(e.begin(), e.end(), [](const Entry &a) { return a.car == hero.veh; })) {
       const Vehicle &c = cars.v[hero.veh];
@@ -735,6 +740,12 @@ struct Speedway {
   }
   void step(float dt) {
     if (!here()) return;
+    if (among) {
+      gTown.oval.shut = racing(), gTown.oval.calm = false, gTown.oval.crowd = 0;
+      cheerT = std::max(0.f, cheerT - dt), flagT += dt, t += dt;
+      light = damp(light, gEnv.night() > .15f ? 1.f : 0.f, 1.2f, dt);
+      return clock(dt);
+    }
     gTown.oval.shut = racing() && signedIn, gTown.oval.calm = false;
     gTown.oval.crowd = full();
     cheerT = std::max(0.f, cheerT - dt);
@@ -893,7 +904,7 @@ struct Speedway {
   bool onTrack(const Entry &a) const { return a.left < gTown.oval.wide(a.s).y + 1.5f && a.left > -gTown.oval.wide(a.s).x - 2; }
   // His clock whenever the track is open, in whatever he drives.
   void clock(float dt) {
-    if (stage == QUALI || racing() || !openHours() || hero.veh < 0) return void(rolling = false);
+    if (stage == QUALI || racing() || !(openHours() || (among && stage == OPEN)) || hero.veh < 0) return void(rolling = false);
     const Vehicle &c = cars.v[hero.veh];
     const Oval &O = gTown.oval;
     const vec2 p{c.p.x, c.p.z};
@@ -1173,16 +1184,17 @@ struct Speedway {
         ink.box(x + 32, y + 5.5f, 22, 13, 2, {c.x, c.y, c.z, 1});
         ink.text(FN_CAPS, 12, x + 12, y + 13, C(a.you ? 0xffd23a : 0xc8ccd0), fmt("%d", i + 1));
         ink.text(FN_CAPS, 11, x + 43, y + 12.5f, C(RACER[a.paint].ink), fmt("%d", RACER[a.paint].no), 0);
-        ink.text(FN_CAPS, 12, x + 62, y + 13, C(a.you ? 0xffd23a : a.out ? 0x7c8084 : 0xe8eaec), a.you ? "YOU" : std::string(RACER[a.paint].who).substr(3));
+        ink.text(FN_CAPS, 12, x + 62, y + 13, C(a.you ? 0xffd23a : a.out ? 0x7c8084 : 0xe8eaec), a.you ? "YOU" : a.name.empty() ? std::string(RACER[a.paint].who).substr(3) : a.name.substr(0, 11));
         const float gap = (l.prog() - a.prog());
         ink.text(FN_CAPS, 11, x + 180, y + 13, C(0xa8acb0), a.out ? "OUT" : i == 0 ? "" : gap >= 1 ? fmt("%d L", (int)gap) : fmt("%.1f", gap * 18.8f), 1);
         y += 17;
       }
       return;
     }
-    ink.box(x, y, 190, 82, 8, C(0x101418, .72f));
+    ink.box(x, y, 190, ghostOn ? 106 : 82, 8, C(0x101418, .72f));
     y += 4;
     row("LAP", secs(lapT), 0xf4f3ee), row("LAST", secs(lap), 0xd8dcde), row("BEST", secs(lapBest), 0x7af08a);
+    if (ghostOn) row("GAP", fmt("%+.2f", ghostGap), ghostGap < 0 ? 0x7af08a : 0xff8a5a);
   }
 };
 static Speedway speedway;

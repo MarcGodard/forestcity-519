@@ -129,7 +129,7 @@
       ink.icon(IC_CHEV, 37, 78, 16, c(mint), Ink::Fx(), -PI * .5f);
       portrait(76, 78, f.who, 0);
       ink.fit(FN_CAPS, 20, 106, 68, c(snow), f.who, 164);
-      ink.fit(FN_BODY, 14, 106, 91, pale, f.by(f.ref) ? F::where(*f.by(f.ref)) : f.shut(f.who) ? "Blocked" : "Contacts", 165);
+      ink.fit(FN_BODY, 14, 106, 91, pale, f.racing ? "Delaware Speedway" : f.by(f.ref) ? F::where(*f.by(f.ref)) : f.shut(f.who) ? "Blocked" : "Contacts", 165);
     }
     auto &r = f.drawn;
     r = f.rows();
@@ -139,7 +139,7 @@
     else if (f.sure >= 0) text = f.question();
     else if (main && f.card.empty()) text = "Stand near another player to trade numbers in the game.";
     else if (F::in(f.gone, f.ref)) text = "Removed. You can still block or report this person for a week.";
-    else if (!main && f.ref.empty() && !f.shut(f.who))
+    else if (!main && !f.racing && f.ref.empty() && !f.shut(f.who))
       for (auto &h : f.heard) if (h.name == f.who) text = h.text;
     float y = tabs() ? 134 : 115;
     const auto paragraph = [&](const std::string &s, vec4 col, int maxLines) {
@@ -177,7 +177,8 @@
       ink.box(22, v - 24, 256, 48, 13, c(on ? 0xd5faff : 0x12334b));
       if (face) portrait(48, v, a.a, a.dot);
       const bool quick = a.does == F::SEND, hide = a.does == F::UNSEEN;
-      const auto sub = quick ? "<   " + a.b + "   >" : hide ? (f.unseen ? "On. Location hidden" : "Off. Sharing with contacts") : a.b.empty() && f.shut(a.a) ? "Blocked" : a.b;
+      const bool dial = f.racing && F::trackTurns(a.does);
+      const auto sub = quick || dial ? "<   " + a.b + "   >" : hide ? (f.unseen ? "On. Location hidden" : "Off. Sharing with contacts") : a.b.empty() && f.shut(a.a) ? "Blocked" : a.b;
       ink.fit(FN_BODY, 17, x, v - (sub.empty() ? 0 : 10), c(on ? night : a.dim ? 0x8fa7b7 : snow), quick ? "Quick reply" : hide ? "Hide me on the map" : a.a, 268 - x);
       F::clip(FN_BODY, 14, 267, v + 11, on ? c(0x185270) : pale, sub, 267 - x);
     }
