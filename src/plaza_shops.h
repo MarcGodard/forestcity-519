@@ -6,9 +6,9 @@ struct Plaza {
     const char *name;
     char trade, sells;
     unsigned panel, ink;
-    int number = 0;
+    int week = -1, number = 0;
   };
-  enum Site { SHERWOOD, NORTHLAND, NORTH_STORE, NORTH_MARKET, OXBURY, OX_PANEL, OAKRIDGE, OAK_BANK, OAK_DRUGS, OAK_MARKET } site;
+  enum Site { SHERWOOD, NORTHLAND, NORTH_STORE, NORTH_MARKET, OXBURY, OX_PANEL, OAKRIDGE, OAK_BANK, OAK_DRUGS, OAK_MARKET, GIBRALTAR, SOUTHDALE } site;
   vec2 corner;
   size_t sides;
   std::vector<Front> front;
@@ -25,7 +25,8 @@ struct Plaza {
       if (w < f.x + f.width / 2) return false;
       TownHouse::Shop s{f.number, f.edge, f.x / w, f.trade, f.sells};
       s.share = f.width / w;
-      for (auto &old : h.shop)
+      if (f.week >= 0) s.week = f.week;
+      else for (auto &old : h.shop)
         if (old.name == s.name) s.nth = old.nth;
       doors.push_back(s);
     }
@@ -36,6 +37,8 @@ struct Plaza {
   }
   static constexpr vec2 highbury{2858.59f, -3802.95f};
   static Plaza sherwood();
+  static Plaza southdale();
+  static Plaza gibraltar(std::vector<Week> &weeks);
   static void oakridge(std::vector<Plaza> &rows);
   static void northland(std::vector<Plaza> &rows, std::vector<TownLook> &looks, std::vector<TownThing> &things);
   static void oxbury(std::vector<Plaza> &rows);
@@ -95,12 +98,14 @@ struct Plaza {
     t.layer.push_back(std::move(lot));
   }
   static std::vector<Plaza> survey(const std::string &city, std::vector<std::string> &names,
-                                   std::vector<TownLook> &looks, std::vector<TownThing> &things) {
+                                   std::vector<TownLook> &looks, std::vector<TownThing> &things, std::vector<Week> &weeks) {
     if (city != "london-on") return {};
     std::vector<Plaza> rows = {sherwood()};
     northland(rows, looks, things);
     oxbury(rows);
     oakridge(rows);
+    rows.push_back(gibraltar(weeks));
+    rows.push_back(southdale());
     // Finish the name table before any workers take references into it.
     for (auto &row : rows)
       for (auto &f : row.front) {
@@ -115,3 +120,5 @@ struct Plaza {
 #include "plaza_northland.inc"
 #include "plaza_oxbury.inc"
 #include "plaza_oakridge.inc"
+#include "plaza_gibraltar.inc"
+#include "plaza_southdale.inc"

@@ -2946,6 +2946,8 @@
   }
   void townBoard1(const TownTile::Fixed &q) {  // one of them, where it stands at the origin
     {
+      if (gTown.file == "london-on" && len(q.p - vec2{2971.42f, 4351.73f}) < 2)
+        for (const auto &p : gTown.plazas) if (p.site == Plaza::SOUTHDALE) return southdaleBoard(p);
       const bool big = q.kind == TownTile::FX_BOARD;
       const TownHouse *who = nullptr;
       float best = 60;
