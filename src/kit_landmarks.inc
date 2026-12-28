@@ -2682,7 +2682,7 @@
   }
   // The Bungalow, Waterloo Street. The cedar screen around the patio
   // stops at the stairs. The dining room is one short flight above grade.
-  void bungalowWall(MB &m, float w, float H, int edge, bool fine) {
+  void bungalowWall(MB &m, float w, float H, float base, int edge, bool fine) {
     const Finish cedar = S(0x975933, M_WOOD, .77f), stain = S(0x502f21, M_WOOD, .78f),
                  iron = S(0x302928, M_METAL, .56f), slate = S(0x343943, M_ROOF, .89f);
     const float eave = 3.65f, deck = .68f;
@@ -2751,8 +2751,11 @@
       if (fine) hold(m, lo, hi, SF_WOOD, false);
     };
     block({.12f, -.46f, .02f}, {w - .12f, deck, 3.4f}, stain);
-    for (int i = 0; i < 3; ++i)
-      block({c - 1.05f, -.38f, 3.4f + .34f * i}, {c + 1.05f, deck - .17f * (i + 1), 3.74f + .34f * i}, cedar);
+    for (int i = 0; i < 9; ++i) {  // down to the walk, which lies lower than the house: three of them ended knee high above it
+      const float z = 3.4f + .34f * i, top = deck - .17f * (i + 1);
+      block({c - 1.05f, std::min(-.38f, top - .4f), z}, {c + 1.05f, top, z + .34f}, cedar);
+      if (i > 1 && top < gTown.lift(xform(m.X, {c, 0, z + .7f})) - base + .19f) break;
+    }
     Rng rng(910);
     for (float s : {-1.f, 1.f}) {
       const float a = s < 0 ? .12f : c + 1.05f, b = s < 0 ? c - 1.05f : w - .12f;
@@ -3021,7 +3024,7 @@
         }
       }
       if (k.has("cedar")) {
-        bungalowWall(m, w, H, e, fine);
+        bungalowWall(m, w, H, h.base, e, fine);
         return;
       }
       if (k.has("castle") && facesBearing(r, 277) && w > 11 && w < 13) {
