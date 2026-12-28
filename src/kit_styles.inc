@@ -455,14 +455,14 @@
     for (float k : {.1f, .5f, .9f}) low = std::min(low, homeLand(m, h, x0 + w * k, .12f));
     return low;
   }
-  // The drive of the map can end a foot or two short of the wall. Concrete over the lawn between, which lies higher, and down to the drive.
+  // The lawn comes down to a drive in a green slope, at its upper end too, and some drives stop short of the wall. Concrete over that and down to the drive.
   void homeApron(MB m, const TownHouse &h, float x0, float w) {
     const auto at = [&](float x, float z) { const vec3 p = xform(m.X, {x, 0, z}); return vec2{p.x, p.z}; };
     float z = .1f;
     for (; z < 1.6f; z += .1f)
       if (const vec2 p = at(x0 + w * .5f, z); gTown.at(p.x, p.y) == TC_LOT) break;
-    if (z < .15f || z >= 1.6f) return;
-    const float x1 = x0 + w, e = z + .06f, f = z + .4f;
+    if (z >= 1.6f) return;
+    const float x1 = x0 + w, e = z + .06f, f = e + .55f;
     const auto lawn = [&](float x, float z) { return CURB + homeLand(m, h, x, z) + .025f; };
     const auto drive = [&](float x, float z) { return gTown.lotRise(at(x0 + w * .5f, f)) + homeLand(m, h, x, z) + .012f; };
     m.st = S(0x9a968c, M_SIDEWALK, .88f);

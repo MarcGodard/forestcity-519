@@ -1409,7 +1409,7 @@ struct Town {
     std::vector<size_t> gone;
     for (auto &f : t.fixed) {
       const bool sign = f.kind >= TownTile::FX_SIGN && f.kind <= TownTile::FX_SIGN_END;
-      if (f.kind > TownTile::FX_YIELD && f.kind != TownTile::FX_LAMP2 && !sign) continue;
+      if (f.kind > TownTile::FX_YIELD && f.kind != TownTile::FX_LAMP2 && f.kind != TownTile::FX_TRASH && !sign) continue;
       if (f.p.x >= t.x0 + T || f.p.y >= t.z0 + T) continue;
       // A widened corner can put a pole or a sign in the road. Lamps do stand on the deck of a bridge.
       const TownClass ground = t.at(f.p.x, f.p.y);

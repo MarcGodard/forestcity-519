@@ -466,7 +466,7 @@ struct Player {
           hero.hurt(std::max(0.f, close - 4) * (two ? .018f : .030f));
           gEvents.push(EV_PED_HIT, at, close, -2, cars.culprit(c));
           shake = std::max(shake, sat(close / 12));
-          vec3 v = f * (own * .75f) + flat(cv) * .2f + vec3{0, 1.2f + own * .16f, 0};
+          vec3 v = f * (own * .58f) + flat(cv) * .16f + vec3{0, 1.2f + own * .08f, 0};  // people are thrown some 20 m at 60 km/h
           vec3 sp = cross(f, vec3{0, 1, 0}) * -(.8f + own * .22f);
           thrown(v, sp);
           snd.play(SX_CRASH, .4f, 0, 1.2f);

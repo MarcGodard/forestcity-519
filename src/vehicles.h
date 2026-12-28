@@ -8840,10 +8840,13 @@ struct Ragdoll {
       q[i] = a - v;
       fast = std::max(fast, dot(v, v));
     }
-    // It knocks him on and catches up again, for as far as it drives. On a roof or a hood he may stay.
+    // It knocks him on and catches up again, or takes him along upright against its front, for as far as it drives. On a roof he may stay.
     if (shoveT > 1.5f) shove = -1;
-    if (shove >= 0 && p[J_PELVIS].y < W.ground(p[J_PELVIS].x, p[J_PELVIS].z, p[J_PELVIS].y + .35f).y + .6f)
-      if ((drag += len(flat(vel(dt))) * dt) > DRAGS) past = shove, shove = -1;
+    if (shove >= 0 && p[J_PELVIS].y < W.ground(p[J_PELVIS].x, p[J_PELVIS].z, p[J_PELVIS].y + .35f).y + 1.45f)
+      if ((drag += len(flat(vel(dt))) * dt) > DRAGS) {
+        past = shove, shove = -1;
+        for (int i = 0; i < J_SOL; i++) q[i] = p[i] - (p[i] - q[i]) * .65f;  // and stays behind
+      }
     still = sqrtf(fast) < .55f * dt || (t > 1.3f && dot(vel(), vel()) < .3f * .3f) ? still + dt
             : wet && t > 1.2f                                                      ? still + dt * .5f
                                                                                    : std::max(0.f, still - dt);
