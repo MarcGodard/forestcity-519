@@ -176,3 +176,5 @@ struct HighScore {
   }
 };
 static HighScore highScore;
+
+bool atCabinet() { return highScore.on; }
