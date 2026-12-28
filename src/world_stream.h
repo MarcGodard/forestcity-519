@@ -403,7 +403,7 @@ struct World {
     for (int k = 0; k < 3; k++) X.m[k] = (&x.x)[k], X.m[4 + k] = (&y.x)[k], X.m[8 + k] = (&s.x)[k], X.m[12 + k] = (&q.p.x)[k];
     R.inst(&m, X);
   }
-  static bool inWood(int kind) { return (kind >= PR_YARD && kind <= PR_TALL_END) || (kind >= PR_FENCE && kind <= PR_FENCE_END) || (kind >= PR_SPRUCE && kind <= PR_CEDAR); }
+  static bool inWood(int kind) { return (kind >= PR_YARD && kind <= PR_TALL_END) || isFence(kind) || (kind >= PR_SPRUCE && kind <= PR_CEDAR); }
   std::vector<int> felled;  // since the last picture
   std::vector<int> polesDown;  // every one that lies there now: their wires are down, see wires.h
   int linesVer = 0;
@@ -512,15 +512,36 @@ struct World {
     for (int id = 0; id < n; id++, q++) {
       if (!inWood(q->kind) || q->broken || woodAt(t, q->p) != c) continue;
       const Kit &k = proto[q->kind];
-      const mat4 X = Kit::stand(*q);
+      mat4 X = Kit::stand(*q);
+      const bool mirror = q->kind >= PR_WICKET && q->kind < PR_ENDPOST && q->lean.y;
+      if (mirror) X.m[8] *= -1, X.m[10] *= -1;
+      mat4 normal = X, post = X;
+      if (isFence(q->kind)) {
+        // Keep the posts upright and the light perpendicular to the sloping rails.
+        post.m[0] /= q->size.x;
+        post.m[2] /= q->size.x;
+        post.m[1] = 0;
+        normal.m[0] = post.m[0] / q->size.x;
+        normal.m[2] = post.m[2] / q->size.x;
+        normal.m[1] = 0;
+        normal.m[4] = -X.m[1] * normal.m[0];
+        normal.m[6] = -X.m[1] * normal.m[2];
+      }
       const uint32_t b = (uint32_t)m.v.size();
       own.resize(b + k.mesh.v.size(), (uint32_t)id);
       const bool red = gTown.on && q->kind <= PR_TALL_END && q->kind >= PR_YARD && Kit::redTree({q->p.x, q->p.z});
       const uint8_t own_ = Kit::leafOwn({q->p.x, q->p.z});
       at.push_back({id, (int)b, (int)k.mesh.v.size()});
-      for (Vtx v : k.mesh.v) {
+      const float width = k.yardPostStart ? PROPS[q->kind].r : 0;
+      for (size_t i = 0; i < k.mesh.v.size(); i++) {
+        Vtx v = k.mesh.v[i];
+        if (v.m[0] == M_FENCE) v.uv.x *= q->size.x;
+        if (k.yardPostStart && i >= k.yardPostStart) {
+          v.p.x = (v.p.x + width) / q->size.x - width;
+          v.p.y -= (v.p.x + width) * X.m[1];
+          v.n = xdir(post, v.n);
+        } else v.n = norm(xdir(normal, v.n));
         v.p = xform(X, v.p);
-        v.n = norm(xform(X, v.n) - q->p);
         if (v.m[0] == M_LEAF && v.m[3] < 190) {
           if (gTown.on) v.m[2] = own_;
           if (red) v.m[3] += 13;  // a dark red maple: the shader knows it by this
@@ -544,6 +565,8 @@ struct World {
         i = o.b;
       }
       copy((uint32_t)k.mesh.i.size());
+      if (mirror)
+        for (size_t j = m.i.size() - k.mesh.i.size(); j < m.i.size(); j += 3) std::swap(m.i[j], m.i[j + 1]);
     }
     return cook(m, 32, true, &own);
   }
@@ -584,6 +607,15 @@ struct World {
       o.y0 += q.p.y;
       o.ya += q.p.y;
       o.yb += q.p.y;
+      if (isFence(q.kind)) {
+        o.hx *= q.size.x;
+        if (q.lean.x) {
+          o.t = SOL_WEDGE;
+          o.ya -= q.lean.x;
+          o.yb += q.lean.x;
+          o.y0 -= fabsf(q.lean.x);
+        }
+      }
       if (q.kind == PR_GRILLE) o.hx *= q.size.x, o.R *= std::max(1.f, q.size.x);
       so.push_back(o);
     }
@@ -889,7 +921,7 @@ struct World {
       q.sol0 += t.sol0;
       q.rail0 += t.rail0;
       if (q.kind == PR_GRILLE) t.grilles.push_back(t.prop0 + i);
-      else label(q);
+      else if (q.kind != PR_STOCK) label(q);
     }
     if (!t.grilles.empty()) shutters(t, {1e6f, 0, 0});
     if (const auto b = ads.boardIn.find({t.a, t.b}); t.kind == TK_TOWN && b != ads.boardIn.end())
@@ -1569,7 +1601,7 @@ struct World {
       mat4 X = Kit::stand(q);
       if (q.kind == PR_ENTRY && sol[q.sol0].yb < -500)
         X = X * mTrans({-.617f,0,0}) * mYaw(-PI/2) * mTrans({.617f,0,0});
-      if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {1, 1, 1, -1});
+      if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {q.kind == PR_STOCK ? 1.f + q.tag : 1.f, 1, 1, -1});
       if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
       if (q.tag && hasAd(q.kind)) label(q), adSeen(q.kind, q.tag, X);
       if (q.own >= 0 && (L < 130 || q.kind >= PR_PRICE))

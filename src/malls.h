@@ -29,6 +29,7 @@ struct Mall {
     vec2 at;
     float angle;
     char trade;
+    int print = 0;
   };
   int seed;  // stable decoration seed, independent of the pack
   struct Footprint { float x, z, w, d; };
@@ -134,9 +135,9 @@ struct Mall {
   void hall(std::initializer_list<vec2> points) {
     for (auto i = points.begin() + 1; i != points.end(); i++) halls.push_back({i[-1], *i});
   }
-  void stock(char trade, vec2 a, vec2 b, float step, float angle = 0) {
+  void stock(char trade, vec2 a, vec2 b, float step, float angle = 0, int print = 0) {
     int n = std::max(1, (int)(len(b - a) * scale / step));
-    for (int i = 0; i <= n; i++) racks.push_back({a + (b - a) * ((float)i / n), angle, trade});
+    for (int i = 0; i <= n; i++) racks.push_back({a + (b - a) * ((float)i / n), angle, trade, print ? print + 8 * (i % 5) : 0});
   }
   static int panes(float w) { return std::min(6, std::max(0, (int)((w * .5f - 1.44f) / 1.42f))); }
   static float opening(float w) { return std::min(4.7f, w * .5f - .18f - panes(w) * 1.42f); }
@@ -215,6 +216,11 @@ struct Mall {
     for (auto &s : hours.on(date))
       if (now >= s[0] - before && now < s[1] + after) return true;
     return false;
+  }
+  bool marketRoom(vec3 pt) const {
+    if (seed != 62131) return false;
+    vec3 v = pt - world({331, 394});
+    return dot(v, xdir(X, {1, 0, 0})) > 0 && dot(v, xdir(X, {0, 0, 1})) < 0;
   }
   static const Mall &white();
   static const Mall &west();

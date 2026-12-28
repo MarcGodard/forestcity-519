@@ -187,13 +187,24 @@
     shopName(b, "POPCORN    AND    SWEETS", 0, 0, 3.86f, -1.22f, 11.67f, .74f, 0xfff6ce, .61f);
     for (float x : {-6.f, -2.f, 2.f, 6.f}) {
       b.st = black;
-      b.box({x, 1.31f, .03f}, {.31f, .247f, .066f});
+      b.box({x, 1.18f, .03f}, {.052f, .11f, .059f});
+      b.box({x, 1.35f, .03f}, {.264f, .166f, .047f});
+      b.box({x + .44f, 1.16f, .29f}, {.091f, .083f, .082f});
       b.box({x, 2.83f, -1.42f}, {1.93f, .49f, .09f});
+      b.st = insideMall(0x71cbd3, .13f);
+      b.box({x + .44f, 1.171f, .375f}, {.067f, .039f, .005f});
       shopName(b, "POPCORN AND A POP   8", 0, x, 2.86f, -1.31f, 3.43f, .29f, 0xffe054, .45f);
       b.st = red;
       b.box({x, 2.19f, -3.57f}, {1.23f, .132f, .47f});
-      b.st = insideMall(0xffd04c, .27f);
-      b.box({x, 1.39f, -3.57f}, {1.19f, .31f, .46f});
+      b.st = insideMall(0xf1c372, .065f);
+      b.box({x, 1.21f, -3.57f}, {1.19f, .132f, .46f});
+      for (int j = 0; j < 7; j++)
+        b.ball({x + (j - 3) * .31f, 1.32f, -3.57f}, {.255f, .09f + .029f * (j % 3), .425f}, 7, 4);
+      b.st = insideMall(0x565357);
+      for (float u : {x - .55f, x + .55f}) {
+        b.cyl({u, 1.61f, -3.53f}, {u, 1.84f, -3.53f}, .185f, .255f, 10);
+        b.cyl({u, 1.84f, -3.53f}, {u, 2.08f, -3.53f}, .028f, .028f, 6);
+      }
       for (float u : {x - 1.17f, x, x + 1.17f}) {
         b.st = steel;
         b.box({u, 1.62f, -3.14f}, {.046f, .56f, .066f});
@@ -202,9 +213,9 @@
         float u = x + 1.19f + .147f * j;
         b.st = red;
         b.cyl({u, 1.08f, .28f}, {u, 1.31f, .28f}, .057f, .082f, 8);
-        b.st = white;
+        b.st = insideMall(0xffeed2);
         b.cyl({u, 1.145f, .28f}, {u, 1.231f, .28f}, .067f, .075f, 8);
-        b.st = light;
+        b.st = insideMall(0xffdfa2, .045f);
         b.cyl({u, 1.31f, .28f}, {u, 1.348f, .28f}, .081f, .046f, 8);
       }
     }

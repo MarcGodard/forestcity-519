@@ -1,5 +1,7 @@
 // Part of Kit. M_INDOOR uses the light of the ceiling, out of the weather.
   static Finish insideMall(unsigned c, float glow = 0, float surface = 0) { return S(c, M_INDOOR, .4f, glow, surface); }
+#include "kit_white_market.inc"
+#include "kit_white_home.inc"
 #include "kit_mall_goods.inc"
 #include "kit_mall_service.inc"
   void mallProp(int k) {
@@ -127,39 +129,30 @@
       }
       solidBox({-.76f, 0, -.305f}, {.76f, 1.45f, .305f}, SF_METAL);
     } else {
-      bool full = k == PR_STOCK;
-      m.st = full ? metal : oak;
-      m.box({0, full ? .87f : .32f, 0}, {.87f, full ? .87f : .32f, full ? .09f : .35f});
-      static const unsigned pack[] = {0xc06539,0x394669,0xc3ae7a,0xf1eded,0x435148,0xe6d15c,0x8c3834,0x949799};
-      for (int j = 0; j < (full ? 5 : 1); j++) {
-        float y = full ? .12f + j * .326f : .66f;
-        m.st = white;
-        m.box({0, y, 0}, {.885f, .025f, .38f});
-        for (int i = 0; i < 9; i++) {
-          float h = full ? .085f + .019f * ((i + j) % 3) : .047f;
-          m.st = insideMall(pack[(i / 2 + 3 * j) % 8], 0, .06f);
-          m.box({(i - 4) * .19f, y + .03f + h, 0}, {.088f, h, full ? .32f : .17f}, 4);
+      if (k == PR_STOCK) return mallCartons(m);
+      m.st = oak;
+      m.box({0, .32f, 0}, {.87f, .32f, .35f});
+      m.st = white;
+      m.box({0, .66f, 0}, {.885f, .025f, .38f});
+      for (int i = -3; i <= 3; i++) {
+        float x = i * .215f;
+        m.st = insideMall(i % 2 ? 0x943b44 : 0x453953);
+        m.box({x, .733f, 0}, {.089f, .048f, .17f}, 4);
+        m.st = insideMall(0x262533);
+        m.box({x, .817f, 0}, {.081f, .037f, .126f});
+        m.st = insideMall(i % 2 ? 0xffd46c : 0xdfe5f1, .16f);
+        for (int j = 0; j < 12; j++) {
+          float a = j * TAU / 12;
+          m.ball({x + .054f * cosf(a), .864f, .07f * sinf(a)}, {.011f, .012f, .015f}, 4, 3);
         }
       }
-      if (!full) {
-        for (int i = -3; i <= 3; i++) {
-          float x = i * .215f;
-          m.st = insideMall(0x262533);
-          m.box({x, .817f, 0}, {.081f, .037f, .126f});
-          m.st = insideMall(i % 2 ? 0xffd46c : 0xdfe5f1, .16f);
-          for (int j = 0; j < 12; j++) {
-            float a = j * TAU / 12;
-            m.ball({x + .054f * cosf(a), .864f, .07f * sinf(a)}, {.011f, .012f, .015f}, 4, 3);
-          }
-        }
-        MB top(&glass);
-        top.st = S(0xc1d3dd, M_PANE, .1f, 0, .91f);
-        top.quad({-.89f, .96f, .36f}, {.89f, .96f, .36f}, {.89f, .96f, -.36f}, {-.89f, .96f, -.36f});
-        m.st = insideMall(0xd0ba8d, .12f);
-        for (float z : {-.35f, .35f}) m.box({0, .96f, z}, {.89f, .014f, .015f});
-        for (float s : {-1.f, 1.f}) m.box({s * .86f, .8f, 0}, {.02f, .16f, .36f});
-      }
-      solidBox({-.88f, 0, -.38f}, {.88f, full ? 1.76f : .98f, .38f}, SF_WOOD);
+      MB top(&glass);
+      top.st = S(0xc1d3dd, M_PANE, .1f, 0, .91f);
+      top.quad({-.89f, .96f, .36f}, {.89f, .96f, .36f}, {.89f, .96f, -.36f}, {-.89f, .96f, -.36f});
+      m.st = insideMall(0xd0ba8d, .12f);
+      for (float z : {-.35f, .35f}) m.box({0, .96f, z}, {.89f, .014f, .015f});
+      for (float s : {-1.f, 1.f}) m.box({s * .86f, .8f, 0}, {.02f, .16f, .36f});
+      solidBox({-.88f, 0, -.38f}, {.88f, .98f, .38f}, SF_WOOD);
     }
   }
   void mallGrille(const MB &m, float x, float w, int hours) {
@@ -221,17 +214,31 @@
       }
     }
   }
+#include "kit_mall_menu.inc"
   void mallKitchen(MB m, const Fascia &f, float w, float a, const Mall::Menu &menu) {
     const Finish steel = insideMall(0x969896), ivory = insideMall(0xfff2d3), dark = insideMall(0x222325);
     float x = a + (w - a) * .5f;
     m.st = insideMall(f.bg);
     m.box({x - .1f, .45f, .009f}, {(w - a) * .5f - .17f, .32f, .02f});
+    if (menu.kind == Mall::WOK || menu.kind == Mall::CAFE) {
+      m.st = insideMall(menu.kind == Mall::CAFE ? 0x573d2f : 0x46362c, 0, 1);
+      for (float u = a + .12f; u < w - .30f; u += .154f)
+        m.box({u, .45f, .034f}, {.059f, .34f, .011f}, 28);
+    } else if (menu.kind == Mall::CHICKEN || menu.kind == Mall::BURGERS || menu.kind == Mall::SUBS) {
+      m.st = insideMall(menu.colour);
+      for (int j = 0; j < 4; j++)
+        m.box({x - .1f, .235f + j * .145f, .031f}, {(w - a) * .5f - .21f, .065f, .003f}, 31);
+    }
     m.st = insideMall(f.trim, .15f);
     m.box({x - .1f, .88f, .03f}, {(w - a) * .5f - .16f, .024f, .027f});
     m.st = steel;
     m.box({w * .5f, .5f, -2.79f}, {w * .41f, .5f, .35f});
     hold(m, {w * .09f, 0, -3.1f}, {w * .91f, 1, -2.46f}, SF_METAL);
     m.box({w * .5f, 2.88f, -2.82f}, {w * .48f, .14f, .23f});
+    for (float u : {.17f, .83f}) m.box({w * u, 3.516f, -2.82f}, {.029f, .501f, .029f}, 12);
+    m.st = insideMall(menu.kind == Mall::CAFE ? 0x72442e : 0x777976);
+    m.box({w * .58f, 1.34f, -3.028f}, {w * .235f, .344f, .025f}, 12);
+    for (float u : {.361f, .799f}) m.box({w * u, 1.34f, -2.686f}, {.017f, .344f, .025f}, 12);
     m.st = insideMall(0xfff8eb, .67f);
     m.box({w * .5f, 2.74f, -2.58f}, {w * .425f, .031f, .04f});
     for (float z : {-2.41f, -.24f}) {
@@ -244,11 +251,31 @@
           m.box({t - .177f + .118f * i, 1.46f, z + .092f}, {.047f, .067f, .016f});
         }
       } else {
-        m.st = insideMall(0x64acd6, .24f);
-        m.box({t, 1.31f, z + .081f}, {.19f, .11f, .006f});
+        m.st = insideMall(0x26414e, .07f);
+        m.box({t, 1.31f, z + .081f}, {.209f, .129f, .006f});
+        m.st = insideMall(0xafdfe4, .22f);
+        for (int i = 0; i < 3; i++) {
+          m.box({t - .071f, 1.386f - i * .041f, z + .091f}, {.102f - i * .014f, .007f, .003f}, 31);
+          m.box({t + .116f, 1.386f - i * .041f, z + .091f}, {.038f, .007f, .003f}, 31);
+        }
+        m.st = insideMall(0x72c8aa, .17f);
+        m.box({t, 1.232f, z + .092f}, {.185f, .02f, .004f}, 31);
       }
     }
-    for (int i = 0; i < 3; i++) {
+    bool drinks = menu.kind == Mall::CAFE;
+    if (drinks || menu.kind == Mall::CANDY || menu.kind == Mall::SCOOPS || menu.kind == Mall::WOK) {
+      float u = w - .63f;
+      m.st = dark;
+      m.box({u, 1.135f, -.29f}, {.155f, .084f, .125f});
+      m.st = ivory;
+      m.box({u, 1.233f, -.29f}, {.086f, .024f, .103f});
+      for (int j = 0; j < 7; j++) {
+        float x0 = u - .22f + j * .013f;
+        m.cyl({x0, 1.16f, -.26f}, {x0 - .031f + j * .009f, 1.39f - .021f * (j % 3), -.26f}, .005f, .005f, 4);
+      }
+      m.st = insideMall(menu.colour);
+      m.cyl({u - .18f, 1.05f, -.26f}, {u - .18f, 1.23f, -.26f}, .057f, .063f, 7);
+    } else for (int i = 0; i < 3; i++) {
       m.st = i == 0 ? ivory : insideMall(i == 1 ? 0x9b3027 : 0xce9541);
       float u = w - .47f - i * .135f;
       m.cyl({u, 1.054f, -.2f}, {u, 1.228f, -.2f}, .052f, .048f, 7);
@@ -271,6 +298,34 @@
     for (int j = 0; j < 7; j++) {
       m.st = ivory;
       m.cyl({1.26f, 1.02f + j * .06f, -2.59f}, {1.26f, 1.11f + j * .06f, -2.59f}, .053f, .074f, 8);
+    }
+    if (drinks) {
+      float u = w * .58f;
+      m.st = dark;
+      m.box({u, 1.343f, -2.8f}, {.62f, .194f, .21f});
+      for (float s : {-.38f, 0.f, .38f}) {
+        m.st = steel;
+        m.cyl({u + s, 1.44f, -2.467f}, {u + s, 1.58f, -2.467f}, .054f, .06f, 6);
+        m.st = dark;
+        m.box({u + s + .077f, 1.469f, -2.433f}, {.087f, .018f, .018f});
+        m.st = ivory;
+        m.cyl({u + s, 1.22f, -2.55f}, {u + s, 1.33f, -2.55f}, .049f, .066f, 7);
+      }
+      for (float s : {-.26f, .24f}) {
+        m.st = insideMall(s < 0 ? 0x583f35 : 0x392920);
+        m.cyl({u + s, 1.67f, -2.78f}, {u + s, 1.817f, -2.78f}, .066f, .13f, 8);
+        m.st = dark;
+        m.box({u + s, 1.822f, -2.78f}, {.14f, .016f, .14f});
+      }
+    } else {
+      // Orders clipped along the pass.
+      for (int i = 0; i < 4; i++) {
+        float u = w * .427f + i * .117f;
+        m.st = ivory;
+        m.box({u, 1.516f, -2.428f}, {.046f, .083f + .014f * (i % 3), .004f});
+        m.st = dark;
+        m.box({u, 1.61f, -2.415f}, {.014f, .025f, .008f});
+      }
     }
     if (menu.kind == Mall::DOGS) {
       m.st = steel;
@@ -400,6 +455,7 @@
     shopName(m, f.name, f.font, c, .59f, z + .43f, 1.89f, .22f, f.fg, .083f);
   }
 #include "kit_mall_special.inc"
+#include "kit_white_sport.inc"
   void mallBay(const Mall &p, const Mall::Bay &q) {
     MB m = mb();
     m.X = p.along(q.a, q.b);
@@ -435,6 +491,10 @@
     hold(m, {0, 3, -.18f}, {w, p.roof, .05f}, SF_BRICK);
     m.st = insideMall(0xecebe7, .035f, .4f);
     m.bbox({0, 4.01f, -1.8f}, {w, 4.27f, .62f}, 8);
+    if (k == 's' && !d && p.seed == 62131) {
+      if (q.store.display) return whiteSportGlass(m, f, w, yaw, fabsf(q.a.y - 239) < .1f);
+      return whiteSport(p, m, q, f, c);
+    }
     if (d > 1.8f) {
       float a = dot(l, u) * p.scale, b = w + dot(r, u) * p.scale;
       int look = k == 'a' ? 2 : k == 'b' ? 0 : k == 's' ? 1 : food ? 3 : k == 'e' || k == 'x' ? 2 : k == 'j' ? 1 : f.font;
@@ -561,19 +621,7 @@
           m.box({c + s * .17f, 1.27f, -3.68f}, {.027f, .34f, .059f});
         }
       }
-      const char *menu[] = {k == 'y' ? "TREATS" : "SPECIALS", k == 'y' ? "TO GO" : "COMBOS", "DRINKS"};
-      const char *items[] = {meal.main, meal.side, k == 'y' ? (meal.kind == Mall::DOGS ? "COMBO   8" : meal.kind == Mall::CANDY ? "BAG   8" : meal.kind == Mall::SCOOPS ? "DOUBLE   8" : "DUO   8") : "MEAL   12",
-                             meal.kind == Mall::DOGS ? "ROLL   3" : k == 'y' ? "BOX   15" : "SIDES   4", "TEA   2", k == 'y' ? "COCOA   5" : "POP   3"};
-      for (int j = 0; j < 3; j++) {
-        float x = c * (.4f + .6f * j), h = w * .14f;
-        bool bright = (meal.kind + j) % 3 == 1;
-        m.st = bright ? insideMall(0xfff2d9, .055f) : dark;
-        m.box({x, 2.28f, -2.8f}, {h, .42f, .073f});
-        m.st = insideMall(meal.colour, .12f);
-        m.box({x, 2.515f, -2.72f}, {h, .16f, .007f});
-        shopName(m, menu[j], 0, x, 2.48f, -2.71f, 1.63f * h, .18f, 0xffe0ab, .26f);
-        for (int t = 0; t < 2; t++) shopName(m, items[j * 2 + t], 0, x, 2.25f - t * .169f, -2.713f, 1.56f * h, .116f, bright ? 0x29211e : 0xfff2dc, .19f);
-      }
+      mallMenu(m, p, q, w, meal);
       return;
     }
     // Full panes either side of a clear opening. Each is one breakable fixture.
@@ -698,12 +746,78 @@
 #include "kit_mall_gallery.inc"
 #include "kit_mason.inc"
 #include "kit_mall_roof.inc"
+  // The square over the north junction, from the mall and Tourism London galleries.
+  void whiteWave(const Mall &p) {
+    MB m = mb();
+    m.X = mAt(p.at(p.square), p.yaw);
+    const Finish pale = insideMall(0xefeeea, .06f), zinc = insideMall(0xb8b6b9, .046f),
+                 shell = insideMall(0x302e31), oak = insideMall(0xad8b72, 0, 1);
+    m.st = insideMall(0xbead9b, 0, .23f);
+    m.box({0, .009f, 0}, {5.31f, .001f, 5.32f}, 55);
+    m.st = pale;
+    m.cyl({0, 0, 0}, {0, 7.21f, 0}, .284f, .284f, 18);
+    solid(SOL_CYL, p.at(p.square), {.67f, 0, .67f}, 0, m.X.m[13], 7, 7, SF_CONCRETE);
+    m.box({0, 7.21f, 0}, {2.58f, .14f, 2.55f});
+    m.cyl({0, 7.32f, 0}, {0, 9.96f, 0}, .25f, .25f);
+    m.st = shell;
+    m.cyl({0, .01f, 0}, {0, 1, 0}, .54f, .54f, 28);
+    m.st = oak;
+    for (int i = 0; i < 38; i++) {
+      float a = TAU * i / 38;
+      m.cyl({.55f * cosf(a), .016f, .55f * sinf(a)}, {.55f * cosf(a), 1, .55f * sinf(a)}, .03f, .03f, 5, false);
+    }
+    m.cyl({0, 1, 0}, {0, 1.055f, 0}, .813f, .813f, 28);
+    for (int k = 0; k < 2; k++) {
+      m.X = mAt(p.at(p.square), p.yaw + k * PI / 2);
+      m.st = insideMall(0xfffaf3, .67f);
+      for (float x : {-1.93f, 1.93f}) m.box({x, 7.063f, 0}, {.04f, .013f, 1.48f});
+      // Both sets of ribbons follow the same surface at the crossings.
+      m.st = zinc;
+      for (int i = -5; i <= 5; i++) {
+        float z = i * .775f;
+        m.box({0, 6.872f - .077f * k, z}, {4.18f, .036f, .031f});
+        auto wave = [&](float x) { return vec3{x, 5.34f - .51f * (cosf(x * .808f) + cosf(z * .808f)), z}; };
+        for (int j = -5; j < 5; j++) strut(m, wave(j * .775f), wave((j + 1) * .775f), .028f, .338f);
+        for (float x : {-3.875f, 3.875f}) strut(m, wave(x), {x, 6.89f, z}, .014f, .014f);
+      }
+    }
+    for (int i = 0; i < 4; i++) {
+      m.X = mAt(p.at(p.square), p.yaw + i * PI * .5f);
+      for (int j = -1; j <= 1; j++) {
+        float x = .59f * j, y = 3.22f + .076f * j;
+        m.st = shell;
+        m.cyl({x, y, 3.88f}, {x, 6.87f, 3.88f}, .008f, .008f, 4, false);
+        m.cyl({x, y, 3.88f}, {x, y + .473f, 3.88f}, .166f, .166f, 10);
+        m.st = insideMall(0xffb467, .69f);
+        m.cyl({x, y - .014f, 3.88f}, {x, y, 3.88f}, .143f, .143f, 10);
+      }
+      m.st = shell;
+      for (float x : {-1.55f, 1.55f}) m.box({x, .11f, 3.93f}, {.078f, .11f, .241f});
+      m.st = oak;
+      m.box({0, .32f, 3.93f}, {1.95f, .16f, .35f});
+      hold(m, {-1.95f, 0, 3.58f}, {1.95f, .48f, 4.28f}, SF_WOOD);
+      if (i % 2) {
+        mallPlants(m, 0, 4.63f, 1.89f);
+      } else {
+        for (float x : {-1.92f, 0.f, 1.92f}) m.box({x, .471f, 4.28f}, {.03f, .441f, .04f});
+        for (int j = 0; j < 5; j++) m.box({0, .542f + j * .085f, 4.28f}, {1.95f, .029f, .03f});
+        hold(m, {-1.95f, 0, 4.23f}, {1.95f, .92f, 4.32f}, SF_WOOD);
+      }
+    }
+  }
+
   void mallHall(const Mall &p) {
     MB m = mb();
     Finish white = insideMall(0xf5f2eb, .04f), wood = insideMall(0xbc8656, 0, 1), lamp = insideMall(0xfff3ca, .72f);
     for (auto &line : p.halls) {
       m.X = p.along(line.a, line.b);
       float w = len(line.b - line.a) * p.scale;
+      // The three gallery soffits end at the open square.
+      if (len(line.a - p.square) < 2) {
+        m.X = m.X * mTrans({7.14f, 0, 0});
+        w -= 7.14f;
+      }
+      if (len(line.b - p.square) < 2) w -= 6.62f;
       for (float s : {-1.f, 1.f}) {
         m.st = insideMall(0xa69b8e, 0, .2f);
         m.box({w * .5f, .004f, s * 2.27f}, {w * .5f, .003f, .245f}, 55);
@@ -715,6 +829,25 @@
       }
     }
     m.X = mAt(p.at(p.court), p.yaw);
+    // Oval inlay below the vaulted roof at White Oaks.
+    for (int j = 0; j < 64; j++) {
+      auto edge = [](int i, float r) {
+        return vec3{14.1f * r * cosf(i * PI / 32), .011f, 6.53f * r * sinf(i * PI / 32)};
+      };
+      vec3 a = edge(j, 1), b = edge(j + 1, 1), c = edge(j + 1, .988f), d = edge(j, .988f);
+      m.st = insideMall(0xb7aa90, 0, .2f);
+      m.quad(d, c, b, a);
+      m.st = insideMall(0x9b9b8f, 0, .2f);
+      m.quad({0, .011f, 0}, c, d, d);
+    }
+    // Stone walk on either side, below the two runs of air returns.
+    for (float s : {-1.f, 1.f}) {
+      m.st = insideMall(0x918275, 0, .2f);
+      m.box({0, .009f, 8.14f * s}, {12.3f, .001f, 1.14f}, 55);
+      m.st = insideMall(0x52493f);
+      for (float z : {9.41f, 9.49f, 9.57f})
+        for (int j = -2; j <= 2; j++) m.box({j * 5.3f, 5.35f, z * s}, {2.54f, .01f, .023f}, 59);
+    }
     // Keep both ends and the middle aisle clear.
     for (float x : {-9.3f, -6.9f, -4.5f, -2.1f, 2.1f, 4.5f, 6.9f, 9.3f})
       for (float z : {-4.35f, -1.85f, 1.85f, 4.35f}) prop(PR_DINING, xform(m.X, {x, 0, z}), p.yaw);
@@ -734,7 +867,9 @@
       }
       for (float x : {-7.95f, -2.65f, 2.65f, 7.95f}) {
         float t = z + copysignf(1.86f, z);
-        m.st = wood;
+        m.st = insideMall(0xffda90, .39f);
+        m.box({x, 5.28f, t}, {2.22f, .085f, 1.44f}, 8);
+        m.st = insideMall(0x956844, 0, 1);
         m.box({x, 5.12f, t}, {2.15f, .09f, 1.37f});
         m.st = insideMall(0x52392b);
         for (int j = -4; j <= 4; j++) m.box({x + j * .454f, 5.025f, t}, {.006f, .005f, 1.37f}, 8);
@@ -747,8 +882,15 @@
     for (float s : {-1.f, 1.f}) {
       m.st = wood;
       m.box({6.3f * s, .63f, 3.1f}, {3.85f, .63f, .12f});
-      m.st = insideMall(0x435978);
-      m.box({6.3f * s, .88f, 3.1f}, {3.85f, .24f, .235f});
+      m.st = insideMall(0x493728);
+      m.box({6.3f * s, .069f, 3.1f}, {3.856f, .066f, .131f});
+      for (int j = -1; j <= 1; j++) {
+        float x = 6.3f * s + j * 2.54f;
+        m.st = insideMall(0x526072);
+        m.roundBox({x, .88f, 3.1f}, {1.26f, .24f, .207f}, .046f);
+        m.st = insideMall(0x523b29);
+        m.box({x, 1.258f, 3.1f}, {1.271f, .022f, .146f});
+      }
       hold(m, {6.3f * s - 3.85f, 0, 2.9f}, {6.3f * s + 3.85f, 1.29f, 3.3f}, SF_WOOD);
     }
     m.X = mAt(p.at(p.desk), p.yaw + PI * .25f);
@@ -770,34 +912,7 @@
     mallHiring(m, {-1.55f, 1.414f, 1.11f}, "SECURITY", "APPLY HERE");
     m.st = insideMall(0x25232a);
     m.box({.63f, 1.33f, .94f}, {.32f, .22f, .036f});
-    m.X = mAt(p.at(p.square), p.yaw);
-    m.st = white;
-    m.cyl({0, 0, 0}, {0, 6.6f, 0}, .29f, .29f);
-    solid(SOL_CYL, p.at(p.square), {.38f, 0, .38f}, 0, m.X.m[13], 7, 7, SF_CONCRETE);
-    m.st = wood;
-    m.cyl({0, 0, 0}, {0, 1.02f, 0}, .61f, .61f, 20);
-    for (int i = -4; i <= 4; i++) {
-      m.st = white;
-      float z = i * .6f;
-      for (int j = -6; j < 6; j++) {
-        auto at = [&](float x) { return vec3{x, 5.65f - 1.04f * cosf(x * .75f) + z * .07f, z}; };
-        strut(m, at(j * .72f), at((j + 1) * .72f), .055f, .29f);
-      }
-      m.st = insideMall(0x272831);
-      for (float x : {-3.65f, 3.65f}) {
-        m.cyl({x, 3.27f, z}, {x, 6.76f, z}, .008f, .008f, 4);
-        m.cyl({x, 3.19f, z}, {x, 3.61f, z}, .15f, .15f, 8);
-      }
-    }
-    for (int i = 0; i < 4; i++) {
-      m.X = mAt(p.at(p.square), p.yaw + i * PI * .5f);
-      m.st = insideMall(0x2b2827);
-      m.box({0, .1f, 3.93f}, {1.72f, .1f, .23f});
-      m.st = wood;
-      m.box({0, .32f, 3.93f}, {1.95f, .16f, .35f});
-      if (i % 2) mallPlants(m, 0, 4.68f, 1.84f);
-      hold(m, {-1.95f, 0, 3.58f}, {1.95f, .48f, 4.28f}, SF_WOOD);
-    }
+    whiteWave(p);
     if (p.seed == 62131) {
       m.X = mAt(p.at({517, 589}), p.yaw);
       mallPlants(m, 0, 2.44f, 3.35f);
@@ -929,22 +1044,22 @@
     if (p.seed == 37261) citiHall(p);
     if (p.seed == 62131) {
       mallHall(p);
-      whiteAnchors(p);
-      mallPoster(p, {46, 370}, {88, 370}, 1);
+      whiteMarket(p);
+      whiteFurniture(p);
+      mallPoster(p, {46, 370}, {86, 370}, 1);
       mallPoster(p, {690, 682}, {665, 651}, 2);
       mallPoster(p, {727, 682}, {690, 682}, 1);
       mallAmenity(p, {64, 389}, PI / 2, 2);
       mallAmenity(p, {52, 373}, 0, 0);
       mallAmenity(p, {701, 677}, PI, 2);
-      mallPoster(p, {98, 358}, {155, 301}, 0);
+      mallPoster(p, {98, 358}, {129, 327}, 0);
       mallPoster(p, {551, 436}, {478, 436}, 3);
       mallPoster(p, {466, 605}, {416, 605}, 2);
       mallPoster(p, {520, 605}, {475, 605}, 1);
       mallPoster(p, {357, 433}, {357, 489}, 2);
-      mallPoster(p, {155, 285}, {168, 270}, 0);
     }
     for (size_t i = signs; i < mesh.v.size(); i++)
       if (mesh.v[i].m[0] == M_SIGN) mesh.v[i].m[3] = 61;  // shop letters go dark when the grille closes
     if (p.seed == 62131) whiteService(p);
-    for (auto &q : p.racks) prop(mallGoods(q.trade, (int)(q.at.x + q.at.y)), p.at(q.at), p.yaw + q.angle * PI / 180);
+    for (auto &q : p.racks) prop(mallGoods(q.trade, (int)(q.at.x + q.at.y)), p.at(q.at), p.yaw + q.angle * PI / 180, q.print);
   }

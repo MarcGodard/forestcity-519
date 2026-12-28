@@ -405,7 +405,8 @@ struct Game {
     estate.write(cur);
     if (highScore.on) highScore.write(cur);
     tale::oak::tick(cur);
-    if (mode == PLAY && handset.lift > 0 && !missions.talking() && !gHose.held && !player.deckOut &&
+    if (shopping.order && !estate.idle.kind && !highScore.on && !handset.lift) shopping.carry(cur);
+    if (mode == PLAY && handset.lift > 0 && !(cur.flags & SNF_TRAY) && !missions.talking() && !gHose.held && !player.deckOut &&
         (cur.mode != PM_FOOT || player.act == Player::A_MOVE) && (cur.mode != PM_BOARD || sk8.st == SK_GROUND))
       HandsetWorld::pose(cur, handset.lift, handset.fold);
     cars.write(cur);
@@ -508,6 +509,7 @@ struct Game {
     for (auto &q : lots.held) q.gone = false;
     shopping.restT = shopping.signT = 0, shopping.teller.clear();
     shopping.visitT = 0, shopping.parcels = 0;
+    shopping.order = nullptr;
     for (float &t : karma.restT) t = 0;
     burgle.drop();
     army = Army(), police.back = false;

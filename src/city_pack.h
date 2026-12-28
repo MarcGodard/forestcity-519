@@ -188,6 +188,7 @@ struct TownTile {
   };
   std::vector<Tree> tree;
   struct Fence {
+    enum { STYLE = 15, WICKET = 16, DOUBLE = 32, OPEN = 64 };
     vec2 a, b;
     uint8_t kind;
   };

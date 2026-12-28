@@ -46,6 +46,9 @@ struct Shopping {
   float restT = 0, signT = 0;  // signT: he reads the hours on the door
   double visitT = 0;
   int parcels = 0;
+  const Mall::Counter *order = nullptr;
+  int orderSite = 0;
+  float orderT = 0;
   uint32_t sign = 0;           // which one
   Rng luck{(uint32_t)time(nullptr)};
   std::string teller;  // the bank whose door he has just gone through, see Game::menu
@@ -137,7 +140,8 @@ struct Shopping {
     gKeys.act = false;
     restT = .6f;
     snd.play(SX_CATCH, .6f, 0, 1.3f);
-    gDash.say(what, line, col, 2.5f);
+    if (what) gDash.say(what, line, col, 2.5f);
+    else gDash.hint(line, 3);
   }
   void handed(int k) {  // a new piece of gear, from wherever
     const std::string where = gear.give(k);
@@ -166,7 +170,15 @@ struct Shopping {
     }
     return true;
   }
+  void carry(Snap &s) const {
+    if (gHose.held || missions.cur >= 0 || hero.mode != PM_FOOT || s.item || player.deckOut ||
+        player.act != Player::A_MOVE || player.aiming || player.stow < .9f || hero.heat > 0) return;
+    const MallPaths *a = W.mallAt(hero.p);
+    if (a && a->mall->seed == orderSite) MallTray::carry(s, player.look.scale, MallTray::order(order->dish));
+  }
   void step(float dt) {
+    if (order && ((orderT -= dt) <= 0 || hero.dead || hero.busted || hero.hp <= 0 || hero.heat > 0 || hero.mode != PM_FOOT))
+      order = nullptr;
     if (!gTown.on || hero.hp <= 0 || denAt(hero.p)) return;  // behind its door already
     restT = std::max(0.f, restT - dt);
     if (counter()) return;
@@ -208,7 +220,11 @@ struct Shopping {
     }
     const auto offer = [&](const std::string &what, long price, bool need = true, const char *not_ = "", const std::string &more = "") {
       if (price > 0) price = std::max(1L, price * (100 - storyOff(at->p)) / 100);
-      if (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")) gDash.hint(need ? "E: " + what + ", $" + commas(price) + more + "  (" + label + ")" : label + ": " + not_, .2f);
+      if (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")) {
+        std::string tip = need ? "E: " + what + ", $" + commas(price) + more + "  (" + label + ")" : label + ": " + not_;
+        if (at->counter && at->counter->dish) gDash.own(tip);  // the till before a chair beside it
+        else gDash.hint(tip, .2f);
+      }
       return need && gKeys.act && places.spend(price);
     };
     const auto back = [&](bool changed) {  // his own again, for nothing
@@ -220,10 +236,16 @@ struct Shopping {
     const bool hurt = hero.hp < .99f;
     if (at->counter && at->counter->dish) {
       bool snack = at->sells == 'c';
+      if (hero.heat > 0) return;
       if (offer(at->counter->dish, snack ? 8 : 12)) {
         heal(snack ? .25f : .6f);
         hero.stamina = 1;
-        sold("THAT HIT THE SPOT", name);
+        order = at->counter;
+        orderSite = at->mall->seed;
+        orderT = 120;
+        player.onBack = true;
+        sold(nullptr, order->hours == Mall::CINEMA ? "Take your popcorn into the film." :
+                      "Your order is ready. Find an empty seat to eat here.");
       }
       return;
     }

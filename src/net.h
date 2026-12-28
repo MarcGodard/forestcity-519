@@ -1087,7 +1087,8 @@ struct Net {
       if (o.inside && noCabin(o.veh.kind)) continue;
       drawPerson(b, o.sk, g.plain ? wintered(g.look, g.shorn) : g.look, lodFor(L));
       if (!o.inside && L < 90) player.drawItem(o.sk, o.item, o.aim);
-      if (L < 25 && (o.flags & SNF_EMBER)) Fx::Tip(o.sk).draw(b);
+      if (L < 25 && (o.flags & SNF_TRAY)) MallTray::draw(b, o.sk, o.yaw, o.flags);
+      else if (L < 25 && (o.flags & SNF_EMBER)) Fx::Tip(o.sk).draw(b);
       else if (!o.item && L < 25) HandsetWorld::guest(b, o.sk, o.mode == PM_CAR);
       if (o.inside && VEH[o.veh.kind].cls != VC_CAR && o.veh.kind != VK_BMX) drawHelmet(o.sk, o.veh.col, L > 14);
     }
@@ -1159,3 +1160,12 @@ struct Net {
   void type(const std::string &ref = "") { typing = true, typed.clear(), to = ref; }
 };
 static Net net;
+
+static bool guestSeated(vec3 seat) {
+  if (!net.on()) return false;
+  for (auto &q : net.guest) {
+    const auto &g = q.second;
+    if (g.here && g.now.mode == PM_FOOT && len(g.now.sk.j[J_PELVIS] - seat) < .36f) return true;
+  }
+  return false;
+}

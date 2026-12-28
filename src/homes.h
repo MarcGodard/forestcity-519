@@ -456,14 +456,21 @@ struct Homes {
     if (watching()) {
       k.hid = 0;
       k.j[J_LOOK] = k.j[J_HEAD] + norm(idle.cam - k.j[J_HEAD]) * len(k.j[J_LOOK] - k.j[J_HEAD]);
+    }
+    if (dining() || watching()) {
       s.heading = n.yaw;
       s.aim = {};
+      if (course && idle.t < 19.2f) {
+        MallTray::pose(k, idle.p, idle.way, idle.t, player.look.scale, course, watching());
+        s.flags |= course << 12;
+      }
     }
     s.sk = k;
     s.flags &= ~SNF_BOARD, s.item = 0;
   }
   void film(View &v) const {
     if (!idle.kind) return;
+    if (dining()) return tableView(v);
     if (watching()) return screenView(v);
     if (idle.kind == 4) {
       v.eye = idle.cam;
@@ -475,7 +482,7 @@ struct Homes {
   }
   void step(float dt) {
     sideEntry();
-    if (!cinemaSeat(dt) && !restHere(dt)) homeRest(dt);
+    if (!cinemaSeat(dt) && !tableSeat(dt) && !restHere(dt)) homeRest(dt);
     old.erase(std::remove_if(old.begin(), old.end(), [](vec3 m) { return len(flat(hero.p - m)) > VEIL + 10; }), old.end());
     if (back > 0) places.pay(back, "Your old house is off the map. Your down payment came back."), back = 0;
     if (astray) gDash.say("YOUR HOUSE IS GONE", "It is not on the new map. You are back in the first flat.", SALE, 6), astray = false;

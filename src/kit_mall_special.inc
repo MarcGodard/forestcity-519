@@ -65,7 +65,7 @@
     mallKitchen(grill, f, 4.64f, 1.26f, Mall::menu(q.store));
   }
 
-  void mallSports(MB m, float w) {
+  void mallSports(MB m, float w, bool signs = true) {
     float c = w * .5f;
     Finish dark = insideMall(0x30343b), steel = insideMall(0x8c8b84);
     const unsigned team[] = {0xf5bc36, 0xb4292a, 0x137e89, 0xf1eada};
@@ -93,6 +93,7 @@
           for (float y : {.69f, 1.16f}) m.box({u, y, -2.97f}, {.095f, .053f, .074f});
         }
       }
+      if (!signs) continue;
       for (int j = 0; j < 3; j++) {
         float a = c + i * 6.2f, z = -3.1f - 11.f * j;
         m.st = dark;

@@ -1689,6 +1689,7 @@ static void pigeon(MB &b, const BirdS &q, int i, bool fine) {
 
 static void lawHit(int i, vec3 at, vec3 dv, float dmg);  // an officer or gangster is struck: see the police module
 static void lawShot(int i);
+static bool guestSeated(vec3 seat);  // net.h
 struct Life {
   enum Mode {
     M_WALK,

@@ -3,6 +3,7 @@
     vec2 u = norm(q.b - q.a), v{u.y, -u.x};
     vec2 l = (q.left - q.a) * scale, r = (q.right - q.b) * scale;
     float d = std::min(dot(l, v), dot(r, v)), c = len(q.b - q.a) * scale / 2;
+    if (!d && q.store.trade == 'S') return 6;
     float z = std::min(6.f, d - ((q.store.trade | 32) == 'b' ? 3.41f : 1.78f));
     if (z > 2 && c + z * dot(r, u) / d > 1.5f && c - z * dot(l, u) / d > 1.5f) return z;
     return 0;

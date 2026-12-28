@@ -286,8 +286,13 @@ enum PropKind {
   PR_LEDGE,   // a stretch of a low wall, drawn with its tile and broken by what is heavy, see Kit::townLedges
   PR_DISPLAY, PR_RACK, PR_DENIM, PR_STOCK, PR_SHOWCASE, PR_LOUNGE, PR_DINING, PR_KIOSK, PR_SHOES, PR_BOOKS, PR_CARE, PR_PHONES, PR_FOLDED, PR_KITCHEN, PR_CAFE, PR_GRILLE,
   PR_ENTRY, PR_SHEER,
+  PR_VINYL, PR_IRON, PR_PICKET, PR_SLATS,
+  PR_WICKET, PR_WIDE = PR_WICKET + 9, PR_ENDPOST = PR_WIDE + 9, PR_LASTPOST = PR_ENDPOST + 8,
   PR_COUNT
 };
+static inline bool isFence(int k) {
+  return (k >= PR_FENCE && k <= PR_FENCE_END) || k == PR_FENCE3 || (k >= PR_VINYL && k <= PR_LASTPOST);
+}
 static inline bool isPole(int k) { return k == PR_POLE || k == PR_POLELAMP || (k >= PR_POLE_NEW && k <= PR_POLELAMP_MAIN); }
 static inline bool isSignal(int k) { return k == PR_SIGNAL || k == PR_SIGNAL_B || k == PR_SIGPOLE; }
 static inline bool isPoleLamp(int k) { return k == PR_POLELAMP || k == PR_POLELAMP_NEW || k == PR_POLELAMP_MAIN; }
@@ -303,8 +308,8 @@ struct Prop {
   uint32_t tag = 0;  // what is written on this one, see Kit::tagged(); it falls with it
   int ledge = -1;    // PR_LEDGE: its place in Kit::ledges
   int own = -1;      // mesh of that, in World::own
-  vec2 size{1, 1};   // trees: stretched so much across and up, see Kit::stand()
-  vec2 lean{0, 0};   // and how far the top hangs over, a metre up: those on the bank of a creek reach for the light over the water
+  vec2 size{1, 1};   // fences stretch along x, trees across and up, see Kit::stand()
+  vec2 lean{0, 0};   // tree lean per metre up, or rise to the right end of a fence in x, paired leaf in y
   bool down() const { return broken && gTime >= brokenAt; }  // in the picture: a replay shows it standing until it is hit
 };
 struct PropDef {
@@ -349,7 +354,11 @@ static constexpr PropDef PROPS[] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"SIGNA
                                         {"DISPLAY CASE", 62, .84f, 1, true}, {"SOFA", 56, .95f, .85f, true}, {"TABLE", 32, .85f, .84f, true}, {"KIOSK", 125, 1.3f, 2.25f, true}, {"SHOE RACK", 42, .94f, 1.78f, true},
                                         {"BOOKS", 140, .94f, 1.78f, true}, {"BOTTLES", 71, .94f, 1.78f, true}, {"PHONES", 50, .94f, 1.08f, true},
                                         {"FOLDED CLOTHES", 42, .94f, 1.14f, true}, {"POTS", 42, .94f, 1.13f, true}, {"CAFE TABLE", 32, .85f, .84f, true}, {"GRILLE", 0, 1, 3, true},
-                                        {"DOOR", 0, .65f, 2.4f, true}, {"CURTAIN", 0, 1.74f, 2.1f, false}};
+                                        {"DOOR", 0, .65f, 2.4f, true}, {"CURTAIN", 0, 1.74f, 2.1f, false},
+                                        {"FENCE", 28, 1.2f, 1.8f, true}, {"FENCE", 32, 1.2f, 1.4f, true}, {"FENCE", 15, 1.2f, 1, true}, {"FENCE", 40, 1.2f, 1.8f, true},
+                                        {"GATE", 21, .62f, 1.8f, true}, {"GATE", 21, .62f, 1.8f, true}, {"GATE", 15, .62f, 1.7f, true}, {"GATE", 17, .62f, 1.4f, true}, {"GATE", 26, .62f, 3, true}, {"GATE", 16, .62f, 1.8f, true}, {"GATE", 20, .62f, 1.4f, true}, {"GATE", 12, .62f, 1, true}, {"GATE", 22, .62f, 1.8f, true},
+                                        {"GATE", 38, 1.16f, 1.8f, true}, {"GATE", 38, 1.16f, 1.8f, true}, {"GATE", 24, 1.16f, 1.7f, true}, {"GATE", 26, 1.16f, 1.4f, true}, {"GATE", 40, 1.16f, 3, true}, {"GATE", 25, 1.16f, 1.8f, true}, {"GATE", 34, 1.16f, 1.4f, true}, {"GATE", 20, 1.16f, 1, true}, {"GATE", 41, 1.16f, 1.8f, true},
+                                        {"POST", 13, .055f, 1.88f, true}, {"POST", 13, .055f, 1.88f, true}, {"POST", 9, .055f, 1.76f, true}, {"POST", 10, .055f, 1.5f, true}, {"POST", 14, .055f, 3.06f, true}, {"POST", 10, .064f, 1.84f, true}, {"POST", 11, .055f, 1.47f, true}, {"POST", 7, .055f, 1.1f, true}, {"POST", 13, .055f, 1.88f, true}};
 
 static constexpr bool propIs(int kind, const char *name) {
   const char *a = PROPS[kind].name;
@@ -381,6 +390,7 @@ struct Kit {
   };
   std::vector<Arcade> malls;
   Mesh mesh, glass;
+  size_t yardPostStart = 0;  // from here on the post keeps its width when fitting a short bay
   struct Cable {  // one wire or transformer of townWires(), which falls with its pole: see wires.h
     vec2 a, b;        // feet of its poles
     vec3 from, to;
@@ -492,7 +502,7 @@ struct Kit {
   void settle() {
     std::vector<Prop> keep;
     for (Prop &q : props) {
-      if (q.kind == PR_LEDGE || (q.kind >= PR_FENCE && q.kind <= PR_FENCE_END)) {  // thousands, and put where nothing stands
+      if (q.kind == PR_LEDGE || isFence(q.kind)) {  // thousands, and put where nothing stands
         keep.push_back(q);
         continue;
       }
@@ -592,6 +602,7 @@ struct Kit {
 #include "kit_buildings.inc"
 #include "kit_party_block.inc"
 #include "kit_city.inc"
+#include "kit_fences.inc"
 #include "kit_party_surroundings.inc"
 #include "kit_west_side.inc"
 #include "kit_east_side.inc"

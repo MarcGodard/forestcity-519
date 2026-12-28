@@ -223,6 +223,7 @@
       farTree({t.x, t.y > 40 && t.x < 0 ? 1.4f : CURB, t.y}, lf[k++ % 4]);
   }
   void protoProp(int k) {  // prototypes stand on y = 0 and face +x
+    if (isFence(k)) return yardPanel(k);
     if (k == PR_ENTRY || k == PR_SHEER) return homeTrim(k);
     if (k >= PR_DISPLAY && k <= PR_GRILLE) return mallProp(k);
     const float y0 = CURB;
@@ -425,30 +426,6 @@
         solid(SOL_CYL, {-.03f, 0, 0}, {.05f, 0, .05f}, 0, 0, 2.8f, 2.8f, SF_METAL, true);
         break;
       }
-      case PR_FENCE:
-      case PR_FENCE + 1: {
-        static const unsigned c[2][3] = {{0x7c6246, 0x73593e, 0x846a4c}, {0x807b72, 0x757067, 0x89847a}};
-        MB m = mb();
-        const auto &q = c[k - PR_FENCE];
-        for (int i = 0; i < 8; i++) {
-          m.st = S(q[i * 5 % 3], M_WOOD, .9f);
-          const float x = -1.2f + i * .3f, h = 1.74f + .015f * (i * 3 % 4);
-          m.quad({x, .04f, .02f}, {x + .3f, .04f, .02f}, {x + .3f, h, .02f}, {x, h, .02f});
-          m.quad({x + .3f, .04f, -.02f}, {x, .04f, -.02f}, {x, h, -.02f}, {x + .3f, h, -.02f});
-          m.quad({x, h, .02f}, {x + .3f, h, .02f}, {x + .3f, h, -.02f}, {x, h, -.02f});
-        }
-        m.st = S(q[1], M_WOOD, .9f);
-        m.bbox({-1.25f, 0, -.05f}, {-1.15f, 1.85f, .05f}, 4);
-        for (float y : {.35f, 1.4f}) m.bbox({-1.2f, y, .02f}, {1.2f, y + .09f, .055f}, 1 | 2);
-        solid(SOL_BOX, {0, 0, 0}, {1.2f, 0, .05f}, 0, 0, 1.76f, 1.76f, SF_WOOD, false);  // not thin: nobody sees through it
-        break;
-      }
-      case PR_FENCE_END: {
-        Rng q(61);
-        clipped({-1.25f, 0}, {1.25f, 0}, .36f, 1.42f, 0x34492a, q, 0);  // cedar, closed all year: the crown of a tree is bare in April
-        solid(SOL_BOX, {0, 0, 0}, {1.2f, 0, .3f}, 0, 0, 1.4f, 1.4f, SF_GRASS, false);
-        break;
-      }
       case PR_PUMP: {
         MB m = mb();
         m.st = S(0xe8e8e4, M_PLAIN, .4f);
@@ -506,9 +483,6 @@
         solid(SOL_CYL, {0, 0, 0}, {.1f, 0, .1f}, 0, .8f, 8.8f, 8.8f, SF_METAL, true);
         break;
       }
-      case PR_FENCE3:
-        fence({-1.2f, 0, 0}, {1.2f, 0, 0}, 3);
-        break;
       case PR_BEAVER:
         beaverPanel(1.2f);
         break;
@@ -521,9 +495,6 @@
         solid(SOL_BOX, {0, 0, 0}, {1.28f, 0, .04f}, 0, 0, .96f, .96f, SF_WOOD, true);
         break;
       }
-      case PR_FENCE + 2:
-        fence({-1.2f, 0, 0}, {1.2f, 0, 0}, 1.7f);
-        break;
       case PR_FORSALE: {  // a post with an arm the board hangs from
         MB m = mb();
         m.st = S(0xf2f0ea, M_PLAIN, .5f);

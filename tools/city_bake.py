@@ -39,6 +39,7 @@ import city_shore as shore
 import city_under as under
 import city_walks as walks
 import city_paths as paths
+import city_fences as boundaries
 import city_bikes as bikes, city_bus as bus, city_fronts as fronted, city_hours as hours, city_shops as shops, city_signs as signs, city_transit as transit, city_turns as barred, city_wires as overhead, city_yards as yards
 
 def unary_union(l):
@@ -2404,6 +2405,7 @@ def main():
                 dirb += struct.pack("<III", at, len(d), raw); at += len(d); body.append(d)
         f.write(dirb); f.writelines(body)
     os.rename(p + ".tmp", p)
+    boundaries.put(name, p, p)
     signs.put(name); overhead.put(name)
     walks.put(name); paths.put(name)
     barred.put(name); transit.bake(name)  # into the pack as it is now, the last one beside it; each also works alone

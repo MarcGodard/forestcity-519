@@ -140,6 +140,11 @@ static void mallPeople() {
   fprintf(stderr, "mall play %.2f cash %ld hp %.2f outfit %d hair %d job %d pass %d stage %d mask %d panel %s shifts %d task %s tip %s\n", gTime,
           long(hero.cash), hero.hp, shopping.outfit, shopping.hair, missions.cur == Missions::MALL ? mallWork.job : -1, life.staffPass, mallWork.stage,
           mallWork.left, mallWork.panel ? mallWork.panel->state().c_str() : "-", work.shifts, gDash.task.c_str(), gDash.tip.c_str());
+  const bool seatedHere = estate.dining() || estate.watching();
+  if (shopping.order || seatedHere || (game.shown.flags & SNF_TRAY))
+    fprintf(stderr, "mall seat %.2f order %d tray %d sitting %d time %.1f shown %d replay %d\n",
+            gTime, !!shopping.order, (game.cur.flags & SNF_TRAY) >> 12, seatedHere, seatedHere ? estate.idle.t : 0,
+            (game.shown.flags & SNF_TRAY) >> 12, game.mode == Game::REPLAY);
   int broken = 0, panes = 0, doors = 0, law = 0;
   float closest = 999, watch = 999, held = 0;
   for (const auto &q : ::W.props)

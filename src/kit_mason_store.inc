@@ -86,7 +86,7 @@
       for (float x : {14.f, 17.f, 20.f}) prop(z == 56 ? PR_SHOWCASE : PR_RACK, xform(m.X, {x, 0, z}), yaw);
     int number = 0;
     for (auto &t : p.counters) {
-      if (!t.registerLane) continue;
+      if (!t.registerLane || t.hours != Mall::SHOP) continue;
       MB lane = mb();
       lane.X = mAt(t.p - vec3{0, p.base, 0}, yaw + PI);
       mallCounter(lane, shopLook(t.name, 'D'), 0, 0);

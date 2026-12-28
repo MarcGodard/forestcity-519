@@ -3310,29 +3310,6 @@
       return;
     }
   }
-  void townFences(const TownTile &t) {
-    // A patio supplies its own rail and gate. A surveyed panel may cross either.
-    const auto patio = [](vec2 p) {
-      for (auto &q : gTown.patios) {
-        const vec2 d = p - q.p;
-        if (fabsf(dot(d, q.out)) < q.depth * .5f + 1.35f && fabsf(cross2(d, q.out)) < q.width * .5f + 1.35f) return true;
-      }
-      return false;
-    };
-    for (auto &q : t.fence) {
-      if (walled(q)) continue;
-      const vec2 d = q.b - q.a;
-      const float L = len(d), yaw = atan2f(d.y, d.x);
-      const int n = std::max(1, (int)lroundf(L / 2.4f));  // the last bit short or over: panels must not stand through each other
-      for (int i = 0; i < n; i++) {
-        const vec2 p = q.a + d * ((i + .5f) / n);
-        if (doorstep(p) || oddClear(p) || patio(p) || Mall::approach(p)) continue;
-        if (const TownClass on = gTown.at(p.x, p.y); on == TC_WALK || on == TC_PATH || on == TC_ROAD) continue;  // surveyed a metre off, or the gate is missing
-        const vec2 u = d * (.5f / n);  // upright panels on a slope: down to the lower end
-        prop(q.kind == 4 ? (int)PR_FENCE3 : PR_FENCE + q.kind % 4, {p.x, CURB + std::min(0.f, std::min(gTown.lift(p.x - u.x, p.y - u.y), gTown.lift(p.x + u.x, p.y + u.y)) - gTown.lift(p.x, p.y)), p.y}, yaw);
-      }
-    }
-  }
   static bool redTree(vec2 p) {  // a dark red maple: one in fifteen, by its place alone. People plant them: none in a wood
     const float k = floorf(p.x) * 7 + floorf(p.y) * 3;
     return k - 15 * floorf(k / 15) < .5f && gTown.at(p.x, p.y) != TC_WOOD;

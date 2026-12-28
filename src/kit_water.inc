@@ -427,7 +427,7 @@
   void waterPlaces(const TownTile &t) {
     if (!Waters::here()) return;
     const auto mine = [&](float x, float z) { return x >= t.x0 && z >= t.z0 && x < t.x0 + Town::T && z < t.z0 + Town::T; };
-    if (!farView) props.erase(std::remove_if(props.begin(), props.end(), [](const Prop &q) { return !(q.kind >= PR_FENCE && q.kind <= PR_FENCE_END) && Waters::keepOff({q.p.x, q.p.z}); }), props.end());
+    if (!farView) props.erase(std::remove_if(props.begin(), props.end(), [](const Prop &q) { return !isFence(q.kind) && Waters::keepOff({q.p.x, q.p.z}); }), props.end());
     if (mine(Waters::DAM_X, Waters::DAM_Z)) fanshawe();
     if (mine(Waters::JET_X, Waters::JET_Z)) forksJets();
     if (mine(-112, 148) && !farView) rinkSolids();

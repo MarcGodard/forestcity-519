@@ -5630,7 +5630,8 @@ enum SnapFlag {
   SNF_BOARD = 256,
   SNF_HIDE = 512,
   SNF_EMBER = 1024,
-  SNF_BREATH = 2048
+  SNF_BREATH = 2048,
+  SNF_TRAY = 0xf000
 };  // BOARD: draw the skateboard. HIDE: the player is inside something closed
 enum PMode {
   PM_FOOT,

@@ -21,6 +21,7 @@ static void rideKeys(const Input &in);
 static Skel sportSkel();  // sports.h
 static void sportKeys(const Input &in);
 static bool denAt(vec3 p);  // burgle.h: a room behind a door, where he sees out of his own eyes
+#include "mall_tray.h"
 struct Player {
   // ---- state ----
   enum Act { A_MOVE, A_AIR, A_LAND, A_ROLL, A_CLIMB, A_VAULT, A_FENCE, A_HIT };
@@ -248,7 +249,11 @@ struct Player {
   // Looks for the top edge of whatever stands in the way: reach metres ahead, no higher than hi above the feet. Fences have holes for the toes and may be
   // higher.
   static bool fence(int sol) {
-    return sol >= 0 && W.sol[sol].thin && std::min(W.sol[sol].hx, W.sol[sol].hz) < .1f && std::max(W.sol[sol].hx, W.sol[sol].hz) > 1;
+    if (sol < 0) return false;
+    const Solid &s = W.sol[sol];
+    if (!s.thin || std::min(s.hx, s.hz) >= .1f) return false;
+    // The gate in a tall fence can be narrower than a full panel.
+    return std::max(s.hx, s.hz) > 1 || (s.hx > .15f && s.prop >= 0 && isFence(W.props[s.prop].kind));
   }
   bool findLedge(vec3 d, float reach, float hi, Ledge &o) const {
     float t = 1e9f, top = -1e9f;
@@ -2906,6 +2911,7 @@ struct Player {
     drawPerson(b, s.sk, look, 0);
     drawItem(s.sk, s.item, s.aim);
     if (s.flags & SNF_EMBER) Fx::Tip(s.sk).draw(b);
+    if (s.flags & SNF_TRAY) MallTray::draw(b, s.sk, s.heading, s.flags);
     HandsetWorld::draw(b, s.sk, s.phoneLift, s.phoneFold);
     lit(b, s);
     if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM && s.mode != PM_RIDE) fx.feet(s.sk, len(s.pos - v.eye));

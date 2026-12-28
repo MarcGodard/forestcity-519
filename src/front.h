@@ -1587,7 +1587,7 @@ struct Front {
     ink.begin(fb, pw, ph);
     if (play && tale::plays.whole()) tale::plays.draw(false);  // he looks through a telescope: nothing else on the screen
     else if (play && highScore.on && !hud.help) highScore.draw();
-    else if (play && estate.watching() && !hud.help) estate.showSeat();
+    else if (play && (estate.watching() || estate.dining()) && !hud.help) estate.showSeat();
     else if (play) {
       ui.begin(pw, ph);
       player.sight(v);

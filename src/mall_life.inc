@@ -27,12 +27,13 @@
     bool games = visiting && visiting->seed == 15344 && visiting->open(Mall::GAMES);
     bool cinema = visiting && !visiting->screens.empty() && visiting->open(Mall::CINEMA);
     bool atCinema = cinema && visiting->cinemaRoom(me), atGames = games && visiting->gamesRoom(me);
-    bool late = atGames || atCinema;
+    bool market = visiting && visiting->seed == 62131 && visiting->open(Mall::NORTH);
+    bool late = atGames || atCinema || (market && visiting->marketRoom(me));
     for (Npc &n : folk()) {
       if (!n.on || !n.mall) continue;
       float d = len(n.p - me);
       int i = (int)(&n - npc);
-      if (jump || d > 75 || (!a && !upset(n)) || (d > 45 && !seen(n.p))) {
+      if ((n.mode == M_SIT && guestSeated(n.p)) || jump || d > 75 || (!a && !upset(n)) || (d > 45 && !seen(n.p))) {
         drop(i);
         continue;
       }
@@ -48,7 +49,7 @@
       }
       bool closed = visiting->libraryRoom(n.p) ? !library : !walking || (!open && n.mall != CUSTOMER && !(coffee && n.mall == SERVER));
       if (visiting->seed == 37261 && visiting->privateArea(n.p)) closed = true;
-      if (closed && !(games && visiting->gamesRoom(n.p)) && !(cinema && visiting->cinemaRoom(n.p)) && up(n) && !upset(n)) {
+      if (closed && !(market && visiting->marketRoom(n.p)) && !(games && visiting->gamesRoom(n.p)) && !(cinema && visiting->cinemaRoom(n.p)) && up(n) && !upset(n)) {
         if (!seen(n.p)) {
           drop(i);
           continue;
@@ -70,7 +71,8 @@
     const Mall &p = *visiting;
     int room = NPC_N - 6 - tally();
     auto add = [&](vec3 pt, float yaw, int role, int mode, int act, int seat = -1) {
-      if (room <= 0 || len(pt - me) < 1.25f || len(pt - me) > 44 || crowded(pt, .8f)) return false;
+      if (mode == M_SIT && guestSeated(pt)) return false;
+      if (room <= 0 || len(pt - me) < (mode == M_SIT ? 1.42f : 1.25f) || len(pt - me) > 44 || crowded(pt, .8f)) return false;
       if (role != GUARD && a->mall->seed == 15344) {
         bool arcade = a->mall->gamesRoom(pt);
         if (arcade ? !games : a->mall->cinemaRoom(pt) ? !cinema : !walking || (!open && role != CUSTOMER)) return false;
@@ -130,6 +132,11 @@
           if (q.broken || fabsf(q.p.y - a->o.y) > .3f) return false;
           for (int dir : {1, -1}) {
             if (seats >= diners || !r.chance(lunch ? .56f : .29f)) continue;
+            // Repeated sweeps for food court seats would fill every chair at the snack bar.
+            if (q.kind == PR_CAFE && p.seed == 62131) {
+              Rng seat(int(roundf(q.p.x)) * 7919 + int(roundf(q.p.z)) + dir);
+              if (!seat.chance(lunch ? .7f : .4f)) continue;
+            }
             float yaw = q.yaw + dir * PI / 2;
             vec3 pt = q.p - yawDir(yaw) * .65f + vec3{0, .475f, 0};
             if (add(pt, yaw, DINER, M_SIT, r.chance(.82f) ? AC_BUY : AC_PAPER, s.prop)) seats++;
@@ -140,7 +147,7 @@
       vec3 desk = p.world(p.desk);
       if (!p.quiet && add(desk, p.yaw + PI * .75f, CLERK, M_STAND, AC_CHAT)) workers++;
       for (auto &t : p.counters) {
-        if (!t.registerLane) continue;
+        if (!t.registerLane || (t.hours == Mall::NORTH && !market)) continue;
         if (add(t.p - t.out * (t.dish ? 1.46f : .91f), toYaw(t.out), t.dish ? SERVER : CLERK, M_STAND, AC_VEND)) workers++;
       }
     }
@@ -220,6 +227,7 @@
         along = norm(ab) * (r.chance(.5f) ? 1.f : -1.f);
         pt = start + ab * sat(dot(pt - start, ab) / dot(ab, ab)) + side(along) * r.r(-2, 2);
       } else if (!open && !late) continue;
+      if (!walking && market && !p.marketRoom(pt)) continue;
       if (add(pt, toYaw(along), CUSTOMER, M_WALK, AC_NONE)) shoppers++;
     }
     if (!open || other >= across) return;

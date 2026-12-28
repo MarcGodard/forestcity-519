@@ -173,68 +173,6 @@
       }
     }
   }
-  // Checkouts at the parking lot end. The middle aisle leads to the mall.
-  void whiteAnchors(const Mall &p) {
-    MB m = mb();
-    m.X = mAt(p.at({514, 158}), p.yaw + PI);
-    const Finish blue = insideMall(0x284366), dark = insideMall(0x323536), pale = insideMall(0xe5dfcf);
-    for (int i = 0; i < 8; i++) {
-      float x = (i < 4 ? -1 : 1) * (3.2f + (i % 4) * 3.3f);
-      m.st = blue;
-      m.box({x, .46f, 0}, {.53f, .46f, 1.69f});
-      hold(m, {x - .53f, 0, -1.69f}, {x + .53f, .95f, 1.69f}, SF_METAL);
-      m.st = dark;
-      m.box({x, .94f, .19f}, {.43f, .034f, 1.42f});
-      m.box({x - .35f, 1.19f, .68f}, {.038f, .26f, .033f});
-      m.box({x - .35f, 1.38f, .68f}, {.072f, .157f, .233f});
-      m.box({x, 1.84f, 1.56f}, {.034f, .91f, .034f});
-      m.st = insideMall(0x2874a4, .13f);
-      m.box({x, 2.78f, 1.56f}, {.37f, .31f, .081f});
-      char num[2] = {char('1' + i), 0};
-      shopName(m, num, 0, x, 2.78f, 1.65f, .41f, .43f, 0xfffce5, .19f);
-    }
-    const char *dept[] = {"PANTRY", "HOUSEHOLD", "HEALTH", "HOME", "APPAREL"};
-    m.X = mAt(p.at({352, 375}), p.yaw);
-    for (int j = 0; j < 5; j++) {
-      float x = 6 + j * 21.f;
-      m.st = blue;
-      m.box({x, 3.92f, 0}, {3.81f, .59f, .11f});
-      m.st = pale;
-      for (float f : {-3.f, 3.f}) m.box({x + f, 4.94f, 0}, {.034f, .44f, .034f});
-      shopName(m, dept[j], 0, x, 3.92f, .126f, 6.18f, .69f, 0xfffbec, .15f);
-      for (int k = 0; k < 3; k++) {
-        float z = -1.72f - k * 26.6f;
-        m.st = pale;
-        m.box({x, 2.7f, z}, {.22f, 2.7f, .22f});
-        hold(m, {x - .22f, 0, z - .22f}, {x + .22f, 5.4f, z + .22f}, SF_CONCRETE);
-        m.st = blue;
-        m.box({x, .62f, z}, {.25f, .62f, .25f});
-      }
-    }
-    m.X = mAt(p.at({596, 699}), p.yaw);
-    for (int i = 0; i < 4; i++) {
-      float x = -14.f + 10 * i;
-      m.st = insideMall(i % 2 ? 0x527272 : 0xa65a46);
-      m.box({x, .009f, 0}, {3.6f, .009f, 2.16f});
-      m.box({x, 1.36f, -2.1f}, {3.6f, 1.36f, .09f});
-      hold(m, {x - 3.6f, 0, -2.19f}, {x + 3.6f, 2.72f, -2.01f}, SF_WOOD);
-      prop(PR_LOUNGE, xform(m.X, {x, 0, -1.39f}), p.yaw);
-      prop(PR_LOUNGE, xform(m.X, {x - 1.87f, 0, 0}), p.yaw - PI / 2);
-      m.st = insideMall(0x90674a, 0, 1);
-      m.box({x, .41f, .08f}, {1.05f, .034f, .52f});
-      hold(m, {x - 1.05f, 0, -.44f}, {x + 1.05f, .45f, .6f}, SF_WOOD);
-      for (float t : {-1.f, 1.f}) m.box({x + t * .91f, .21f, .08f}, {.042f, .205f, .47f});
-      m.st = pale;
-      m.box({x, 1.72f, -1.98f}, {1.24f, .68f, .04f});
-      m.st = insideMall(i % 2 ? 0x325158 : 0x5e3431);
-      m.box({x, 1.72f, -1.93f}, {1.04f, .49f, .021f});
-      m.st = dark;
-      m.cyl({x + 1.6f, 0, -1.53f}, {x + 1.6f, 1.45f, -1.53f}, .028f, .025f, 6);
-      m.cyl({x + 1.6f, 0, -1.53f}, {x + 1.6f, .05f, -1.53f}, .186f, .15f, 8);
-      m.st = insideMall(0xffe3bf, .38f);
-      m.cyl({x + 1.6f, 1.37f, -1.53f}, {x + 1.6f, 1.74f, -1.53f}, .29f, .18f, 10);
-    }
-  }
   void mallChair(MB m, float x, float w, bool seat) {
     const Finish dark = insideMall(0x27242a), chrome = insideMall(0xadb5b6), leather = insideMall(0x573733);
     m.st = dark;

@@ -510,6 +510,13 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
   vE=vec3(dot(aI0.xyz,p),dot(aI1.xyz,p),dot(aI2.xyz,p))+(vec3(aI0.w,aI1.w,aI2.w)-uCam);
 #ifdef TOWN
 #ifdef P_BASE
+  if(m==35&&aM.w>.074&&aM.w<.085){
+    // The low three bits choose the package. Change the dyes by shelf and by product.
+    float tag=max(0.,aTint.x-1.);
+    float dye=fract(.618*floor(tag/8.)+dot(aC.rgb,vec3(2.,3.,1.)));
+    vec3 ink=dye<.32?c:dye<.66?c.brg:c.gbr;
+    vC=vec4(mix(ink,vec3(.8,.76,.68),.25*step(.83,dye)),mod(tag,8.));
+  }
   if(m==0&&aM.w>.99) vC=vec4(mix(vC.rgb,vec3(.16,.19,.24),.60*wire),.75);
 #endif
   if(m==2&&aM.y>.99) gl_Position.z-=gl_Position.w*2e-7;              // lanes over their road
@@ -1481,10 +1488,49 @@ void main(){
       }
       vec2 wood=uv*vec2(.42,24.);
       alb=mix(alb,vec3(lum(alb)),.23)*(.74+.33*ns(wood)+.18*ns(wood*3.));
-    } else if(par>.04&&par<.09){
-      vec2 f=fract(uv*vec2(2.7,4.8));
-      float printed=step(.19,f.x)*step(f.x,.81)*step(.2,f.y)*step(f.y,.52);
-      alb=mix(alb,vec3(.84,.82,.74),printed*.62*close);
+    } else if(par>.064&&par<.085){
+      // A strip of stock costs two triangles, including the gaps between bottles.
+      int packType=par<.074?1:int(vC.a+.5);
+      vec2 f=fract(uv);
+      float detail=1.-smoothstep(.08,.46,fw);
+      float seam=pline(uv.x,.025,f2.x),edge=abs(f.x-.5)*2.;
+      float seed=fract(dot(alb,vec3(1.9,3.1,4.7)));
+      vec3 cream=vec3(.96,.9,.75);
+      vec3 paper=alb;
+      if(packType==3){
+        float fold=pline(f.y*4.,.068,f2.y*4.);
+        paper=mix(paper,vec3(lum(paper)),.52)*(.96-.55*fold-.36*edge*edge);
+        if(abs(f.x-.76)<.103) paper=mix(paper,cream,.83);
+      } else if(packType==4){
+        float stripe=abs(f.y-.41+.09*f.x);
+        paper=mix(cream,alb,.92*(1.-smoothstep(.14,.15,stripe)));
+        paper*=.96-.46*edge*edge;
+        if(stripe<.038&&edge<.61) paper=cream;
+      } else if(packType==5){
+        paper=mix(alb,vec3(.48,.51,.53),.52)*(.67+.47*f.y);
+        if(f.y>.91) paper=vec3(.095);
+        if(abs(f.y-.57)<.14&&edge<.56) paper=cream;
+      } else {
+        float band=abs(f.y-.64-.16*(seed-.46)-.12*(f.x-.5));
+        vec3 accent=mix(vec3(.78,.21,.06),vec3(.95,.78,.28),seed);
+        float illustration=length((f-vec2(.42+.16*seed,.28))*vec2(1.,1.28));
+        if(seed>.66) paper=mix(paper,cream,.73*step(f.y,.48+.31*f.x));
+        if(seed<.36) paper*=.65+.35*step(.5,f.y);
+        paper=mix(paper,accent,.81*(1.-smoothstep(.21,.24,illustration)));
+        paper=mix(paper,cream,.88*(1.-smoothstep(.092,.103,band)));
+        paper*=1.-.8*step(edge,.66)*step(band,.052)*step(.25,fract((9.+floor(seed*7.))*f.x));
+        if(packType==1||packType==2){
+          if(packType==1){
+            float width=.86-.53*smoothstep(.68,.87,f.y);
+            if(f.y>.875) paper=seed>.5?cream:vec3(.04);
+            paper=mix(vec3(.014),paper,1.-smoothstep(width-.018,width+.018,edge));
+          } else if(abs(f.y-.5)>.46) paper=vec3(.54);
+          paper*=1.-.64*edge*edge;
+          paper+=.18*(1.-smoothstep(.017,.09,abs(f.x-.31)));
+        }
+      }
+      paper*=.69+.31*smoothstep(0.,.15,min(f.y,1.-f.y));
+      alb=mix(alb,paper*(1.-.8*seam),detail);
     }
     vec2 room;
     if(uGames.w>0.&&gamesRoom(vP,room)){
@@ -1870,7 +1916,11 @@ void main(){
 #endif
     float back=max(dot(-N,uSun),0.)*.55+pow(max(dot(-V,uSun),0.),4.)*.8; if(uSunCol.g>.002) emi+=alb*vec3(1.05,1.,.55)*uSunCol*back*shadowAt(vP+uSun*.35,uSun)*THROUGH;      // the sun shining through
   } else {                                         // chain link
-    vec2 g=vec2(uv.x+uv.y,uv.x-uv.y)/.085; vec2 f=abs(fract(g)-.5); float d=.5-max(f.x,f.y); float k=fw/.085; alpha=mix(1.-smoothstep(.10,.10+k*1.4,d),.36,smoothstep(.5,1.4,k)); if(alpha<.06) GONE; metal=.7; rough=.45;
+    vec2 g=vec2(uv.x+uv.y,uv.x-uv.y)/.085; vec2 f=abs(fract(g)-.5); float d=.5-max(f.x,f.y); float k=fw/.085;
+    // Yard wire stays fine even as the holes grow smaller than a pixel.
+    if(par>.5) alpha=mix(clamp((.043-d)/k+.5,0.,1.),.19,smoothstep(.14,.46,k));
+    else alpha=mix(1.-smoothstep(.10,.10+k*1.4,d),.36,smoothstep(.5,1.4,k));
+    if(alpha<.06) GONE; metal=.7; rough=.45;
   }
 #endif
 #ifdef P_CUT
@@ -2094,7 +2144,7 @@ void main(){ int id=vId&255;
   float bare=uBare,par0=float((vId>>8)&255)/255.;
 #endif
   if(uUnder>.5&&id==12&&par0<.75&&fract(sin(dot(floor(vP.xz/1.6),vec2(12.98,78.23)))*437.5)>(bare>.5?.30:.55)) discard;
-  if(uFull>.5&&(id!=12||bare>.5)) discard; if(id==13){ vec2 g=vec2(vUV.x+vUV.y,vUV.x-vUV.y)/.085; vec2 f=abs(fract(g)-.5); if(.5-max(f.x,f.y)>.13) discard; }
+  if(uFull>.5&&(id!=12||bare>.5)) discard; if(id==13){ vec2 g=vec2(vUV.x+vUV.y,vUV.x-vUV.y)/.085; vec2 f=abs(fract(g)-.5); if(.5-max(f.x,f.y)>(par0>.5?.052:.13)) discard; }
   if(id==12){ float par=float((vId>>8)&255)/255.; vec2 dx=dFdx(vUV),dy=dFdy(vUV); vec4 t=textureGrad(uLeaf,vec3(leafUV(vUV,par),leafLayer(par,length(dFdx(vP))/max(length(dx),1e-7),bare)),dx,dy); float a=t.a;
 #ifdef TOWN
     if(par<.75&&bare<.5) a-=leafLess(t.b,life.x);

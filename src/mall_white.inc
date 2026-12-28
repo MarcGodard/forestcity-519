@@ -1,6 +1,45 @@
 // From pictures: Westdell, White Oaks Mall Commercial plan 1 (792 x 1224,
 // October 2026) and gallery, White Oaks store directory and Guest Services.
 // The perimeter follows the pack. Partitions behind the shops are estimates.
+struct WhiteAisle {
+  enum { BOX, BOTTLE, TIN, CLOTH, ROLL, TUB };
+  int x;
+  const char *label;
+  int style = BOX;
+  int print(int z) const { return style + 8 * (1 + (3 * x + z) % 23); }
+};
+static constexpr WhiteAisle whiteAisles[] = {
+    {351, "JUICE", WhiteAisle::BOTTLE}, {361, "CEREAL"}, {371, "PASTA"}, {381, "RICE"},
+    {391, "SOUP", WhiteAisle::TIN}, {401, "COFFEE", WhiteAisle::TIN}, {411, "BAKING"}, {421, "SNACKS"},
+    {431, "SOAP", WhiteAisle::BOTTLE}, {441, "LAUNDRY", WhiteAisle::BOTTLE}, {451, "SKIN CARE", WhiteAisle::BOTTLE},
+    {461, "TISSUE", WhiteAisle::ROLL}, {471, "PETS", WhiteAisle::TIN}, {481, "STORAGE", WhiteAisle::TUB},
+    {491, "CLEANING", WhiteAisle::BOTTLE}, {501, "PAPER", WhiteAisle::ROLL},
+    {527, "BATH", WhiteAisle::CLOTH}, {537, "LINENS", WhiteAisle::CLOTH}};
+
+// Room sets face the two cross aisles. No public plan inside the tenant.
+struct WhiteRoom {
+  enum Style { LIVING, BED, DINING, KITCHEN };
+  vec2 at;
+  bool north;
+  Style style;
+  unsigned wall, fabric;
+};
+static constexpr WhiteRoom whiteRooms[] = {
+    {{535, 653}, false, WhiteRoom::BED, 0x557574, 0xc3955c},
+    {{555, 653}, false, WhiteRoom::DINING, 0xdbc597, 0x44655e},
+    {{575, 653}, false, WhiteRoom::LIVING, 0xb7c4be, 0x935744},
+    {{614, 653}, false, WhiteRoom::KITCHEN, 0x928b80, 0x43565a},
+    {{535, 705}, true, WhiteRoom::DINING, 0x516570, 0xcd9b52},
+    {{555, 705}, true, WhiteRoom::KITCHEN, 0xc9c6bc, 0x939986},
+    {{575, 705}, true, WhiteRoom::BED, 0x9b5e4e, 0x486171},
+    {{614, 705}, true, WhiteRoom::LIVING, 0x3c5756, 0xe2ccab},
+    {{634, 705}, true, WhiteRoom::BED, 0xd2c5b8, 0x864936},
+    {{535, 705}, false, WhiteRoom::LIVING, 0x606457, 0xcf9b4a},
+    {{555, 705}, false, WhiteRoom::BED, 0x929eab, 0x404759},
+    {{575, 705}, false, WhiteRoom::KITCHEN, 0x9fafad, 0x72554a},
+    {{614, 705}, false, WhiteRoom::DINING, 0xb3a08f, 0x4d4d4e},
+    {{634, 705}, false, WhiteRoom::LIVING, 0x85708a, 0xb67b64}};
+
 const Mall &Mall::white() {
   static const Mall plan = [] {
     Mall m(62131, "WHITE OAKS", {2040, 5809}, {378, 548}, .4f, -10.25f, 18.75f, 7.6f);
@@ -46,28 +85,56 @@ const Mall &Mall::white() {
     m.hall({{107, 810}, {230, 687}, {322, 595}});
 
     // Bradley Avenue, the sports anchor and the diagonal to the centre.
-    m.row({168, 270}, {168, 177}, 0, {{'C', "THE FORKS OUTDOORS"}});
+    // From the two views of the wave, the red portal faces the square.
+    const char *sport = "THE FORKS OUTDOORS";
+    m.row({155, 284}, {155, 270}, 0, {{'S', sport}});
+    m.wall({{155, 270}, {168, 270}});
+    m.row({168, 270}, {168, 177}, 0, {window('S', sport), window('S', sport), window('S', sport)});
     m.wall({{168, 177}, {168, 166}});
-    m.wall({{168, 270}, {155, 285}, {155, 301}, {98, 358}});
-    for (int z : {199, 213, 238, 252, 266}) m.stock('C', {96, (float)z}, {153, (float)z}, 3, 90);
+    m.wall({{155, 284}, {155, 301}});
+    m.row({129, 327}, {155, 301}, 0, {window('S', sport)});
+    m.wall({{129, 327}, {98, 358}});
+    // The west annex and diagonal belong to the sports store too. Stock is estimated.
+    m.wall({{74.3f, 278}, {84, 278}, {84, 306}, {75, 315}, {67, 307}, {52, 307}, {52, 312}});
+    for (float z : {182.f, 195.f, 208.f, 238.f, 250.f, 261.f}) {
+      for (float x : {99.f, 133.f}) m.stock('C', {x, z}, {x + 18, z}, 2.3f, 90);
+    }
+    for (float z : {239.f, 252.f, 265.f}) m.stock('H', {67, z}, {81, z}, 2.5f, 90);
+    for (float x : {96.f, 109.f, 122.f, 135.f})
+      m.stock('C', {x, 284}, {x, 300}, 2.5f);
+    m.stock('D', {90, 311}, {122, 311}, 1.92f, 0, WhiteAisle::BOX + 8);
+    m.stock('H', {85, 320}, {119, 320}, 1.92f);
+    m.stock('C', {88, 330}, {114, 330}, 2.3f);
     m.row({193, 176}, {193, 269}, 61, {{'O', "RIDOUT STREET BANK", 3}, {'H', "SOUTHWEST FOOTWEAR", 2}, {'n', "Ace of Fades"}, {'G', "DUNDAS NOVELTIES", 2}});
     m.wall({{193, 167}, {193, 176}});
     m.row({193, 269}, {324, 400}, {254, 269}, {330, 342},
           {{'C', "GIBBONS OUTDOORS", 3}, {'E', "COVENT ELECTRONICS", 2}, {'U', "OLD NORTH KITCHEN", 2}, {'C', "THE FORKS OUTFITTERS", 3}, {'C', "WORTLEY THREADS", 2}});
     m.row({324, 400}, {348, 424}, 7, {{'E', "COVENT WIRELESS"}});
-    m.row({98, 358}, {52, 312}, {77, 370}, {36, 343}, {{'C', "FOREST CITY CLOTHING CO."}});
-    m.wall({{98, 358}, {89, 370}, {36, 370}});
+    // The long side is the party wall with sports. The short side faces the hall.
+    m.row({86, 370}, {98, 358}, {40, 324}, {52, 312}, {{'C', "FOREST CITY CLOTHING CO."}});
+    m.wall({{86, 370}, {36.7f, 370}});
 
     // North anchor and the short arcade in front of it.
-    m.wall({{331, 143}, {331, 394}, {482, 394}});
+    m.wall({{334, 144}, {334, 185}, {331, 191}, {331, 394}, {482, 394}});
     m.wall({{307, 223}, {307, 298}, {323, 314}, {323, 393}});
     m.wall({{263, 223}, {263, 266}, {307, 310}, {307, 316}});
     m.row({482, 394}, {546, 394}, 0, {{'D', "SOUTHWEST MERCANTILE"}});
     m.wall({{546, 394}, {641, 394}, {641, 320}});
-    for (int x : {352, 367, 382, 397, 412, 427, 442, 457, 472, 487, 502, 526, 541, 556, 571, 586, 601, 616}) {
+    // Department locations are estimates. Keep two cross aisles to receiving.
+    for (auto &aisle : whiteAisles) {
+      int x = aisle.x;
       float u = (float)x;
-      for (int z : {180, 245, 313}) m.stock(x < 420 ? 'D' : x < 460 ? 'X' : x > 545 ? 'C' : 'P', {u, (float)z}, {u, z + 48.f}, 2.6f, 90);
+      for (int z : {181, 247, 314}) {
+        if (x <= 371 && z == 181) continue;
+        char k = (x == 431 || x == 451) && z < 314 ? 'X' : 'D';
+        m.stock(k, {u, (float)z}, {u, z + 44.5f}, 1.77f, 90, k == 'D' ? aisle.print(z) : 0);
+      }
     }
+    for (int x : {553, 565, 577, 589, 601, 613, 625})
+      for (int z : {181, 247, 314}) {
+        float u = (float)x;
+        m.stock(z == 314 && x < 590 ? 'P' : 'C', {u, (float)z}, {u, z + 46.f}, 2.5f, 90);
+      }
     m.row({550, 170}, {615, 170}, 19, {{'N', "KENSINGTON SKIN & NAILS"}, {'C', "GIBBONS OUTFITTERS"}});
     m.row({418, 416}, {499, 416}, 21, {{'H', "TALBOT BOOTS"}, {'J', "SPRINGBANK GOLD & SILVER"}});
     m.row({530, 416}, {626, 416}, 21, {{'G', "RIVER TOOLS"}, {'C', "TALBOT OUTFITTERS", 2}});
@@ -121,15 +188,16 @@ const Mall &Mall::white() {
     m.row({655, 489}, {722, 489}, {655, 425}, {690, 437}, {{'R', "TALBOT ALE HOUSE", 2}, {'Y', "BLACKFRIARS BREAD CO."}});
     m.row({730, 511}, {605, 511}, {724, 586}, {575, 569}, {{'O', "BLACKFRIARS BANK"}, {'C', "WORTLEY TAILORS"}, {'C', "OXFORD FASHION", 1.5f}});
     m.row({665, 603}, {551, 603}, 14, {{'V', "AVAILABLE"}, {'V', "AVAILABLE"}, {'V', "AVAILABLE"}});
-    m.wall({{520, 694}, {520, 651}, {566, 651}});
+    m.wall({{520, 651}, {566, 651}});
+    m.wall({{503, 728}, {521, 728}, {521, 718}});
     m.row({623, 651}, {566, 651}, 0, {{'U', "FOREST CITY FURNITURE"}});
     m.wall({{623, 651}, {665, 651}, {690, 682}, {730, 682}});
     // The compact store has its own snack bar. Its position is estimated.
     m.row({629, 663}, {648, 663}, 11, {{'Y', "FOREST CITY SNACK BAR", 1, SNACK}});
-    for (int z : {671, 690, 709, 735, 754}) {
-      float v = (float)z;
-      if (z != 690 && z != 709) m.stock('U', {555, v}, {587, v}, 5);
-      m.stock('U', {z == 690 || z == 709 ? 648.f : 605.f, v}, {z == 671 ? 654.f : 709.f, v}, 5);
+    for (int i = 0; i < 8; i++) {
+      float x = 565.f + 11 * i;
+      m.stock(i == 1 || i == 2 ? 'P' : 'D', {x, 737}, {x, 759.5f}, i == 1 || i == 2 ? 2.6f : 1.78f,
+              90, (i < 5 ? WhiteAisle::CLOTH : WhiteAisle::TUB) + 8 * (i + 1));
     }
 
     // Two diagonals meet at Guest Services. Three fashion anchors face north.
@@ -150,12 +218,12 @@ const Mall &Mall::white() {
     m.staff = {{348.7f, 535}, {408, 699}, {382.5f, 699}, {382.5f, 603}};
     m.staffRooms = {{{261, 211}, {330, 310}}, {{641, 237}, {698, 320}},
                     {{377, 604}, {521, 722}}, {{343, 510}, {435, 539}}, {{417, 580}, {466, 603}}};
-    m.anchors = {{{168, 223}, 57, 64}, {{594, 651}, 62, 68}};
+    m.anchors = {{{155, 277}, 57, 64}, {{594, 651}, 62, 68}};
     m.machines = {{{181, 226}, 0, "RIDOUT STREET BANK"}, {{613, 499}, PI / 2, "BLACKFRIARS BANK"}, {{202, 499}, PI / 2, "RIDOUT STREET BANK"}};
     m.checkouts();
     for (int i = 0; i < 8; i++) {
       float x = (i < 4 ? -1 : 1) * (3.2f + (i % 4) * 3.3f);
-      m.counters.push_back({m.world({514 + x / m.scale, 158}), xdir(m.X, {0, 0, 1}), "SOUTHWEST MERCANTILE", 'g', NORTH, nullptr});
+      m.counters.push_back({m.world({514 - x / m.scale, 158}), xdir(m.X, {1, 0, 0}), "SOUTHWEST MERCANTILE", 'g', NORTH, nullptr, i % 2 == 1});
     }
     return m;
   }();

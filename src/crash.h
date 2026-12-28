@@ -821,8 +821,12 @@ struct Debris {
     const PropDef &d = PROPS[q.kind];
     vec3 h{d.r, d.h * .5f, d.r}, off{0, d.h * .5f, 0};
     if (q.kind == PR_BENCH || q.kind == PR_SAWHORSE || q.kind == PR_HOTDOG || q.kind == PR_BIKERACK || q.kind == PR_RACK1 || q.kind == PR_RACK0 || q.kind == PR_SHELTER || q.kind == PR_SHELTER_B) h.z = d.r * .45f;
-    if (q.kind == PR_LAWNSIGN || q.kind == PR_FORSALE || (q.kind >= PR_FENCE && q.kind <= PR_FENCE_END) || q.kind == PR_FENCE3 || q.kind == PR_BEAVER || q.kind == PR_NET || q.kind == PR_BARRIER || q.kind == PR_BARRIER_OLD) h.z = .06f;
+    if (q.kind == PR_LAWNSIGN || q.kind == PR_FORSALE || isFence(q.kind) || q.kind == PR_BEAVER || q.kind == PR_NET || q.kind == PR_BARRIER || q.kind == PR_BARRIER_OLD) h.z = .06f;
     if (q.kind >= PR_RACK && q.kind < PR_GRILLE && q.kind != PR_DINING && q.kind != PR_CAFE) h.z = d.r * .46f;
+    if (isFence(q.kind)) {
+      h.x *= q.size.x;
+      if (q.kind == PR_FENCE_END) h.z = .3f;
+    }
     if (q.kind == PR_SHUT) h.x = .06f;
     if (Kit::isBoard(q.kind)) h = {.3f, d.h * .5f, q.kind == PR_BB_FRAME ? Kit::BW * .5f : Kit::MW * .5f};
     if (q.kind == PR_SHED) {
@@ -840,8 +844,8 @@ struct Debris {
     if (q.kind >= PR_RACK && q.kind < PR_GRILLE && d.h > 1.3f)
       ax = cross(flat(arm) + vec3{0, d.h, 0}, v);
     float k = d.h > 2.5f ? .55f : 1.f;
-    add(q.own >= 0 ? World::OWN0 + q.own : DebS::fixture(q.kind), q.p, face, off, h, d.mass, v * k, ax * (1.4f / (h.y * h.y + .15f)) * (d.h > 2.5f ? .8f : .35f) + r.dir() * (d.h > 2.5f ? .2f : 2.f), {q.size.x, q.size.y, q.size.x},
-        -1);
+    add(q.own >= 0 ? World::OWN0 + q.own : DebS::fixture(q.kind), q.p, face, off, h, d.mass, v * k, ax * (1.4f / (h.y * h.y + .15f)) * (d.h > 2.5f ? .8f : .35f) + r.dir() * (d.h > 2.5f ? .2f : 2.f), {q.size.x, q.size.y, isFence(q.kind) ? 1.f : q.size.x},
+        -1, q.kind == PR_STOCK ? (int16_t)q.tag : 0);
   }
   void step(float dt) {
     for (Bit &o : b) {
@@ -1125,7 +1129,11 @@ static bool gives(int kind, float v, float m, float *lim = nullptr) {
   static const float need[] = {5,  6,    4,    3,   1.4f, .7f, 3, 1.6f, 0,    .8f,  2.5f, 7,  7,  7,    7.5f, 5.5f,
                                99, 2.6f, 2.2f, .4f, .2f,  2,   6, 4.5f, 1.4f, 1.4f, 1.4f, 6,  99, 2.4f, 3,  .3f, 1.6f,
                                4.5f, 4.5f, 6,  6,    8,    8,   28, 28,   28,   28,  28,  99, 99, 99, 99, 1.6f, 1.4f, 2.4f, 2.4f, 2.8f, 2.6f, 1, 3.2f, 4, 12, 12, 1.6f, 1.6f, 2.6f, 2.6f, 1, 2.8f, .4f, 6, 5,
-                               7.5f, 12, 12, 13, 13, 28, 5, 4, 7, .4f, 1.6f, 1.6f, 1.6f, 1.6f, 1.4f, .5f, .5f, 1.6f, 11, 12, 9, 26, 99, 99, .2f, .2f, .2f, .2f, .3f, 3, 18, .4f, .7f, .7f, 1.7f, 1.2f, 1, .6f, 2, 1, 2.3f, 1.4f, 1, .9f, 1, .6f, 99, 99, 99};
+                               7.5f, 12, 12, 13, 13, 28, 5, 4, 7, .4f, 1.6f, 1.6f, 1.6f, 1.6f, 1.4f, .5f, .5f, 1.6f, 11, 12, 9, 26, 99, 99, .2f, .2f, .2f, .2f, .3f, 3, 18, .4f, .7f, .7f, 1.7f, 1.2f, 1, .6f, 2, 1, 2.3f, 1.4f, 1, .9f, 1, .6f, 99, 99, 99,
+                               2, 3, 1.4f, 2.4f,
+                               2, 2, 2.2f, 1.7f, 2.5f, 1.7f, 2.4f, 1, 2,
+                               2.4f, 2.4f, 2.8f, 2, 2.8f, 2, 3, 1.4f, 2.4f,
+                               2.4f, 2.4f, 2.8f, 2, 2.8f, 2, 3, 1.4f, 2.4f};
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
   if (m > 20000) l = std::min(l, .02f);  // a tank leans on it until it goes
@@ -5465,7 +5473,8 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     }
     if (fixture >= 0) {
       for (int i = 0; i < 12; i++) X.m[i] *= i < 4 ? d.col.x : i < 8 ? d.col.y : d.col.z;  // trees are not all of one size
-      if (fixture < PR_COUNT) R.inst(W.offMesh(fixture), X);
+      if (fixture == PR_STOCK) R.inst(W.offMesh(fixture), X, {1.f + d.kit, 1, 1, 0});
+      else if (fixture < PR_COUNT) R.inst(W.offMesh(fixture), X);
       continue;
     }
     int k = (d.mesh - 100) / VP_N, i = (d.mesh - 100) % VP_N;

@@ -176,6 +176,7 @@ struct Gigs {
     for (int k = gTown.iz(std::min(a.y, b.y) - 20); k <= gTown.iz(std::max(a.y, b.y) + 20); k++)
       for (int i = gTown.ix(std::min(a.x, b.x) - 20); i <= gTown.ix(std::max(a.x, b.x) + 20); i++)
         for (auto &f : gTown.get(i, k).fence) {
+          if (f.kind & TownTile::Fence::OPEN) continue;
           const vec2 e = f.b - f.a;
           const float w = over(d, e);
           if (fabsf(w) < 1e-6f) continue;

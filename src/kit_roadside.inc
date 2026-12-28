@@ -522,7 +522,7 @@
               if (way(gTown.road[id]) >= 0 && std::find(near.begin(), near.end(), id) == near.end()) near.push_back(id);
         for (auto &q : t.fence) {
           const float L = len(q.b - q.a);
-          if (q.kind > 2 || L < .3f) continue;
+          if ((q.kind > 2 && q.kind != 5 && q.kind != 8) || L < .3f) continue;
           const vec2 m = (q.a + q.b) * .5f, d = (q.b - q.a) * (1 / L);
           Cand k{};
           k.off = 38;

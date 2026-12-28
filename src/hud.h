@@ -1483,7 +1483,7 @@ struct Hud {
   float lessonT = 0, quiet = 0, wallT = 0;
   std::string heard;
   std::string teach(const Skater &k, const Snap &s, float dt, bool &done) {
-    const bool foot = s.mode == PM_FOOT, wall = foot && !book[L_WALL].done && len(player.hv) < .5f && [] {
+    const bool foot = s.mode == PM_FOOT, wall = foot && !(s.flags & SNF_TRAY) && !book[L_WALL].done && len(player.hv) < .5f && [] {
       Player::Ledge l;
       return player.findLedge(yawDir(hero.yaw), .7f, 2.35f, l);
     }();
