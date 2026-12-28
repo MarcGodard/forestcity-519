@@ -78,7 +78,7 @@ struct Tally {  // since the game was started
 };
 
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL, BANK, GAMES, PHONE, THINGS, CUSTOM, TALES, ASK, SENT, WRONG } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL, BANK, GAMES, PHONE, THINGS, CUSTOM, TALES, ASK, SENT, WRONG, VIEWS } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool travel = false;  // to cities().at
@@ -110,6 +110,7 @@ struct Front {
   }
   void tick_(float p = 1.6f) { snd.play(SX_CLICK, .30f, 0, p); }
   void point(float x, float y) {
+    x = views.across(x);
     vec2 q{x * ink.H * ink.pw / std::max(1, ink.ph), y * ink.H};
     if (len(q - mouse) > .3f) {
       if (mouse.x >= 0) pads.mouse(len(q - mouse));
@@ -253,7 +254,7 @@ struct Front {
   }
   bool sound = false;  // the page OPTIONS shows those of the sound
   const std::vector<int> &optRows() const {  // which options, from above
-    static const std::vector<int> all{19, 1, 2, 3, 4, 5, 6, 7, 8, 9, 20, 10, 11, 12, 13, 14, 15}, loud{16, 17, 18, 0};
+    static const std::vector<int> all{19, 1, 2, 3, 4, 5, 6, 7, 8, 9, 20, 10, 11, 12, 21, 13, 14, 15}, loud{16, 17, 18, 0};
     return sound ? loud : all;
   }
   void option(int i, int d) {
@@ -328,9 +329,12 @@ struct Front {
       case 20:
         turn = true;
         break;
+      case 21:
+        go(VIEWS);
+        break;
     }
   }
-  static const int OPT_N = 21;
+  static const int OPT_N = 22;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *Y[] = {"SPRING", "SUMMER", "AUTUMN", "WINTER"}, *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
@@ -346,6 +350,7 @@ struct Front {
            : i == 15 ? "SHOW ME"
            : i == 19 ? "SET IT UP"
            : i == 20 ? whole ? "ON" : "OFF"
+           : i == 21 ? views.vr && views.three ? "BOTH ON" : views.vr ? "HEADSET ON" : views.three ? "THREE SCREENS" : "SET IT UP"
            : i >= 16 ? snd.vol[i - 16] ? fmt("%d %%", snd.vol[i - 16] * 10) : "OFF"
            : i == 14 ? !report.able() ? "NOT IN THIS BUILD" : report.telling() ? "ON" : "OFF"
            : i == 13 ? Gps::on ? "ON" : "OFF"
@@ -484,6 +489,8 @@ struct Front {
     if (o.empty()) o.push_back("\n");  // never empty: that would mean nothing is hidden
     std::stable_sort(o.begin(), o.end(), [](const std::string &a, const std::string &b) { return a.size() > b.size(); });
   }
+  // Pages with a picture of their own, taken by a camera that is not his: a person who turns, a car on a stage.
+  bool staged() const { return page == GAMES || page == PERSON || page == THINGS || page == CUSTOM; }
   const char *pageName(bool pause) const {
     static const char *const N[] = {"pause", "controls", "options", "stats", "map", "multiplayer", "clips", "update", "character", "wheel", "bank", "saved games", "phone", "gear", "custom shop", "stories", "question", "what is sent", "problem"};
     return pause && !trouble.street ? N[page] : "";
@@ -791,6 +798,10 @@ struct Front {
     if (page == WHEEL) {
       if (wh != 0) wheelPage.top -= (int)(sgn(wh) * std::max(1.f, fabsf(wh) / 30));  // draw() keeps it within the list
       if (wheelPage.steer(dx, dy, ok, esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1, mouse.x < wheelPage.half)) go(OPTIONS), opt = 12, tick_(1.3f);
+      return NOTHING;
+    }
+    if (page == VIEWS) {
+      if (viewsPage.steer(dx, dy, ok, esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1, mouse.x < viewsPage.half)) go(OPTIONS), opt = 14, tick_(1.3f);
       return NOTHING;
     }
     if (page == STATS && Cards::here()) {
@@ -1237,7 +1248,7 @@ struct Front {
         if (page != ASK) column(74, 300, 1);
       }
     } else {
-      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == ONLINE ? "MULTIPLAYER" : page == CLIPS ? "CLIPS" : page == BANK ? "THE BANK" : page == PHONE ? "YOUR PHONE" : page == TALES ? "STORIES" : page == WHEEL ? "STEERING WHEEL" : page == SENT ? "WHAT IS SENT" : "OPTIONS", 66, 88);
+      header(page == HOME ? "PAUSED" : page == KEYS ? "CONTROLS" : page == STATS ? "STATS" : page == ONLINE ? "MULTIPLAYER" : page == CLIPS ? "CLIPS" : page == BANK ? "THE BANK" : page == PHONE ? "YOUR PHONE" : page == TALES ? "STORIES" : page == WHEEL ? "STEERING WHEEL" : page == SENT ? "WHAT IS SENT" : page == VIEWS ? "VR AND SCREENS" : "OPTIONS", 66, 88);
       column(74, 200, 1);
     }
     if (page == HOME) {
@@ -1264,6 +1275,7 @@ struct Front {
     if (page == ONLINE) lobby(bx, by, bw);
     if (page == UPDATE) renewing(bx, by, bw);
     if (page == CLIPS) clipPage.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
+    if (page == VIEWS) viewsPage.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
     if (page == WHEEL) wheelPage.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
     if (page == PHONE) friends.draw(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
     if (page == TALES) stories.page(bx, by, bw, bh, [&](float x, float y, float w, float h, int id) { spots.push_back({x, y, w, h, 400 + id}); });
@@ -1294,7 +1306,7 @@ struct Front {
       foot({{"W S", "Choose"}, {"ENTER", "Select"}, {"ESC", "Back"}});
     else if (page == SENT)
       foot({{"A D", "Speed, crash"}, {"ESC", "Back"}});
-    else if (page == OPTIONS)
+    else if (page == OPTIONS || page == VIEWS)
       foot({{"W S", "Choose"}, {"A D", "Change"}, {"ESC", "Back"}});
     else
       foot({{"ESC", "Back"}});
@@ -1353,8 +1365,9 @@ struct Front {
 #else
                                     "Full screen (F11)"
 #endif
+                                    , "Headset, three screens"
     };
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW, IC_WRENCH, IC_CHEV, IC_RADIO, IC_RADIO, IC_CAR, IC_RADIO, IC_TAPE};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW, IC_WRENCH, IC_CHEV, IC_RADIO, IC_RADIO, IC_CAR, IC_RADIO, IC_TAPE, IC_CAR};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), sound ? "SOUND" : "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;

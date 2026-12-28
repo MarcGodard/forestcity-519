@@ -1103,7 +1103,8 @@ struct Net {
       const vec3 top = g.now.inside ? g.now.carP + vec3{0, VEH[g.now.veh.kind].half.y + VEH[g.now.veh.kind].cy + .5f, 0} : g.now.sk.j[J_HEAD] + vec3{0, .42f, 0}, d = top - v.eye;
       const float z = dot(d, f), a = smooth(140, 90, z);
       if (z < .8f || a <= 0) continue;
-      const float x = ink.W * .5f + dot(d, rt) / z * k, y = ink.H * .5f - dot(d, up) / z * k, size = clampf(260 / z, 13, 21);
+      float x = ink.W * .5f + dot(d, rt) / z * k, y = ink.H * .5f - dot(d, up) / z * k, size = clampf(260 / z, 13, 21);
+      if (gSheet.on && !gSheet.at(top, ink.W, ink.H, x, y)) continue;
       if (x < -200 || x > ink.W + 200 || y < 0 || y > ink.H) continue;
       ink.text(FN_BODY, size, x, y, Ink::C(0xbfeaff, a), g.name, 0, Hud::ol(2));
       if (g.sayT > 7 || z > 60) continue;

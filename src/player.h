@@ -2900,7 +2900,7 @@ struct Player {
     if (s.flags & SNF_HIDE) return;
     bool hide = false;
     if (!hide && sim.seat && s.mode == PM_CAR) {  // from behind the wheel: arms and lap, the head stays behind the camera
-      if (s.veh >= 0 && dot(v.at - v.eye, qrot(s.veh_[s.veh].q, {1, 0, 0})) < 0) return;
+      if (!sim.vr && s.veh >= 0 && dot(v.at - v.eye, qrot(s.veh_[s.veh].q, {1, 0, 0})) < 0) return;
       Skel k = s.sk;
       const vec3 back = qrot(s.veh >= 0 ? s.veh_[s.veh].q : quat(), {-.55f, -.55f, 0});  // and low, or his cap stands in the inside mirror
       k.j[J_HEAD] += back;
@@ -2910,6 +2910,7 @@ struct Player {
     }
     if (s.mode == PM_CAR && s.veh >= 0 && noCabin(s.veh_[s.veh].kind)) return;  // inside
     const vec3 over = v.eye - s.sk.j[J_HEAD];
+    if (sim.vr) return;  // his own eyes
     if (hide || denAt(s.pos) || len(over) < .42f || (s.mode == PM_FOOT && over.y > 0 && over.y < .9f && len(flat(v.eye - s.pos)) < .25f)) return;  // the last: he crouches in a room and sees out of his own eyes
     drawPerson(b, s.sk, look, 0);
     drawItem(s.sk, s.item, s.aim);
@@ -2925,7 +2926,8 @@ struct Player {
       const vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f), d = markAt - v.eye;
       const float z = dot(d, f), k = ui.H * .5f / tanf(v.fov * .5f), wait = cars.v[hero.veh].kind == VK_LAV ? 0 : cars.v[hero.veh].loadT / 2.6f;
       if (z < 1) return;
-      const float x = ui.W * .5f + dot(d, rt) / z * k, y = ui.H * .5f - dot(d, up) / z * k, g = 9 + 22 * wait;
+      float x = ui.W * .5f + dot(d, rt) / z * k, y = ui.H * .5f - dot(d, up) / z * k, g = 9 + 22 * wait;
+      if (gSheet.on && !gSheet.at(markAt, ui.W, ui.H, x, y)) return;
       for (int p = 0; p < 2; p++) {
         const vec4 q = p ? wait > 0 ? vec4{1, .55f, .2f, .9f} : vec4{1, 1, 1, .95f} : vec4{0, 0, 0, .5f};
         const float o = p ? 0 : 1.2f;
@@ -2941,6 +2943,7 @@ struct Player {
     float z = dot(d, f), k = ui.H * .5f / tanf(v.fov * .5f);
     if (z < .3f) return;
     float x = ui.W * .5f + dot(d, rt) / z * k, y = ui.H * .5f - dot(d, up) / z * k;
+    if (gSheet.on && !gSheet.at(aimAt, ui.W, ui.H, x, y)) return;
     a *= smooth(.3f, .9f, aimW);
     bool lock = lockNpc >= 0 || lockCar >= 0;
     vec4 c = lock ? vec4{1, .30f, .22f, .95f * a} : vec4{1, 1, 1, .9f * a}, sh{0, 0, 0, .45f * a};

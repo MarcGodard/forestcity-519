@@ -302,7 +302,7 @@ struct Ads {
   void frame(const View &v, float aspect, bool on, int day) {
     frames++;
     eye = v.eye, fwd = norm(v.at - v.eye);
-    high = tanf(v.fov * .5f), wide = high * aspect;
+    high = std::max(gWide, tanf(v.fov * .5f)), wide = std::max(gWide, high * aspect);
     offers.clear();
     if (!gTown.on || film) return;
     if (force >= 0) on = force;

@@ -28,6 +28,7 @@
 //   ramble=k  rides kind k all over the place on keys drawn by lot, 25 s at every playground, skate park, church, school, rail crossing and bridge in turn, and tells what no bicycle does: under the ground, thrown up, spinning, stuck (give a span); ramble=k,n begins at the n-th
 //   course=k,v,n  rides on key presses alone, at most v m/s: k 1 round the block with n right turns, -1 with n left turns, 2 a slalom round 6 parked cars, 3 a U turn, 4 a lap of the nearest skate park (n: radius, 0 finds one); tells how far he got off the line (give a span)
 //   legs  his bicycle ten times a second: speed, grade, lean, circle it rides, what the legs do (give a span)    grades  the longest straight roads that are level, and the steepest
+//   vr=yaw,pitch,roll,ahead,up,right,wide  a make-believe headset, the head turned and moved so far (degrees, cm), wide points across an eye    view=i,v  line i of Views::all() in screens.h is v, 10,1: three screens
 //   manual, arcade  the driving options    garage  to where the car he owns waits
 //   cop=ahead,right,speed  a patrol car    cash=n    shop=c,m  at the door of the nearest shop that sells c (a number: 102 is f, see shopping.h); shop=c,m,1 of those with known hours
 //   lamps=rail,now  forty minutes of the clock of the signals online, from that hour of the trains on, at once or (now 0) drawn there gently: what all lights show every five minutes
@@ -207,6 +208,15 @@
 //   linecheck=r  count cables and look for missing supports within r metres of the player
 //   pole=r,v  the nearest pole within r m is knocked over at v m/s; v 0 tells where they stand
 //   lay=x,z,w,h  prints what lies on the ground there    outage=x,z,r,1  no lamp and no window burns there    kevin=ahead,right,pose,speed,turn  the dog of src/tale_oak.h: see oak.inc    oakrooms=1  the rooms of her house    oakstate=1  what of the story is about    oakplay=options,far,rash  goes through a chapter by the keys (give a span)
+// Without a headset there is a make-believe one, see the word vr. In a picture more than two and a half times as wide as it is high both eyes and the sheet of writing stand side by side.
+static void seen(const View &v, float dt, int w, int h, float points) {
+  if (!visor.set.fake) return game.draw(v, dt, 0, w, h, points);
+  visor.begin(now());
+  game.headset(v, dt, w, h);
+  if (w < h * 5 / 2) return;
+  Pane::wipe(0, 0, 0, w, h, 1);
+  for (int i = 0; i < 3; i++) visor.pane.lay(visor.set.picture(i), 0, w * i / 3, 0, w / 3 - 2, h, false);
+}
 #include "bench.inc"
 #include "listen.inc"
 #include "buses.inc"
@@ -220,7 +230,7 @@ struct Take {
   static void picture(const View &v, float dt, int w, int h, float points, bool over = false, bool last = true) {  // last: false while the eye still gets used to the light, one point is enough for that
     const int k = last ? clean : 1;
     if (clean && !over) beacons.list.clear(), game.scene(v, dt, 0, w * k, h * k, points);
-    else game.draw(v, dt, 0, w, h, points);
+    else seen(v, dt, w, h, points);
   }
   static void save(const char *name, int w, int h, bool over = false) {
     const int k = clean && !over ? clean : 1;
@@ -2180,6 +2190,16 @@ struct Take {
       };
       std::sort(h.begin(), h.end(), [](auto &a, auto &b) { return a.len / (1 + 6 * fabsf(a.pct) + 6 * a.worst) > b.len / (1 + 6 * fabsf(b.pct) + 6 * b.worst); }), tell("level");
       std::sort(h.begin(), h.end(), [](auto &a, auto &b) { return a.pct > b.pct; }), tell("steep");
+    } else if (c.what == "vr") {  // vr=yaw,pitch,roll,ahead,up,right,wide: the head in degrees and centimetres, points across an eye (0: 1440)
+      Headset &q = visor.set;
+      if (!q.fake) q.fake = true, views.vr = 1, visor.recentre();
+      const quat head = qmul(qmul(qaxis({0, 1, 0}, -c.n[0] * PI / 180), qaxis({0, 0, 1}, c.n[1] * PI / 180)), qaxis({1, 0, 0}, c.n[2] * PI / 180));
+      if (!q.w || c.n[6] > 0) q.w = c.n[6] > 0 ? (int)c.n[6] : 1440, q.h = q.w * 11 / 10;
+      for (int i = 0; i < 2; i++) q.eye[i] = {vec3{c.n[3], c.n[4], c.n[5]} * .01f + qrot(head, {0, 0, i ? .032f : -.032f}), head, i ? -.92f : -1.28f, i ? 1.28f : .92f, -1.28f, 1.05f};  // about what a Quest 3 shows
+      if (visor.again) visor.where();  // the middle is where the first one looks
+    } else if (c.what == "view") {  // view=i,v: line i of Views::all() is v
+      auto all = views.all();
+      *all[(size_t)clampf(c.n[0], 0, all.size() - 1)].v = (int)c.n[1];
     } else if (c.what == "manual") {
       sim.manual = true;
     } else if (c.what == "arcade") {
