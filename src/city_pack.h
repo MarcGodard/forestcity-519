@@ -1062,6 +1062,27 @@ struct Town {
           o.x = (o.bay + .5f) / k;
         }
     }
+    // A hand-drawn entrance is measured from the left as seen from the street.
+    // Keep one door for a shop mapped on two walls, retaining its index for hours.
+    const TownLook &look = looks[h.look];
+    if (!h.shop.empty() && look.has("seatwall") && look.has("seatx")) {
+      const int e = (int)look.num("seatwall", -1);
+      const float x = look.num("seatx", -1);
+      if (e >= 0 && e < c) {
+        const float w = len(h.p[e] - h.p[(e + 1) % c]);
+        if (w > 0 && x >= 0 && x <= w) {
+          bool placed = false;
+          for (auto &s : h.shop) {
+            if (look.has("seatname") ? !look.is("seatname", text(s.name)) : s.name != h.shop.front().name) continue;
+            if (placed) s.wall = 255;
+            else {
+              s.wall = e, s.x = x / w, s.bay = s.bays = 0, s.share = 0;
+              placed = true;
+            }
+          }
+        }
+      }
+    }
     h.shop.erase(std::remove_if(h.shop.begin(), h.shop.end(), [&](const TownHouse::Shop &q) { return q.wall == 255; }), h.shop.end());
   }
   const TownLook *front(int nm) const {
