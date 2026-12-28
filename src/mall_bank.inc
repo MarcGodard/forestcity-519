@@ -28,10 +28,9 @@ struct MasonBank {
       MasonBank b(x);
       for (int j = 0; j < g.h; j++) {
         float z = g.z0 + j, y = t.grid(t.hill, x, z);
-        // Leave room under the two terraces and the stair landing.
-        float down = sat((z - b.crest + .85f) / ((b.toe - b.crest) * .56f));
-        float h = lerp(b.high, b.low, down);
-        if (x >= -2509 && x <= -2505) h = lerp(b.high, b.low, sat((z + 4611.6f) / 9.4f));
+        // All of the drop lies under the upper walk, or it shows through
+        // the beds and beside the stair. Both stand on their own feet.
+        float h = lerp(b.high, b.low, sat((z - b.crest + 3.2f) / 3));
         // Carry the high lot to the north face, then cut back inside
         // the blind corner before the first lower shop.
         if (x > -2501) {

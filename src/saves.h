@@ -727,6 +727,7 @@ struct Saves {
   void quit() {
     if (off) return;
     casino.refund();
+    if (highScore.on) highScore.finish(true);  // the record of a run he quits in the middle of
     flush();
     off = true;
   }
