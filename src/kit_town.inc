@@ -2917,15 +2917,17 @@
   }
   void townBuilding(const TownHouse &h, bool fine) {
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) shopLawn(h);
-    if (h.plan.style) {
-      mesh.house.push_back(h.p[h.main]), mesh.now = (uint16_t)mesh.house.size();
-      townStyled(h, fine);
+    if (h.plan.style || h.kind == TB_SHED) {
+      mesh.house.push_back(h.p[h.main % h.p.size()]), mesh.now = (uint16_t)mesh.house.size();
+      if (h.plan.style) townStyled(h, fine);
+      else if (!townKnown(h, fine)) homeShed(h, fine);
+      else shopBoards(h, 3.25f);
       mesh.now = 0;
       return;
     }
     if (h.kind != TB_POLICE && townKnown(h, fine)) return h.kind == TB_HOUSE ? void() : shopBoards(h, 3.25f);
     if (h.kind == TB_POLICE) return townPolice(h, fine);
-    if (h.kind == TB_HOUSE || h.kind == TB_SHED) return h.kind == TB_SHED ? homeShed(h, fine) : townHouse(h, fine);
+    if (h.kind == TB_HOUSE) return townHouse(h, fine);
     if (h.kind != TB_CANOPY) {
       townBlock(h, fine);
       if (h.kind == TB_CIVIC || h.kind == TB_STATION) shopBoards(h, 3.6f);  // a library or fire hall has its name on the wall and no shop windows
