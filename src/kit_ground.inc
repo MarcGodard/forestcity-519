@@ -293,6 +293,129 @@
     for (float y : {f + .075f, H - .09f})
       m.box({c, y, z + .17f}, {r, .012f, .012f});
   }
+  // Kipps Lane. The fish in a captain's hat separates the two halves of the sign.
+  static void kippsFish(MB m, float x, float y, float z, float r) {
+    const unsigned ink=0x252129, cream=0xf5edd9, blue=0x204c78, gold=0xd88b36, sea=0x527375;
+    auto pt = [&](vec2 p, int layer) { return vec3{x+r*p.x,y+r*p.y,z+.002f*layer}; };
+    auto line = [&](int layer,unsigned col,float width,std::initializer_list<vec2> path) {
+      m.st = S(col);
+      vec2 a = *path.begin();
+      for (auto i=path.begin()+1;i!=path.end();++i) {
+        strip(m,pt(a,layer),pt(*i,layer),{0,0,1},width*r);
+        a=*i;
+      }
+    };
+    auto oval = [&](int layer,unsigned col,float u,float v,float w,float h) {
+      const auto edge = [&](int i,float d) {
+        const float a = i*TAU/20;
+        return pt({u+(w+d)*cosf(a),v+(h+d)*sinf(a)},layer);
+      };
+      for (int i=0;i<20;i++) {
+        m.st=S(ink);
+        m.quad(edge(i,0),edge(i,.024f),edge(i+1,.024f),edge(i+1,0));
+        m.st=S(col);
+        m.quad(pt({u,v},layer),edge(i,0),edge(i+1,0),pt({u,v},layer));
+      }
+    };
+    // A continuous tapered body. Draw the outline over the shared edges.
+    const vec2 belly[] = {{.35f,.11f},{.50f,-.06f},{.55f,-.28f},{.53f,-.45f},{.48f,-.56f},{.24f,-.78f}};
+    const vec2 back[] = {{.53f,.23f},{.72f,.01f},{.76f,-.28f},{.69f,-.48f},{.64f,-.56f},{.85f,-.84f}};
+    for (int i=0;i<5;++i) {
+      m.st = S(sea);
+      m.quad(pt(belly[i],0),pt(belly[i+1],0),pt(back[i+1],0),pt(back[i],0));
+      line(1,ink,.017f,{belly[i],belly[i+1]});
+      line(1,ink,.017f,{back[i],back[i+1]});
+    }
+    line(2,ink,.026f,{belly[5],{.5f,-.73f},back[5]});
+    for (int i=0;i<4;i++) line(3,ink,.012f,{{.31f+.149f*i,-.76f},{.51f+.038f*i,-.56f}});
+    oval(4,cream,.08f,.14f,.534f,.287f);
+    oval(5,gold,.346f,.01f,.087f,.168f);
+    oval(6,cream,-.19f,.108f,.412f,.373f);
+    for (float u : {-.374f,-.118f}) {
+      oval(7,0xffffff,u,.196f,.089f,.131f);
+      oval(8,ink,u-.019f,.205f,.046f,.074f);
+    }
+    line(9,ink,.017f,{{-.5f,-.064f},{-.35f,-.12f},{-.13f,-.086f},{.065f,.04f}});
+    line(9,ink,.031f,{{-.466f,-.09f},{-.78f,-.31f}});
+    oval(10,blue,-.808f,-.34f,.082f,.093f);
+    for (int i=0;i<3;i++) oval(11,sea,-.836f+.052f*(i%2),-.086f+.161f*i,.027f,.027f);
+    oval(12,blue,-.169f,.597f,.379f,.191f);
+    oval(13,gold,-.18f,.507f,.31f,.085f);
+    oval(14,ink,-.27f,.411f,.381f,.059f);
+    oval(15,blue,-.304f,.593f,.128f,.122f);
+    line(16,cream,.014f,{{-.304f,.67f},{-.304f,.519f}});
+    line(16,cream,.014f,{{-.369f,.59f},{-.304f,.519f},{-.239f,.59f}});
+  }
+  // A red recess beside the charcoal window bay at 225 Dundas.
+  void cheRestobar(MB &m, const std::vector<Bay_> &bay, float x, float G, float h) {
+    const Finish red = S(0x9e2426,M_PLAIN,.66f), silver = S(0xc5c1bc,M_METAL,.45f);
+    const float a = bay[1].a, b = bay[2].b, c = bay[4].a, d = bay[4].b, split = c-.23f;
+    m.st = red;
+    flatWall(m,x+.08f,split,h,G-.14f,.022f);
+    flatWall(m,x+.08f,a,0,h,.022f);
+    flatWall(m,b,split,0,h,.022f);
+    m.st = silver;
+    for (float p : {x+.07f,split}) m.box({p,G*.48f,.035f},{.018f,G*.48f,.025f});
+    flatWall(m,x+.06f,split+.02f,G-.14f,G-.115f,.051f);
+    flatWall(m,c-.03f,d+.03f,h,h+.04f,.041f);
+    for (float p : {a,b,c,d}) m.box({p,h*.5f,.035f},{.024f,h*.5f,.024f});
+    for (float p : {a,c}) {
+      const float end = p == a ? b : d;
+      flatWall(m,p,end,h-.58f,h-.535f,.047f);
+      flatWall(m,p,end,2.14f,2.18f,.047f);
+    }
+    const float door = (a+bay[1].b)*.5f;
+    shopName(m,"225",0,door,2.31f,.052f,.46f,.144f,0xf8f5ea);
+    m.st = S(0x312d2f,M_METAL,.46f);
+    const float menu = (b+split)*.5f;
+    m.box({menu,1.62f,.057f},{.195f,.304f,.026f});
+    m.st = S(0xd1c4ac,M_PLAIN,.83f);
+    flatWall(m,menu-.16f,menu+.16f,1.355f,1.881f,.092f);
+    m.st = S(0x67504a,M_PLAIN,.73f);
+    for (int j=0;j<8;++j) flatWall(m,menu-.122f,menu+.117f,1.43f+j*.052f,1.439f+j*.052f,.098f);
+    // The H shares both its uprights with the C.
+    auto monogram = [&](float u,float y,float r,Finish ink) {
+      m.st = ink;
+      auto end = [&](int j) {
+        const float angle = .19f*PI+j*1.62f*PI/36;
+        return vec3{u+r*cosf(angle),y+r*sinf(angle),.068f};
+      };
+      for (int j=0;j<36;++j) strip(m,end(j),end(j+1),{0,0,1},.137f*r);
+      for (float t : {-.36f,.25f}) m.box({u+r*t,y,.069f},{r*.074f,r*.91f,.016f});
+      m.box({u+r*.14f,y,.069f},{r*.51f,r*.076f,.016f});
+    };
+    monogram((a+b)*.5f,(h+G-.14f)*.5f,.333f,silver);
+    const float mid = (c+d)*.5f, r = std::min(.34f,(d-c)*.12f);
+    const Finish scarlet = S(0xd21b28,M_PLAIN,.52f,.08f);
+    monogram(mid-2.31f*r,h+.54f,r,scarlet);
+    shopName(m,"CHE",0,mid+.19f*r,h+.63f,.08f,r*3.17f,.43f,0xf8f4ea,.09f,false);
+    shopName(m,"RESTOBAR",0,mid+.19f*r,h+.338f,.08f,r*3.17f,.142f,0xf8f4ea,.08f,false);
+    emblem(m,"star",mid+2.48f*r,h+.62f,r*.69f,.08f,scarlet,red);
+  }
+
+  // The two sets of menu lettering share a marquee with the outlined script.
+  static void encoreBoard(MB &m, float x, float y, float z, float w, float h) {
+    const unsigned cream = 0xfff6ed;
+    m.st = S(0x2c292e,M_PLAIN,.81f);
+    flatWall(m,x-w*.489f,x+w*.489f,y-h*.45f,y+h*.45f,z);
+    for (float d : {-1.f,1.f}) {
+      const float c = x+d*w*.342f;
+      shopName(m,d<0 ? "BURGERS" : "COOKIES",2,c,y+h*.124f,z+.016f,w*.224f,h*.262f,cream,.08f,false);
+      shopName(m,d<0 ? "& FRIES" : "& SHAKES",2,c,y-h*.128f,z+.016f,w*.224f,h*.262f,cream,.08f,false);
+      m.st = S(0xc62a32,M_PLAIN,.65f,.05f);
+      for (float t : {-.282f,.282f})
+        flatWall(m,c-.096f*w,c+.096f*w,y+t*h-.022f,y+t*h+.022f,z+.012f);
+      for (int i=-1;i<2;++i)
+        m.box({x+d*w*.162f,y+i*.17f*h,z+.021f},{w*.034f,.042f,.012f});
+      m.st = S(0x9c9688,M_METAL,.54f);
+      for (int i=-32;i<=32;++i)
+        m.box({x+i*w*.015f,y+d*h*.45f,z+.021f},{.021f,.021f,.013f});
+    }
+    for (int j=0;j<8;++j)
+      shopName(m,"Encore",5,x+.046f*cosf(j*PI/4),y+.105f+.046f*sinf(j*PI/4),z+.042f+j*.006f,w*.331f,h*.622f,0xc82028,.07f,false);
+    shopName(m,"Encore",5,x,y+.105f,z+.103f,w*.331f,h*.622f,cream,.08f,false);
+  }
+
   void groundFloor(MB &m, float x0, float w, float G, const Fascia &s, bool blank, unsigned trim, int seed, float u, int neon, const Dress &k, bool side) {
     Rng r(seed * 31 + 7);
     std::string sign = blank ? k.part("sign", "none") || k.part("sign", "letters") ? "none" : "board" : side && !k.has("sidesign") ? "none" : side ? k.part("sign", "letters") ? "letters" : "board" : k.get("sign", "board");
@@ -325,6 +448,8 @@
     const bool taverna = k.has("taverna");
     const float sw = std::min(w - .1f, share <= 1 ? share * w : share), sx = x0 + clampf(side && taverna ? w : k.num("sx", .5f) * w, sw * .5f + .05f, w - sw * .5f - .05f);
     std::vector<Bay_> bay = groundPlan(side && k.has("side") ? k.get("side") : k.get("plan", (seed & 3) == 1 ? "win:2,door,win:2" : "win:4,door,win:.8"), x0 + pier, x0 + w - pier, !(k.own && k.own->has(side ? "side" : "plan")) && (seed >> 3 & 1), !side);
+    if (side && k.has("mexican") && w > 7)
+      bay = groundPlan("wall:3.87,win:2.7,wall:1.96", x0 + pier, x0 + w - pier, false, false);
     if (k.has("fold"))
       for (auto &q : bay)
         if (q.k == 'g') q.k = 't';  // the photo was taken before opening time: there is a door behind the folding gate
@@ -338,6 +463,10 @@
       const float left = start + q - x0 > origin + 25.15f ? origin + 2.7f : start + p - x0;
       m.quadUV({p, y0, z}, {q, y0, z}, {q, y1, z}, {p, y1, z}, {left, y0, std::min(origin + 25.15f, left + q - p), y1});
     };
+    // At the Mechanics Institute only the arched entry has painted leaves.
+    const auto paintedDoor = [&](const Bay_ &q) {
+      return k.has("leaf") && (q.k == 'a' || !k.has("institute"));
+    };
     if (farView) {  // side by side in one plane: the coarse levels would let layers fight
       const bool b = board && sy + sh < bandy - .02f && sy >= H;
       for (auto &q : bay)
@@ -347,7 +476,7 @@
           const float f = q.k == 'w' ? foot : 0;
           m.st = q.k == 'w' ? S(k.ink("footc", s.trim), M_PLAIN, .6f) : frame;
           if (f > .1f) flatWall(m, q.a, q.b, 0, f);
-          if (q.k == 'g' || (q.k != 'w' && k.has("leaf"))) m.st = S(k.ink("leaf", 0x9a9c9c), M_PLAIN, .6f), flatWall(m, q.a, q.b, 0, H);
+          if (q.k == 'g' || (q.k != 'w' && paintedDoor(q))) m.st = S(k.ink("leaf", 0x9a9c9c), M_PLAIN, .6f), flatWall(m, q.a, q.b, 0, H);
           else glass(q.a, q.b, f > .1f ? f : 0, H, 0, q.k == 'w');
         }
       m.st = wall;
@@ -540,6 +669,37 @@
         left(q.a, z, bottom, up), right(q.b, z, bottom, up);
         if (rise <= 0) m.quad({q.a, H, z}, {q.b, H, z}, {q.b, H, 0}, {q.a, H, 0});
         glass(q.a, q.b, f, H, showcase ? .32f : z, true);
+        if (!side && !blank && k.has("fishboard") && W_ > 1.8f) {
+          // Grey clapboard above the low window and two dark louvred shutters.
+          const float top=H-.53f;
+          m.st = wall;
+          m.bbox({q.a,top,z+.08f},{q.b,H,.014f},0);
+          m.bbox({q.a,0,-.008f},{q.b,f,.014f},0);
+          m.st = frame;
+          for (float v : {top,f}) m.box({c,v,.018f},{R+.072f,.054f,.054f});
+          for (float u : {q.a,q.b}) m.box({u,(top+f)*.5f,.018f},{.048f,(top-f)*.5f,.054f});
+          for (float u : {q.a-.41f,q.b+.41f}) {
+            m.st = S(0x26282b,M_WOOD,.72f);
+            m.box({u,(top+f)*.5f,.055f},{.329f,(top-f)*.5f+.06f,.057f});
+            m.st = S(0x414343,M_WOOD,.8f);
+            for (float v=f+.068f;v<top-.056f;v+=.064f)
+              m.box({u,v,.121f},{.267f,.016f,.014f});
+          }
+          m.st = S(0x22657a,M_PLAIN,.69f);
+          flatWall(m,q.a+.063f,q.b-.063f,f+.095f,f+.34f,z+.035f);
+          shopName(m,"www.kippslanefish.com",0,c,f+.218f,z+.045f,W_*.76f,.109f,0xf2eee9,.06f,false);
+          shopName(m,"OPEN",6,q.b-.49f,top-.262f,z+.047f,.681f,.235f,0x52edd6,.58f,false);
+          for (int j=-1;j<=1;j++) {
+            const float u = c+j*.52f;
+            const float v = f+.61f+(j==0?.256f:0);
+            m.st = S(0xf7efe0);
+            flatWall(m,u-.172f,u+.172f,v-.128f,v+.128f,z+.031f);
+            m.st = S(j ? 0x436675 : 0x985338);
+            flatWall(m,u-.139f,u+.139f,v+.045f,v+.095f,z+.034f);
+            for (int l=0; l<3; ++l)
+              flatWall(m,u-.129f,u+(l==2?.035f:.119f),v-.044f*l,v+.014f-.044f*l,z+.034f);
+          }
+        }
         if (!side && !blank && k.has("groomer") && W_ > 1.2f) {
           // Hairy Barkers, Dundas Street. The name is on the shade in
           // the right window. The left one has horizontal slats.
@@ -810,7 +970,9 @@
       }
       // a door, back from the street
       doorA = std::min(doorA, q.a), doorB = std::max(doorB, q.b);
-      const float lw = std::min(W_ - .06f, q.k == 't' ? 1.75f : q.k == 'a' ? 1.4f : .98f), a = c - lw * .5f, b = c + lw * .5f, z = -deep, head = std::min(up, 2.18f);
+      const bool institute = k.has("institute") && q.k == 'a';
+      const bool pair = q.k == 't' || institute;
+      const float lw = std::min(W_ - .06f, pair ? 1.75f : q.k == 'a' ? 1.4f : .98f), a = c - lw * .5f, b = c + lw * .5f, z = -deep, head = std::min(up, 2.18f);
       const auto cheek = [&](bool l) {  // from the street back to the door: glass where the window beside it goes on
         const float s0 = l ? q.a : q.b, s1 = l ? a : b;
         const bool win = deep > .5f && W_ > lw + .5f && (l ? n > 0 && bay[n - 1].k == 'w' : n + 1 < bay.size() && bay[n + 1].k == 'w');
@@ -866,10 +1028,10 @@
       m.st = jamb;
       m.bbox({a, head - .05f, z}, {b, head + .05f, z + .09f}, 19);
       for (float x : {a, b - .06f}) m.bbox({x, 0, z}, {x + .06f, rise > 0 ? curve(x) : H, z + .09f}, 28);
-      const int leaves = q.k == 't' ? 2 : 1;
+      const int leaves = pair ? 2 : 1;
       for (int i = 0; i < leaves; i++) {
         const float p = lerp(a + .06f, b - .06f, (float)i / leaves) + .01f, e = lerp(a + .06f, b - .06f, (i + 1.f) / leaves) - .01f, y1 = head - .05f;
-        if (k.has("leaf")) {
+        if (paintedDoor(q)) {
           m.st = S(k.ink("leaf", 0), M_CARPAINT, .5f);
           m.bbox({p, .02f, z}, {e, y1, z + .05f}, 16 | 4);
           m.st = S(rgb(k.ink("leaf", 0)) * .72f, M_CARPAINT, .5f);
@@ -894,7 +1056,7 @@
           m.box({c, 1.19f, z + .077f}, {(e - p) * .5f, .039f, .029f});
           flatWall(m, p + .17f, e - .17f, 2.21f, 2.47f, z + .06f);
           shopName(m, "417", 1, c, 2.34f, z + .076f, .42f, .195f, 0x161718);
-        } else if (!side && !i && !k.has("balbonis") && !k.has("reverie")) doorPapers(m, p + .07f, e - .07f, y1, z + (k.has("leaf") ? .064f : .026f), (uint32_t)seed + openNo, blank);
+        } else if (!side && !i && !k.has("balbonis") && !k.has("mexican") && !k.has("reverie")) doorPapers(m, p + .07f, e - .07f, y1, z + (paintedDoor(q) ? .064f : .026f), (uint32_t)seed + openNo, blank);
       }
       if (!side && k.own && k.own->is("corn", "winks")) {
         // A pair of chalkboards flank the entry. The specials change daily.
@@ -1082,7 +1244,15 @@
         t.m[0] = c, t.m[1] = n, t.m[4] = -n, t.m[5] = c, t.m[12] = tx - tx * c + cy * n, t.m[13] = cy - tx * n - cy * c;
         o.X = m.X * t;
       }
-      if (!side && k.has("balbonis") && w > 6 && bay.size() == 3) {
+      if (!side && k.has("che") && bay.size() == 5 && w > 5) {
+        cheRestobar(m,bay,x0,G,H);
+      } else if (!side && board && k.has("encore")) {
+        encoreBoard(m,sx,cy,z,sw,sh);
+      } else if (!side && board && k.has("lefood")) {
+        leFood(m, l, sy, sw, sh, z, s.fg);
+      } else if (k.has("mexican")) {
+        mexicanHouse(m, bay, x0, w, cy, sh, side);
+      } else if (!side && k.has("balbonis") && w > 6 && bay.size() == 3) {
         balbonis(m, bay, H, sx, sw, cy, sh);
       } else if (!side && k.has("reverie") && bay.size() == 5) {
         reverie(m, bay[3], H);
@@ -1151,21 +1321,15 @@
         shopName(o, "CASA", s.font, sx - .237f * sw, cy, z, .32f * sw, hi * 1.22f, s.fg, em, false);
         shopName(o, "CUBANA", s.font, sx + .158f * sw, cy, z, .48f * sw, hi * 1.22f, 0x153e83, em, false);
       } else if (k.has("fishboard") && sw > 4) {
-        // Kipps Lane: a fish separates the street name and the two short lines.
-        shopName(o, "KIPPS LANE", s.font, sx - sw * .18f, cy, z, sw * .55f, sh * .60f, s.fg, em, false);
-        for (int j = 0; j < 2; ++j)
-          shopName(o, j ? "CHIPS" : "FISH &", s.font, sx + sw * .354f, cy + (j ? -.193f : .193f) * sh, z, sw * .214f, sh * .305f, s.fg, em, false);
-        const float x = sx + .17f * sw, r = std::min(.33f * sh, .05f * sw);
-        m.st = S(0x266c68, M_PLAIN, .5f, .07f);
-        for (int j = 0; j < 10; ++j) {
-          const auto pt = [&](int i, float a) {
-            return vec3{x - .14f * r - .81f * r * cosf(PI * i / 10), cy + a * .58f * r * sinf(PI * i / 10), z};
-          };
-          m.quad(pt(j, -1), pt(j + 1, -1), pt(j + 1, 1), pt(j, 1));
+        for (int j=0;j<2;j++) {
+          const float a = sx + (j ? -.164f : -.46f)*sw;
+          shopName(o,j ? "L" : "K",s.font,a+.037f*sw,cy,z,.074f*sw,.76f*sh,s.fg,em,false);
+          shopName(o,j ? "ANE" : "IPPS",s.font,a+(j ? .161f : .17f)*sw,cy-.057f*sh,z,
+                   (j ? .164f : .181f)*sw,.607f*sh,s.fg,em,false);
+          shopName(o,j ? "CHIPS" : "FISH &",s.font,sx+.354f*sw,cy+(j ? -.183f : .183f)*sh,
+                   z,.214f*sw,sh*.315f,s.fg,em,false);
         }
-        m.quad({x + r * .48f, cy, z + .01f}, {x + r, cy - r * .51f, z + .01f},
-               {x + r, cy + r * .51f, z + .01f}, {x + r * .48f, cy, z + .01f});
-        disc(m, x - r * .61f, cy + r * .12f, r * .121f, z + .014f, S(0xf1eee0), 10);
+        kippsFish(o,sx+.16f*sw,cy,z,std::min(.491f*sh,.065f*sw));
       } else if (k.own && k.own->is("corn", "saffron") && !side) {
         shopName(o, s.name, s.font, sx - .106f * sw, cy, z, .49f * sw, hi, s.fg, em, false);
       } else shopName(o, s.name, s.font, tx, cy, z, tw, hi, s.fg, em, sub.empty());

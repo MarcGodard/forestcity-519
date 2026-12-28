@@ -341,7 +341,7 @@
     for (char c : s) {
       if (c < 32 || c > 126) continue;
       const float q = t.w[c - 32] * h;
-      if (t.uv[c - 32].z > 0) decal(m, {at - t.pad * h, y - h * .5f, z + (t.pad > 0 ? .002f * (no++ & 1) : 0)}, {q + 2 * t.pad * h, 0, 0}, {0, h, 0}, t.uv[c - 32], emis, rgb(ink));
+      if (t.uv[c - 32].z > 0) decal(m, {at - t.pad * h, y - h * .5f, z + (t.pad > 0 ? .002f * (no++ % 3) : 0)}, {q + 2 * t.pad * h, 0, 0}, {0, h, 0}, t.uv[c - 32], emis, rgb(ink));
       at += q;
     }
   }

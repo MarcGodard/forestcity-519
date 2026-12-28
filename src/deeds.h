@@ -114,7 +114,7 @@ struct Deeds {
     const Kit::Church &c = at.c;
     float x1 = c.nx1, z1 = c.T.b;
     for (auto &d : c.door) x1 = std::max(x1, d.p.x);
-    const vec2 lo{c.nx0 - 2, -z1 - 2}, hi{x1 + 2.4f, z1 + 2}, C[] = {{hi.x, lo.y}, {hi.x, hi.y}, {lo.x, hi.y}, {lo.x, lo.y}};
+    const vec2 lo{c.nx0 - 2, -z1 - 2}, hi{x1 + c.approach - .2f, z1 + 2}, C[] = {{hi.x, lo.y}, {hi.x, hi.y}, {lo.x, hi.y}, {lo.x, lo.y}};
     const float A = hi.y - lo.y, B = hi.x - lo.x, L = 2 * (A + B);
     const auto along = [&](vec2 q) {  // where on the walk round it, from the front left corner
       q = {clampf(q.x, lo.x, hi.x), clampf(q.y, lo.y, hi.y)};
@@ -126,12 +126,12 @@ struct Deeds {
     float least = 1e9f;
     if (c.open)
       for (auto &d : c.door)  // on the steps or in the doorway already: straight in
-        if (const vec2 e = c.local(hero.p) - d.p; fabsf(e.x * d.n.y - e.y * d.n.x) < d.w * .5f && dot(e, d.n) < 2.6f && dot(e, d.n) > -d.in - 1.1f) {
-          way = {at.spot(d.p - d.n * (d.in + 1.1f), Kit::Church::FL)};
+        if (const vec2 e = c.local(hero.p) - d.p; fabsf(e.x * d.n.y - e.y * d.n.x) < d.w * .5f && dot(e, d.n) < c.approach && dot(e, d.n) > -d.in - 1.1f) {
+          way = {at.spot(d.p - d.n * (d.in + 1.1f), at.c.floor)};
           return;
         }
     for (auto &d : c.door) {
-      const vec2 out = d.p + d.n * 2.6f;
+      const vec2 out = d.p + d.n * c.approach;
       const float e = along(out);
       for (float w : {1.f, -1.f}) {
         const float go = fmodf((e - s) * w + 2 * L, L);
@@ -147,7 +147,7 @@ struct Deeds {
         if (!c.open)
           way.push_back(at.spot(d.p + d.n * .8f));
         else
-          way.push_back(at.spot(d.p + d.n * .4f, Kit::Church::FL)), way.push_back(at.spot(d.p - d.n * (d.in + 1.1f), Kit::Church::FL));
+          way.push_back(at.spot(d.p + d.n * .4f, at.c.floor)), way.push_back(at.spot(d.p - d.n * (d.in + 1.1f), at.c.floor));
       }
     }
   }
@@ -170,7 +170,7 @@ struct Deeds {
     if (walks) return step_(dt, name);
     if (hero.mode != PM_FOOT && (hero.mode != PM_BOARD || sk8.st != SK_GROUND || sk8.tow >= 0 || sk8.towCan >= 0)) return;
     const vec2 h{hero.p.x, hero.p.z};
-    const bool in = at.built && at.c.inside(at.c.local(hero.p)) && fabsf(hero.p.y - at.base - CURB - Kit::Church::FL) < 1.5f;
+    const bool in = at.built && at.c.inside(at.c.local(hero.p)) && fabsf(hero.p.y - at.base - CURB - at.c.floor) < 1.5f;
     if (!in && (at.built ? off(at.p, h) > 11 || fabsf(hero.p.y - at.base) > 4 : !near2(p, hero.p, 9, 4))) return;
     const bool done = prayed == gEnv.day;
     if (!in && nearer()) return;
