@@ -984,7 +984,18 @@ vec3 interior(vec3 N,vec3 V,vec2 uv,float dist,float fw,float sh,vec3 hrs){
   }
   if(!lobby&&!studio&&tc<k&&q.y<hc&&gx<gw){ float ff=fw*(dist+tc)/dist,gl=0.; vec2 u=vec2(gx*px,q.y); vec3 ci=vec3(.03); bool on=true;
     if(net){ vec2 e=abs(vec2(u.x-.36,q.y-.98)); if(q.y>.74){ on=max(e.x-.21,e.y-.18)<0.; ci=vec3(.42,.40,.35); if(e.x<.165&&e.y<.13){ ci=mix(vec3(.10,.30,.75),vec3(.35,.70,.90),h21(vec2(floor(q.x/px),floor(uTime*.4)))); gl=1.4; } } else if(q.y>.70) ci=vec3(.34,.24,.15); }
-    else if(cuts){ float e=abs(u.x-.5); on=q.y>.45?e<.24:e<.09; ci=q.y>.45?vec3(.30,.03,.025):vec3(.45); }
+    else if(cuts){
+      // Hydraulic salon chair with a foot plate, arms and a padded back.
+      float x=abs(u.x-.5),y=q.y;
+      bool pedestal=y<.47&&x<(y<.055?.305:y<.24?.071:.046);
+      bool arm=y>.48&&y<.75&&abs(x-.29)<(y<.69?.016:.045);
+      bool seat=y>.43&&y<.56&&x<.285;
+      bool pad=length(max(vec2(x-.17,abs(y-.825)-.166),0.))<.075;
+      on=pad||seat||arm||pedestal;
+      ci=vec3(.20+.42*step(.45,fract(x*32.)))*(y<.02?.4:1.);
+      if(pad||seat||(arm&&y>.69)) ci=vec3(.075,.054,.046)*(.6+.55*y+.52*step(.214,x));
+      if(pad&&abs(y-.69)<.01) ci*=.44;
+    }
     else if(records) ci=q.y>.70?mix(pack(h11(floor(q.x/.05)+si)),vec3(.32,.24,.17),smoothstep(.02,.06,ff)):vec3(.20,.13,.075)*(q.y<.12?.3:1.);
     else if(dine){ float tx_=abs(u.x-.54),cx=abs(u.x-1.40); bool tb_=tx_<.52&&q.y<.78&&(q.y>.50||tx_<.05); on=tb_||(cx<.19&&q.y<.95&&(q.y>.42||cx>.155)); ci=!tb_?vec3(.17,.09,.05)*(.75+.5*step(.12,fract(u.y/.11))):q.y>.50?mix(vec3(.60,.56,.48),pack(h11(si*3.9)),.55*step(.5,fract(q.x/.13))*step(ff,.08))*(q.y>.74?1.15:.8):vec3(.05); }
     else if(bar_) ci=q.y>1.02?vec3(.42,.24,.12):vec3(.20,.11,.06)*(1.-.45*step(.94,fract(q.x/.6)))*(q.y<.12?.4:1.);

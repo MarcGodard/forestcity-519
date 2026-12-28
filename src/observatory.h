@@ -56,7 +56,25 @@ struct Dome {
       strip(b, -SLIT - .06f, SLIT + .06f, R_ + (in ? .06f : .12f), 82 * open, 100 + 80 * open, in);
     }
     b.st = S(0x5a6e64, M_METAL, .55f, 0, .2f);
-    for (float z : {-SLIT, SLIT}) strip(b, z - .05f, z + .05f, R_ + .15f, 0, 180, false);
+    for (float z : {-SLIT, SLIT}) {
+      strip(b, z - .05f, z + .05f, R_ + .15f, 0, 180, false);
+      // The shutter rails stand proud of the dome. Close both sides of
+      // each track down to the roof without obstructing the moving slit.
+      if (d < 120) {
+        for (float edge : {z - .05f, z + .05f}) {
+          const auto rib = [edge](int i, float r) {
+            const float a = i * PI / 24, l = sqrtf(r * r - edge * edge);
+            return vec3{l * cosf(a), l * sinf(a), edge};
+          };
+          for (int i = 0; i < 24; i++) {
+            const vec3 a = rib(i, R_ - .04f), v1 = rib(i, R_ + .15f),
+                       v2 = rib(i + 1, R_ + .15f), e = rib(i + 1, R_ - .04f);
+            if (edge < z) b.quad(e, v2, v1, a);
+            else b.quad(a, v1, v2, e);
+          }
+        }
+      }
+    }
     if (d < 120) {  // seams
       b.st = S(0x3a3c40, M_METAL, .6f);
       for (float z : {-2.9f, -2.3f, -1.7f, -1.15f, 1.15f, 1.7f, 2.3f, 2.9f}) strip(b, z - .02f, z + .02f, R_ + .02f, 0, 180, false);
