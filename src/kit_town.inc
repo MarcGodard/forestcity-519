@@ -2915,7 +2915,9 @@
       }
     }
   }
+#include "kit_plazas.inc"
   void townBuilding(const TownHouse &h, bool fine) {
+    if (townArgyle(h, fine)) return;
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) shopLawn(h);
     if (h.plan.style) return townStyled(h, fine);
     if (h.kind != TB_POLICE && townKnown(h, fine)) return h.kind == TB_HOUSE ? void() : shopBoards(h, 3.25f);

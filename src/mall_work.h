@@ -76,7 +76,7 @@ struct MallWork {
       panel = &slips;
       gDash.talk("RECEIVING", "Check the totals before you sign for the order. One mistake on every invoice.");
     } else if (job == SECURITY)
-      gDash.talk("GUEST SERVICES", std::string("Someone left a ") + bag((find + colour) % 4) + " by the tables. Can you bring it to me?");
+      gDash.talk(m.staff.security.x ? "SECURITY" : "GUEST SERVICES", std::string("Someone left a ") + bag((find + colour) % 4) + " by the tables. Can you bring it to me?");
     else gDash.talk("NIGHT CREW", "Four tables left. Wipe them down and bring the garbage out this way.");
     if (panel) panel->r = Rng(uint32_t(gTime * 977) + 31);
   }

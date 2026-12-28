@@ -36,7 +36,7 @@ const Mall &Mall::cherry() {
     m.row({-17.5f, 7}, {-17.5f, -14}, 2.5f, {window('O', "Canadian Hearing Services"), {'V', "FOR LEASE", 2}});
     m.wall({{-17.5f, -14}, {-17.5f, -19.6f}});
     m.wall({{-7, -19.6f}, {-7, -14}});
-    m.row({-7, -14}, {-7, 1}, 2.5f, {window('O', "Elegance Schools"), window('G', "Good Health Naturally")});
+    m.row({-7, -14}, {-7, 1}, 2.5f, {window('O', "Vanier"), window('G', "Good Health Naturally")});
     m.wall({{-7, 1}, {-7, 7}});
     m.row({-7, 7}, {0, 7}, 6, {{'Y', "Chelsey's Bakery"}});
     m.row({0, 7}, {0, 21}, {2.5f, 7}, {2.5f, 18.5f}, {window('C', "Casual City"), window('C', "Knock Out Fashions")});
@@ -54,7 +54,7 @@ const Mall &Mall::cherry() {
     m.row({94, 21}, {94, 36}, 2.5f, {window('X', "COVENT PHARMACY")});
     m.wall({{94, 36}, {94, 37.4f}});
     m.wall({{77, 33}, {83, 45.5f}});
-    m.row({77, 33}, {30, 33}, 2.5f, {window('O', "Passport Canada", 2), window('X', "DORCHESTER TRADING CO."), window('O', "Vanier"), window('N', "Allure Brows")});
+    m.row({77, 33}, {30, 33}, 2.5f, {window('O', "Passport Canada", 2), window('O', "Elegance Schools"), window('X', "DORCHESTER TRADING CO."), window('N', "Allure Brows")});
     m.row({30, 33}, {21, 33}, 9, {{'N', "The Barber Shop"}});
     m.row({21, 33}, {9, 33}, 6, {{'R', "THAMES ROTISSERIE"}, {'Y', "SWEET CORNER COFFEE"}});
     m.machines = {{{44, 21.51f}, 0, "WESTERN COUNTIES BANK"}};

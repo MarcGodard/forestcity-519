@@ -33,6 +33,7 @@ void Police::mallWatch(float dt) {
   if (damaged || danger) mallTrouble = gTime + 3;
   bool warned = guardTime > 0;
   if (warned && len(flat(hero.v)) < .3f) guardIdle += dt;
+  else guardIdle = 0;
   if (!damaged && !danger && guardCheck > gTime) return;
   guardCheck = gTime + .2f;
   static int told = -1;
@@ -67,7 +68,7 @@ void Police::mallWatch(float dt) {
         n.sayT = 3.2f;
         n.aloud = false;
         gDash.hint("Walk up to an exit. The doors open from inside.", 5);
-      } else if (gTime - guardTime > 75 || guardIdle >= 9) {
+      } else if (gTime - guardTime > 12 && guardIdle > 9) {
         crime(.35f, 1, hero.p, true);
         guardTime = gTime;
         n.say = "Control, I need an officer here.";

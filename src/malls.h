@@ -285,7 +285,7 @@ struct Mall {
       for (int i = std::max(0, int((-2260 - t.x0) / Town::G)); i < t.gx && t.x0 + i * Town::G < -1890; i++) {
         vec3 d{t.x0 + i * Town::G + 2076, 0, t.z0 + j * Town::G + 756};
         float x = dot(d, xdir(w.X, {1, 0, 0})), z = dot(d, xdir(w.X, {0, 0, 1}));
-        float edge = std::max({-142 - x, x - 131, z - 46, -43 - z});
+        float edge = std::max({-142 - x, x - 116, z - 46, -43 - z});
         if (edge > 30) continue;
         int k = j * t.gx + i, change = int(roundf((w.base * 100 - t.hill[k]) * sat((30 - edge) / 19)));
         t.hill[k] += change, t.deep[k] += change;
