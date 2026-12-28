@@ -30,7 +30,7 @@
         m.i.insert(m.i.end(), {in[t], in[t + 1], in[t + 2]});
         continue;
       }
-      if (const float A = len(cross(p[1].p - p[0].p, p[2].p - p[0].p)); col && A > big && p[0].m[0] != M_WINDOW) big = A, *col = vec3{p[0].c[0] / 255.f, p[0].c[1] / 255.f, p[0].c[2] / 255.f};
+      if (const float A = len(cross(p[1].p - p[0].p, p[2].p - p[0].p)); col && A > big && p[0].m[0] != M_WINDOW && p[0].m[0] != M_SHOPWIN) big = A, *col = vec3{p[0].c[0] / 255.f, p[0].c[1] / 255.f, p[0].c[2] / 255.f};
       for (size_t e = 0; e < rim.size() && p.size() > 2; e++) {
         const vec2 b = rim[e], d = rim[(e + 1) % rim.size()] - b;
         const auto side = [&](const Vtx &q) { return cross2(d, uv(q.p) - b); };  // above 0 inside
@@ -227,7 +227,7 @@
       for (size_t k = m.i; k + 2 < mesh.i.size(); k += 3) {  // what its walls were made of
         const Vtx &a = mesh.v[mesh.i[k]], &b = mesh.v[mesh.i[k + 1]], &c = mesh.v[mesh.i[k + 2]];
         const vec3 x = cross(b.p - a.p, c.p - a.p);
-        if (const float A = len(x); A > big && fabsf(x.y) < .3f * A && a.m[0] != M_WINDOW) big = A, col = {a.c[0] / 255.f, a.c[1] / 255.f, a.c[2] / 255.f};
+        if (const float A = len(x); A > big && fabsf(x.y) < .3f * A && a.m[0] != M_WINDOW && a.m[0] != M_SHOPWIN) big = A, col = {a.c[0] / 255.f, a.c[1] / 255.f, a.c[2] / 255.f};
       }
       mesh.v.resize(m.v), mesh.i.resize(m.i), glass.v.resize(m.g), glass.i.resize(m.gi), sol.resize(m.s), rails.resize(m.r), lights.resize(m.l), emit.resize(m.e);
       if (h.kind == TB_CANOPY) {

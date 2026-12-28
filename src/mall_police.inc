@@ -41,7 +41,7 @@ void Police::mallWatch(float dt) {
   bool intruder = !life.staffPass && !floor->mall->open(Mall::HALL);
   if (intruder && floor->mall->cinemaRoom(hero.p) && floor->mall->open(Mall::CINEMA_DOOR)) intruder = false;
   if (intruder && floor->mall->gamesRoom(hero.p) && floor->mall->open(Mall::GAMES_DOOR)) intruder = false;
-  if (intruder && floor->mall->staff.dock.x && len(hero.p - floor->mall->world(floor->mall->staff.dock)) < 5) intruder = false;
+  if (intruder && floor->mall->staff.dock.x && len(hero.p - floor->mall->world(floor->mall->staff.dock)) < 8.5f) intruder = false;
   if (intruder && floor->mall->seed == 62131 && floor->mall->open(Mall::NORTH)) {
     vec3 v = hero.p - floor->mall->world({331, 394});
     if (dot(v, xdir(floor->mall->X, {1, 0, 0})) > 0 && dot(v, xdir(floor->mall->X, {0, 0, 1})) < 0) intruder = false;
