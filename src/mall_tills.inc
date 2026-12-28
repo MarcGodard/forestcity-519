@@ -10,7 +10,7 @@
   static bool salon(const char *s) {
     return strstr(s, "Diamond Cuts") || strstr(s, "HAIR") || strstr(s, "Hair") || strstr(s, "Barber") || strstr(s, "Fades") || strstr(s, "Salon");
   }
-  enum Food { GRILL, BURGERS, PITA, SUBS, CHICKEN, WOK, CAFE, SCOOPS, CANDY };
+  enum Food { GRILL, BURGERS, PITA, SUBS, CHICKEN, WOK, CAFE, SCOOPS, CANDY, DOGS };
   struct Menu {
     int kind;
     const char *dish, *main, *side;
@@ -18,6 +18,7 @@
   };
   static Menu menu(const Tenant &s) {
     auto has = [&](const char *word) { return strstr(s.name, word) != nullptr; };
+    if (s.hours == SNACK) return {DOGS, "two hot dogs, bun and pop", "HOT DOG   1", "BUN   3", 0x214b5a};
     if (has("Hubbard")) return {GRILL, "fish and chips", "FISH   10", "FRIES   3", 0x583c28};
     if (has("Little Panda")) return {WOK, "noodle bowl", "NOODLES   9", "RICE   7", 0xc83b3c};
     if (has("Mexican Taco")) return {PITA, "tacos and a pop", "TACOS   9", "NACHOS   6", 0x3d7853};

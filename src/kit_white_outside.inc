@@ -3,34 +3,42 @@
     if (i == 2 || i == 13 || i == 25) return;
     if (i <= 4) return whiteBradley(m, i, w, fine);
     if (i >= 11 && i <= 15) return whiteMarket(m, i, w, fine);
+    if (i == 29 || i == 30 || i == 31) return whiteHome(m, i, a, b, fine);
     if (i == 41) return whiteSouth(m, a, b, fine);
     if (i == 42) return whiteCarling(m, w);
+    if ((i >= 49 && i <= 57) || (i >= 74 && i <= 80)) {
+      // Precast bays wrap round the two recessed west entrances.
+      m.st = S(0xbbb1a1, M_PLAIN, .86f);
+      m.bbox({a, 0, -.02f}, {b, 7.85f, .083f}, 20);
+      m.st = S(0x928880, M_PLAIN, .88f);
+      m.bbox({a, 0, .081f}, {b, .69f, .115f}, 20);
+      if (fine) {
+        int n = int(ceilf(w / 3.64f));
+        for (int k = 1; k < n; k++) m.box({a + k * w / n, 4, .087f}, {.016f, 3.31f, .008f});
+        for (float y : {3.74f, 7.26f}) m.box({c, y, .087f}, {w / 2, .023f, .008f});
+      }
+      m.st = S(0xd2c8bb, M_PLAIN, .81f);
+      m.box({c, 7.63f, .13f}, {w / 2, .29f, .167f});
+      return;
+    }
     if (w < 4) return;
     // From pictures: Westdell gallery, Wellington plaza, Bradley and south doors, 2026.
     const Finish cap = S(0xd2d1cb, M_METAL, .48f, 0, .75f);
     const Finish stone = S(0xaba59b, M_PLAIN, .83f), charcoal = S(0x34353b, M_METAL, .53f, 0, .82f);
-    auto board = [&](const char *name, unsigned col, float height, bool windows) {
+    if (i == 24) {
       m.st = stone;
       m.box({c, 3.84f, .12f}, {w * .5f, 3.84f, .16f}, 20);
-      m.st = S(col, M_METAL, .39f, 0, .68f);
-      m.box({c, 5.33f, .38f}, {w * .49f, height, .17f});
+      m.st = S(0x53362b, M_METAL, .39f, 0, .68f);
+      m.box({c, 5.33f, .38f}, {w * .49f, 1.05f, .17f});
       m.st = cap;
-      m.box({c, 5.36f + height, .43f}, {w * .49f, .052f, .21f});
-      shopName(m, name, 0, c, 5.33f, .585f, std::min(16.f, .83f * w), 1.25f, 0xfff8e3, .105f);
+      m.box({c, 6.41f, .43f}, {w * .49f, .052f, .21f});
+      shopName(m, "BLACKFRIARS BREAD CO.", 0, c, 5.33f, .585f, std::min(16.f, .83f * w), 1.25f, 0xfff8e3, .105f);
       if (!fine) return;
-      if (windows) {
-        glassWall(m, a + .45f, b - .45f, .38f, 5.32f - height, .32f, 2, 0, 4.5f, 19);
-        m.st = charcoal;
-        m.box({c, 3.51f, .81f}, {w * .47f, .107f, .87f});
-        for (float x = a + .49f; x < b; x += 1.57f) m.box({x, 1.92f, .39f}, {.033f, 1.62f, .055f});
-      } else {
-        m.st = cap;
-        for (float x = a + .56f; x < b; x += .54f) m.box({x, 1.84f, .295f}, {.018f, 1.84f, .012f});
-      }
-    };
-    if (i == 24) board("BLACKFRIARS BREAD CO.", 0x53362b, 1.05f, true);
-    else if (i == 31 && a > 1) board("FOREST CITY FURNITURE", 0x33475e, 1.48f, false);
-    else {
+      glassWall(m, a + .45f, b - .45f, .38f, 4.27f, .32f, 2, 0, 4.5f, 19);
+      m.st = charcoal;
+      m.box({c, 3.51f, .81f}, {w * .47f, .107f, .87f});
+      for (float x = a + .49f; x < b; x += 1.57f) m.box({x, 1.92f, .39f}, {.033f, 1.62f, .055f});
+    } else {
       m.st = stone;
       m.box({c, 7.27f, .12f}, {w * .5f, .31f, .18f}, 16);
       if (fine)
@@ -65,7 +73,7 @@
     for (int i = 0; i < n; i++) {
       float u = x - a + (i + .5f) * 2 * a / n;
       m.st = S(i % 4 ? 0x456027 : 0x733e36, M_LEAF, .84f, 0, 1);
-      m.box({u, .51f, z}, {a / n, r.r(.13f, .26f), b * .53f}, 4);
+      m.ball({u, .51f, z}, {a * 1.33f / n, r.r(.17f, .29f), b * .62f}, 6, 4);
       if (fine) foliage(m, {u, .68f, z}, {.59f, .31f, b * .9f}, 42, r, .23f, .19f);
     }
   }
@@ -130,6 +138,8 @@
   // South pickup lane, from Westdell's view across the parking rows.
   void whiteSteps(MB m, float b, bool fine) {
     m.st = S(0xd4ccc0, M_SIDEWALK, .92f);
+    m.bbox({-11.7f, -.92f, 0}, {12.71f, -.64f, 5.84f}, 4);
+    hold(m, {-11.7f, -.92f, 0}, {12.71f, -.64f, 5.84f}, SF_CONCRETE, false);
     m.bbox({-b, -.84f, 0}, {b, .031f, 2.16f}, 4);
     hold(m, {-b, -.84f, 0}, {b, .031f, 2.16f}, SF_CONCRETE, false);
     for (int i = 1; i <= 5; i++) {
@@ -203,8 +213,8 @@
         }
       if (s < 0) whiteGlass(m, l, r, 2.69f, .22f, 'C', fine);
     }
-    shopName(m, "TALBOT", 3, a + 3.36f, 6.39f, .19f, 4.27f, 1.03f, 0x215754);
-    shopName(m, "C O L L E C T I O N", 0, a + 3.36f, 5.45f, .19f, 4.32f, .57f, 0x226560);
+    shopName(m, "TALBOT", 3, a + 3.07f, 6.39f, .19f, 3.77f, .97f, 0x215754);
+    shopName(m, "C O L L E C T I O N", 0, a + 3.07f, 5.45f, .19f, 3.87f, .55f, 0x226560);
     whiteBed(m, (g + 2.4f + b) / 2, 1.06f, (b - g - 2.4f) / 2, .75f, fine);
     m.st = S(0x948979, M_STONE, .89f);
     m.bbox({g + 2.4f, -.86f, .31f}, {b, .013f, 1.81f});
@@ -347,15 +357,154 @@
     }
   }
 
+  // Two slanted beds and the broad seating rims in Westdell's east plaza photos.
+  // The city aerial shows a splayed porch by the garage and a narrow
+  // recess on the southwest bend. Trim follows the Bradley entrance.
+  void whiteWest(MB m, float a, bool garage, bool fine) {
+    const Finish trim = S(0xc2c6c7, M_METAL, .39f, 0, .72f), dark = S(0x294048, M_PLAIN, .53f);
+    float b = a + .29f, depth = garage ? 3.52f : 2.65f;
+    m.st = dark;
+    m.box({0, 7.95f, .08f}, {b, .72f, .25f});
+    glassWall(m, -b, b, 7.27f, 8.65f, .345f, 3, 0, 3, 22);
+    m.st = trim;
+    m.box({0, 8.69f, .08f}, {b + .13f, .09f, .48f});
+    for (float s : {-1.f, 1.f}) {
+      float x = s * (a + .14f);
+      m.box({x, 4.34f, .24f}, {.153f, 4.34f, .23f});
+      hold(m, {x - .15f, 0, 0}, {x + .15f, 8.68f, .47f}, SF_METAL, false);
+    }
+    for (float y : {5.32f, 7.28f}) m.box({0, y, .34f}, {b, .049f, .068f});
+    disc(m, 0, 6.24f, 1.07f, .43f, trim, 32);
+    disc(m, 0, 6.24f, 1.01f, .45f, dark, 32);
+    shopName(m, "WHITE", 3, 0, 6.49f, .48f, 1.55f, .47f, 0xfffbea, .18f);
+    shopName(m, "OAKS", 3, 0, 6.01f, .48f, 1.41f, .46f, 0xfffbea, .18f);
+
+    // Chamfered corners leave the lights visible from the crossing.
+    m.st = trim;
+    m.box({0, 3.18f, depth * .5f - .36f}, {b, .215f, depth * .5f - .36f});
+    hold(m, {-b, 2.965f, 0}, {b, 3.395f, depth}, SF_METAL);
+    vec3 h{0, .43f, 0};
+    vec3 l{-b, 2.965f, depth - .72f}, r{b, l.y, l.z}, u{.67f - b, l.y, depth}, v{-u.x, l.y, depth};
+    m.quad(l, r, v, u);
+    m.quad(l + h, u + h, v + h, r + h);
+    m.quad(l, u, u + h, l + h);
+    m.quad(v, r, r + h, v + h);
+    m.st = dark;
+    m.quad(u, v, v + h, u + h);
+    shopName(m, garage ? "WEST ENTRANCE" : "SOUTHWEST ENTRANCE", 0, 0, 3.18f, depth + .018f, 3.53f, .236f, 0xf6f5eb, .17f);
+    if (!fine) return;
+    m.st = S(0xfff4db, M_GLOW, .49f, .61f);
+    for (float x : {-1.71f, 0.f, 1.71f}) m.cyl({x, 2.94f, depth - .85f}, {x, 2.97f, depth - .85f}, .11f, .11f, 10);
+    float left = garage ? -4.36f : -9.32f, right = garage ? 6.32f : 2.32f, kerb = garage ? 10.82f : 8.54f;
+    m.st = S(0xd1c6b7, M_SIDEWALK, .89f);
+    m.bbox({left, -.17f, 0}, {right, .031f, kerb}, 4);
+    hold(m, {left, -.17f, 0}, {right, .031f, kerb}, SF_CONCRETE, false);
+    m.st = S(0xb4a698, M_PAVER, .84f);
+    m.box({0, .035f, kerb / 2}, {2.22f, .005f, kerb / 2}, 55);
+    if (garage) {
+      whiteBed(m, 4.63f, 1.53f, 1.43f, .86f, fine);
+      whiteBed(m, -3.31f, 7.94f, .89f, 1.77f, fine);
+    } else {
+      whiteBed(m, -6.64f, 1.38f, 2.55f, 1.09f, fine);
+      whiteBed(m, -5.73f, 7.19f, 2.19f, .89f, fine);
+    }
+  }
+
+  void whiteOval(MB m, float x, float z, float turn, float a, float b, bool fine) {
+    m.X = m.X * mAt({x, 0, z}, turn);
+    const Finish rim = S(0xccc6be, M_PLAIN, .92f), mulch = S(0x593e32, M_PLAIN, .97f);
+    int n = fine ? 36 : 20;
+    for (int i = 0; i < n; i++) {
+      auto edge = [&](int j, float inset, float y) {
+        float t = 2 * PI * j / n;
+        return vec3{(a - inset) * cosf(t), y, (b - inset) * sinf(t)};
+      };
+      vec3 l = edge(i, 0, .49f), r = edge(i + 1, 0, .49f);
+      vec3 u = edge(i, .44f, .49f), v = edge(i + 1, .44f, .49f);
+      vec3 h{0, .49f, 0}, d{0, .111f, 0};
+      m.st = rim;
+      m.quad(l - h, l, r, r - h);
+      m.quad(l, u, v, r);
+      m.quad(u, u - d, v - d, v);
+      m.st = mulch;
+      m.quad(h - d, v - d, u - d, u - d);
+    }
+    // Short slices follow the curve closely enough to walk right round it.
+    for (int i = 0; i < 15; i++) {
+      float l = a * (2 * i / 15.f - 1), r = a * (2 * (i + 1) / 15.f - 1), k = (l + r) / (2 * a);
+      float w = b * sqrtf(1 - k * k);
+      hold(m, {l, 0, -w}, {r, .49f, w}, SF_CONCRETE, false);
+    }
+    Rng rng(x > 0 ? 521 : 939);
+    for (int i = -6; i <= 6; i++) {
+      float u = i * (a - 1) / 6;
+      float w = (b - .67f) * sqrtf(1 - u * u / (a * a));
+      for (int j = -1; j <= 1; j++) {
+        float v = j * w * .67f, h = j ? .44f : .88f;
+        h *= rng.r(.64f, 1.08f);
+        float x0 = u + rng.r(-.14f, .14f);
+        v += w * rng.r(-.09f, .09f);
+        m.st = S(j ? (rng.chance(.35f) ? 0x713c2b : 0x526426) : 0x365422, M_LEAF, .83f, 0, 1);
+        m.ball({x0, .39f + h * .28f, v}, {a * .102f, .61f * h, w * .34f}, 7, 4);
+        if (fine) foliage(m, {x0, .39f + h * .72f, v}, {a * .119f, h * .62f, w * .43f}, 38, rng, .28f, j ? .24f : .05f);
+      }
+    }
+    for (float s : {-1.f, 1.f}) {
+      m.st = S(0x3a302a, M_METAL, .55f);
+      for (float t : {-.74f, .74f}) m.box({t, .71f, s * (b - .44f)}, {.026f, .23f, .026f});
+      m.st = S(0x6b4530, M_WOOD, .76f);
+      for (int j = 0; j < 3; j++) m.box({0, .704f + j * .102f, s * (b - .39f)}, {.91f, .042f, .026f});
+      hold(m, {-.91f, .49f, s * (b - .41f) - .06f}, {.91f, .96f, s * (b - .41f) + .06f}, SF_WOOD);
+    }
+    // One young tree in each bed.
+    float t = .42f * a;
+    m.st = S(0x654b34, M_WOOD, .92f);
+    m.cyl({t, .38f, 0}, {t, 3.69f, 0}, .085f, .046f, 7);
+    hold(m, {t - .08f, .38f, -.08f}, {t + .08f, 3.69f, .08f}, SF_WOOD);
+    foliage(m, {t, 3.83f, 0}, {1.54f, 1.94f, 1.47f}, fine ? 225 : 48, rng, fine ? .32f : .53f);
+  }
+
+  void whitePlaza(MB m, bool fine) {
+    // Follow the drop-off curve inside the lane of the pack.
+    constexpr vec2 kerb[] = {{-36.9f, 5.34f}, {-30, 9.51f}, {-23, 15.1f}, {-15, 21.25f}, {-12, 23.1f},
+                             {-9, 24.25f}, {-6, 24.78f}, {-3, 24.93f}, {0, 24.84f}, {4, 24.42f},
+                             {8, 23.82f}, {12, 22.9f}, {15, 21.86f}, {17.82f, 20.58f}};
+    float y = .031f;
+    for (size_t i = 1; i < sizeof kerb / sizeof *kerb; i++) {
+      auto l = kerb[i - 1], r = kerb[i];
+      vec3 a{l.x, y, l.y}, b{r.x, y, r.y}, h{0, .24f, 0}, d{0, 0, .34f};
+      m.st = S(0xd7d2ca, M_SIDEWALK, .85f);
+      m.quad({l.x, y, 0}, a - d, b - d, {r.x, y, 0});
+      m.st = S(0xbbb4a8, M_PLAIN, .86f);
+      m.quad(a - d, a, b, b - d);
+      m.quad(a - h, b - h, b, a);
+      if (i == 1) m.quad({l.x, y, 0}, {l.x, y - h.y, 0}, a - h, a);
+      if (r.x > 17) m.quad(b, b - h, {r.x, y - h.y, 0}, {r.x, y, 0});
+      hold(m, {l.x, -.16f, 0}, {r.x, y, (l.y + r.y) / 2}, SF_CONCRETE, false);
+    }
+    for (int i = -2; i <= 2; i++) {
+      m.st = S(i % 2 ? 0xa59992 : 0x837b78, M_PAVER, .92f);
+      m.box({i * .94f, .035f, 11.24f}, {.47f, .005f, 11.24f}, 55);
+    }
+    whiteOval(m, -10.42f, 13.19f, -.33f, 7.31f, 4.35f, fine);
+    whiteOval(m, 7.81f, 15.86f, .69f, 5.11f, 3.19f, fine);
+    // Small dark lanterns around the two islands.
+    for (vec2 p : {vec2{-20, 11}, vec2{-11, 19.36f}, vec2{5.19f, 21.57f}, vec2{14.59f, 11.6f}}) {
+      m.st = S(0x333135, M_METAL, .49f, 0, .52f);
+      m.cyl({p.x, .031f, p.y}, {p.x, 4.63f, p.y}, .066f, .044f, 8);
+      m.cyl({p.x, 4.63f, p.y}, {p.x, 5.04f, p.y}, .061f, .24f, 8);
+      m.cyl({p.x, 5.17f, p.y}, {p.x, 5.26f, p.y}, .29f, .19f, 8);
+      m.st = S(0xfff2d3, M_GLOW, .43f, .52f);
+      m.cyl({p.x, 5.04f, p.y}, {p.x, 5.17f, p.y}, .24f, .26f, 8);
+      hold(m, {p.x - .069f, .03f, p.y - .069f}, {p.x + .069f, 5.23f, p.y + .069f}, SF_METAL);
+    }
+  }
+
   // From Westdell's 2026 views of the Wellington entrance and forecourt.
   void whiteEast(MB m, float a, bool fine) {
     const Finish black = S(0x26262a, M_PLAIN, .58f), blue = S(0x214e92, M_PLAIN, .5f);
     const Finish trim = S(0xc9cacc, M_METAL, .44f, 0, .75f), stone = S(0xc3b19a, M_BRICK, .96f, 0, 1);
-    m.st = S(0xd7d2ca, M_SIDEWALK, .85f);
-    m.bbox({-36.9f, -.17f, 0}, {17.82f, .029f, 11.6f}, 4);
-    hold(m, {-36.9f, -.17f, 0}, {17.82f, .029f, 11.6f}, SF_CONCRETE, false);
-    m.st = S(0x827976, M_PAVER, .92f);
-    m.box({0, .033f, 5.8f}, {2.12f, .005f, 5.8f}, 55);
+    whitePlaza(m, fine);
     m.st = black;
     m.box({0, 8.18f, .62f}, {a + 1.32f, .94f, .85f});
     shopName(m, "W H I T E   O A K S", 0, 0, 8.18f, 1.51f, 7.25f, .84f, 0xfffcf5, .2f);
@@ -423,7 +572,151 @@
       m.box({x, 1.79f, 4.92f}, {.088f, 1.75f, .088f});
       hold(m, {x - .09f, .01f, 4.83f}, {x + .09f, 3.54f, 5.01f}, SF_METAL);
     }
-    whiteBed(m, -13.4f, 6.14f, 7.45f, 1.83f, fine);
-    whiteBed(m, 4.34f, 7.6f, 1.68f, 1.26f, fine);
     whiteBed(m, 12.14f, 1.28f, 4.66f, .48f, fine);
+  }
+
+  // Westdell's Wellington panorama shows the replacement two-storey front.
+  // The south wall and round head follow the older views across the lot.
+  void whiteHome(MB m, int i, float a, float b, bool fine) {
+    const Finish dark = S(0x29292d, M_PLAIN, .58f), cap = S(0x45444a, M_METAL, .51f, 0, .8f);
+    const Finish chalk = S(0xd6cfc4, M_PLAIN, .86f), stone = S(0xa49c90, M_BRICK, .94f, 0, 1);
+    float c = (a + b) * .5f, r = (b - a) * .5f;
+    m.st = i == 31 ? S(0xcabcab, M_PLAIN, .83f) : chalk;
+    m.bbox({a, 0, -.14f}, {b, 9.74f, .16f}, 20);
+    hold(m, {a, 7.89f, -.14f}, {b, 9.74f, .16f}, SF_CONCRETE, false);
+    m.st = cap;
+    m.box({c, 9.75f, .01f}, {r, .1f, .24f});
+    m.st = S(0xd6cfc2, M_SIDEWALK, .89f);
+    float walk = i == 29 ? 1.72f : i == 30 ? 4.06f : 3.39f;
+    m.bbox({a, -.17f, 0}, {b, .023f, walk}, 4);
+    hold(m, {a, -.17f, 0}, {b, .023f, walk}, SF_CONCRETE, false);
+    if (i == 31) {
+      m.st = stone;
+      m.bbox({a, 0, .12f}, {b, 2.64f, .24f}, 20);
+      m.st = chalk;
+      m.box({c, 2.73f, .23f}, {r, .097f, .13f});
+      if (!fine) return;
+      m.st = S(0x978c80, M_PLAIN, .92f);
+      for (float y : {3.13f, 5.31f, 7.49f, 9.58f}) m.box({c, y, .163f}, {r, .017f, .012f});
+      for (float u = b - 5.83f; u > a; u -= 5.83f) {
+        m.box({u, 6.2f, .163f}, {.016f, 3.38f, .012f});
+        m.box({u, 2.88f, .268f}, {.21f, .071f, .144f});
+      }
+      return;
+    }
+    m.st = dark;
+    m.box({c, 4.46f, .236f}, {r, .86f, .127f});
+    m.box({c, .235f, .18f}, {r, .235f, .103f});
+    if (i == 29 || a > 1) {
+      m.st = stone;
+      m.bbox({a, .45f, .15f}, {b, 3.58f, .26f}, 20);
+      if (i == 29) glassWall(m, a + .36f, a + 4.41f, .15f, 2.61f, .31f, 3, 0, 3, 3);
+      else {
+        shopName(m, "AVAILABLE", 0, c, 7.83f, .206f, 4.22f, .65f, 0x853138);
+        m.st = dark;
+        m.box({c, 6.49f, .24f}, {1.34f, .86f, .058f});
+        shopName(m, "FOR LEASE", 0, c, 6.5f, .312f, 2.22f, .38f, 0xfff1c6);
+      }
+      return;
+    }
+    // Recessed black window bays, broken at ground level by the blank panel.
+    auto panes = [&](float l, float h, float y) {
+      glassWall(m, l, h, y, y + 3.09f, .203f, 3, y, 3.1f, 39);
+      m.st = dark;
+      for (float v : {y, y + 2.32f, y + 3.09f}) m.box({(l + h) / 2, v, .25f}, {(h - l) / 2, .061f, .057f});
+      int n = fine ? 6 : 2;
+      for (int j = 0; j <= n; j++) m.box({lerp(l, h, float(j) / n), y + 1.54f, .25f}, {.056f, 1.54f, .057f});
+    };
+    for (int k = 0; k < 3; k++) {
+      float x = 11.28f + 8.63f * k;
+      panes(x, x + 8.28f, 5.35f);
+      if (k != 1) panes(x, x + 8.28f, .49f);
+      m.st = dark;
+      m.box({x - .21f, 4.9f, .262f}, {.21f, 4.9f, .173f});
+    }
+    m.st = dark;
+    m.box({.67f, 4.95f, .271f}, {.69f, 4.95f, .27f});
+    m.st = stone;
+    m.bbox({37.83f, 0, .15f}, {b, 9.61f, .224f}, 20);
+    m.st = S(0x214b5a, M_PLAIN, .69f);
+    m.box({6.25f, 7.49f, .27f}, {3.84f, 1.45f, .1f});
+    shopName(m, "FOREST CITY", 3, 6.25f, 7.99f, .408f, 6.78f, .95f, 0xfff5d7, .16f);
+    shopName(m, "F U R N I T U R E", 0, 6.25f, 6.91f, .408f, 6.43f, .63f, 0xffbd63, .15f);
+    glassWall(m, 2, 10.86f, .49f, 3.58f, .192f, 3, 0, 3.6f, 7);
+    if (fine) {
+      // A living room in the display window, behind a low sill.
+      m.st = S(0xe4cfac, M_PLAIN, .74f);
+      m.box({6.1f, 1.98f, .226f}, {3.65f, 1.14f, .017f});
+      m.st = S(0x905947, M_PLAIN, .72f);
+      m.box({5.92f, 1.71f, .258f}, {1.78f, .46f, .013f});
+      for (float s : {-1.f, 1.f}) {
+        m.st = dark;
+        m.box({5.92f + s * 1.52f, 1.21f, .26f}, {.055f, .124f, .021f});
+        m.st = S(0xc07953, M_PLAIN, .8f);
+        m.box({5.92f + s * .87f, 1.62f, .281f}, {.855f, .129f, .015f});
+        m.box({5.92f + s * 1.71f, 1.64f, .304f}, {.19f, .28f, .018f});
+      }
+      m.st = cap;
+      m.box({8.54f, 1.82f, .266f}, {.031f, .73f, .013f});
+      m.st = S(0xfffbdd, M_GLOW, .57f, .29f);
+      m.box({8.54f, 2.55f, .29f}, {.4f, .28f, .011f});
+    }
+  }
+
+  void whiteHomeDoor(MB m, float a, bool south, bool fine) {
+    const Finish dark = S(0x272931, M_PLAIN, .61f), cap = S(0x827974, M_METAL, .49f, 0, .8f);
+    const Finish cream = S(0xcabcab, M_PLAIN, .81f);
+    float walk = south ? 3.39f : 4.06f;
+    m.st = S(0xd6cfc2, M_SIDEWALK, .89f);
+    m.bbox({-a, -.17f, 0}, {a, .023f, walk}, 4);
+    hold(m, {-a, -.17f, 0}, {a, .023f, walk}, SF_CONCRETE, false);
+    m.st = dark;
+    float h = south ? 9.74f : 11.64f;
+    m.bbox({-a, 7.26f, -.28f}, {a, h, .34f});
+    hold(m, {-a, 7.26f, -.28f}, {a, h, .34f}, SF_METAL, false);
+    glassWall(m, -a, a, 7.26f, 9.39f, .36f, 3, 0, 3, 54);
+    for (float s : {-1.f, 1.f}) {
+      float x = s * (a + .66f);
+      m.st = dark;
+      m.box({x, h / 2, .44f}, {.66f, h / 2, .51f});
+      hold(m, {x - .66f, 0, 0}, {x + .66f, h, .95f}, SF_METAL, false);
+      m.st = cap;
+      m.box({x + s * .52f, h / 2, .96f}, {.055f, h / 2, .038f});
+    }
+    if (fine) {
+      m.st = dark;
+      for (int j = -3; j <= 3; j++) m.box({a * j / 3, 6.13f, .398f}, {.069f, 3.21f, .047f});
+      for (float y : {2.94f, 5.32f, 7.27f, 9.36f}) m.box({0, y, .4f}, {a, .059f, .056f});
+    }
+    if (!south) {
+      m.st = dark;
+      m.box({0, 10.51f, .61f}, {a, 1.13f, .34f});
+      shopName(m, "W H I T E   O A K S", 0, 0, 10.56f, .99f, 7.91f, 1.14f, 0xfaf6ed, .16f);
+      return;
+    }
+    // The projecting arch sits clear of the dark glazing.
+    int n = fine ? 24 : 12;
+    auto arc = [&](int j, float r, float z) {
+      float t = j * PI / n;
+      return vec3{r * cosf(t), 6.74f + r * sinf(t), z};
+    };
+    for (int j = 0; j < n; j++) {
+      vec3 l = arc(j, a + 1.34f, 1.24f), r = arc(j + 1, a + 1.34f, 1.24f);
+      vec3 u = arc(j, a, 1.24f), v = arc(j + 1, a, 1.24f), d{0, 0, 1.33f};
+      m.st = cream;
+      m.quad(l, r, v, u);
+      m.quad(l - d, u - d, v - d, r - d);
+      m.st = cap;
+      m.quad(l - d, r - d, r, l);
+      m.quad(u, v, v - d, u - d);
+      m.st = dark;
+      vec3 centre{0, 6.74f, -.09f};
+      m.quad(centre, u - d, v - d, v - d);
+      m.quad(centre, v - d, u - d, u - d);
+      if (l.y > h && r.y > h) hold(m, {r.x, h, -.09f}, {l.x, (l.y + r.y) / 2, 1.24f}, SF_METAL, false);
+    }
+    m.st = S(0x214b5a, M_PLAIN, .67f);
+    m.box({0, 5.54f, .69f}, {a, 1.02f, .26f});
+    shopName(m, "FOREST CITY", 3, 0, 5.93f, .984f, 6.83f, .88f, 0xfff5d7, .16f);
+    shopName(m, "F U R N I T U R E", 0, 0, 5.05f, .984f, 6.33f, .61f, 0xffbd63, .15f);
   }

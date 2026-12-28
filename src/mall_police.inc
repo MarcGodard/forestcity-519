@@ -136,7 +136,7 @@ void Police::mallDispatch() {
   for (auto &d : floor->gates) {
     // Security admits responders through a hall door or an isolated venue's own door.
     if (!d.freight && d.hours != Mall::HALL && !floor->mall->open(d.hours) &&
-        !(d.hours == Mall::NORTH && len(d.p - near) < 4) &&
+        !((d.hours == Mall::NORTH || (floor->mall->seed == 62131 && d.hours == Mall::SHOP)) && len(d.p - near) < 4) &&
         !(games && d.hours == Mall::GAMES_DOOR) && !(cinema && d.hours == Mall::CINEMA_DOOR)) continue;
     float score = len(d.p - near);
     if (approaches && score < 5) continue;

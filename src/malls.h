@@ -1,7 +1,7 @@
 // Plans are in the units and orientation of the survey. Everything standing in
 // the city, including the furniture, uses ordinary world metres.
 struct Mall {
-  enum Hours { SHOP, HALL, NORTH, GAMES, GAMES_DOOR, GAMES_LINK, CINEMA, CINEMA_DOOR, CINEMA_LINK, COFFEE, LIBRARY, BOOKS, BRANCH, HOURS };
+  enum Hours { SHOP, HALL, NORTH, GAMES, GAMES_DOOR, GAMES_LINK, CINEMA, CINEMA_DOOR, CINEMA_LINK, COFFEE, LIBRARY, BOOKS, BRANCH, SNACK, HOURS };
   struct Door {
     vec2 at;
     float width;
@@ -175,6 +175,8 @@ struct Mall {
       int y, m, d;
       Env::dateOf(date, y, m, d);
       int day = Env::weekday(date);
+      if (which == SNACK)
+        return now >= 660 && now < (day == 0 ? 960 : day == 6 ? 1140 : 1200) && open(SHOP, later + 60);
       if ((m == 5 && day == 1 && d >= 18 && d <= 24) || (m == 8 && day == 1 && d <= 7))
         return now >= 600 - before && now < 1020 + after;
       if (m == 12 && d == 26) return now >= 480 - before && now < 1260 + after;
@@ -251,7 +253,10 @@ struct Mall {
       vec3 d = vec3{pt.x, 0, pt.y} - site->at(site->doors[2].at);
       float out = dot(d, xdir(site->X, {1, 0, 0}));
       float across = dot(d, xdir(site->X, {0, 0, 1}));
-      if (out > -2 && out < 14 && across > -19 && across < 36) return true;
+      if (out > -2 && out < 25 && across > -19 && across < 36) return true;
+      // The south planters replace the old low walls by the steps.
+      d = vec3{pt.x, 0, pt.y} - site->at(site->doors[5].at);
+      if (dot(flat(d), flat(d)) < 13 * 13) return true;
     }
     for (auto p = site; p; p = p->above)
       for (auto &d : p->doors) {
