@@ -193,3 +193,369 @@ static void walkNet() {
   }
   fflush(stdout);
 }
+
+// Keep the same reaches as bridge=n. A pier can stop him without lifting him.
+static void swimAcross(int k, vec3 m, vec3 o, float up) {
+  ::W.stream(m, {0, 0, 0}, true);
+  Input in;
+  in.down[K_UP] = true;
+  bool stuck = false;
+  for (float offset : {0.f, 5.f, -5.f}) for (float reach : {14.f, 21.f}) for (int side : {0, 1}) {
+    if (offset && (!stuck || reach > 14)) continue;
+    const vec3 d = side ? -o : o, a = m - d * reach + vec3{-o.z, 0, o.x} * offset;
+    if (!gTown.wet(a.x, a.z)) continue;
+    player.toFoot(a, atan2f(d.z, d.x));
+    hero.p.y = gTown.waterAt(a.x, a.z) - 1.27f;
+    player.swim0();
+    hero.look = d;
+    player.clock = 0;
+    for (int t = 0; t < (reach + 4) / DT && hero.mode == PM_SWIM && player.act == Player::A_MOVE && dot(hero.p - a, d) < 2 * reach; t++) {
+      player.clock += DT;
+      player.swimming(in, DT);
+    }
+    const float progress = dot(hero.p - a, d);
+    const bool climbs = player.act == Player::A_CLIMB || player.act == Player::A_FENCE || player.act == Player::A_VAULT;
+    const vec3 p = climbs ? player.lg.land : hero.p;
+    const float water = gTown.waterAt(p.x, p.z);
+    if (!offset && !climbs && hero.mode == PM_SWIM && progress < 2 * reach) stuck = true;
+    fprintf(stderr, "%s: %d/%d/%.0f %.1f %.1f deck %.2f from %.1f %.1f %s after %.2f at %.2f %.2f height %.2f bed %.2f wet %d\n",
+            offset ? "besidePier" : "passage", k, side, reach, m.x, m.z, up, a.x, a.z, climbs ? "climbs" : hero.mode != PM_SWIM ? "stands" : progress < 2 * reach ? "blocked" : "through",
+            progress, p.x, p.z, p.y - water, ::W.ground(p.x, p.z, water + .3f).y - water, (int)gTown.wet(p.x, p.z));
+  }
+}
+
+// Sweep every starting phase of a step. Measure motion relative to the walker.
+static void knees() {
+  if (!recordedWalk.on) {
+    fprintf(stderr, "knees: no recordings\n");
+    return;
+  }
+  const float changes[][3] = {{1.4f, 1.4f, 0}, {4, 4, 0}, {0, 1.4f, 5}, {1.4f, 0, 5}, {1.4f, 4, 8}, {4, 0, 8}, {1.4f, 0, 90}, {4, 1.4f, 90}, {1.4f, 4, 90}, {4, 0, 90}, {0, 4, 90}, {5.5f, 5.5f, 0}};
+  for (auto &change : changes) {
+    Rng r(317);
+    const float dt = 1.f / 60;
+    int jumps = 0, raw = 0, total = 0;
+    float most = 0, where = 0, pace = 0, ankle = 0, pelvis = 0, prior = 0, leg = 0, shoe = 0, lift = 0;
+    for (int id = 0; id < 16; id++) {
+      const Look l = citizenLook(r);
+      for (int step = 0; step < 40; step++) {
+        NpcS n{};
+        n.id = id;
+        n.phase = TAU * step / 40;
+        Footwork feet;
+        Skel was{}, before{};
+        float v = change[0];
+        for (int t = 0; t <= 64; t++) {
+          if (t > 12) v += clampf(change[1] - v, -dt * change[2], dt * change[2]);
+          if (!n.speed && v > 0 && t) n.phase = TAU * ((id % 5) & 1 ? .17f : .67f);
+          n.speed = v;
+          n.phase += v * dt * TAU / cycleOf(l, v);
+          const vec3 d = yawDir(n.yaw) * (v * dt);
+          n.p += d;
+          Skel clip = walkSkel(n.p, n.yaw, n.phase, v, 0, 0, false, l, id), k = clip;
+          feet.fit(k, n, l, t * dt);
+          if (t > 12)
+            for (int h : {(int)J_HIPL, (int)J_HIPR}) {
+              float dist = len(k.j[h + 1] - was.j[h + 1] - d);
+              float plain = len(clip.j[h + 1] - before.j[h + 1] - d);
+              total++, jumps += dist > .10f, raw += plain > .10f;
+              leg = std::max(leg, fabsf(len(k.j[h + 1] - k.j[h]) - THIGH * l.scale));
+              leg = std::max(leg, fabsf(len(k.j[h + 2] - k.j[h + 1]) - SHIN * l.scale));
+              shoe = std::max(shoe, len(k.j[h + 2] - was.j[h + 2] - d));
+              lift = std::max(lift, k.j[J_PELVIS].y - clip.j[J_PELVIS].y);
+              if (dist <= most) continue;
+              most = dist, where = fmodf(n.phase / TAU + (h == J_HIPL ? .5f : 0), 1.f), pace = v, prior = plain;
+              ankle = len(k.j[h + 2] - was.j[h + 2] - d), pelvis = len(k.j[h] - was.j[h] - d);
+            }
+          was = k, before = clip;
+        }
+      }
+    }
+    fprintf(stderr, "knees: %.1f to %.1f at %.1f, %d over 10 cm in %d, %d before foot placement. Worst %.3f phase %.2f speed %.2f raw %.3f ankle %.3f hip %.3f length error %.4f peak ankle %.3f rise %.3f\n",
+            change[0], change[1], change[2], jumps, total, raw, most, where, pace, prior, ankle, pelvis, leg, shoe, lift);
+  }
+}
+
+// A front drive may lead to a space instead of a garage. Count those that actually touch a wall.
+static void driveEnds() {
+  int plans = 0, drives = 0, gates = 0, steep = 0, wall = 0, small = 0, shortGate = 0, lawn = 0;
+  int units = 0, turf = 0, paved = 0;
+  for (int j = 0; j < gTown.nz; j++)
+    for (int i = 0; i < gTown.nx; i++) {
+      Town::Glance glance;
+      for (auto &h : gTown.get(i, j).house) {
+        const auto &b = h.plan;
+        if (!b.style || h.y0 > 0) continue;
+        // A row has one entrance per unit, even if it has no single drive in the plan.
+        if (gTown.homely[b.style - 1].num("unit_garage", 0) > 0) {
+          const vec2 home = h.p[(h.main + 1) % h.p.size()], u = norm(h.p[h.main] - home), face{-u.y, u.x};
+          for (int e = 0; e < (int)h.p.size(); e++) {
+            const vec2 a = h.p[(e + 1) % h.p.size()], edge = h.p[e] - a;
+            const float w = len(edge);
+            const int n = Kit::homeUnits(h, w);
+            if (!n || w / n <= 5.4f || h.top(e) <= 4) continue;
+            const vec2 d = edge * (1 / w), out{-d.y, d.x};
+            if (e != b.door && (dot(face, out) <= .75f || dot(a + edge * .5f - home, face) <= (b.box[0].z0 + b.box[0].z1) * .5f - 1)) continue;
+            for (int k = 0; k < n; k++) {
+              const vec2 p = a + d * (k * w / n + (k & 1 ? 1.65f : w / n - 1.65f)) + out * .3f;
+              if (fabsf(gTown.lift(p.x, p.y) - h.base) >= .45f) continue;
+              units++;
+              paved += Kit::homeUnitDrive(p - out * .3f, out);
+              for (float t : {.3f, 1.f, 2.f, 3.f}) {
+                const vec2 q = p + out * t;
+                const TownClass ground = gTown.at(q.x, q.y);
+                if (ground != TC_GRASS && ground != TC_YARD && ground != TC_WOOD) continue;
+                if (++turf <= 12) fprintf(stderr, "rowgate: %.2f %.2f out %.3f %.3f bare at %.1f\n", p.x, p.y, out.x, out.y, t + .3f);
+                break;
+              }
+            }
+          }
+        }
+        if (h.kind != TB_HOUSE || b.driveHalf <= 0) continue;
+        plans++;
+        const bool garage = b.gate >= 0 && b.gate < (int)h.p.size();
+        bool level = false;
+        if (garage) {
+          const vec2 a = h.p[(b.gate + 1) % h.p.size()], f = norm(h.p[b.gate] - a);
+          const vec2 p = a + f * (b.gx + .5f * b.gw) + vec2{-f.y, f.x} * .3f;
+          level = fabsf(gTown.lift(p.x, p.y) - h.base) < .5f;
+          gates++, steep += !level;
+          const vec2 out{-f.y, f.x};
+          for (float t : {.3f, 1.f, 2.f, 3.f}) {
+            const vec2 q = p + out * t;
+            const TownClass k = gTown.at(q.x, q.y);
+            if (k != TC_GRASS && k != TC_YARD && k != TC_WOOD) continue;
+            if (++lawn <= 30) fprintf(stderr, "gate: %.2f %.2f out %.3f %.3f bare at %.1f\n", p.x, p.y, out.x, out.y, t + .3f);
+            break;
+          }
+        }
+        Kit::Drive d;
+        if (!Kit::houseDrive(h, d)) {
+          shortGate += garage;
+          continue;
+        }
+        drives++;
+        if (level) continue;
+        const float end = d.from > 0 ? 0 : d.from;
+        if (!Kit::inWalls(d.at(end, 0), d.out, {.45f, .9f}, h.p)) continue;
+        const vec2 p = d.at(end, 0);
+        const bool tight = d.to - d.from < 5 || d.half < 1.2f;
+        wall++, small += tight;
+        if (wall <= 30 || (tight && small <= 25) || (garage && steep < 15))
+          fprintf(stderr, "drive: %.2f %.2f out %.3f %.3f room %.2f x %.2f year %d%s\n", p.x, p.y, d.out.x, d.out.y, d.to - d.from, d.half * 2, b.year, garage ? " steep garage" : "");
+      }
+    }
+  fprintf(stderr, "rowgate: %d of %d townhouse garage approaches over grass, %d with driveways\n", turf, units, paved);
+  fprintf(stderr, "gate: %d of %d garage approaches over grass\n", lawn, gates);
+  fprintf(stderr, "drive: %d planned, %d found, %d garages (%d steep, %d drive not found), %d against a wall, %d of those under 5 by 2.4 m\n", plans, drives, gates, steep, shortGate, wall, small);
+}
+
+static void streets(int what) {
+  if (!gTown.on) return;
+  if (what == 2) return driveEnds();
+  BusTake::check();
+  Town::Glance glance;
+  int landings = 0, signs = 0, approaches = 0, bars = 0, late = 0, short_ = 0, red = 0, through = 0;
+  std::vector<TownTile::Fixed> stops;
+  for (int j = 0; j < gTown.nz; j++)
+    for (int i = 0; i < gTown.nx; i++)
+      for (auto &q : gTown.get(i, j).fixed) {
+        if (q.kind == TownTile::FX_STOP) {
+          const TownClass ground = gTown.get(i, j).at(q.p.x, q.p.y);
+          if (ground == TC_ROAD || ground == TC_SETT || ground == TC_DECK)
+            fprintf(stderr, "roadpost: stop %zu at %.1f %.1f ground %d\n", stops.size(), q.p.x, q.p.y, (int)ground);
+          stops.push_back(q);
+        }
+        if (q.kind < TownTile::FX_SIGN || q.kind > TownTile::FX_SIGN_END) continue;
+        signs++;
+        if (!gTown.onCrossing(q.p, 2, true)) continue;
+        landings++;
+        fprintf(stderr, "landing: %.2f %.2f kind %d\n", q.p.x, q.p.y, q.kind);
+      }
+  // Generated signs can move again when they meet a tree or a kerb.
+  int posts = 0, inWay = 0;
+  for (size_t k = 0; k < gTown.ramps.size(); k++) {
+    if (gTown.ramps[k].empty()) continue;
+    Kit kit;
+    kit.townSignposts(gTown.get((int)(k % gTown.nx), (int)(k / gTown.nx)), gTown.roadsIn[k]);
+    for (const auto &q : kit.props) {
+      posts++;
+      if (!gTown.onCrossing({q.p.x, q.p.z}, 2, true)) continue;
+      inWay++;
+      fprintf(stderr, "signpost: %.2f %.2f kind %d\n", q.p.x, q.p.z, (int)q.tag - 1);
+    }
+  }
+  fprintf(stderr, "signpost: %d on landings among %d candidates near ramps\n", inWay, posts);
+  // Check the clipped paint. Studs by themselves can hide a missing crossing.
+  for (const TownRoad &r : gTown.road) {
+    if (!r.high() || !r.town() || r.rank < 2) continue;
+    for (int side = 0; side < (r.twin ? 1 : 2); side++) {
+      if (r.walks[side].empty()) continue;
+      float s = 0, inside = 0;
+      for (size_t i = 1; i < r.p.size(); i++) {
+        const float d = len(flat(r.p[i] - r.p[i - 1]));
+        const float walk = r.walk(side, s + d * .5f);
+        if (walk > 0 && walk < r.hw && std::max(r.p[i].y, r.p[i - 1].y) > .3f) inside += d;
+        s += d;
+      }
+      if (inside > 0) fprintf(stderr, "wideDeck: %s at %.1f %.1f side %d carries %.1f m outward\n", gTown.text(r.name), r.p[0].x, r.p[0].z, side, inside);
+    }
+  }
+  int walks = 0, blank = 0;
+  Mesh mesh;
+  MB mb(&mesh);
+  for (size_t i = 0; i < gTown.ramps.size(); i++)
+    for (auto &q : gTown.ramps[i]) {
+      const vec2 p = (q.a + q.b) * .5f;
+      if (!(q.flags & 1) || i != (size_t)gTown.iz(p.y) * gTown.nx + gTown.ix(p.x)) continue;
+      mesh.clear();
+      Kit::townCrosswalk(mb, p, norm(q.b - q.a), len(q.b - q.a) * .5f + 4, 1, q.flags & 4);
+      walks++;
+      float area = 0;
+      for (size_t k = 0; k + 2 < mesh.i.size(); k += 3) {
+        const vec3 a = mesh.v[mesh.i[k]].p, b = mesh.v[mesh.i[k + 1]].p, c = mesh.v[mesh.i[k + 2]].p;
+        area += .5f * fabsf(cross(b - a, c - a).y);
+      }
+      if (area < .1f) {
+        blank++;
+        // Lots and service lanes also have crossings on the map.
+        int road = 0, lot = 0;
+        const vec2 u = norm(q.b - q.a);
+        for (float x = .125f; x < len(q.b - q.a); x += .25f) {
+          const vec2 at = q.a + u * x;
+          const auto k = gTown.at(at.x, at.y);
+          road += k == TC_ROAD || k == TC_SETT || k == TC_DECK;
+          lot += k == TC_LOT || k == TC_APRON;
+        }
+        fprintf(stderr, "blank: %.1f %.1f length %.1f flags %d road %.2f lot %.2f\n", p.x, p.y, len(q.b - q.a), q.flags, road * .25f, lot * .25f);
+      }
+      if (area < .1f || len(p - vec2{4511, -1769}) < 30 || len(p - vec2{2432, -3889}) < 30)
+        fprintf(stderr, "painted: %.1f %.1f length %.1f area %.2f\n", p.x, p.y, len(q.b - q.a), area);
+    }
+  fprintf(stderr, "painted: %d crossings, %d with no paint on the ground\n", walks, blank);
+  std::vector<int> used(stops.size());
+  for (int i = 0; i < (int)gMap.lane.size(); i++) {
+    const Lane &l = gMap.lane[i];
+    if (l.link || (size_t)l.road >= gTown.road.size()) continue;
+    const TownRoad &r = gTown.road[l.road];
+    const int e = !l.against;
+    if (!r.line) continue;
+    const auto &line = *r.line;
+    const auto &row = r.arrows[l.against];
+    if (!l.red && l.next.empty() && !l.bus.empty()) fprintf(stderr, "trapped: lane %d on %d has only bus links\n", i, l.road);
+    for (int k : l.next) {
+      const Lane &to = gMap.lane[gMap.lane[k].next[0]];
+      if (to.red && (to.next.empty() || to.counter || to.len > 45)) fprintf(stderr, "trapped: lane %d on %d enters red on %d\n", i, l.road, to.road);
+    }
+    if (!l.bay && row.size() + 1 == line.cut[l.against].size() && (size_t)l.idx < row.size() && row[l.idx] == 'B') {
+      int right = 0;
+      for (int q : l.next) right += gMap.lane[q].turn == 1;
+      red++, through += (int)l.next.size() > right;
+      fprintf(stderr, "red: lane %d road %d %s %s idx %d from %.0f %.0f to %.0f %.0f left %d right %d ways %d/%zu right\n", i, l.road, gTown.text(r.name), row.c_str(), l.idx, l.p.front().x, l.p.front().z, l.p.back().x, l.p.back().z, l.left, l.right, right, l.next.size());
+    }
+    if (row.find('B') != std::string::npos) {
+      fprintf(stderr, "busway: %d road %d%s %s idx %d%s to", i, l.road, l.against ? "back" : "", row.c_str(), l.idx, l.bay ? "bay" : "");
+      for (auto *list : {&l.next, &l.bus})
+        for (int q : *list) {
+          const auto &link = gMap.lane[q];
+          const int to = link.next[0];
+          fprintf(stderr, " %d>%d(%d)%s", link.turn, to, gMap.lane[to].road, list == &l.bus ? "bus" : traffic.geo[q].shut ? "shut" : "");
+        }
+      fprintf(stderr, " from");
+      for (int q : traffic.geo[i].up) fprintf(stderr, " %d", traffic.geo[q].from);
+      fprintf(stderr, " routes");
+      if (!l.bay && !l.idx)
+        for (auto &w : transit.way)
+          if (std::find(w.item.begin(), w.item.end(), l.road * 2 + l.against) != w.item.end()) fprintf(stderr, " %s", w.no.c_str());
+      fprintf(stderr, "\n");
+    }
+    if (!traffic.geo[i].halt) continue;
+    const auto &bar = line.stop[e];
+    const float room = l.len - traffic.geo[i].early;
+    vec3 d;
+    const vec3 p = gMap.at(i, room, &d);
+    float off = bar.back ? bar.distance(p) : 0;
+    if (bar.back && room < 0)
+      for (int q : traffic.geo[i].up) {
+        const Lane &link = gMap.lane[q];
+        const float gap = bar.distance(gMap.at(q, link.len + room));
+        fprintf(stderr, "barway: lane %d via %d from %d room %.2f plus link %.2f gap %.2f\n", i, q, traffic.geo[q].from, room, link.len, gap);
+        off = gap;
+      }
+    bars += bar.back > 0;
+    late += off < -.4f;
+    short_ += room < 3;
+    if (off < -.4f || room < 3 || l.road == 4536)
+      fprintf(stderr, "stopline: %d %s road %d %.1f %.1f lane %.2f room %.2f bar %.2f misses %.2f start %.2f\n", i, gTown.text(r.name), l.road, p.x, p.z, l.len, room, bar.back, off, bar.back ? bar.distance(l.p.front()) : 0.f);
+    if (l.idx || l.bay) continue;
+    approaches++;
+    const vec3 end = e ? line.c.back() : line.c.front();
+    const vec3 back = norm(flat(line.point(e ? line.len() - 14 : 14, 0) - end));
+    const float at = e ? line.len() - bar.back : bar.back;
+    const vec3 approach = bar.back ? norm(flat(line.point(at - 1, 0) - line.point(at + 1, 0))) * (e ? 1.f : -1.f) : back;
+    const vec3 side{approach.z, 0, -approach.x};
+    float best = 1e9f, gap = 0, facing = 0, across = 0;
+    int match = -1;
+    for (int k = 0; k < (int)stops.size(); k++) {
+      const auto &q = stops[k];
+      const vec3 h{q.p.x, 0, q.p.y}, v = h - end;
+      if (dot(flat(v), flat(v)) > 40 * 40) continue;
+      const float angle = dot(yawDir(q.yaw), approach), out = dot(h - line.point(at, 0), side), along = bar.back ? bar.distance(h) : dot(h - p, back);
+      const float cost = fabsf(out - r.hw - 2) + fabsf(along - 1) + 60 * (1 - angle);
+      if (cost < best) best = cost, match = k, gap = along, facing = angle, across = out;
+    }
+    if (match >= 0) used[match]++;
+    if (match < 0 || facing < .9f || fabsf(gap) > 7 || across < .5f * r.hw || l.road == 4536 || l.road == 358)
+      fprintf(stderr, "stoppost: %s road %d at %.1f %.1f sign %d offset %.2f across %.2f facing %.2f bar %.2f end %.2f early %.2f signAt %.2f %.2f\n",
+              gTown.text(r.name), l.road, p.x, p.z, match, gap, across, facing, bar.back, dot(p - end, back), traffic.geo[i].early,
+              match < 0 ? 0 : stops[match].p.x, match < 0 ? 0 : stops[match].p.y);
+  }
+  for (size_t k = 0; k < stops.size(); k++)
+    if (used[k] != 1) fprintf(stderr, "stoppost: %zu at %.2f %.2f yaw %.1f used %d times\n", k, stops[k].p.x, stops[k].p.y, stops[k].yaw * 57.3f, used[k]);
+  fprintf(stderr, "streets: %d signs, %d on landings, %zu stop signs, %d approaches, %d lanes with bars, %d late, %d under 3 m, %d red lanes, %d with other ways than right\n", signs, landings, stops.size(), approaches, bars, late, short_, red, through);
+}
+
+// One line per visit to a stop or a street with red paint.
+static void streetTraffic(float t) {
+  struct Watch {
+    uint32_t gen;
+    int lane;
+    float slow;
+    bool stopped;
+    int halted;
+  };
+  static Watch was[Traffic::AG];
+  for (int k = 0; k < Traffic::AG; k++) {
+    const auto &a = traffic.ag[k];
+    if (!a.on || a.st != Traffic::T_DRIVE || a.plan[0] < 0) continue;
+    Watch &w = was[k];
+    const int id = a.plan[0];
+    const Lane &l = gMap.lane[id];
+    if (a.halted >= 0 && (w.gen != a.gen || w.halted != a.halted)) {
+      const Lane &target = gMap.lane[a.halted];
+      const TownRoad &road = gTown.road[target.road];
+      const vec3 nose = a.F + a.dir * (VEH[a.kind].half.x - VEH[a.kind].axF);
+      const auto &bar = road.line->stop[!target.against];
+      fprintf(stderr, "rest: %.1f %u road %d lane %d on %d speed %.2f bumper %.2f %.2f bar %.2f gap %.2f\n",
+              t, a.gen, target.road, a.halted, id, a.v, nose.x, nose.z, bar.back, bar.back ? bar.distance(nose) : 0);
+    }
+    if (w.gen == a.gen && w.lane == id) {
+      w.halted = a.halted;
+      w.slow = std::min(w.slow, a.v);
+      w.stopped |= a.halted == id;
+      continue;
+    }
+    if (w.gen && w.gen == a.gen && l.link && traffic.geo[w.lane].halt && a.back[0] == w.lane) {
+      fprintf(stderr, "obey: %.1f %u road %d lane %d slow %.2f stopped %d\n", t, a.gen, gMap.lane[w.lane].road, w.lane, w.slow, w.stopped);
+      if (!w.stopped)
+        fprintf(stderr, "rolling: %u %s %.2f m/s age %.1f clear %.1f panic %.1f siren %d why %c wait %.1f\n", a.gen, VEH[a.kind].name, a.v, a.age, a.clear, a.panic, !!(a.lights & VL_SIREN), a.why ? a.why : '-', a.wait);
+    }
+    w = {a.gen, id, a.v, a.halted == id, a.halted};
+    if (l.link || (size_t)l.road >= gTown.road.size()) continue;
+    const auto &r = gTown.road[l.road];
+    const auto &row = r.arrows[l.against];
+    if (row.find('B') == std::string::npos || !r.line || row.size() + 1 != r.line->cut[l.against].size()) continue;
+    fprintf(stderr, "uses: %.1f %u %s road %d lane %d %c %.1f turn %d next %d\n", t, a.gen, a.kind == VK_BUS ? "bus" : a.kind == VK_BMX ? "bike" : "car",
+            l.road, id, l.bay || (size_t)l.idx >= row.size() ? '-' : row[l.idx], a.s, a.plan[1] < 0 ? 9 : gMap.lane[a.plan[1]].turn, a.plan[2]);
+  }
+}

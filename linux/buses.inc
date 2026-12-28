@@ -36,7 +36,7 @@ struct BusTake {
           if (gMap.bayOf[g] >= 0) from.push_back(gMap.bayOf[g]);
           for (int a : from)
             for (auto *n : {&gMap.lane[a].next, &gMap.lane[a].bus})
-              for (int k : *n) ok |= Buses::halfOf(gMap.lane[k].next[0]) == h, clean |= Buses::halfOf(gMap.lane[k].next[0]) == h && !traffic.geo[k].shut;
+              for (int k : *n) if (!gMap.lane[gMap.lane[k].next[0]].counter) ok |= Buses::halfOf(gMap.lane[k].next[0]) == h, clean |= Buses::halfOf(gMap.lane[k].next[0]) == h && !traffic.geo[k].shut;
           if (!ok && told.insert({g, h}).second) broken++, fprintf(stderr, "buscheck: no lane from %s into %s at %.0f %.0f, %s\n", gMap.road[g >> 1].name, gMap.road[h >> 1].name, gMap.lane[from[0]].p.back().x, gMap.lane[from[0]].p.back().z, w.sign().c_str());
           if (gMap.road[g >> 1].kind == RK_BRIDGE && gTown.road[g >> 1].low) alien++;
         }

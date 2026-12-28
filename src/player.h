@@ -890,8 +890,9 @@ struct Player {
       for (float s = .2f; s < .95f; s += .15f) {
         vec3 q = hero.p + e * s;
         float y = W.ground(q.x, q.z, hero.p.y + 6.6f).y;
-        if (const float wq = waterY(q.x, q.z), low = wq + 1.1f; gTown.on && wq > -100 && y > low)  // a bridge, not a wall, when the water goes on below: he swims under it
-          if (const float bed = W.ground(q.x, q.z, low).y; bed < y - .5f) y = bed;
+        // Ask from the swimmer's height. Even a low deck leaves water below.
+        if (const float wq = waterY(q.x, q.z); gTown.on && wq > -100 && y > wq + 1.1f)
+          y = W.ground(q.x, q.z, hero.p.y + .5f).y;
         if (y < hero.p.y + 1.3f) continue;
         vec3 z = q + e * .45f;
         z.y = floorAt(z, y + .3f);

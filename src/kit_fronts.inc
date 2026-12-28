@@ -9,6 +9,7 @@
   // sidewall     a named look for the other street walls of such a corner or shared row
   // attic        width of the flat head of a gable with two windows. oriel: centre of a roofed bay as a fraction of the front. dormrise: peak over each dormer
   // entry        x,z of the entrance, e.g. on a cut corner. With several tenants, depth limits how far back its roof goes
+  // sideentry    x,z of a door round the corner from the wall used to measure the shop
   // ridge        depth of a pitched roof behind a full width gable, tall its rise. For a gable over a mansard give its width as gablew and the slope height as mansard
   // crossroof    depth of a roof with its ridge parallel to the street. gableglass: glass colour for panes in a front gable
   // bay          projecting window, depth given by projection. picture is a single broad pane

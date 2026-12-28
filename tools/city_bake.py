@@ -619,8 +619,26 @@ def grounds(c, A, B, roads):
     print(f"  land of plants {ha(plant)}, of plazas {ha(shop)}: {len(yard)} yards {ha(yard)}, drives {ha(lane)}, round halls {ha(round_)}; waste {len(c.waste)} areas {ha(c.waste)}, earth {ha(A['earth'])}, {len(c.sites)} fenced; {len(park)} more parking lots, {len(A['grove'])} groves", flush=True)
 
 
+def garage_levels(c, B, plan):
+    """A door too far above or below the drive would be a window in townStyled. Plan a parking space instead."""
+    for i, q in plan.items():
+        if not q["garage"] or B[i][1] & 63 != HOUSE: continue
+        b = B[i]; rec = c.plan[id(b)]
+        a, u, out, _ = houses.frame(list(b[0].exterior.coords)[:-1], rec[2])
+        p = a + u * (.1 * rec[3] + .05 * rec[4]) + out * .3
+        if abs(c.land.at(*p) - c.base[b[8:10]]) < .48:
+            # On a recessed garage the next wing can block the way in.
+            f, v, n, _ = houses.frame(list(b[0].exterior.coords)[:-1], b[6])
+            x, z, _ = q["drive"]
+            start = f + v * x + n * z
+            if not b[0].intersects(LineString([start + n * .35, start + n * 16]).buffer(1.05, cap_style=2)): continue
+        q["garage"] = None
+        c.plan[id(b)] = houses.bare(rec)
+
+
 def driveways(B, roads, A, plan={}, bulbs=()):
-    """A strip from the street to each house: where the city's map has it (plan, from city_houses.py), else before its garage where the wall has one, else past its side. Returns where it had to put one of the known ones elsewhere: {i: (along the front, out of it, half its width)}, None: nowhere, and there is a garage."""
+    """A strip to a garage, past a house or to a parking space. Return changes to the plan, None where there is no way in."""
+    walks_ = STRtree([LineString(p) for _, p in walks.layer(G, G.name, "sidewalk")]) if plan else None
     way = [r for r in roads if r["rank"] >= 2 and not r["bridge"] and not r["tunnel"]]; street = [LineString(r["p"]).buffer(r["hw"], quad_segs=4) for r in way]
     # A drive ends at the near lip of a turning circle.
     street.extend(q.ground for q in bulbs if q.ground is not None)
@@ -640,9 +658,20 @@ def driveways(B, roads, A, plan={}, bulbs=()):
         bare = known and not known["drive"] and not known["drawn"]  # the city's map ends before this house: it has a drive all the same
         if bare: known = None
         elif known and not known["drive"]: why["none on the city's map"] += 1; continue
-        if known:  # x along the front, z out of it, half its width, from where on
-            x, z, h = known["drive"]; first = [(x, z, h, .1)] if known["garage"] else [(x, z, h, -.2)] if z > -3 else [(x, z, h, 0), (x, z, h, 5.8)]
-            tries = first + ([(x, z, known["garage"][2] / 2 + .05, .1)] if known["garage"] else [(x, z, min(h, 1.3), first[-1][3]), *beside])
+        pad = known and not known["garage"]
+        if pad:
+            x, z, h = known["drive"]; h = max(1.2, h)
+            # A narrow side drive often overlaps a measured wall by a few hand spans.
+            along = (np.array(P) - s) @ u
+            beside = sorted([(along.min() - 1.55, 0, 1.3, -6), (along.max() + 1.55, 0, 1.3, -6)], key=lambda q: abs(q[0] - x))
+            tries = [(x, z, h, 0)]
+            if h > 1.35: tries.append((x, z, 1.3, 0))
+            if abs(beside[0][0] - x) < 1.7: tries.insert(0, beside.pop(0))
+            if z < -3: tries.append((x, z, min(h, 1.3), 5.8))
+            tries.extend(beside)
+        elif known:
+            x, z, h = known["drive"]
+            tries = [(x, z, h, 0), (x, z, known["garage"][2] / 2 + .05, 0)]
         elif bare: tries = beside
         else: tries = [(.7 + g / 2, 0, 2.6 if g > 3 and b[1] >> 6 == NEW else g / 2 + .05, .1)] if g else beside
         for n, (x, z, half, back) in enumerate(tries):
@@ -651,16 +680,49 @@ def driveways(B, roads, A, plan={}, bulbs=()):
             if far > 1e8: bad = "no street before it"; continue
             if not 4 < far < (56 if known else 75 if bare else 26): bad = "too near or far"; continue
             if len(over.query(LineString([at, at + out * far]), predicate="intersects")): bad = "a highway or a bridge between"; continue
+            if pad or bare or not known and not g:
+                # Leave lawn before the foremost wall, including a bay beside the old centre line.
+                space = LineString([at + out * (back - 1.2), at + out * far]).buffer(max(1.45, half + .12), cap_style=2)
+                wall = shapely.get_coordinates(b[0].intersection(space))
+                if len(wall):
+                    if not known: bad = "a house in the way"; continue
+                    front = ((wall - at) @ out).max()
+                    end = far - .45
+                    line = LineString([at + out * front, at + out * far])
+                    for j in walks_.query(line, predicate="intersects"):
+                        end = min(end, front + Point(line.coords[0]).distance(walks_.geometries[j]) - .95)
+                    back = max(back, front + min(1.15, max(.65, end - front - 5)))
+                    if end - back < 4.35: bad = "no room to park"; continue
+            if back >= far: bad = "too near or far"; continue
+            # A wing can hide even a garage picked by the old rule.
+            if not pad and not bare and b[0].intersects(LineString([at + out * (back + .35), at + out * (far + .5)]).buffer(1.05, cap_style=2)):
+                bad = "a house in the way"; continue
             l = LineString([at + out * back, at + out * (far + .5)]); strip = l.buffer(half + .1, cap_style=2)
-            if known: strip = strip.buffer(-.55)  # as mapped, two of them may share a strip and run along a wall
+            if known: strip = strip.buffer(-min(.55, half - .9))  # as mapped, two of them may share a strip and run along a wall
             if any(j != i for j in bt.query(strip, predicate="intersects")): bad = "a house in the way"; continue
-            if len(paths.query(strip, predicate="intersects")): bad = "a lane is there already"; continue
-            o.append((l, half)); bad = "as mapped" if known and n < len(first) else "narrower" if known and x == known["drive"][0] else "beside the house instead" if known else "by the old rule"
-            if bare: other[i] = (x, -6, half)
-            elif known and n >= len(first): other[i] = (x, z if x == known["drive"][0] else -6, half)
+            hit = paths.query(strip, predicate="intersects")
+            if len(hit):
+                if not known or pad:
+                    if pad: other.setdefault(i, (x, z + back, half))
+                    bad = "a lane is there already"; continue
+                # A shared lane may turn across the garden well short of the garage.
+                start = Point(l.coords[0])
+                lane = unary_union([A["service"][k][0].buffer(A["service"][k][1], cap_style=2) for k in hit])
+                join = l.intersection(lane)
+                if not join.is_empty:
+                    gap = start.distance(join)
+                    if gap < .25: bad = "a lane is there already"; break
+                    l = shapely.ops.substring(l, 0, gap + 1)
+            o.append((l, half))
+            if pad or bare:
+                other[i] = (x, z + back, half)
+                bad = "beside the house" if back < 0 else "parking space" if back > 0 else "as mapped"
+            else:
+                bad = "by the old rule" if not known else "narrower" if n else "as mapped"
+                if known and n: other[i] = (x, z, half)
             break
         else:
-            if known and known["garage"] and bad != "a lane is there already": other[i] = None
+            if known and bad != "a lane is there already" and i not in other: other[i] = None
         why[bad] += 1
     A["service"] += o; print(f"  {len(o)} driveways;", dict(why.most_common())); return other
 
@@ -710,7 +772,7 @@ def setback(g, walks_):
     return orient(p, 1) if len(p.exterior.coords) <= 256 else g
 
 
-def buildings(c, roads, A):
+def buildings(c, roads, A, roofs):
     B = []
     spec = {q["id"]: q for q in c.cfg.get("buildings", []) if "id" in q}
     placed = [(Point(c.xy(*q["at"])), q) for q in c.cfg.get("buildings", []) if "at" in q]
@@ -876,6 +938,8 @@ def buildings(c, roads, A):
                     kind_ = "portable" if A < 130 else "old" if era == OLD else "new"; l_ = c.cfg["schools"][kind_]; lk = dict(l_[int(r * 7919) % len(l_)])
                     if fl is None: fl = 1 if A < 130 else 2 if A > 6500 or era == OLD or r < .2 else 1  # most are of one storey, as those we know
                     if H is None and kind_ == "portable": H = 3.3
+                guess = k == ROW and fl is None and H is None and not known
+                if k == ROW and fl is None and H and H < 5.9: fl = 1
                 if fl is None:
                     fl = {HOUSE: 1 if (A > 80 and r < .45, A > 150 and r < .55, r < .12, A > 80 and r < .80)[era] else 2, SHED: 1, ROW: 2 + (r < .45) + (r < .12) if D < core or era == OLD else 1 + (r < .12), OFFICE: 3 + int(r * r * 14), FLATS: 3 + int(r ** 3 * 14) if A > 650 else 3,
                           STORE: 1, PLANT: 1, CIVIC: 2 if A > 900 else 1, CHURCH: 2, CANOPY: 1, PARKADE: 4, STATION: 2, POLICE: 2, GLASS: 20}[k]
@@ -904,6 +968,9 @@ def buildings(c, roads, A):
                                 if k == HOUSE and len(yt.query(LineString([mid + o * .5, mid + v * (1 - (named[j]["hw"] + .5) / L)]) if L > named[j]["hw"] + 1.5 else Point(mid), predicate="intersects")): sc *= .3  # its back yard: many houses turn their backs to a main road
                                 if sc > best[0]: best = (sc, L, i)
                     if best[2] >= 0 and best[2] < 32: front |= 1 << best[2]
+                if guess and fl > 1 and not sp:
+                    low = roofs.low_shop(s, max(0, best[2]))
+                    if low: H, fl = low, 1
                 if k == ROW and "show" in lk:  # also round a corner set back behind a terrace
                     show = lk["show"] if isinstance(lk["show"], list) else [lk["show"]]
                     front = 0
@@ -923,6 +990,7 @@ def buildings(c, roads, A):
     el.extend(missing_houses(c, A, st, use, rt, kt, walks_))
     with Pool(CORES) as pool:
         for r in pool.imap(work, [el[i:i + 1500] for i in range(0, len(el), 1500)]): B += r
+    ONE = None
     cut_ = [b for b in B if b[0] is None]; B = [b for b in B if b[0] is not None]
     print(f"  in the street: {len(cut_)} buildings, {sum(not b[3] for b in cut_)} taken out, the rest cut back; worst", [(b[4], round(b[1])) for b in sorted(cut_, key=lambda b: -b[1])[:8]])
     # where two outlines lie over each other the lower building draws in a hand's breadth: two walls in one plane flicker
@@ -1172,7 +1240,19 @@ def tile(ij):
     corner = U([Point(p).buffer(11) for p in pick("cross", M)])
     verge = less(verge, corner)
     paving = pick("pave", M)
-    wk = [less(walk, verge), pads] + [l.buffer(w, quad_segs=3) for l, w in paving]
+    surveyed = [l.buffer(w, quad_segs=3) for l, w in paving]
+    wk = [less(walk, verge), pads] + surveyed
+    beside = walks.along_kerb(kerbs, paving)
+    for r in low:
+        if not r.get("kerb_walks"): continue
+        # On a divided stretch the middle is a refuge, not a sidewalk.
+        zone = LineString(r["p"]).buffer(r["hw"] + 7, single_sided=not r["b"], cap_style=2)
+        beside.append(cut(zone, rim.buffer(1.8, quad_segs=3)))
+    if beside: wk.append(less(U(beside), unary_union([water, blds, held, dip])))
+    # At rebuilt bridges the survey still runs along the old span, across the tracks below.
+    old = [LineString([a, b]).buffer(r["hw"] + 14, cap_style=2) for r in pick("deck", M) if r.get("kerb_walks")
+           for a, b, h, k in zip(r["p"], r["p"][1:], r["h"], r["h"][1:]) if min(h, k) > .6]
+    if old: wk = [less(U(wk), U(old))]
     landing = Polygon()
     if ramps:
         # The mapped end can be at the kerb or part way up the sidewalk.
@@ -1215,6 +1295,10 @@ def tile(ij):
         shapely.prepare(shop)
     slab = less(U(pick("slab", M)), unary_union([kerbs, serv, water, blds])); pit = less(U(pick("pit", M)), unary_union([road, serv, walk, water, blds]))  # of playgrounds and skate parks, city_play.py
     if not slab.is_empty: walk = unary_union([walk, slab])
+    aisles = pick("painted_lane", M)
+    if aisles:
+        stripe = cut(serv, U(aisles))
+        walk = less(walk, stripe)
     foot = unary_union([walk, path])
     measured = [r for r in town if mapped and r["real"] and not r["core"]]
     if measured: verge = unary_union([verge, cut(rim.buffer(1.7, quad_segs=3), band(measured, 6.7))])
@@ -1277,6 +1361,7 @@ def tile(ij):
             # Join thin scraps of verge to the concrete beside the drive.
             front = cut(close.buffer(.75, quad_segs=3), bevel)
             walk = unary_union([walk, less(unary_union([back, front]), unary_union([kerbs, blds, water, dip, held]))])
+            if aisles: walk = less(walk, stripe)
             foot = unary_union([walk, path])
         parts = less(less(cut(high, near), kerbs), less(walk, bevel))
         strips = [g for g in polys(parts) if g.distance(road) < .02]
@@ -1286,6 +1371,8 @@ def tile(ij):
         lanes = [l.buffer(w, cap_style=2) for l, w in pick("service", M) if w > 4.5]
         frontage = cut(lip, unary_union([lot, *lanes]))
         wide = unary_union([g for g in strips if g.length > 18 and cut(frontage, g).length > 9])
+        # A marked lane wears asphalt even on the slope up to a narrow lot.
+        if aisles: wide = unary_union([wide, cut(apron, stripe)])
     use = pick("lu", M)
     hard = U(pick("front", M))  # of the rest of such land grounds() knows
     if any(r["core"] for r in rd) or G.core(x0 + T / 2, z0 + T / 2):
@@ -1300,8 +1387,10 @@ def tile(ij):
         h = cut(g, left)
         if not h.is_empty: lay.append((k, h)); left = less(left, g)
     span = less(unary_union([g for g in polys(cut(unary_union([path, dirt]), water)) if G.spans(g)] or [Polygon()]), unary_union([road, serv, walk] + [survey.strip(r, 9, cap_style=2, quad_segs=3) for r in pick("road", M) + pick("deck", M) if r["bridge"]]))  # a path goes over a creek on planks; beside a street that has a pavement there is one already
-    dk = unary_union(list(polys(unary_union([cut(unary_union([road, walk, serv]), water), span]))))
-    take(DECK, cut(cut(road, water), b)); 
+    # The median rides on the same deck. The river runs under it too.
+    dk = unary_union(list(polys(unary_union([cut(unary_union([kerbs, walk, serv]), water), span]))))
+    take(DECK, cut(cut(road, water), b))
+    if not isles.is_empty and not dk.is_empty: take(PAVED, cut(isles, dk))
     if not dk.is_empty: take(WALK, cut(cut(walk, water), b))
     if not dip.is_empty: take(GRAVEL, U([q.gravel for q in pick("cut", M) if hasattr(q, "raise_")])); take(ROAD, U([q.area(q.R) for q in pick("cut", M) if not hasattr(q, "raise_")])); take(WALK, dip)
     flush = 1024
@@ -1320,7 +1409,16 @@ def tile(ij):
         if tips: take(APRON | flush, cut(cut(U(tips), mouths), road))
     if not isles.is_empty:
         if not refuge.is_empty: take(PAVED, cut(refuge, kerbs))
-        for g in polys(cut(isles, kerbs)): take(PAVED if survey.width(g) < 2.3 else GRASS, g)
+        # On a broad island the surveyed sidewalk continues across the grass.
+        for g in polys(cut(isles, kerbs)):
+            if survey.width(g) < 2.3: take(PAVED, g)
+            else:
+                across = [q for q in surveyed if q.intersects(g)]
+                if across:
+                    way = cut(g, U(across))
+                    take(WALK, way)
+                    foot = unary_union([foot, way])  # keep tree trunks off it
+                take(GRASS, g)
     # Where the wheel tracks clipped a small refuge, keep that part
     # concrete too, just above the tyre marks so nobody hits a kerb.
     if ramps: take(APRON | flush, cut(U(pick("splitter", M)), road))
@@ -1687,7 +1785,7 @@ def fixtures(c, name, roads, nodes, B):
         for m in nt.query(Point(x, z).buffer(30), predicate="intersects"):
             for i, e in ends[ns[m]]:
                 p = roads[i]["p"] if e else roads[i]["p"][::-1]; g = LineString(p); h = Point(p[-1]); f = g.interpolate(max(0, g.length - 14)); l = h.distance(f)
-                if l < 1: continue
+                if l < 1 or k == STOP and deg[ns[m]] == 1 and g.length < 6: continue
                 ux, uz = (h.x - f.x) / l, (h.y - f.y) / l
                 s = (h.x - x) * ux + (h.y - z) * uz; side = (x - h.x) * -uz + (z - h.y) * ux  # how far short of the junction it stands, and how far to the right of those who come
                 if s < 1 or side < roads[i]["hw"] * .4 or side > roads[i]["hw"] + 14 or deg[ns[m]] == 2 and s > 20: continue  # where only two roads meet nothing crosses: that far off it is for another place
@@ -1698,8 +1796,20 @@ def fixtures(c, name, roads, nodes, B):
                 if best is None or v < best[0]: best = (v, i, e, math.atan2(-uz, -ux), ns[m])
         if best is None: lone += 1; continue  # that of a parking lot, most likely
         found.append((k, *best, x, z))
-    # The city draws them where they can be read on its map, not where they stand: up to 25 m back, in gardens and on roofs, and the plate "all way" as one more. So one for each end
-    # of a road, and what is not about where the game lets the traffic stop goes there: Map::addRoad() ends the lanes 4.2 m before the junction, noses come to rest a metre short of that.
+    # Some dots belong to a parking lot or the other arm of a staggered junction.
+    checked = {}
+    data = crossings.read(f"{ROOT}/tools/cities/{name}.roads.json")
+    for x, z, streets in data.get("stops", []):
+        n = ns[nt.nearest(Point(x, z))]
+        if math.dist((nodes[n][0], nodes[n][2]), (x, z)) > 4: continue
+        arms = [(i, e) for i, e in ends[n] if roads[i]["name"] in streets]
+        if not arms: continue
+        checked[n] = arms
+        for i, e in arms:
+            p = roads[i]["p"] if e else roads[i]["p"][::-1]; g = LineString(p)
+            f = g.interpolate(max(0, g.length - 14)); a = math.atan2(f.y - p[-1][1], f.x - p[-1][0])
+            found.append((STOP, (True, 100), i, e, a, n, *p[-1]))
+    # The city's symbols can be 25 m back, and the plate "all way" drawn as one more.
     had = set(); moved = Counter(); gt = STRtree([Point(q[:2]) for q in got["tree"]] or [Point(1e9, 0)]); post = STRtree([Point(q[1:3]) for q in o] or [Point(1e9, 0)])
     def free(x, z, walk):
         p = Point(x, z)
@@ -1707,16 +1817,56 @@ def fixtures(c, name, roads, nodes, B):
                 and not any(l.distance(p) < w + .5 for l, w in pick("service", p.buffer(5))) and not any(g.contains(p) for g in pick("asphalt", p)) and not any(l.distance(p) < .4 for l, _ in pick("fence", p.buffer(1)))
                 and (walk or not any(g.contains(p) for g in pick("paved", p)) and not any(q[0].distance(p) < q[1] + .1 for q in pick("path", p.buffer(3)))))
     for k, _, i, e, a, n, x, z in sorted(found):
+        if k == STOP:
+            if n in checked and (i, e) not in checked[n]: continue
+            if roads[i]["ring"]: continue
+            # A change of lane count alone is no place for a stop.
+            if deg[n] == 2 and roads[i]["name"] and any(j != i and roads[j]["name"] == roads[i]["name"] for j, _ in ends[n]): continue
         if (i, e) in had: moved["one more for the same end"] += 1; continue
         had.add((i, e)); r = roads[i]; g = LineString(r["p"] if e else r["p"][::-1]); w = r["hw"] + r.get("edge", 0); end = .8 if deg[n] == 2 else 5.2 if deg[n] < 2 else reach[n] + 4.2
+        # On a flared corner follow the walk back to the stop bar.
+        if k == STOP and deg[n] >= 3 and g.length >= reach[n] + 10:
+            near = Point(g.coords[-1])
+            backs = []
+            ramps, lines = c.tree["ramp"]
+            for j in ramps.query(near.buffer(reach[n] + 14)) if ramps is not None else ():
+                if r["rank"] > 4 and not c.markings[j] & 1: continue
+                line = lines[j]
+                h = g.intersection(line)
+                if h.geom_type != "Point" or h.is_empty: continue
+                at = g.length - g.project(h)
+                if not reach[n] + 6 < at < reach[n] + 14 or at + 8 > g.length: continue
+                if min(line.project(h), line.length - line.project(h)) < r["hw"] * .7: continue
+                backs.append(at + 2.15)
+            if backs: end = min(backs)
+        if k == STOP:
+            # At broad flares and entrances the real bar can lie a car length farther back.
+            for X, Z, street, bx, bz in data.get("bars", []):
+                if street != r["name"] or math.dist(g.coords[-1], (X, Z)) > 2: continue
+                p = Point(bx, bz)
+                back = g.length - g.project(p)
+                if 3 < back < min(35, g.length - 3) and g.distance(p) <= w + 1:
+                    end = r.setdefault("bar", {})[e] = round(back, 2)
+                    # A bend beyond the bar must not turn the sign away from the driver.
+                    before, after = (g.interpolate(g.length - end + u) for u in (-1, 1))
+                    a = math.atan2(before.y - after.y, before.x - after.x)
+                    break
         x, z = offroad(x, z, .8); p = Point(x, z); s = g.length - g.project(p) - end; out = g.distance(p) - w
-        if not (-3 <= s <= 5 and out <= 3.6 and stands(x, z)):
+        # A stop should stand close to the bar, on the driver's right.
+        near = -2 <= s <= 3 if k == STOP else -3 <= s <= 5
+        if not (near and out <= 3.6 and stands(x, z) and (k != STOP or not any(q.contains(p) for q in pick("asphalt", p)))):
             def at(s, out):
                 d = max(0, g.length - end - s); p, q = g.interpolate(max(0, d - .5)), g.interpolate(min(g.length, d + .5)); l = p.distance(q); m = g.interpolate(d)
                 return m.x - (q.y - p.y) / l * (w + out), m.y + (q.x - p.x) / l * (w + out)
-            along = ([s] if -3 <= s <= 5 else []) + [1, 2, 0, 3, 4, 5, -1]
-            q = next((q for walk, far in ((False, 0), (True, 0), (True, 1)) for s_ in along + [7, 9] * far for d in ((4, 5, 6) if far else (1.8, 1.2, 2.5, 3.2, .8)) if free(*(q := at(s_, d)), walk)), None)
-            moved["left where drawn: no room" if q is None else "moved along" if not -3 <= s <= 5 else "moved to the kerb"] += 1
+            along = ([s] if near else []) + [1, 2, 0, 3, -1, 4, 5]
+            q = next((q for walk, far in ((False, False), (True, False), (True, True)) for s_ in along for d in ((4, 5, 6) if far else (1.8, 1.2, 2.5, 3.2, .8)) if free(*(q := at(s_, d)), walk)), None)
+            if q is None and k == STOP:
+                # Look beyond the flare before giving up on the corner.
+                q = next((q for d in (7, 8, 9.5) for s_ in along if free(*(q := at(s_, d)), True)), None)
+            if q is None and k == STOP and abs(s) > 6:
+                # A hedge or drive can leave only the narrow verge.
+                q = next((q for s_ in along for d in (.9, 1.6, 2.5, 3.5, 5) if stands(*(q := at(s_, d))) and not any(t.contains(Point(q)) for t in pick("asphalt", Point(q)))), None)
+            moved["left where drawn: no room" if q is None else "moved along" if not near else "moved to the kerb"] += 1
             if q: x, z = q
             elif not stands(x, z): x, z = at(1, .9)
         else: moved["as drawn"] += 1
@@ -1904,7 +2054,7 @@ def retell(name):
     k = struct.unpack_from("<I", h, q)[0]; old = h[q + 4:q + 4 + k].decode()
     # Preserve the map's bus lanes on a text-only update without citydata.
     buses = "".join(row + ";" for l in old.splitlines() if l.startswith("arrows=") for row in l[7:].split(";") if re.fullmatch(r"-?\d+ -?\d+ \d+ [TB]*B[TB]*", row))
-    t = (told(json.load(open(f"{ROOT}/tools/cities/{name}.json")), name, buses) + "".join(l + "\n" for l in old.split("\n") if l.startswith(("bikes=", "week=", "noturn=", "walk=", "path=", "bulb=", "ramp=")))).encode()
+    t = (told(json.load(open(f"{ROOT}/tools/cities/{name}.json")), name, buses) + "".join(l + "\n" for l in old.split("\n") if l.startswith(("bikes=", "week=", "noturn=", "walk=", "path=", "bulb=", "ramp=", "bar=")))).encode()
     kinds = lambda b: re.findall(rb"^house=([^|]*)", b, re.M)
     if kinds(h[q + 4:q + 4 + k]) != kinds(t)[:len(kinds(h[q + 4:q + 4 + k]))]: sys.exit("the kinds of houses are others or in another order, and the tiles know them by number: uv run tools/city_houses.py " + name)
     if v != VERSION: sys.exit("needs a bake")
@@ -1918,7 +2068,7 @@ def retell(name):
     os.rename(p + ".tmp", p); print(p, len(t), "bytes of text")
 
 
-def front(name, k): return f"{name}|" + ";".join(f"{a}={b}" for a, b in k.items() if a not in ("note", "entry", "depth"))  # see kit_fronts.inc
+def front(name, k): return f"{name}|" + ";".join(f"{a}={b}" for a, b in k.items() if a not in ("note", "entry", "depth", "sideentry"))  # see kit_fronts.inc
 
 
 def road_bytes(r):
@@ -1969,7 +2119,8 @@ def main():
         print("own names:", " | ".join(sorted({s[1] for s in shown if s and not s[2]}))); return
     feeds.required(name)
     nodes, roads = graph(c); say(len(nodes), "junctions,", len(roads), "roads,", sum(n[3] > 0 for n in nodes), "with signals")
-    A = areas(c); c.lanes = list(A["service"]); c.era = ages(c); B = buildings(c, roads, A); grounds(c, A, B, roads); medians(c, A); forecourts(c, B, roads, A); say(len(B), "buildings; houses by age:", dict(Counter("suburb old new postwar".split()[b[1] >> 6] for b in B if b[1] & 63 == HOUSE)))
+    known = houses.Known(name, c.xy, c.cfg)
+    A = areas(c); c.lanes = list(A["service"]); c.era = ages(c); B = buildings(c, roads, A, known); grounds(c, A, B, roads); medians(c, A); forecourts(c, B, roads, A); say(len(B), "buildings; houses by age:", dict(Counter("suburb old new postwar".split()[b[1] >> 6] for b in B if b[1] & 63 == HOUSE)))
     c.play = play.lay(c, B, roads, A, geom, opened); why = Counter(w or "built" for w in c.play.told.values()); say("playgrounds and skate parks:", dict(why))
     c.land.level(c.play.flat); c.land.level([b[0] for b in B if b[1] & 63 in (POLICE, CHURCH) and b[10] <= 0]); A["stream"] = shore.beside(A["stream"], [(LineString(r["p"]), r["hw"] + r.get("edge", 0)) for r in c.low if not r["tunnel"]]); c.land.water([q for g in A["water"] for q in polys(g)], A["stream"], c.banked["at"])
     # Halls set the ground height. The rest must wait for the slopes around courts and halls to settle.
@@ -2040,7 +2191,7 @@ def main():
     say("opening hours:", dict(count), "on", sum(tuple(q[5:7]) in when for v in seats.values() for q in v), "shops,", len(weeks), "different weeks")
     say(sum(map(len, seats.values())), "shops on", len(seats), "buildings; without a place:", dict(lost))
     for_sale = homes.pick(c, B, roads, set(seats), HOUSE, rnd, [LineString([c.xy(*p) for p in l]) for k in ("fence", "hedge", "wall") for _, l in opened(name, k) if len(l) > 1], [Point(c.xy(*l[0])) for _, l in opened(name, "tree")])
-    c.plan = {}; known = houses.Known(name, c.xy, c.cfg); plan = {}
+    c.plan = {}; plan = {}
     if known.ready:
         some = [i for i, b in enumerate(B) if b[1] & 63 in (HOUSE, FLATS) and b[10] <= 0 and not b[7] and i not in seats and houses.plain(b[11])]
         for i, r in zip(some, houses.plan(known, [(list(B[i][0].exterior.coords)[:-1], B[i][6], B[i][1] & 63, B[i][1] >> 6, B[i][4]) for i in some], [b[0] for b in B if b[10] <= 0], CORES)):
@@ -2052,6 +2203,8 @@ def main():
             for (key, _, _, h), y in zip(sills, c.land.low(*np.array([p[1:3] for p in sills]).T)):
                 c.base[key] = max(c.base[key], float(y) - h + .08)
             del sills
+    del known
+    garage_levels(c, B, plan)
     for i, d in driveways(B, roads, A, plan, c.bulbs.values()).items(): c.plan[id(B[i])] = houses.moved(c.plan[id(B[i])], *d) if d else houses.bare(c.plan[id(B[i])])
     say("driveways")  # after the houses for sale: those have a garage of their own kind
     as_shown = {(q["tags"]["name"][:40]).upper(): s[1] if s else "" for q, s in zip(biz, shown) if "name" in q["tags"]}
@@ -2071,8 +2224,10 @@ def main():
         k = id(r)
         if k not in dens: dens[k] = r["core"] or len(bt.query(LineString(r["p"]).buffer(45), predicate="intersects")) * 60 > LineString(r["p"]).length
         return dens[k]
+    both = walks.kerb_walks(name)
     for r in roads:
-        r["town"] = town(r) and r["cls"] != "entrance"
+        r["kerb_walks"] = both(r["name"], r["p"])
+        r["town"] = (town(r) or r["kerb_walks"]) and r["cls"] != "entrance"
         if not r["posted"] and r["rank"] >= 2 and r["cls"] != "living_street":  # nobody mapped a sign: the law's usual limit, km/h
             r["spd"] = {"country": 80, "town": 50, "residential": 40, **c.cfg.get("limits", {})}["country" if not r["town"] else "residential" if r["cls"] == "residential" else "town"] / 3.6 * .97
     for r in roads: r["old"] = c.era(*r["p"][len(r["p"]) // 2]) == OLD
@@ -2096,6 +2251,7 @@ def main():
               "lu": tree(c.lu, lambda q: q[0])}
     for k in ("service", "stream", "path", "dirt"): c.tree[k] = tree(A[k], lambda q: q[0])
     for k in ("water", "lot", "paved", "green", "park", "sand", "pitch", "wood", "farm", "aisle", "earth", "grove", "front"): c.tree[k] = tree(A[k])
+    walks.surveyed(c)
     trees = [p for p in trees if (int((p.x - c.x0) // T), int((p.y - c.z0) // T)) not in c.known] + own if (own := fixtures(c, name, roads, nodes, B)) else trees
     c.tree["cut"] = tree(c.cuts + c.bores, lambda q: q.gravel if q in c.bores else q.area(q.W + .1))
     c.tree["held"] = tree(c.walls, lambda w: w.line)
@@ -2105,7 +2261,6 @@ def main():
     c.spans = shore.spans(c.el, c.xy)
     c.tree["pit"] = tree([g.buffer(0) for g in c.play.pit]); c.tree["slab"] = tree([g.buffer(0) for g in c.play.hard])
     c.tree["tree"] = tree(trees); c.tree["rail"] = tree([LineString(c.rail.xy[w["n"]]) for w in c.rail.way if not w["tunnel"]])
-    walks.surveyed(c)
     if own: i, d = STRtree(trees).query_nearest(trees, exclusive=True, return_distance=True, all_matches=False); c.gap = {(trees[a].x, trees[a].y): float(e) for a, e in zip(i[0], d)}; c.kin = kin(c, name, trees)
     else: c.gap = {}; c.kin = {}
     say("street furniture")
@@ -2214,7 +2369,7 @@ def main():
     st = lambda s: struct.pack("<H", len(s.encode())) + s.encode()
     h = bytearray()
     h += st(nm) + st(c.cfg.get("tag", "")) + st("Map data (c) OpenStreetMap contributors, ODbL. Places (c) Overture Maps Foundation, CDLA Permissive 2.0. Heights at railway bridges and of houses, outlines of some buildings: Natural Resources Canada, contains information licensed under the Open Government Licence - Canada" + c.cfg.get("credit", ""))
-    t = (told(c.cfg, name, c.bus_arrows) + bikes.text(roads) + "".join(f"{k}={v}\n" for k, v in survey.bulb_text(c.bulbs)) + "".join(f"{k}={v}\n" for k, v in walks.ramp_text(c)) + "".join(f"week={w}\n" for w in weeks)).encode(); h += struct.pack("<I", len(t)) + t  # grows with every front: more than 64 KB may come
+    t = (told(c.cfg, name, c.bus_arrows) + bikes.text(roads) + "".join(f"bar={i} {e} {d}\n" for i, r in enumerate(roads) for e, d in r.get("bar", {}).items()) + "".join(f"{k}={v}\n" for k, v in survey.bulb_text(c.bulbs)) + "".join(f"{k}={v}\n" for k, v in walks.ramp_text(c)) + "".join(f"week={w}\n" for w in weeks)).encode(); h += struct.pack("<I", len(t)) + t  # grows with every front: more than 64 KB may come
     h += struct.pack("<H", len(L)) + b"".join(st(s) for s in L)
     h += struct.pack("<H", len(things)) + b"".join(struct.pack("<Hfffff", *q) for q in things)
     h += struct.pack("<ddffIIff", *c.ll, c.x0, c.z0, c.nx, c.nz, sx, sz)

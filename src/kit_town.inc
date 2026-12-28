@@ -813,7 +813,7 @@
     return n;
   }
   // Clip a mark to the actual asphalt, including the gaps in a median.
-  static bool townPaint(MB &m, vec3 a, vec3 b, vec3 c, vec3 d) {
+  static bool townPaint(MB &m, vec3 a, vec3 b, vec3 c, vec3 d, bool lot = false) {
     const float x0 = std::min({a.x, b.x, c.x, d.x}), x1 = std::max({a.x, b.x, c.x, d.x});
     const float z0 = std::min({a.z, b.z, c.z, d.z}), z1 = std::max({a.z, b.z, c.z, d.z});
     const float area = cross(c - a, d - b).y;
@@ -832,14 +832,20 @@
         parts.erase(std::unique(parts.begin(), parts.end()), parts.end());
         for (uint32_t q : parts) {
           const TownLayer &l = t.layer[q >> 24];
-          if (l.k != TC_ROAD && l.k != TC_SETT && l.k != TC_DECK) continue;
+          if (lot ? l.k != TC_LOT : l.k != TC_ROAD && l.k != TC_SETT && l.k != TC_DECK) continue;
           const uint32_t *ix = &l.i[(q & 0xffffff) * 3];
           vec3 p[12] = {a, b, c, d};
           const vec2 face[] = {l.v[ix[0]], l.v[ix[1]], l.v[ix[2]]};
           bool whole = true;
           const int n = townClip(p, face, whole);
-          if (whole) return m.quad(a, b, c, d), true;
+          if (whole && l.up.empty()) return m.quad(a, b, c, d), true;
           if (n < 3) continue;
+          if (!l.up.empty()) {  // The lot can slope up from the road.
+            const auto at = [&](int i) { return vec3{face[i].x, l.up[ix[i]] * CURB / 255, face[i].y}; };
+            const vec3 o = at(0), normal = cross(at(1) - o, at(2) - o);
+            if (normal.y < .0001f) continue;
+            for (int k = 0; k < n; k++) p[k].y += o.y - dot(flat(p[k] - o), normal) / normal.y;
+          }
           const uint32_t first = (uint32_t)m.out->v.size();
           for (int k = 0; k < n; k++) m.vert(p[k], {0, 1, 0}, {p[k].x, p[k].z});
           for (int k = 2; k < n; k++) {
@@ -896,7 +902,8 @@
     float end[2] = {};
     for (int e = 0; e < 2; e++) {
       const vec2 n = along * (e ? 1.f : -1.f);
-      end[e] = kerb(mid, n, reach, !guessed);
+      // A raised approach can cover a verge or a pair of walks at ground level.
+      end[e] = deck ? reach - 4 : kerb(mid, n, reach, !guessed);
       if (deck || !(flags & 2) || !end[e]) continue;
       const vec2 edge = mid + n * end[e];
       for (float off = .04f; off < .85f; off += .05f) {
@@ -934,6 +941,20 @@
         break;
       }
     }
+    // Campus lanes and parking aisles have no road kerbs. Stay between the mapped ends.
+    bool lot = false;
+    if (!deck && !guessed && (flags & 1) && !end[0] && !end[1]) {
+      const float half = reach - 4;
+      int length = 0;
+      for (float x = -half + .25f; x < half; x += .5f) {
+        length = at(mid + along * x) == TC_LOT ? length + 1 : 0;
+        if (length >= 5) {
+          lot = true;
+          end[0] = end[1] = half;
+          break;
+        }
+      }
+    }
     const float span = end[0] + end[1];
     if (!(flags & 1) || span < 2) return;
     if (guessed) {  // Do not invent a crossing from a sidewalk into a field.
@@ -949,7 +970,7 @@
     m.st = S(0xd8d8d2, M_PAINT, .7f);
     const auto stripe = [&](vec3 a, vec3 b, vec3 c, vec3 d) {
       if (!deck) {
-        townPaint(m, a, b, c, d);
+        townPaint(m, a, b, c, d, lot);
         return;
       }
       for (auto &f : *deck) {
@@ -1002,7 +1023,7 @@
       if (lines || L < 1) return rail(offset - w, offset + w);
       rail(-1.32f, -1.17f);
       rail(1.17f, 1.32f);
-      const float slope = townRungs(mid, along, side, reach - 4);
+      const float slope = lot ? 0 : townRungs(mid, along, side, reach - 4);
       const float spacing = sqrtf(1 + slope * slope), shift = 1.17f * slope, width = .48f * spacing;
       const float room = L - width - 2 * fabsf(shift);
       if (room < 0) return;
@@ -1126,7 +1147,7 @@
         };
         if (misses(u, reach + .2f) || misses(v, 1.5f)) continue;
         const vec3 at = (a + b + c) * (1.f / 3);
-        if (fabsf(at.y - gTown.lift(at)) < .6f) faces.push_back({a, b, c});
+        if (fabsf(at.y - gTown.lift(at)) < 1.25f) faces.push_back({a, b, c});
       }
       if (!faces.empty()) townCrosswalk(m, p, u, reach, q.flags, q.flags & 4, false, &faces);
     }
@@ -1542,7 +1563,7 @@
         const auto &line = l.stop[e];
         if (!j.signal && !line.back) continue;
         const int nd = e ? r.n1 : r.n0, own = gMap.crossed(nd);
-        if ((!line.walk && L < j.rx + 10) || (j.rx < 1 && own < 0)) continue;
+        if ((!line.walk && L < j.rx + 10) || (!line.back && j.rx < 1 && own < 0)) continue;
         if (own < 0 && gTown.uncrossed(r, L)) continue;
         const float mid_ = own < 0 ? j.rx + 2.6f : 0;
         const TownRun z = spot(e ? L - mid_ : mid_, 0);
@@ -1650,8 +1671,7 @@
       // ---- between lanes of one direction: white, unbroken for the last metres before a light ----
       for (int d = 0; d < 2; d++) {
         const auto &C = l.cut[d];
-        const auto &row = r.arrows[d];
-        const auto bus = [&](size_t i) { return C.size() == row.size() + 1 && row[i] == 'B'; };
+        const auto bus = [&](size_t i) { return busLane(r, d, i); };
         // The red surface ends under the stop bar. Keep it under the
         // white paint and let it taper with the two edges of the lane.
         for (size_t i = 0; i + 1 < C.size(); i++) if (bus(i)) {
@@ -1859,8 +1879,9 @@
         if (i && r.p[i].y < .02f && r.p[i - 1].y < .02f && !r.atop) last = n;
         const vec3 out = norm(nrm(i)) * (side ? -1.f : 1.f), along{-out.z, 0, out.x};
         if (!r.walks[side].empty()) {
-          const float off = r.walk(side, at) - half(i);
-          if (off >= 0 && off <= 5) width[i] = std::max(1.8f, off + .9f);
+          // A deck widened to meet its approaches carries the walk out with it.
+          const float walk = r.walk(side, at), off = walk - half(i);
+          if (walk > 0 && off <= 5) width[i] = std::max(1.8f, off + .9f);
         }
         for (float o = -1.5f; o <= 5; o += .25f) {
           const vec3 p = r.p[i] + out * (half(i) + o);
