@@ -161,6 +161,7 @@ struct PersonPage {
     gTime = t;
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear(), R.lights.clear();
+    R.edge.k = {0, 0, 0, 0}, R.edge.dark = 0;  // of the street, which sets both again for its next picture
     const vec3 p{floorf(town.x), 420, floorf(town.z)}, sun = norm(flat(Env::orb(gEnv.hour, gEnv.dec())));
     const float a = atan2f(sun.z, sun.x) + .62f;
     const vec3 f{cosf(a), 0, sinf(a)}, rt = cross(vec3{0, 1, 0}, f);  // f: from him to the eye

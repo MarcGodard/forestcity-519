@@ -117,6 +117,7 @@
 //   clipwait  waits for them to be done and tells how long they took    clipnow  where he is, and the tick    clipquit  ends the program as the window does, while they are being made    lend=s  tells the address of the page for the phone and keeps it open for s seconds
 //   roll=v  he goes at v m/s on his board the way he faces    board  what the board does and lies on, ten times a second (give a span)
 //   ads=k  as if online (1) or not (0); ads=2 tells what hangs where and what was counted, ads=3 which billboards stand in a road, in something or before a wall
+//   behind=k,fx,m  the nearest front door of kind k (0 panels, 1 glass, 2 small lights, 3 storm door), something stirs behind it (fx: Burgle::Fuss, 3 the curtain, 7 the spy hole, 2 the lamp), seen from m metres (give a span)
 //   press=k  a key by its place, text=me@example.test  types that, paste=...  the same in one go, click=k  the mouse on row k, k,c on its colour c, 99 on Back: for the pages of the account    account  what they say, twice a second (give a span)
 //   under=off,speed,kind  puts him in a low car (or that kind) 45 m before the nearest crossing with a wagon coming and drives so that its middle is off metres past his path when he is there, on the pedal all the time; tells how it went (give a span, one per take)
 //   snap  one picture at that moment and no others in this take; snap=1 draws only each tenth before it, for computers without a graphics card; several make name_0.ppm, name_1.ppm    eye=x,y,z,yaw,pitch  the picture is taken from there, y above the ground, traffic takes it for his eyes (give a span)    lens=f  how wide, 1 is usual, less is closer (give a span)
@@ -294,7 +295,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "padtest" && c.what != "mallbag" && c.what != "mallpeople" && c.what != "mallalarm" && c.what != "malls" && c.what != "walknet" && c.what != "watchman" && c.what != "heeds" && c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "gas" && c.what != "signs" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes" && c.what != "swims")
+      } else if (c.what != "behind" && c.what != "padtest" && c.what != "mallbag" && c.what != "mallpeople" && c.what != "mallalarm" && c.what != "malls" && c.what != "walknet" && c.what != "watchman" && c.what != "heeds" && c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "gas" && c.what != "signs" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes" && c.what != "swims")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -3407,6 +3408,26 @@ struct Take {
         } else if (c.what == "from" || c.what == "stand" || c.what == "towcam") {
           from = &c;
         } else if (c.what == "eye") {
+          eye = &c;
+        } else if (c.what == "behind") {
+          if (!c.done) {
+            const int leaf = (int)c.n[0], fx = (int)c.n[1];
+            const float far = c.n[2] > 0 ? c.n[2] : 1.6f;
+            Kit::FrontDoor d;
+            float bd = 1e9f;
+            int count = 0;
+            {
+              std::lock_guard<std::mutex> l(Kit::doorLock());
+              count = (int)Kit::frontDoors().size();
+              for (auto &e : Kit::frontDoors())
+                if (const float g = len(e.second.at() - hero.p); e.second.leaf == leaf && g < bd) bd = g, d = e.second;
+            }
+            const vec3 p = d.at(), e = xform(d.X, {.35f, 0, far}), v = p - e;
+            fprintf(stderr, "behind: leaf %d of %d doors, %.0f m off at %.1f %.1f, lamp %.2f\n", leaf, count, bd, p.x, p.z, d.lamp.y);
+            burgle.stir.fx = fx, burgle.stir.t = 0, burgle.stir.p = p, burgle.stir.in = atan2f(v.z, v.x), burgle.stir.door = d, burgle.stir.seen = bd < 1e8f;
+            c.n[0] = e.x, c.n[1] = p.y + 1.5f - gTown.lift(e.x, e.z), c.n[2] = e.z, c.n[3] = atan2f(v.z, v.x) * 180 / PI, c.n[4] = 0;
+            c.done = true;
+          }
           eye = &c;
         } else if (c.what == "lens") {
           lens = c.n[0];

@@ -2756,8 +2756,8 @@ struct Player {
   void hold(BodyIn &b) const {
     float w = 1 - stow;
     vec3 F = yawDir(hero.yaw), rt = cross(F, vec3{0, 1, 0}), sh = shoulderAt(b, 0);
-    reachTo(b, 0, sh - vec3{0, .50f, 0} - rt * .055f + F * .03f, -F - rt * .3f, w, rt * .085f);
-  }  // the board rides under the left arm
+    reachTo(b, 0, sh - vec3{0, .50f, 0} - rt * .060f + F * .02f, -F * .5f - rt, w, rt * .112f);
+  }  // the board rides under the left arm. The elbow is out: the forearm has to clear the deck
   // Where the carried skateboard is: under the arm, or across the back when both hands are busy.
   mutable bool put = false;  // the board is with the car or strapped to the bike, and stays there when he is thrown off
   bool carried(vec3 &p, quat &q) const {
@@ -2779,8 +2779,11 @@ struct Player {
         return true;
       }
     }
-    vec3 a = norm(f + up * .12f), lie = cross(norm(j[J_ELL] - j[J_HAL]), a), n = norm(projPlane((dot(lie, rt) < 0 ? lie : -lie) - rt * .30f - up * .03f, a)),
-         p0 = j[J_HAL] + vec3{0, .105f, 0} + n * .058f + f * .02f - n * DECK_Y;  // flat against the outside of the forearm
+    // On its side between arm and hip, grip to the leg, a truck before and one behind the arm. The palm is on the picture, the fingers go round the lower edge: see handMesh(1).
+    const vec3 F = yawDir(hero.yaw);
+    vec3 n = cross(F, vec3{0, 1, 0}), a = norm(F + vec3{0, .10f, 0}), down = cross(a, n);
+    if (down.y > 0) down = -down;
+    const vec3 p0 = j[J_HAL] + n * (.021f - (DECK_Y - .005f)) + down * (.085f - .103f);
     quat q0 = qbasis(a, n);
     a = norm(up + rt * .35f);
     n = norm(projPlane(-f, a));

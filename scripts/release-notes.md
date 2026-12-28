@@ -10,6 +10,8 @@
 - **Houses** no longer change as you come closer. Garage doors reach the driveway, and the driveways reach the street.
 - **Streets:** stop signs, stop lines and bus lanes where they belong. No more poles, signs or hydrants standing on the road.
 - **Hit by a car,** you are thrown and it drives on. It no longer pushes you down the street.
+- **Knock on a door** and somebody may look out: past the curtain, or through the spy hole.
+- **Skateboard:** he carries it properly under his arm.
 - **Full screen** is among the options, and the game remembers it. F11 works too.
 - **Sound:** new steps on pavement, stairs and mall floors.
 - **The edge of the map** lies farther out.

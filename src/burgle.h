@@ -413,7 +413,7 @@ struct Burgle {
 
   // ---- doors that are somebody's ----
   enum { H = 1, F = 2, S_ = 4, W_ = 8, C = 16, G = 32, D = 1, E = 2, N = 4 };
-  enum Fuss { BARK = 1, LIGHT, CURTAIN, COUGH, RADIO, STEPS };
+  enum Fuss { BARK = 1, LIGHT, CURTAIN, COUGH, RADIO, STEPS, PEEP };
   struct Line {
     int where, when, year, fx;
     const char *text;
@@ -441,6 +441,8 @@ struct Burgle {
     float t = 0;
     vec3 p;
     float in = 0;
+    bool seen = false;  // door is known: what moves is drawn on that very door
+    Kit::FrontDoor door;
   } stir;
   void listen(vec3 c) {
     if (len(flat(c - knockAt)) < 3) return;
@@ -495,9 +497,18 @@ struct Burgle {
     if (again) return;
     snd.play(SX_CLICK, .35f, 0, .55f);  // the handle
     stir = {l.fx, 0, k.p, k.in};
-    if (l.fx == CURTAIN)  // next door, if there is one
+    stir.seen = Kit::frontDoor(k.p, stir.door);
+    if (l.fx == CURTAIN) {  // next door, if there is one with a curtain
+      Kit::FrontDoor d;
+      float best = 1e9f;
       for (auto &o : knocks)
-        if (len(flat(o.p - k.p)) > 5 && (o.where & (H | F))) stir.p = o.p, stir.in = o.in;
+        if (const float far = len(flat(o.p - k.p)); far > 5 && far < best && (o.where & (H | F)) && Kit::frontDoor(o.p, d) && d.curtain()) best = far, stir.p = o.p, stir.in = o.in, stir.door = d, stir.seen = true;
+      if (best > 1e8f) {  // none: then it is this door
+        stir.fx = PEEP;
+        for (auto &q : lines())
+          if (q.fx == PEEP) saying = q.text;
+      }
+    }
   }
   void stirring(float dt) {
     if (!stir.fx) return;
