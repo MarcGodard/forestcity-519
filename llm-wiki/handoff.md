@@ -1,24 +1,24 @@
 ---
 type: Handoff
 title: Where Work Stands
-description: State after 0.5, unfinished branches and how to go on with each, the list for the next small update, and how a release is made.
+description: State after 0.5.1, unfinished branches and how to go on with each, the list for the next small update, and how a release is made.
 tags: [gridlock, state, handoff]
 status: draft
 generated:
   by: anthropic/claude-opus-5-6
-  at: "2026-12-27T15:30:00-05:00"
+  at: "2026-12-28T16:45:00-05:00"
 sources:
   - id: releases
     resource: https://github.com/MarcGodard/forestcity-519/releases
     title: Releases
 ---
 
-# Where Work Stands, 27 December 2026, afternoon
+# Where Work Stands, 28 December 2026, afternoon
 
 ## Out
 
-- **0.5** is the current release: tag `v0.5`, website, signed offer in `updates/stable.json`. Network version 11 (`src/net.h`, server `src/protocol.js`):
-  the city has changed and what somebody knocks over falls for everybody, so online everybody needs 0.5. Old saves load.
+- **0.5.1** is the current release: tag `v0.5.1`, website, signed offer in `updates/stable.json`. Network version still 11 (`src/net.h`, server `src/protocol.js`),
+  so 0.5 and 0.5.1 play together. Old saves load. New in it: `scripts/release-notes.md`.
 - Played by a person: Linux only. Nobody has reported from Windows or Mac yet. The self-update was tried on Linux, the real 0.4.2 to the real 0.5 (virtual screen on the dev VM); on Windows and Mac only with the small test programs.
 - The owner's plan: 5 to 10 friends test now, then small updates. A release needs his yes each time. Old saves may break, but the notes must say so.
 
@@ -31,6 +31,7 @@ the farthest goes, in sight too. A blast far away does not reach the cars beside
 
 | Branch | What | Next |
 |---|---|---|
+| `malls` | The next version, put together: fences with gates, food courts, popcorn, three big stores at White Oaks, the newest buildings of `posts`, and 0.5.1 | New full bake (finishes the fences), then all tests, a reviewer, the times on the card. Order and what to test: `build/malljob/DONE.md` there |
 | `posts` | Pictures and texts of more shops, churches and landmarks for the website, by Astra: worktree `gridlock-02-posts`, `build/postjob` | Fronts and buildings she mended: review, merge, new bake |
 | `voice` | Players speak to each other, calls, radios. Server half: branch `voice` there. See `voice.md` | Never tried with a real microphone. Both need main merged and a new network version |
 | `traffic-next` | Signals on the far side, cars by the City's counts, lines at STOP signs | Started only |
@@ -116,10 +117,11 @@ screens and controller; tests on Windows and Mac; a second city.
 ## How a release is made
 
 1. Notes on top of `scripts/release-notes.md`. Server first when the network version changed: its `main` is live at once, so look at `/worlds` for players before.
-2. Push `main` and `final`, then tag `vX`. GitHub builds the three systems in about 12 minutes and publishes only when all three are there.
+2. Push `main` and `final`, then tag `vX`. GitHub builds the three systems and publishes only when all three are there: 25 to 50 minutes, the Mac is the slow one.
    A trial without a release: push to branch `ship`.
 3. Text of the home page: version, what is new, sizes. No links to the zip files there.
 4. The owner runs `bash scripts/publish-update.sh X`. Agents never sign.
 5. Commit `updates/stable.json` to `main`. Games see it within about five minutes.
+6. Checksums on the downloads page, see `scripts/README.md`; timeline and count on the versions page.
 
 `final` is the branch between releases. Work happens in worktrees; `scripts/dev/` has the queues for this computer and the VM.
