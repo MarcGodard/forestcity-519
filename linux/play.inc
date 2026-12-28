@@ -941,9 +941,9 @@ struct Take {
             if (len(flat(b - p)) > .4f) break;
             leg++;
           }
-          if (leg == 4 && fabsf(p.y - A.base - CURB - Kit::Church::FL) < .1f) continue;
+          if (leg == 4 && fabsf(p.y - A.base - CURB - A.c.floor) < .1f) continue;
           bad++;
-          fprintf(stderr, "church %s door %d (%.1f %.1f): stops on leg %d at %.1f %.1f, %.2f over the floor\n", gTown.text(q.name), (int)(&d - &A.c.door[0]), A.spot(d.p).x, A.spot(d.p).z, leg, p.x, p.z, p.y - A.base - CURB - Kit::Church::FL);
+          fprintf(stderr, "church %s door %d (%.1f %.1f): stops on leg %d at %.1f %.1f, %.2f over the floor\n", gTown.text(q.name), (int)(&d - &A.c.door[0]), A.spot(d.p).x, A.spot(d.p).z, leg, p.x, p.z, p.y - A.base - CURB - A.c.floor);
           ::W.near(p.x, p.z, .5f, [&](int, const Solid &s) {
             if (std::max(s.ya, s.yb) > p.y + .45f && s.y0 < p.y + 1.6f) fprintf(stderr, "    beside it: t%d prop %d kind %d house %d half %.1f %.1f from %.1f to %.1f\n", (int)s.t, s.prop, s.prop >= 0 ? (int)::W.props[s.prop].kind : -1, s.house, s.hx, s.hz, s.y0 - p.y, std::max(s.ya, s.yb) - p.y);
             return false;
