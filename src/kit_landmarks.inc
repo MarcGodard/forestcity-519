@@ -3767,7 +3767,7 @@
   }
   void townBoard(const mat4 &X, const TownLook &k, bool fine) {
     std::vector<std::string> row;
-    for (const char *p = k.get("rows"); *p;) {
+    for (const char *p = plazaRows(X, k); *p;) {
       const size_t n = strcspn(p, ",");
       row.push_back({p, p + n});
       p += n + (p[n] == ',');

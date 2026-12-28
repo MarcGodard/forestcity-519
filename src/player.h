@@ -3580,6 +3580,8 @@ void Police::act(int k, float dt) {
       } else
         stroll(n, d, dt);
     } else {
+      // A direct pursuit leaves the old approach behind.
+      if (n.mall && n.sees && fabsf(n.p.y - h.y) < .45f) mallRoute[k].clear();
       const int st = law ? hero.stars() : 0;
       const bool deadly = n.gun() && (law ? st >= 3 || (armed > 0 && st >= 2) : true), moving = hero.riding() && hv > 5.5f;
       vec3 to = n.sees || !law || unseen < 1.5f ? h : last;

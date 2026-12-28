@@ -2504,6 +2504,26 @@ struct Veil {
       }
     return true;
   }
+  // Clip the whole shadow against the camera before testing it behind a wall.
+  bool hidesShadow(const Cull &view, vec3 c, float radius, vec3 sun) const {
+    float end = 1e9f;
+    float r = radius + .75f;  // include the shadow filter and normal offset
+    for (int i = 0; i < view.n; i++) {
+      vec4 p = view.p[i];
+      vec3 n{p.x, p.y, p.z};
+      float d = dot(n, sun);
+      if (d > 1e-5f) end = std::min(end, (dot(n, c) + p.w + r) / d);
+    }
+    if (end < 0) return true;
+    if (end > 160) return false;
+    vec3 h{r, r, r}, span{fabsf(sun.x), fabsf(sun.y), fabsf(sun.z)};
+    // Short pieces near the caster keep a long shadow from crossing a doorway.
+    for (float a = 0, step = 8; a < end; a += step, step *= 3) {
+      float half = .5f * std::min(end - a, step);
+      if (!hides(c - sun * (a + half), h + span * half)) return false;
+    }
+    return true;
+  }
 };
 
 // Families of materials, one shader each. Ground never casts shadows; panes are blended last.
@@ -4554,8 +4574,8 @@ struct Renderer : Targets {
     GLuint v = 0;
     still();
     for (auto &r : runs[f]) {
-      // Stock behind the glass covers too little of a hall view to draw it twice.
-      if (depthOnly && r.fitting && r.d > 8) continue;
+      // Distant stock and the street through a doorway cover very few pixels.
+      if (depthOnly && ((r.fitting && r.d > 8) || (concourse.x > 0 && r.d > 32))) continue;
       if (r.vao != v) {
         glBindVertexArray(v = r.vao);
         glVertexAttrib4f(8, 1, 1, 1, v == dyn.vao ? 0.f : -1.f);  // people are not snowed on
@@ -4615,7 +4635,7 @@ struct Renderer : Targets {
     veil.finish();
   }
   // Instances inside a view, grouped by mesh and detail. small and fine as in see(); whole things below these sizes go as well.
-  std::vector<Batch> pick(const Cull &cu, vec3 eye, float small, float fine = 0, float maxD = 1e9f, const Veil *veil = nullptr, int only = -1) {
+  std::vector<Batch> pick(const Cull &cu, vec3 eye, float small, float fine = 0, float maxD = 1e9f, const Veil *veil = nullptr, int only = -1, const Cull *fromHall = nullptr, int cascade = 0) {
     std::vector<Batch> o;
     static std::vector<InstV> by[LODS];
     for (size_t i = 0; i < insts.size();) {
@@ -4638,6 +4658,7 @@ struct Renderer : Targets {
           if (veil->hides(c, h)) continue;
         }
         if (fine > 0 && roofShade && roofShade(c, s.w, shSun)) continue;
+        if (fromHall && this->veil.hidesShadow(*fromHall, c, s.w, cs[cascade].sun)) continue;
         if (m->posed >= 0) {
           o.push_back({m, 0, 1, 0});
           continue;
@@ -4682,7 +4703,8 @@ struct Renderer : Targets {
   // ---- shadows ---------------------------------------------------------------
   // Cascade 0 hugs the player and is drawn afresh. The still parts of 1 and 2 are kept and only the moving things added; 3 covers the skyline and holds nothing
   // that moves.
-  bool farTurn = false;
+  bool farTurn = false, clippedFar = false;
+  mat4 farView;
   struct Casc {
     mat4 M;
     vec3 at{1e9f, 0, 0}, sun;
@@ -4962,8 +4984,17 @@ struct Renderer : Targets {
       }
     }
     if (mirror) inMirror = pick(Cull(RVP, true), rcam, px * 3, 0, 130);
-    if (lit)
-      for (int c = 0; c < 3; c++) inSh[c] = pick(Cull(fr.sh[c], false), v.eye, c ? .004f : 0.f, TX(c));
+    bool reuseFar = false;
+    if (lit) {
+      bool hall = concourse.x > 0 && !mirror && !rear.on;
+      // A view through the doors needs very few shadows from the lot.
+      bool enclosed = hall && std::count_if(veil.lo.begin(), veil.lo.end(), [](float z) { return z > 1.f / 40; }) > int(veil.lo.size() * .8f);
+      // Reuse a clipped map only for the same view.
+      reuseFar = !redo[2] && (farTurn = !farTurn) && (!clippedFar || (hall && std::equal(VP.m, VP.m + 16, farView.m)));
+      if (!reuseFar) clippedFar = enclosed, farView = VP;
+      for (int c = 0; c < (reuseFar ? 2 : 3); c++)
+        inSh[c] = pick(Cull(fr.sh[c], false), v.eye, c ? .004f : 0.f, TX(c), 1e9f, nullptr, -1, (c == 2 ? enclosed : hall) ? &view : nullptr, c);
+    }
     laps.to("render: instances to the card");
     glBindBuffer(GL_ARRAY_BUFFER, ivb);
     if (!iv.empty()) glBufferData(GL_ARRAY_BUFFER, iv.size() * sizeof(InstV), iv.data(), GL_STREAM_DRAW);
@@ -5020,7 +5051,7 @@ struct Renderer : Targets {
           cast(M_, true, nullptr, TX(c), false, c == 1 ? &shSun : nullptr);
           stamp(c == 1 ? "shadows: 48 m, still" : "shadows: 175 m, still");
         }
-        if (c == 2 && !redo[2] && (farTurn = !farTurn)) continue;  // what moves more than fifty metres away may do so every other picture
+        if (c == 2 && reuseFar) continue;  // what moves more than fifty metres away may do so every other picture
         glBindFramebuffer(GL_READ_FRAMEBUFFER, keepFb[c - 1]);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, smFb[c]);
         glBlitFramebuffer(0, 0, SM, SM, 0, 0, SM, SM, GL_DEPTH_BUFFER_BIT, GL_NEAREST);

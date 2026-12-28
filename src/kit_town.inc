@@ -3000,7 +3000,9 @@
       }
     }
   }
+#include "kit_plazas.inc"
   void townBuilding(const TownHouse &h, bool fine) {
+    if (townArgyle(h, fine)) return;
     if (h.kind == TB_HOUSE || h.kind == TB_SHED) shopLawn(h);
     if (h.plan.style || h.kind == TB_SHED) {
       mesh.house.push_back(h.p[h.main % h.p.size()]), mesh.now = (uint16_t)mesh.house.size();
