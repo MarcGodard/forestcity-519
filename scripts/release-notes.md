@@ -1,3 +1,19 @@
+## New in 0.5.1
+
+- **Malls to walk into:** White Oaks and Masonville with their shops, food courts and escalators, a cinema and arcade machines you can play. Westmount, Cherryhill and Citi Plaza have an open hall, Argyle and the smaller plazas their real fronts.
+- **A phone that unfolds:** job offers to choose from, ratings, messages, the map, your wallet, your stamps and your clips.
+- **A stamp book** with 45 firsts.
+- **27 small tasks** at local shops and clubs: say an order back, set a stone, draw a clay court smooth, get two dozen donuts there warm.
+- **People feel your karma.** Be a menace and they are short with you. Be a good neighbour and they are glad to see you.
+- **Hydro lines** run in whole rows along the streets, with transformers, wires to the houses, towers and stations. Where a row ends, it goes underground.
+- **More of the real London:** Baracoa, Reverie, Mandala, Balboni's, Taverna, Abruzzi, Molly Bloom's, Eldon House, Idlewyld Inn, Banting House, fire stations, churches and many more.
+- **Houses** no longer change as you come closer. Garage doors reach the driveway, and the driveways reach the street.
+- **Streets:** stop signs, stop lines and bus lanes where they belong. No more poles, signs or hydrants standing on the road.
+- **Hit by a car,** you are thrown and it drives on. It no longer pushes you down the street.
+- **Full screen** is among the options, and the game remembers it. F11 works too.
+- **Sound:** new steps on pavement, stairs and mall floors.
+- **The edge of the map** lies farther out.
+
 ## New in 0.5
 
 - **People move like people.** They walk, turn, sit and talk with real recorded motion, wait for the right light and cross where London has crossings.
