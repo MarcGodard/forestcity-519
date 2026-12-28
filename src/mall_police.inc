@@ -1,6 +1,6 @@
 // The guard can follow someone down a hall and radio a position. Once out
 // of sight, the officers only have that last report and their own eyes.
-void Police::mallWatch() {
+void Police::mallWatch(float dt) {
   const MallPaths *floor = W.mallAt(hero.p);
   bool damaged = false, danger = false;
   for (auto &e : gEvents.last) {
@@ -27,11 +27,12 @@ void Police::mallWatch() {
     if (e.type == EV_SHOT || e.type == EV_EXPLODE || e.type == EV_PED_HIT) danger = true;
   }
   if (!floor || hero.busted || hero.dead) {
-    guardTime = 0;
+    guardTime = guardIdle = 0;
     return;
   }
   if (damaged || danger) mallTrouble = gTime + 3;
   bool warned = guardTime > 0;
+  if (warned && len(flat(hero.v)) < .3f) guardIdle += dt;
   if (!damaged && !danger && guardCheck > gTime) return;
   guardCheck = gTime + .2f;
   static int told = -1;
@@ -66,7 +67,7 @@ void Police::mallWatch() {
         n.sayT = 3.2f;
         n.aloud = false;
         gDash.hint("Walk up to an exit. The doors open from inside.", 5);
-      } else if (gTime - guardTime > 75 || (gTime - guardTime > 12 && len(flat(hero.v)) < .3f)) {
+      } else if (gTime - guardTime > 75 || guardIdle >= 9) {
         crime(.35f, 1, hero.p, true);
         guardTime = gTime;
         n.say = "Control, I need an officer here.";
@@ -76,7 +77,7 @@ void Police::mallWatch() {
       return;
     }
   }
-  guardTime = 0;
+  guardTime = guardIdle = 0;
 }
 
 // Follow the route out from the reported position in reverse. A second
@@ -95,7 +96,8 @@ void Police::mallDispatch() {
   bool closed = !floor->mall->open(Mall::HALL);
   std::vector<vec3> way;
   auto trace = [&](vec3 p) {
-    auto &field = floor->routes(closed);
+    // Security unlocks the shutters. The White Oaks patrol map stops outside the shops.
+    auto &field = floor->mall->seed == 62131 ? floor->hops : floor->routes(closed);
     int k = floor->aisle(p, field);
     for (int j = 0; k && j < 2000; j++) {
       p = floor->point(k);
@@ -110,6 +112,16 @@ void Police::mallDispatch() {
   if (floor->mall->rise && floor->mall->hasDescent() && len(near - floor->mall->world(floor->mall->descent.b)) < 3) {
     auto &m = *floor->mall;
     vec3 high = m.world(m.descent.b), low = m.world(m.descent.a) - vec3{0, m.rise, 0};
+    // Take the rising belt and clear the ends of the rails before turning.
+    for (auto &g : m.galleries) {
+      if (g.kind != Mall::Gallery::PAIR || len(m.world(g.b) - high) > g.half) continue;
+      vec3 u = norm(flat(high - low));
+      vec3 across = (m.world(g.b) - high) * 2;
+      high += across;
+      low += across;
+      way.push_back(high + u * 1.8f);
+      break;
+    }
     way.push_back(high);
     way.push_back(low);
     for (auto a : W.arcades)
@@ -123,6 +135,7 @@ void Police::mallDispatch() {
   for (auto &d : floor->gates) {
     // Security admits responders through a hall door or an isolated venue's own door.
     if (!d.freight && d.hours != Mall::HALL && !floor->mall->open(d.hours) &&
+        !(d.hours == Mall::NORTH && len(d.p - near) < 4) &&
         !(games && d.hours == Mall::GAMES_DOOR) && !(cinema && d.hours == Mall::CINEMA_DOOR)) continue;
     float score = len(d.p - near);
     if (approaches && score < 5) continue;
@@ -132,7 +145,7 @@ void Police::mallDispatch() {
   }
   if (!gate) return;
   if (best > (games ? 10 : 4)) {
-    if (!approaches) return;
+    if (!approaches && !way.empty()) return;
     way.clear();
   }
   int count = 0;

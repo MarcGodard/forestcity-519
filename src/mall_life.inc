@@ -22,6 +22,8 @@
     int across = visiting && visiting->quiet ? 3 : 10;
     int seats = 0, guards = 0, workers = 0, shoppers = 0, other = 0;
     bool open = visiting && visiting->open(), walking = visiting && (open || visiting->open(Mall::HALL));
+    bool coffee = visiting && visiting->seed == 37655 && visiting->open(Mall::COFFEE);
+    bool library = visiting && visiting->seed == 50885 && visiting->open(Mall::LIBRARY);
     bool games = visiting && visiting->seed == 15344 && visiting->open(Mall::GAMES);
     bool cinema = visiting && !visiting->screens.empty() && visiting->open(Mall::CINEMA);
     bool atCinema = cinema && visiting->cinemaRoom(me), atGames = games && visiting->gamesRoom(me);
@@ -41,7 +43,7 @@
       if (n.mode == M_FLEE || n.dread > 0 || n.mode == M_COWER) quietUntil = gTime + 22;
       bool here = fabsf(n.p.y - a->o.y) < 3.2f;
       if (n.mall == GUARD) guards += here;
-      else if ((!walking || (!open && n.mall != CUSTOMER)) && !(games && visiting->gamesRoom(n.p)) && !(cinema && visiting->cinemaRoom(n.p)) && up(n) && !upset(n)) {
+      else if ((visiting->libraryRoom(n.p) ? !library : !walking || (!open && n.mall != CUSTOMER && !(coffee && n.mall == SERVER))) && !(games && visiting->gamesRoom(n.p)) && !(cinema && visiting->cinemaRoom(n.p)) && up(n) && !upset(n)) {
         if (!seen(n.p)) {
           drop(i);
           continue;
@@ -114,11 +116,11 @@
     }
     if ((!walking && !late) || quietUntil > gTime || room <= 0) return;
     bool lunch = (gEnv.hour > 11.3f && gEnv.hour < 14.4f) || (gEnv.hour > 16 && gEnv.hour < 19);
-    int diners = p.quiet ? (lunch ? 8 : 4) : (lunch ? 33 : 18);
+    int diners = p.seed == 50885 ? (lunch ? 24 : 11) : p.quiet ? (lunch ? 8 : 4) : (lunch ? 33 : 18);
     if (open || late) {
       if (seats < diners) {
         W.near(me.x, me.z, 36, [&](int, const Solid &s) {
-          if (s.prop < 0 || W.props[s.prop].kind != PR_DINING) return false;
+          if (s.prop < 0 || (W.props[s.prop].kind != PR_DINING && W.props[s.prop].kind != PR_CAFE)) return false;
           auto &q = W.props[s.prop];
           if (q.broken || fabsf(q.p.y - a->o.y) > .3f) return false;
           for (int dir : {1, -1}) {
@@ -137,13 +139,25 @@
         if (add(t.p - t.out * (t.dish ? 1.46f : .91f), toYaw(t.out), t.dish ? SERVER : CLERK, M_STAND, AC_VEND)) workers++;
       }
     }
-    if (open) {
+    if (library && len(p.world({70, 0}) - me) < 47) {
+      W.near(me.x, me.z, 36, [&](int, const Solid &s) {
+        if (s.prop < 0) return false;
+        auto &q = W.props[s.prop];
+        if (q.kind != PR_LOUNGE || q.broken || !p.libraryRoom(q.p)) return false;
+        float yaw = q.yaw + PI / 2;
+        vec3 pt = q.p + yawDir(q.yaw) * .37f + yawDir(yaw) * .15f + vec3{0, .466f, 0};
+        if (add(pt, yaw, DINER, M_SIT, AC_PAPER, s.prop)) seats++;
+        return room <= 0;
+      });
+    }
+    if (open || coffee || library) {
       // Staff nearby counters first, before using up the last few places.
       std::vector<std::pair<float, int>> shops;
       for (int i = 0; i < (int)p.bays.size(); i++) {
         auto &b = p.bays[i];
         vec3 delta = p.world((b.a + b.b) * .5f) - me;
-        if (!b.store.display && dot(delta, delta) < 1600 && (b.store.trade | 32) != 'v') shops.emplace_back(dot(delta, delta), i);
+        if (!b.store.display && dot(delta, delta) < 1600 && (b.store.trade | 32) != 'v' &&
+            (b.store.hours == Mall::SHOP ? open : p.open(b.store.hours))) shops.emplace_back(dot(delta, delta), i);
       }
       std::sort(shops.begin(), shops.end());
       for (auto shop : shops) {
@@ -156,6 +170,7 @@
         float depth = p.till(b);
         if (food || depth > 0) {
           vec3 pt = food ? c - v * 1.55f : c - v * (depth + .96f);
+          if (b.store.hours == Mall::LIBRARY) pt = l + norm(u) * 17 - v * 5.62f;
           if (food && len(u) > 3.9f) pt -= norm(u) * (len(u) * .26f - .37f);
           if (add(pt, toYaw(v), food ? SERVER : CLERK, M_STAND, food ? AC_VEND : AC_CHAT)) workers++;
         }

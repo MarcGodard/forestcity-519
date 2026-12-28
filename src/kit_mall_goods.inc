@@ -132,8 +132,35 @@
         m.box({0, 1.21f, .098f}, {.66f, .66f, .007f});
         shopName(m, "DIRECTORY", 0, 0, 2.015f, .105f, 1.21f, .164f, 0xfff5de, .14f);
         shopName(m, p.name, 3, 0, .34f, .105f, 1.23f, .148f, 0xf5f0e6);
+        vec2 centre = p.origin;
+        float unit = p.scale * .00335f;
+        if (p.quiet) {
+          vec2 lo = at, hi = at;
+          for (auto &bay : p.bays)
+            for (vec2 v : {bay.a, bay.b, bay.left, bay.right}) {
+              lo = {std::min(v.x, lo.x), std::min(v.y, lo.y)};
+              hi = {std::max(v.x, hi.x), std::max(v.y, hi.y)};
+            }
+          centre = (lo + hi) * .5f;
+          unit = 1.19f / std::max({hi.x - lo.x, hi.y - lo.y, 1.f});
+        }
+        if (p.quiet) {
+          m.st = insideMall(0x274852);
+          for (float y : {.72f, 1.69f}) m.box({0, y, .108f}, {.64f, .135f, .002f});
+          int n = 0;
+          for (auto &bay : p.bays) {
+            if (bay.store.trade == 'V' || (!p.rise && bay.store.display)) continue;
+            float y = (n < 8 ? 1.784f : .814f) - .063f * ((n % 8) / 2);
+            shopName(m, bay.store.name, 0, n % 2 ? .32f : -.32f, y, .114f, .56f, .049f, 0xfffbeb, .16f, false);
+            if (++n == 16) break;
+          }
+          if (n <= 8) {
+            shopName(m, "YOU ARE HERE", 0, 0, .773f, .114f, .79f, .081f, 0xffb578);
+            shopName(m, p.rise ? "OFFICES" : "GROUND FLOOR", 0, 0, .664f, .114f, .92f, .064f, 0xfffbeb);
+          }
+        }
         auto mark = [&](vec2 q, float z) {
-          return vec3{(q.x - p.origin.x) * p.scale * .00335f, 1.22f - (q.y - p.origin.y) * p.scale * .00335f, z};
+          return vec3{(q.x - centre.x) * unit, 1.22f - (q.y - centre.y) * unit, z};
         };
         for (auto &q : p.bays) {
           int t = q.store.trade | 32;

@@ -184,6 +184,7 @@
       }
     };
     Finish stone = p.seed == 15344 ? insideMall(0xe3d8c8, 0, .21f) : insideMall(0xded9ce, 0, .2f);
+    if (p.seed == 50885) stone = insideMall(0x9d826e, 0, .28f);
     if (fine && !p.rise) faces(0, stone, false);
     if (p.above)
       for (auto &g : p.galleries) {

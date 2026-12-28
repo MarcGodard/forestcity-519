@@ -1,7 +1,7 @@
 // Plans are in the units and orientation of the survey. Everything standing in
 // the city, including the furniture, uses ordinary world metres.
 struct Mall {
-  enum Hours { SHOP, HALL, NORTH, GAMES, GAMES_DOOR, GAMES_LINK, CINEMA, CINEMA_DOOR, CINEMA_LINK, HOURS };
+  enum Hours { SHOP, HALL, NORTH, GAMES, GAMES_DOOR, GAMES_LINK, CINEMA, CINEMA_DOOR, CINEMA_LINK, COFFEE, LIBRARY, HOURS };
   struct Door {
     vec2 at;
     float width;
@@ -88,7 +88,14 @@ struct Mall {
       : seed(id), name(title), origin(centre), scale(metre), yaw(degrees * PI / 180), base(land), roof(top), X(mAt({mid.x, CURB + .055f, mid.y}, yaw)) {}
   vec3 at(vec2 pt) const { return xform(X, {(pt.x - origin.x) * scale, 0, (pt.y - origin.y) * scale}); }
   vec3 world(vec2 pt) const { return at(pt) + vec3{0, base, 0}; }
+  bool libraryRoom(vec3 p) const {
+    if (seed != 50885) return false;
+    vec3 d = p - world({70, 21});
+    float z = dot(d, xdir(X, {0, 0, 1}));
+    return z < 0 && z > -39.5f && fabsf(dot(d, xdir(X, {1, 0, 0}))) < 12;
+  }
   bool privateArea(vec3 p) const {
+    if (libraryRoom(p) && !open(LIBRARY)) return true;
     // Shoppers use the lobby. Only the seated audience belongs by a screen.
     if (!screens.empty() && cinemaRoom(p)) {
       float z = dot(p - world({995, 549}), xdir(cinemaFrame(), {0, 0, 1}));
@@ -130,11 +137,27 @@ struct Mall {
 #include "mall_tills.inc"
   struct Staff {
     vec2 grill, dock, turn, corridor;
+    vec2 security{}, bags[4]{};
   } staff{};
   Week hours{"600-1020;600-1260;600-1260;600-1260;600-1260;600-1260;600-1200;"};
   bool open(int which = SHOP, int later = 0) const {  // later: minutes from now
     int date = gEnv.day, now = int(gEnv.hour * 60) + later;
     int before = which == HALL ? 120 : 0, after = which == HALL ? 45 : 0;  // halls outlast shops, or a customer at the till turns intruder on the minute
+    if (seed == 50885) {
+      int y, m, d;
+      Env::dateOf(date, y, m, d);
+      if (Week::holiday(date) || (m == 12 && d == 26)) return false;
+      int day = Env::weekday(date);
+      bool early = m == 12 && (d == 24 || d == 31);
+      if (which == LIBRARY)
+        return day >= 2 && now >= 540 && now < (early ? 750 : day == 6 ? 1020 : day == 5 ? 1080 : 1260);
+      if (early) return now >= 540 - before && now < 960 + after;
+      if (which == HALL && day >= 2 && day <= 4) after = 90;
+    }
+    if (which == COFFEE) {
+      int day = Env::weekday(date);
+      return day && open(HALL, later) && now >= (day == 6 ? 540 : 480) && now < (day == 6 ? 1020 : 1080);
+    }
     if (seed == 62131) {
       int y, m, d;
       Env::dateOf(date, y, m, d);
@@ -178,6 +201,7 @@ struct Mall {
   }
   static const Mall &white();
   static const Mall &west();
+  static const Mall &cherry();
   static const Mall &mason();
   static const Mall &masonUpper();
   mat4 gamesFrame() const { return along({411, 776}, {463, 828}); }
@@ -201,7 +225,8 @@ struct Mall {
   static const Mall *nearby(vec2 pt) {
     if (fabsf(pt.x - 2040) < 245 && fabsf(pt.y - 5809) < 245 && gTown.file == "london-on") return &white();
     if (fabsf(pt.x + 2368) < 240 && fabsf(pt.y + 4695) < 240 && gTown.file == "london-on") return &mason();
-    // Westmount is still under survey.
+    if (fabsf(pt.x + 3478) < 205 && fabsf(pt.y - 3927) < 175 && gTown.file == "london-on") return &west();
+    if (fabsf(pt.x + 2076) < 165 && fabsf(pt.y + 756) < 115 && gTown.file == "london-on") return &cherry();
     return nullptr;
   }
   static bool approach(vec2 pt) {
@@ -252,6 +277,19 @@ struct Mall {
       }
     // Keep the covered walks level with the north lot and Viscount Road.
     if (nearby({-3478, 3927})) westGrade(t);
+    if (nearby({-2076, -756})) cherryGrade(t);
+  }
+  static void cherryGrade(Town &t) {
+    const Mall &w = cherry();
+    for (int j = std::max(0, int((-890 - t.z0) / Town::G)); j < t.nz * 16 && t.z0 + j * Town::G < -625; j++)
+      for (int i = std::max(0, int((-2260 - t.x0) / Town::G)); i < t.gx && t.x0 + i * Town::G < -1890; i++) {
+        vec3 d{t.x0 + i * Town::G + 2076, 0, t.z0 + j * Town::G + 756};
+        float x = dot(d, xdir(w.X, {1, 0, 0})), z = dot(d, xdir(w.X, {0, 0, 1}));
+        float edge = std::max({-142 - x, x - 131, z - 46, -43 - z});
+        if (edge > 30) continue;
+        int k = j * t.gx + i, change = int(roundf((w.base * 100 - t.hill[k]) * sat((30 - edge) / 19)));
+        t.hill[k] += change, t.deep[k] += change;
+      }
   }
   static void westGrade(Town &t) {
     const Mall &w = west();
@@ -269,3 +307,4 @@ struct Mall {
 #include "mall_white.inc"
 #include "mall_mason.inc"
 #include "mall_west.inc"
+#include "mall_cherry.inc"

@@ -1149,7 +1149,13 @@ void main(){
     light*=.82+.24*ns(vP.xz*.18+height*.02);
     light*=1.-.21*smoothstep(2.7,4.1,height)*(1.-abs(N.y));
     float shine=0.;
-    if(par>.1&&par<.6){
+    if(par>.275&&par<.285){      // Cherryhill's narrow fired tiles
+      vec2 tile=uv*vec2(4.1,8.2),w=f2*vec2(4.1,8.2);
+      tile.x+=.5*mod(floor(tile.y),2.);
+      float seam=max(pline(tile.x,.013,w.x),pline(tile.y,.024,w.y));
+      alb*=.83+.30*h21(floor(tile))*(1.-smoothstep(.2,.8,w.y))+.18*seam;
+      shine=.078*pow(1.-clamp(dot(N,V),0.,1.),3.);
+    } else if(par>.1&&par<.6){
       if(par<.14){ grid*=1.32; light*=vec3(.87,1.02,1.19); }
       else if(par<.18){ grid*=.7; light*=vec3(1.45,1.14,.88); }
       else if(par>.23&&par<.27) grid*=1.9;
