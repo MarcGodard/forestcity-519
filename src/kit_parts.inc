@@ -435,6 +435,223 @@
       m.bbox({x - .08f, y - .37f, .42f}, {x + .08f, y - .33f, .56f}, 8);
     }
   }
+  // Hamilton Road. The pink vinyl continues from the glass door onto
+  // the panes either side. Leave the centre of the ring transparent.
+  static void balbonis(MB m, const std::vector<Bay_> &bay, float H, float cx, float width, float cy, float height) {
+    const Finish metal = S(0x989da1, M_METAL, .44f);
+    const float x = (bay[1].a + bay[1].b) * .5f;
+    m.st = metal;
+    for (float z : {.08f, .83f}) {
+      for (float y : {H + .14f, H + .26f})
+        m.box({cx, y, z}, {width * .561f, .032f, .028f});
+    }
+    for (int i = -14; i <= 14; ++i)
+      m.box({cx + width * .0398f * i, H + .19f, .45f}, {.025f, .033f, .437f});
+    // Light blue board, white script and tall dark capitals.
+    m.st = S(0x7ebebd, M_PLAIN, .62f);
+    m.box({cx, cy, .137f}, {width * .5f, height * .5f, .092f});
+    // Fit the painted swashes, including the ascenders and the shadow.
+    const Type &script = tType[5];
+    const vec2 bounds = inkOf(script, "Balboni's");
+    const float size = std::min(.526f * width / std::max(.1f, typeW(script, "Balboni's", 1)),
+                                .79f * height / std::max(.1f, bounds.y - bounds.x));
+    if (written) signOf = "Balboni's", signNo++;
+    for (int i : {0, 1})
+      typeSet(m, script, "Balboni's", cx - .196f * width + .015f * i, cy - size * .5f * (bounds.x + bounds.y) - .014f + .028f * i,
+              .24f + .016f * i, size, i ? 0xfaf9f5 : 0x364853, .05f);
+    shopName(m, "DONUT SHOP", 2, cx + .27f * width, cy - .074f, .245f, width * .373f, .49f * height, 0x242330, .04f, false);
+    for (int i : {0, 2}) {
+      const float a = bay[i].a, b = bay[i].b;
+      m.st = S(0x595958, M_STONE, .91f);
+      flatWall(m, a, b, -.11f, .6f, .017f);
+      m.st = S(0xc8cbcd, M_STONE, .9f);
+      for (int j = 0; j < 3; ++j)
+        for (float l = a - (j % 2) * .228f; l < b - .01f; l += .456f)
+          flatWall(m, std::max(a, l) + .005f, std::min(b, l + .456f) - .005f, .2f * j, .2f * j + .19f, .024f);
+      m.st = S(0x24252a, M_METAL, .54f);
+      m.box({.5f * (a + b), .622f, .035f}, {.5f * (b - a), .039f, .055f});
+    }
+    const auto point = [&](float angle, float r, float z) { return vec3{x + r * cosf(angle), 1.32f + r * sinf(angle), z}; };
+    const auto band = [&](float inner, float outer, float z, unsigned colour) {
+      m.st = S(colour, M_PLAIN, .49f);
+      for (int i = 0; i < 48; ++i) {
+        const float a = TAU * i / 48, b = TAU * (i + 1) / 48;
+        m.quad(point(a, inner, z), point(a, outer, z), point(b, outer, z), point(b, inner, z));
+      }
+    };
+    Rng rng(549);
+    const Finish icing = S(0xcc6092, M_PLAIN, .41f);
+    for (int i = 0; i < 27; ++i) {
+      const float a = TAU * i / 27, r = rng.r(.85f, 1.17f);
+      const vec3 tip = point(a, r, .036f);
+      m.st = icing;
+      m.quad(point(a - .18f, .624f, .036f), tip, tip, point(a + .18f, .624f, .036f));
+      disc(m, tip.x, tip.y, .019f, tip.z, icing, 8);
+    }
+    band(.158f, .821f, .043f, 0xc75a8a);
+    band(.164f, .708f, .048f, 0xa95336);
+    band(.173f, .691f, .051f, 0xe9a775);
+    band(.187f, .667f, .055f, 0xe678a3);
+    band(.252f, .617f, .059f, 0xf094b6);
+    const unsigned sugar[] = {0x43afbe, 0x954673, 0xffefb1, 0xffdbdb, 0x609f81, 0xa96642};
+    for (int i = 0; i < 90; ++i) {
+      const vec3 c = point(i * 2.4f, .29f + .0035f * i, .065f);
+      const float a = rng.r(0, PI);
+      const vec3 d{.042f * cosf(a), .042f * sinf(a), 0};
+      m.st = S(sugar[rng.i(6)], M_PLAIN, .48f);
+      strip(m, c - d, c + d, {0, 0, 1}, .023f);
+    }
+    // The pull stands proud of the printed glass.
+    m.st = S(0x262325, M_METAL, .42f);
+    const float pull = bay[1].a + .13f;
+    for (float y : {.97f, 1.18f}) m.cyl({pull, y, .064f}, {pull, y, .15f}, .018f, .018f, 8);
+    m.cyl({pull, .96f, .15f}, {pull, 1.19f, .15f}, .018f, .018f, 8);
+  }
+  // Unit 1, 208 Piccadilly. The name is on a small square beside
+  // the door, below a caged lamp. The long stroke of the R underlines it.
+  void reverie(MB m, const Bay_ &door, float H) {
+    const float x = door.a - .715f, y = 1.586f;
+    const Finish iron = S(0x1f2529, M_METAL, .64f), red = S(0x6e3535, M_WOOD, .83f);
+    m.st = red;
+    for (float u : {door.a, door.b}) m.box({u, H * .5f, .047f}, {.076f, H * .5f, .064f});
+    m.box({(door.a + door.b) * .5f, H + .106f, .045f}, {(door.b - door.a) * .5f + .166f, .106f, .08f});
+    m.st = S(0xf7f7f3, M_PLAIN, .74f);
+    m.box({x, y, .041f}, {.418f, .416f, .028f});
+    m.st = iron;
+    const auto stroke = [&](vec2 a, vec2 b, vec2 c, float w) {
+      vec3 prev{x + a.x, y + a.y, .082f};
+      for (int i = 1; i <= 12; ++i) {
+        const float t = i / 12.f, s = 1 - t;
+        const vec2 p = a * (s * s) + b * (2 * s * t) + c * (t * t);
+        const vec3 next{x + p.x, y + p.y, .082f};
+        strip(m, prev, next, {0, 0, 1}, w);
+        prev = next;
+      }
+    };
+    stroke({-.351f, .056f}, {-.185f, .172f}, {.048f, .096f}, .023f);
+    stroke({.048f, .096f}, {.275f, -.012f}, {-.327f, -.125f}, .018f);
+    stroke({-.187f, .067f}, {-.224f, -.054f}, {-.211f, -.263f}, .018f);
+    stroke({-.327f, -.105f}, {-.112f, -.253f}, {.158f, -.267f}, .021f);
+    shopName(m, "everie", 4, x + .148f, y - .156f, .087f, .42f, .161f, 0x20262b, .016f, false);
+    m.st = iron;
+    m.box({x, 2.74f, .068f}, {.018f, .254f, .023f});
+    m.box({x, 2.528f, .134f}, {.033f, .035f, .11f});
+    m.ball({x, 2.446f, .21f}, {.162f, .111f, .162f}, 12, 5);
+    m.st = S(0xf6e2b2, M_PLAIN, .43f, .33f);
+    m.ball({x, 2.345f, .21f}, {.061f, .088f, .061f}, 10, 6);
+    m.st = iron;
+    for (float dx : {-.062f, 0.f, .062f}) m.box({x + dx, 2.333f, .284f}, {.005f, .088f, .006f});
+    for (float h : {2.262f, 2.315f}) m.box({x, h, .284f}, {.071f, .005f, .006f});
+    // A low box with trailing stems and pink flowers.
+    m.st = red;
+    m.box({x - .26f, .694f, .238f}, {.813f, .26f, .212f});
+    m.box({x - .26f, .923f, .233f}, {.852f, .051f, .24f});
+    Rng rng(208);
+    for (int i = 0; i < 11; ++i) {
+      const float u = x - .989f + .146f * i;
+      leaves(m, {u, .956f, .294f}, rng.r(.165f, .254f), false, rng);
+      for (int j = 0; j < 3; ++j) {
+        const vec3 c{u + rng.r(-.06f,.06f), rng.r(.918f,1.13f), rng.r(.445f,.532f)};
+        m.st = S((i + j) % 4 ? 0xcd2554 : 0xf2b2b9, M_PLAIN, .63f);
+        for (int k = 0; k < 5; ++k)
+          m.ball(c + vec3{.029f * cosf(k * TAU / 5), .029f * sinf(k * TAU / 5), 0}, {.022f,.024f,.017f}, 5, 3);
+      }
+    }
+  }
+  // The Singing Chef, Fanshawe Park Road. The same bird sings in the
+  // two transoms and stands beside the name high over the double doors.
+  static void singingChef(MB m, const std::vector<Bay_> &bay, float H, float cy) {
+    const unsigned dark = 0x241d22, egg = 0xffd31c, white = 0xfffbee;
+    const Finish ink = S(dark, M_PLAIN, .61f), paper = S(white, M_PLAIN, .62f, .06f), gold = S(egg, M_PLAIN, .52f, .08f);
+    const auto bird = [&](float x, float y, float r, float z) {
+      const auto point = [&](float a, float b, float d) { return vec3{x + a * r, y + b * r, z + d}; };
+      const auto spot = [&](float a, float b, float radius, float d, Finish f) {
+        disc(m, x + a * r, y + b * r, radius * r, z + d, f, 18);
+      };
+      for (float t : {.054f, 0.f}) {
+        const float d = t ? 0 : .012f;
+        m.st = t ? ink : paper;
+        m.quad(point(-.31f, .11f, d), point(.16f, .36f, d), point(-.13f, .84f + t, d), point(-.65f - t, .63f, d));
+        for (vec2 p : {vec2{-.51f, .66f}, vec2{-.325f, .81f}, vec2{-.144f, .78f}})
+          spot(p.x, p.y, .197f + t, d + .002f, t ? ink : paper);
+        spot(.013f, .115f, .4f + t, d + .004f, t ? ink : gold);
+        m.st = t ? ink : gold;
+        m.quad(point(-.475f - t, -.24f, d + .006f), point(.026f, -.51f - t, d + .006f),
+               point(.48f + t, -.414f, d + .006f), point(.38f + t, .19f, d + .006f));
+        for (float a : {-.05f, .19f}) {
+          const vec3 tip = point(.59f + t * 1.65f, a + .015f, d + .008f);
+          m.quad(point(.29f, a - .15f - t, d + .008f), tip, tip, point(.29f, a + .106f + t, d + .008f));
+        }
+        m.st = t ? ink : paper;
+        m.quad(point(-.62f - t, -.96f - t, d + .009f), point(.62f + t, -.96f - t, d + .009f),
+               point(.48f + t, -.46f + t, d + .009f), point(-.48f - t, -.29f + t, d + .009f));
+      }
+      spot(.054f, .208f, .084f, .028f, ink);
+      for (float a : {-.188f, .184f}) spot(a, -.763f, .038f, .028f, ink);
+      m.st = ink;
+      strut(m, point(-.39f, -.96f, .027f), point(-.31f, -.51f, .027f), .014f, .014f);
+      strut(m, point(-.31f, -.51f, .027f), point(.48f, -.46f, .027f), .014f, .014f);
+    };
+    const float a = bay.front().a, b = bay.back().b;
+    m.st = S(0xdabc89, M_PLAIN, .8f);
+    m.box({(a + b) * .5f, 5.94f, .058f}, {(b - a) * .5f + .28f, .071f, .113f});
+    for (int i : {0, 4}) {
+      const float l = bay[i].a, h = bay[i ? 4 : 2].b, w = h - l, x = (l + h) * .5f;
+      const float t = (2.24f + H) * .5f;
+      m.st = ink;
+      flatWall(m, l, h, 2.24f, H, .016f);
+      bird(l + .151f * w, t, .57f, .026f);
+      m.st = paper;
+      for (int j = -2; j <= 2; ++j) {
+        const auto staff = [&](float s) { return vec3{l + w * (.265f + s * .426f), t + .101f * j - .126f * cosf(s * PI), .038f}; };
+        for (int k = 0; k < 12; ++k) {
+          const vec3 p = staff(k / 12.f), q = staff((k + 1) / 12.f), u{0,.015f,0};
+          m.quad(p, q, q + u, p + u);
+        }
+      }
+      for (int j = 0; j < 3; ++j) {
+        const float u = x + w * (.139f * j - .166f), v = t - .24f + .095f * j;
+        disc(m, u, v, .087f, .044f, paper, 12);
+        flatWall(m, u + .068f, u + .092f, v, v + .43f, .046f);
+        strut(m, {u + .08f, v + .418f, .045f}, {u + .21f, v + .27f, .045f}, .026f, .021f);
+      }
+      shopName(m, "FOOD SO GOOD", 2, l + .846f * w, t + .206f, .04f, w * .242f, .177f, white, .06f, false);
+      shopName(m, "IT WILL MAKE", 2, l + .846f * w, t, .04f, w * .242f, .177f, egg, .06f, false);
+      shopName(m, "YOU SING.", 2, l + .846f * w, t - .243f, .04f, w * .242f, .24f, white, .06f, false);
+      m.st = S(0xe4d7bb, M_METAL, .5f);
+      // The last post sits between the stave and the first letter of FOOD.
+      for (float u : {0.f, .25f, .549f, .708f, 1.f}) m.box({l + u * w, t, .086f}, {.023f, t - 2.22f, .022f});
+      m.box({x, 2.24f, .048f}, {.5f * w, .04f, .053f});
+      const auto arch = [&](int j, float y) { return vec3{l + j * w / 18, H + y + .244f * sinf(j * PI / 18), .113f}; };
+      for (int j = 0; j < 18; ++j) {
+        m.st = ink;
+        m.quad({arch(j, 0).x, H, .113f}, {arch(j + 1, 0).x, H, .113f}, arch(j + 1, 0), arch(j, 0));
+        m.st = S(0xe6c58d, M_PLAIN, .78f);
+        m.quad(arch(j, 0), arch(j + 1, 0), arch(j + 1, .112f), arch(j, .112f));
+      }
+      if (i == 0) {
+        bird(x + .94f, cy, .784f, .064f);
+        const auto label = [&](const char *name, float y, float height, int font, unsigned col) {
+          for (float offset : {-.033f, .033f, 0.f})
+            shopName(m, name, font, x - .551f + offset, y - fabsf(offset), offset ? .06f : .088f, 1.98f, height, offset ? dark : col, .06f, false);
+        };
+        label("THE", cy + .62f, .305f, 2, white);
+        label("SINGING", cy + .21f, .398f, 1, egg);
+        label("CHEF", cy - .395f, .674f, 2, white);
+      } else {
+        shopName(m, "BREAKFAST & LUNCH", 0, x, cy + .18f, .049f, w * .79f, .32f, dark, 0, false);
+        shopName(m, "RESTAURANT", 0, x, cy - .21f, .049f, w * .66f, .312f, dark, 0, false);
+      }
+    }
+    const float c = (bay[3].a + bay[3].b) * .5f;
+    m.st = S(0xb29473, M_PLAIN, .83f);
+    m.box({c, 3.21f, .085f}, {.46f, 2.68f, .108f});
+    m.st = S(0xc4ac86, M_BRICK, .89f, 0, 1);
+    m.box({c, .992f, .111f}, {.479f, 1.078f, .122f});
+    m.st = S(0xe7c892, M_PLAIN, .76f);
+    m.box({c, 2.065f, .14f}, {.52f, .077f, .144f});
+    m.box({c, 3.9f, .241f}, {.23f, .095f, .13f});
+  }
   void groundParts(MB &m, const Dress &k, const std::vector<Bay_> &bay, float x0, float w, float H, float proud, int font, uint32_t seed) {
     if (const float d = k.num("entrypad", 0); d > 0) {
       m.st = S(0xaba69c, M_SIDEWALK, .86f);
@@ -537,22 +754,50 @@
           for (int i = 0; i < n; i++)
             slab({q.a - .12f, -deck, i ? .65f + (i - 1) * .32f : -.03f}, {q.b + .12f, -i * deck / n, .65f + i * .32f});
         }
+    const bool taverna = k.has("taverna");
+    const float stepX = x0 + .516f * w, upper = .367f, lower = .205f;
+    if (taverna) {
+      m.st = S(0xaba69c, M_SIDEWALK, .86f);
+      // The grade rises about 35 cm along the side. Step the paving
+      // between umbrella pairs so each table stands on a level landing.
+      const auto terrace = [&](float a, float b, float top) {
+        const vec3 lo{a, -.26f, 0}, hi{b, top, 3.03f};
+        m.bbox(lo, hi, 20);
+        hold(m, lo, hi, SF_CONCRETE, false);
+      };
+      terrace(x0 + .195f * w, stepX, upper);
+      terrace(stepX, x0 + .823f * w, lower);
+      terrace(x0 + .823f * w, x0 + w + 2.7f, .107f);
+      // Potted evergreens between the end of the patio and the corner.
+      Rng rng(seed);
+      for (int i = 0; i < 5; ++i) {
+        const float x = x0 + w - .43f - .71f * i, z = 1.67f, h = rng.r(1.55f, 2.1f);
+        m.st = S(0x343538, M_PLAIN, .82f);
+        m.box({x, .21f, z}, {.28f, .27f, .28f});
+        hold(m, {x - .28f, -.06f, z - .28f}, {x + .28f, .58f, z + .28f}, SF_BRICK);
+        for (int j = 0; j < 10; ++j) {
+          const float t = j * .1f, radius = .44f - .27f * t;
+          leaves(m, {x, .46f + t * h, z}, radius, false, rng);
+        }
+      }
+    }
     for (auto &q : partList(k.get("patio"))) {
       const float a = x0 + partNum(q, 0, 0) * w, b = x0 + partNum(q, 1, 1) * w, d = std::min(2.f, partNum(q, 2, 1.5f));
       if (deck > 0) slab({a - .04f, -deck, 0}, {b + .04f, 0, d + .05f});
       m.st = S(partInk(q, 3, 0x1c1d1f), M_METAL, .55f, 0, .3f);
+      const float base = taverna ? lower : 0.f;
       const auto side = [&](vec3 p, vec3 r) {
         const float L = len(r - p);
         const vec3 e = (r - p) * (1 / L), o = vec3{e.z, 0, -e.x} * .02f;
-        for (float y : {.12f, .98f}) m.quad(p + o * -1 + vec3{0, y, 0}, r + o * -1 + vec3{0, y, 0}, r + o * -1 + vec3{0, y + .05f, 0}, p + o * -1 + vec3{0, y + .05f, 0}), m.quad(r + o + vec3{0, y, 0}, p + o + vec3{0, y, 0}, p + o + vec3{0, y + .05f, 0}, r + o + vec3{0, y + .05f, 0});
+        for (float y : {base + .12f, base + .98f}) m.quad(p + o * -1 + vec3{0, y, 0}, r + o * -1 + vec3{0, y, 0}, r + o * -1 + vec3{0, y + .05f, 0}, p + o * -1 + vec3{0, y + .05f, 0}), m.quad(r + o + vec3{0, y, 0}, p + o + vec3{0, y, 0}, p + o + vec3{0, y + .05f, 0}, r + o + vec3{0, y + .05f, 0});
         for (int i = 0, n = std::max(2, (int)(L / .17f)); i <= n; i++) {
           const vec3 c = lerp(p, r, (float)i / n);
           const float t = i % 9 && i < n ? .011f : .028f;
-          m.bbox({c.x - t, 0, c.z - t}, {c.x + t, 1.02f, c.z + t}, 12);
+          m.bbox({c.x - t, 0, c.z - t}, {c.x + t, base + 1.02f, c.z + t}, 12);
         }
       };
       side({a, 0, d}, {b, 0, d}), side({a, 0, .1f}, {a, 0, d}), side({b, 0, d}, {b, 0, .1f});
-      hold(m, {a, 0, d - .04f}, {b, 1.02f, d + .04f}, SF_METAL), hold(m, {a - .04f, 0, 0}, {a + .04f, 1.02f, d}, SF_METAL), hold(m, {b - .04f, 0, 0}, {b + .04f, 1.02f, d}, SF_METAL);
+      hold(m, {a, 0, d - .04f}, {b, base + 1.02f, d + .04f}, SF_METAL), hold(m, {a - .04f, 0, 0}, {a + .04f, base + 1.02f, d}, SF_METAL), hold(m, {b - .04f, 0, 0}, {b + .04f, base + 1.02f, d}, SF_METAL);
       if (k.has("roadhouse")) {
         const float mid = d * .5f;
         for (float x = a + 1.46f; x < b - 1; x += 2.91f) {
@@ -567,12 +812,18 @@
       }
       for (auto &p : partList(k.get("paras"))) {
         const float x = x0 + partNum(p, 0, .5f) * w, z = d * .52f, R = std::min(1.15f, d * .48f);
+        const float y = taverna ? (x < stepX ? upper : lower) : 0;
+        if (y > 0) {
+          wChair(m, {x - .68f, y, z}, .12f);
+          wChair(m, {x + .68f, y, z}, PI - .13f);
+          hold(m, {x - .36f, y, z - .36f}, {x + .36f, y + .74f, z + .36f}, SF_WOOD);
+        }
         m.st = S(0x6a5a48, M_WOOD, .7f);
-        m.bbox({x - .025f, 0, z - .025f}, {x + .025f, 2.35f, z + .025f}, 12), m.bbox({x - .36f, .7f, z - .36f}, {x + .36f, .74f, z + .36f}, 0);
+        m.bbox({x - .025f, y, z - .025f}, {x + .025f, y + 2.35f, z + .025f}, 12), m.bbox({x - .36f, y + .7f, z - .36f}, {x + .36f, y + .74f, z + .36f}, 0);
         m.st = S(partInk(p, 1, 0x2a4a34), M_CLOTH, .9f);
         for (int i = 0; i < 8; i++) {
           const float u = TAU * i / 8, v = TAU * (i + 1) / 8;
-          const vec3 T{x, 2.62f, z}, A{x + R * cosf(u), 2.12f, z + R * sinf(u)}, B{x + R * cosf(v), 2.12f, z + R * sinf(v)};
+          const vec3 T{x, y + 2.62f, z}, A{x + R * cosf(u), y + 2.12f, z + R * sinf(u)}, B{x + R * cosf(v), y + 2.12f, z + R * sinf(v)};
           m.quad(B, A, T, T), m.quad(A, B, T, T);
         }
       }

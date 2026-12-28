@@ -42,6 +42,8 @@
     if (pitClear(p)) return true;
     // Paved approach at Holy Trinity and the sign outside the Wortley patio.
     if (len(p - vec2{3017.83f, 1698.08f}) < 1.1f || len(p - vec2{-205.22f, 1360.91f}) < 1.f) return true;
+    // The two trees planted in the steps and porch at 190 Central.
+    if (len(p - vec2{-204.97f,-745.33f}) < .8f || len(p - vec2{-202.11f,-744.56f}) < .8f) return true;
     // The bottom of the veranda stairs at Banting House.
     if (len(p - vec2{1445.55f, -706.f}) < 1.47f) return true;
     for (auto &q : odds())

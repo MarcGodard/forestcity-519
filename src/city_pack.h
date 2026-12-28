@@ -999,10 +999,13 @@ struct Town {
   const char *text(int i) const { return str[i].c_str(); }
   // Shops of a wall get a bay each, as near where they are mapped as the others let them, those with a known front before the rest. Done once: walls, doors and the map go by the same x.
   void settle(TownHouse &h) const {
-    if (h.kind == TB_CIVIC || h.kind == TB_STATION) return;
+    const TownLook &look = looks[h.look];
+    if (h.kind == TB_STATION || (h.kind == TB_CIVIC && !look.has("seatwall"))) return;
     const int c = (int)h.p.size();
-    const bool own = looks[h.look].has("own");  // cut to the width of its front
-    for (int e = 0; e < c; e++) {
+    const bool own = look.has("own");  // cut to the width of its front
+    // Civic buildings have no shop bays, but can have a hand-placed door.
+    const int walls = h.kind == TB_CIVIC ? 0 : c;
+    for (int e = 0; e < walls; e++) {
       std::vector<int> s;
       for (size_t i = 0; i < h.shop.size(); i++)
         if (h.shop[i].wall == e) s.push_back((int)i);
@@ -1064,7 +1067,6 @@ struct Town {
     }
     // A hand-drawn entrance is measured from the left as seen from the street.
     // Keep one door for a shop mapped on two walls, retaining its index for hours.
-    const TownLook &look = looks[h.look];
     if (!h.shop.empty() && look.has("seatwall") && look.has("seatx")) {
       const int e = (int)look.num("seatwall", -1);
       const float x = look.num("seatx", -1);

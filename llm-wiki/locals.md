@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Small Tasks at Local Businesses
-description: One small task for each local business, what is played, how it fails and pays, and the switch that keeps it off until the business has agreed.
+description: One small task for each local business, what is played, how it fails and pays, and how to switch it on or off.
 tags: [london, shops, tasks, gameplay]
 status: draft
 generated:
@@ -16,14 +16,13 @@ sources:
 # Small tasks at local businesses
 
 They stand in `src/tale_locals.h`, a line of a table each, in the
-[story kit](stories.md); the small games on a panel are in `src/plays.h`. A task
-that speaks for a real business is **off** until that business has said yes: the
-first word of its line, `NOT_YET` or `AGREED`. Off means: no person at the door, no marker, no line on
-the page. Its shop front stays, as that of every shop on the map.
+[story kit](stories.md); the small games on a panel are in `src/plays.h`. The first word
+of each task is its switch, `ON` or `OFF`. All are on. Turning one off hides its
+people, marker and listing. Its shop front stays on the map.
 
 Everybody who speaks is made up. No task says anything about a business that is
 not public, and none says anything bad. No task sells or praises tobacco or
-drink. Fronts have the name in plain letters, never a logo.
+drink. Independent local businesses can have their own emblems. Chains use invented names without logos.
 
 Every task pays a little, can be left at any moment, and can be done again on
 another day. Failing never costs money: he may try again at once.
@@ -33,20 +32,20 @@ another day. Failing never costs money: he may try again at once.
 | Business | Hour | What he does | Kind of play | How it fails | He gets |
 |---|---|---|---|---|---|
 | Reverie, Piccadilly Street | Thu to Sat, 17 to 20 | The kitchen calls the courses of one table once. He says them back in order, three tables, each longer | memory | two wrong plates | $90, karma 2 |
-| London Coin Centre, Talbot Street | shop hours | A jar of old change. Two coins at a time are dropped on the counter, he says which one is silver: it rings longer and higher | listening | three wrong of eight | $80, and he keeps one old dime |
-| Abruzzi, King Street | 17 to 21 | Friday rush, somebody called in sick: three pans, each done at its own moment | busy kitchen: timing | three plates go back | $110 |
-| Taverna 13thirtyone, Hyde Park Road | 12 to 20 | The book at the door: six groups, five tables. Who sits where, before the door is full | puzzle | nobody left who fits | $90 |
+| London Coin Centre, Talbot Street | Mon to Fri, 9:30 to 16:30 | A jar of old change. Two coins at a time are dropped on the counter, he says which one is silver: it rings longer and higher | listening | three wrong of eight | $80, and he keeps one old dime |
+| Abruzzi, King Street | Mon to Sat, 17 to 21 | Friday rush, somebody called in sick: three pans, each done at its own moment | busy kitchen: timing | three plates go back | $110 |
+| Taverna 13thirtyone, Hyde Park Road | 12 to 20 | The book at the door: six groups, six tables. Who sits where, before the door is full | puzzle | nobody left who fits | $90 |
 | Coakleys, York Street | Tue to Sat, 9 to 17 | Sews a sole on: one stitch on every beat of the machine, which gets faster | rhythm | five stitches beside the welt | $85 |
 | The Singing Chef, Fanshawe Park Road West | Tue to Sun, 8 to 13 | Breakfast: eggs the way each table wants them, over easy, over hard, sunny side up. Turn them, or do not | busy kitchen: orders | three tables get the wrong eggs | $95 |
-| Balboni's Donut Shop, Hamilton Road | 8 to 12 | Two dozen, still warm, to an office on Richmond Street. Glaze sticks to the lid if he brakes hard | delivery, driving with care | the box is on the floor | $120 |
-| Jill's Table, King Street | shop hours | Four customers say what they want to cook. He takes the right pot from the wall | choosing | two wrong pots | $75 |
+| Balboni's Donut Shop, Hamilton Road | 8 to 11:30 | Two dozen, still warm, to Dundas and Wellington. Glaze sticks to the lid if he brakes hard | delivery, driving with care | the box is on the floor | $120 |
+| Jill's Table, King Street | Mon to Sat, 10 to 16:30 | Four customers say what they want to cook. He takes the right pot from the wall | choosing | two wrong pots | $75 |
 | Endo Jewellers, Richmond Street | Tue to Sat, 10 to 17 | Holds a stone over its setting while the hand shakes, until the four claws are down | steady hand | the stone falls three times | $130 |
-| Baracoa, Wharncliffe Road South | shop hours | The humidity in the cabinet is off. A little water, a little air, and it has to stay between two lines for a while | keeping a balance | it runs away twice | $80 |
-| Willie's Clippers, Richmond Street | 10 to 17 | Sits as the model for somebody who learns to cut. He must not move, whatever is said or flies past | sitting still | he moves three times | a free haircut, $40 |
-| German Canadian Club, Cove Road | May to October, 8 to 20, dry | Drags the mat over a clay court before the first players come, line beside line, nothing left out | covering ground on foot | ten minutes are over | $100 |
+| Baracoa, Wharncliffe Road South | 10 to 18 | The humidity in the cabinet is off. A little water, a little air, and it has to stay between two lines for a while | keeping a balance | it runs away twice | $80 |
+| Willie's Clippers, Richmond Street | Mon to Sat, 10 to 17 | Sits as the model for somebody who learns to cut. He must not move, whatever is said or flies past | sitting still | he moves three times | a free haircut, $40 |
+| German Canadian Club, Cove Road | May to October, 8 to 19, dry | Drags the mat over a clay court before the first players come, line beside line, nothing left out | covering ground on foot | ten minutes are over | $100 |
 | Laser Quest, Carling Street | Wed to Sat, 18 to 22 | He chooses: the follow spot at a sound check, or a round of laser tag for the blue team, all of them grown up | tracking, or cover and fire | too long in the dark, or hit three times | $110 |
-| Cover Girls Auto Detailing, Springbank Drive | 9 to 16 | Moves a customer's freshly polished car from the wash to its place, between two others | parking to the hand | one scratch | $100 |
-| Fix Right Auto, Aldersbrook Road | 8 to 17 | Tries new brakes on Medway Park Drive: up to 40, then stop with the nose at a cone, three cones | braking to a point | past two cones | $110 |
+| Cover Girls Auto Detailing, Springbank Drive | Mon to Sat, 9 to 16 | Moves a customer's freshly polished car from the wash to its place, between two others | parking to the hand | one scratch | $100 |
+| Fix Right Auto, Aldersbrook Road | Mon to Sat, 8 to 17 | Tries new brakes on Medway Park Drive: up to 40, then stop with the nose at a cone, three cones | braking to a point | past two cones | $110 |
 | Noulty Financial, North Routledge Park | Mon to Fri, 9 to 16 | A shoebox of receipts and four sums on paper. One line in each is wrong | finding the mistake | two sums wrong | $90 |
 | University Tennis Centre, Lambton Drive | 8 to 19, spring to autumn, dry | Both domes are full, so he plays in Gibbons Park: takes a tie-break off somebody of the ladder there, with the tennis of `src/sport_tennis.h` | tennis | he loses: he may ask for another | $80 |
 | A&B Event and Tent Rental, Hyde Park Road | Mon to Fri, 9 to 16 | Four ropes hold a tent. One tightened loosens the next: all four between the marks, then a gust | balance of four | the tent lies down | $120 |

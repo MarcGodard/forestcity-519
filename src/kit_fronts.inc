@@ -17,6 +17,60 @@
   // in          metres of bare wall beside the upper windows, for each row from below: "0,1.4"          dorm  how many dormers in the mansard
   // shut wawn   colour of shutters beside the upper windows, of awnings over them. wrows limits awnings to that many rows from below
   // The ground floor and the sign have keys of their own: kit_ground.inc. Ornament, stairs, flags and the like: kit_parts.inc
+  // Hamilton Road and the short return round the corner. Leave the actual
+  // entrance to the ground plan so it and the shop point always move together.
+  static void pawnWall(MB m, float w, float G, float H, const TownLook &k, bool main, bool fine) {
+    const Finish grey = S(0x686b77, M_PLAIN, .88f), dark = S(0x414450, M_PLAIN, .8f);
+    const Finish frame = S(0x24242a, M_METAL, .56f), glass = S(0x344352, M_METAL, .29f, .012f, .35f);
+    m.st = grey;
+    flatWall(m, 0, w, main ? G : -.28f, H + .47f);
+    m.st = dark;
+    m.box({w * .5f, H + .47f, 0}, {w * .5f, .06f, .12f});
+    if (!main) flatWall(m, 0, w, -.28f, 1.45f, .027f);
+    m.box({w * .5f, 3.52f, .05f}, {w * .5f, .092f, .091f});
+    m.box({w * .5f, H - .52f, .05f}, {w * .5f, .114f, .091f});
+    if (w < 4) return;
+    auto sash = [&](float u, float width, bool tall) {
+      const float bottom = tall ? 4.42f : 4.89f, top = 6.36f;
+      m.st = frame;
+      flatWall(m, u - width, u + width, bottom, top, .062f);
+      m.st = glass;
+      for (float d : {-.5f, .5f}) {
+        const float x = u + d * width;
+        flatWall(m, x - width * .44f, x + width * .44f, bottom + .067f, top - .067f, .077f);
+      }
+      m.st = dark;
+      m.box({u, bottom - .06f, .084f}, {width + .082f, .067f, .12f});
+      if (fine) {
+        m.st = frame;
+        flatWall(m, u - width, u + width, bottom + .78f, bottom + .83f, .091f);
+      }
+    };
+    if (main && w > 24) {
+      for (float x : {1.98f, 5.76f, 9.49f, 12.97f}) sash(x, .79f, false);
+      for (int i = 0; i < 6; ++i) sash(16.26f + (w - 17.56f) * i / 5, .51f, true);
+      m.st = dark;
+      for (float x : {.29f, 7.48f, 14.69f, 21.73f, w - .28f})
+        m.box({x, 5.48f, .036f}, {.103f, 1.91f, .12f});
+      // The painted skirt stops at the two openings in the plan.
+      for (auto &bay : groundPlan(k.get("plan"), 0, w, false, true))
+        if (!bay.open()) flatWall(m, bay.a, bay.b, -.21f, 1.45f, .031f);
+    } else {
+      const int n = std::max(1, int(w / 5));
+      for (int i = 0; i < n; ++i) {
+        const float c = w * (i + .5f) / n;
+        for (float d : {-.96f, .96f}) sash(c + d, .51f, true);
+        m.st = dark;
+        m.box({i * w / n + .18f, 3.74f, .07f}, {.12f, 3.75f, .11f});
+      }
+      m.st = dark;
+      m.box({w - .22f, 3.74f, .07f}, {.13f, 3.75f, .11f});
+    }
+    for (float x : {1.13f, w - 1.13f}) {
+      disc(m, x, H - .045f, .159f, .09f, grey, 12);
+      disc(m, x, H - .045f, .123f, .1f, frame, 12);
+    }
+  }
   void knownWindow(MB &m, const std::string &kind, float x, float y, float w, float h, const TownLook &k, int cell, bool fine, int row) {
     const unsigned trim = k.ink("trim", 0xd8ccb4), frame = k.ink("frame", 0x2a2a2c);
     const bool arched = kind == "arch", seg = kind == "seg";
@@ -67,7 +121,19 @@
     if (k.has("shut") && !arched && kind != "wide") {
       m.st = S(k.ink("shut", 0), M_WOOD, .8f);
       const float t = std::min(.42f, w * .36f);
-      for (float q : {a - t - .06f, b + .06f}) m.bbox({q, y, 0}, {q + t, up, fine ? .07f : .1f}, 16);
+      for (float q : {a - t - .06f, b + .06f}) {
+        m.bbox({q, y, 0}, {q + t, up, fine ? .07f : .1f}, 16);
+        if (fine && k.has("coinshop")) {
+          for (float u = y + .04f; u < up - .03f; u += .067f)
+            m.bbox({q + .021f, u, .07f}, {q + t - .021f, u + .02f, .093f}, 16);
+          m.box({q + t * .5f, y + .5f * h, .085f}, {t * .5f, .042f, .018f});
+        }
+      }
+      if (fine && k.has("coinshop")) {
+        m.st = S(0x26333b, M_WOOD, .67f);
+        m.box({x, y - .173f, .062f}, {w * .5f, .135f, .061f});
+        shopName(m, "C. 1863", 10, x, y - .173f, .131f, w * .69f, .154f, 0xe4cfad);
+      }
     }
     if (k.has("wawn") && row < k.num("wrows", 99)) {
       m.st = S(k.ink("wawn", 0), M_CLOTH, .9f);
@@ -469,6 +535,113 @@
       m.cyl({c + a * .093f, y + h + .08f, .15f}, {c, y + h + .31f, .15f}, .018f, .018f, 6);
     m.st = S(0x687785, M_METAL, .24f);
     m.ball({c, y + h + .567f, .12f}, {.338f, .422f, .063f}, 20, 12);
+  }
+  // Mandala Book Shop, Central Avenue. The entrance is set back two
+  // metres from the right wing. Its ordinary shop plan supplies the door.
+  void mandalaWall(MB m, const TownLook &k, float w, float top, float base, bool entry, bool fine) {
+    const Finish cream = S(0xefe6d3, M_WOOD, .76f), stone = S(0xb09c80, M_STONE, .87f),
+                 glass = S(0x404240, M_METAL, .31f), slate = S(k.ink("roof", 0x514d47), M_ROOF, .82f);
+    m.st = townMat(k, k.ink("wall", 0x804438), "brick");
+    flatWall(m, 0, w, entry ? k.num("G", 4.1f) : 0, top);
+    const auto sash = [&](float x, float y, float z, float half, float height) {
+      m.st = cream;
+      m.box({x, y, z + .032f}, {half + .048f, height + .048f, .049f});
+      m.st = glass;
+      flatWall(m, x - half, x + half, y - height, y + height, z + .088f);
+      m.st = cream;
+      m.box({x, y + .25f * height, z + .102f}, {half, .026f, .021f});
+      m.st = stone;
+      m.box({x, y - height - .08f, z + .051f}, {half + .143f, .051f, .092f});
+      m.box({x, y + height + .165f, z + .042f}, {half + .132f, .127f, .049f});
+    };
+    m.st = cream;
+    m.box({w * .5f, top - .17f, .105f}, {w * .5f + .145f, .155f, .233f});
+    if (w > 2.4f) {
+      const int n = entry ? 2 : std::max(1, (int)roundf(w / 3));
+      for (int i = 0; i < n; ++i) {
+        const float x = (i + .5f) * w / n;
+        sash(x, top - 1.65f, 0, .409f, .918f);
+        if (!entry) sash(x, 2.43f, 0, .479f, .931f);
+      }
+    }
+    if (!entry) return;
+    const float c = w * .5f, deck = k.num("deck", .86f);
+    homeRoof(m.X, 0, 10.12f, -11.03f, .035f, top, 3.57f, .333f, 2, slate, cream, 0x374539, fine);
+    homeRoof(m.X, 1.17f, 8.23f, -14.7f, -6.14f, top, 2.57f, .29f, 2, slate, cream, 0x374539, fine);
+    homeRoof(m.X, 3.59f, 10.14f, -3.62f, 2.076f, top, 2.81f, .31f, 0, slate, cream, 0x374539, fine);
+    homeRoof(m.X, -.035f, w + .05f, -4.29f, .103f, top, 2.17f, .19f, 1, slate, cream, 0x374539, fine);
+    for (float s : {-1.f, 1.f}) sash(c + s * .278f, top + .646f, .121f, .221f, .396f);
+    m.st = cream;
+    for (float s : {-1.f, 1.f})
+      strut(m, {c + s * (c + .19f), top - .156f, .265f}, {c, top + 2.19f, .265f}, .134f, .126f, true);
+
+    const float a = c - 1.037f, b = c + 1.037f, end = 6.87f, d = 4.01f;
+    m.st = S(0x574e45, M_WOOD, .85f);
+    const auto slab = [&](vec3 lo, vec3 hi) {
+      m.bbox(lo, hi);
+      if (fine) hold(m, lo, hi, SF_WOOD, false);
+    };
+    slab({a - .108f, -.37f, 0}, {w, deck, d});
+    slab({w, -.37f, 2.052f}, {end, deck, d});
+    m.st = S(0xa09786, M_STONE, .86f);
+    const vec2 foot = porchSteps(m, base, fine, c, 1.04f, d, deck);
+    m.st = cream;
+    m.box({(a + end) * .5f, 3.789f, 3.127f}, {(end - a) * .5f + .254f, .131f, 1.121f});
+    m.box({(a + w) * .5f, 3.789f, 1.0f}, {(w - a) * .5f + .254f, .131f, 1.013f});
+    homeRoof(m.X, a - .18f, end + .18f, 2.05f, d + .18f, 3.924f, .392f, .12f, 2, slate, cream, 0x354e3a, fine);
+    ridge(m.X * mYaw(.5f * PI), 0, d + .316f, -c, 1.272f, 3.935f, .464f, slate, cream, .11f);
+    m.st = cream;
+    for (float s : {-1.f, 1.f})
+      strut(m, {c + s * 1.341f, 3.941f, d + .376f}, {c, 4.416f, d + .376f}, .096f, .091f, true);
+    for (vec2 p : {vec2{a,.22f}, vec2{a,d-.13f}, vec2{b,d-.13f}, vec2{end-.127f,d-.13f}, vec2{end-.127f,2.19f}}) {
+      m.st = cream;
+      m.box({p.x, 2.26f, p.y}, {.083f, 1.403f, .083f});
+      if (fine) {
+        for (float y : {deck + .093f, 3.53f, 3.61f}) m.box({p.x,y,p.y}, {.136f,.05f,.136f});
+        hold(m, {p.x-.085f,deck,p.y-.085f}, {p.x+.085f,3.66f,p.y+.085f}, SF_WOOD, false);
+      }
+    }
+    auto banister = [&](vec3 l, vec3 r) {
+      const vec3 high{0,.907f,0}, low{0,.096f,0};
+      m.st = cream;
+      strut(m, l + high, r + high, .103f, .085f);
+      strut(m, l + low, r + low, .074f, .064f);
+      if (!fine) return;
+      const int n = (int)(len(r-l) / .136f);
+      for (int i = 1; i < n; ++i) {
+        const vec3 p = lerp(l,r,float(i)/n);
+        strut(m, p + low, p + high, .043f, .047f);
+      }
+      hold(m, {l.x-.05f,r.y,l.z-.05f}, {r.x+.05f,l.y+.93f,r.z+.05f}, SF_WOOD, false);
+    };
+    banister({a,deck,0}, {a,deck,d-.13f});
+    banister({b,deck,d-.13f}, {end-.127f,deck,d-.13f});
+    banister({end-.127f,deck,2.09f}, {end-.127f,deck,d-.13f});
+    if (foot.x > d) for (float x : {a,b}) {
+      banister({x,deck,d-.13f}, {x,foot.y,foot.x-.148f});
+      m.box({x,foot.y+.459f,foot.x-.148f}, {.07f,.463f,.07f});
+      m.ball({x,foot.y+1.014f,foot.x-.148f}, {.088f,.088f,.088f}, 8, 5);
+    }
+    if (fine) {
+      // White lattice below the railing.
+      for (float x = b; x < end; x += .181f) for (float s : {-1.f,1.f}) {
+        const float h = std::min(.705f, s < 0 ? x-b : end-x);
+        if (h > .03f) strut(m, {x,.031f,d+.031f}, {x+s*h,.031f+h,d+.031f}, .034f,.039f);
+      }
+      m.box({(end+b)*.5f,deck-.048f,d+.039f}, {(end-b)*.5f,.073f,.06f});
+    }
+    auto board = [&](MB face, float half) {
+      face.st = S(0x66564a, M_WOOD, .78f);
+      for (float x : {-.74f*half,.74f*half}) face.box({x,.39f,0}, {.014f,.102f,.014f});
+      face.box({}, {half,.326f,.052f});
+      face.st = S(0xefe6ce, M_PLAIN, .75f, .071f);
+      flatWall(face, -half+.028f, half-.028f, -.296f,.296f,.061f);
+      for (int i = 0; i < 2; ++i)
+        shopName(face, i ? "BOOK SHOP" : "MANDALA", 10, 0, i ? -.122f : .122f, .078f,
+                 half * 1.82f, .187f, 0x602f24, .047f, false);
+    };
+    board(on(m.X, {4.47f,3.19f,d-.014f}, {0,0,1}), .909f);
+    board(on(m.X, {end,3.19f,3.03f}, {1,0,0}), .754f);
   }
   void knownFront(MB &m, const TownLook &k, float w, float G, float total, int seed, bool fine, vec2 joint = {}) {
     const Finish wall = townMat(k, k.ink("wall", 0xb8a884), "brick");
