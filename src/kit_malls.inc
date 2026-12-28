@@ -598,54 +598,7 @@
       }
     }
   }
-  void whiteOutside(MB m, int i, float a, float b, bool fine) {
-    float w = b - a, c = (a + b) * .5f;
-    if (w < 4) return;
-    // From pictures: Westdell gallery, Wellington plaza, Bradley and south doors, 2026.
-    const Finish cap = S(0xd2d1cb, M_METAL, .48f, 0, .75f);
-    const Finish stone = S(0xaba59b, M_PLAIN, .83f), charcoal = S(0x34353b, M_METAL, .53f, 0, .82f);
-    auto board = [&](const char *name, unsigned col, float height, bool windows) {
-      m.st = stone;
-      m.box({c, 3.84f, .12f}, {w * .5f, 3.84f, .16f}, 20);
-      m.st = S(col, M_METAL, .39f, 0, .68f);
-      m.box({c, 5.33f, .38f}, {w * .49f, height, .17f});
-      m.st = cap;
-      m.box({c, 5.36f + height, .43f}, {w * .49f, .052f, .21f});
-      shopName(m, name, 0, c, 5.33f, .585f, std::min(16.f, .83f * w), 1.25f, 0xfff8e3, .105f);
-      if (!fine) return;
-      if (windows) {
-        glassWall(m, a + .45f, b - .45f, .38f, 5.32f - height, .32f, 2, 0, 4.5f, 19);
-        m.st = charcoal;
-        m.box({c, 3.51f, .81f}, {w * .47f, .107f, .87f});
-        for (float x = a + .49f; x < b; x += 1.57f) m.box({x, 1.92f, .39f}, {.033f, 1.62f, .055f});
-      } else {
-        m.st = cap;
-        for (float x = a + .56f; x < b; x += .54f) m.box({x, 1.84f, .295f}, {.018f, 1.84f, .012f});
-      }
-    };
-    if (i == 0) board("THE FORKS OUTDOORS", 0x252932, 1.54f, false);
-    else if (i == 4) board("RIDOUT STREET BANK", 0x7b2c3c, 1.3f, true);
-    else if (i == 13) {
-      m.st = S(0x244960, M_METAL, .47f, 0, .59f);
-      m.box({c, 4.16f, .12f}, {w * .5f, 4.16f, .25f}, 20);
-      m.st = charcoal;
-      m.box({c, 3.8f, .45f}, {w * .5f, .15f, .85f});
-      glassWall(m, a + .22f, b - .22f, .42f, 3.59f, .4f, 1, 0, 4, 13);
-      shopName(m, a < .1f ? "GROCERY" : "PHARMACY", 0, c, 5.17f, .395f, w * .73f, .69f, 0xfff5d8, .11f);
-    } else if (i == 25 && a < .1f) board("BLACKFRIARS BANK", 0x225196, .96f, true);
-    else if (i == 25) board("TALBOT ALE HOUSE", 0x553531, 1.15f, true);
-    else if (i == 24) board("BLACKFRIARS BREAD CO.", 0x53362b, 1.05f, true);
-    else if (i == 41 && a > 1) board("TALBOT COLLECTION", 0x287472, 1.25f, true);
-    else if (i == 42) board("CARLING OUTFITTERS", 0x873337, 1.35f, false);
-    else if (i == 31 && a > 1) board("FOREST CITY FURNITURE", 0x33475e, 1.48f, false);
-    else if (i == 15) board("AUTO SERVICE", 0x303945, 1.2f, false);
-    else {
-      m.st = stone;
-      m.box({c, 7.27f, .12f}, {w * .5f, .31f, .18f}, 16);
-      if (fine)
-        for (float x = a + 1; x < b - .7f; x += 7.25f) m.box({x, 3.94f, .05f}, {.22f, 3.27f, .18f}, 28);
-    }
-  }
+#include "kit_white_outside.inc"
 #include "kit_mason_outside.inc"
 #include "kit_west.inc"
 #include "kit_cherry.inc"
@@ -654,7 +607,10 @@
   void mallDoor(MB m, float w, const Mall::Door &d, bool fine, bool low, int porch) {
     float a = w * .5f, top = d.freight ? 5.26f : low ? 6.53f : 8.85f, h = d.freight ? 3.7f : 2.76f;
     const Finish steel = S(0x33363c, M_METAL, .35f, 0, .83f), cap = S(0xdededa, M_METAL, .44f);
-    if (porch == -3) citiPorch(m, a, fine, !strcmp(d.sign, "CLARENCE"));
+    if (porch == -6) whiteMarketDoor(m, a, d.sign, fine);
+    else if (porch == -5 || porch == -7) whiteTower(m, a, fine, porch == -7);
+    else if (porch == -4) whiteEast(m, a, fine);
+    else if (porch == -3) citiPorch(m, a, fine, !strcmp(d.sign, "CLARENCE"));
     else if (porch == -2) cherryPorch(m, a, fine);
     else if (porch < 0) westPorch(m, a, fine);
     else if (porch) masonPorch(m, a, porch, fine);
@@ -690,7 +646,7 @@
     }
     if (d.freight) return;
     if (!fine) {
-      glassWall(m, -a, a, 0, top - 1.56f, .08f, 0, 0, 2.8f, 7);
+      glassWall(m, -a, a, 0, top - 1.56f, .08f, porch <= -4 ? 3 : 0, 0, 2.8f, 7);
       return;
     }
     m.st = cap;
@@ -930,6 +886,7 @@
         if (fine) malls.back().gates.push_back({xform(frame.X, {0, p.base + CURB + .055f, 0}), xdir(frame.X, {0, 0, 1}), d.freight, d.hours});
         if (p.rise && fine) hold(frame, {-half - 1, -.95f, -.16f}, {half + 1, .01f, 5.5f}, SF_CONCRETE, false);
         int porch = p.seed == 37261 ? -3 : p.seed == 50885 ? -2 : p.seed == 37655 ? -1 : 0;
+        if (p.seed == 62131) porch = j == 0 ? -5 : j == 1 ? -6 : j == 2 ? -4 : j == 5 ? -7 : 0;
         if (p.seed == 15344 && !d.freight && d.hours == Mall::HALL) porch = p.above ? j + 3 : j + 1;
         mallDoor(frame, 2 * half, d, fine, low, porch);
       }

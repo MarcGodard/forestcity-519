@@ -283,16 +283,20 @@
   void mallAir(const Mall &p, bool fine) {
     MB m = mb();
     mat4 roof = p.X * mTrans({0, p.roof, 0});
-    auto height = [&](vec2 c) {
-      for (auto &d : p.decks)
-        if (c.x > d.lo.x && c.x < d.hi.x && c.y > d.lo.y && c.y < d.hi.y) return d.rise;
-      return 0.f;
+    // The big stores sit diagonally to the covered walks.
+    auto plant = [&](vec2 c, bool align = true) {
+      for (auto &d : p.decks) {
+        vec3 v = xdir(mYaw(-d.turn), {c.x, 0, c.y});
+        if (v.x > d.lo.x && v.x < d.hi.x && v.z > d.lo.y && v.z < d.hi.y)
+          return roof * mTrans({c.x, d.rise, c.y}) * mYaw(align ? d.turn : 0);
+      }
+      return roof * mTrans({c.x, 0, c.y});
     };
     const Finish tin = S(0xa9a99e, M_METAL, .69f), trim = S(0x62635f, M_METAL, .52f), dark = S(0x27292a, M_METAL, .61f);
     for (auto &d : p.decks) {
       vec2 a = d.lo, b = d.hi;
       float h = d.rise;
-      m.X = roof;
+      m.X = roof * mYaw(d.turn);
       m.st = S(0x89877f, M_CORRUGATE, .73f);
       m.bbox({a.x, 0, a.y}, {b.x, h, b.y}, 12);
       hold(m, {a.x, 0, a.y}, {b.x, h, b.y}, SF_METAL, false);
@@ -302,12 +306,12 @@
       for (float x : {a.x, b.x}) m.bbox({x - .105f, h - .11f, a.y}, {x + .105f, h + .09f, b.y});
       for (float z : {a.y, b.y}) m.bbox({a.x, h - .11f, z - .105f}, {b.x, h + .09f, z + .105f});
       if (!fine) continue;
-      m.X = roof * mAt({d.landing.x, 0, d.landing.y}, d.direction);
+      m.X = m.X * mAt({d.landing.x, 0, d.landing.y}, d.direction);
       mallFlight(m, h);
     }
     Rng r(p.seed);
     for (vec2 c : p.units) {
-      m.X = roof * mTrans({c.x, height(c), c.y}) * mYaw(r.chance(.35f) ? PI / 2 : 0);
+      m.X = plant(c) * mYaw(r.chance(.35f) ? PI / 2 : 0);
       float a = r.r(1.36f, 2.23f), b = r.r(.84f, 1.18f), h = r.r(1.45f, 2.04f);
       m.st = r.chance(.5f) ? tin : S(0x888881, M_METAL, .68f);
       m.bbox({-a, .14f, -b}, {a, h, b}, 4);
@@ -335,7 +339,7 @@
     }
     if (!fine) return;
     for (vec2 c : p.vents) {
-      m.X = roof * mTrans({c.x, height(c), c.y});
+      m.X = plant(c);
       float h = r.r(.64f, 1.24f);
       m.st = dark;
       m.box({0, .132f, 0}, {.55f, .132f, .55f}, 4);
@@ -348,7 +352,7 @@
     for (const auto &q : p.ducts) {
       vec2 d = q.b - q.a;
       float w = len(d);
-      m.X = roof * mTrans({q.a.x, height(q.a), q.a.y}) * mYaw(atan2f(d.y, d.x));
+      m.X = plant(q.a, false) * mYaw(atan2f(d.y, d.x));
       m.st = tin;
       m.bbox({0, .19f, -.39f}, {w, .88f, .39f});
       hold(m, {0, 0, -.39f}, {w, .88f, .39f}, SF_METAL, false);

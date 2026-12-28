@@ -79,7 +79,7 @@ struct Mall {
     return {};
   }
   // Roof surveys are in metres from the plan origin.
-  struct Deck { vec2 lo, hi; float rise; unsigned colour; vec2 landing; float direction; bool weathered; };
+  struct Deck { vec2 lo, hi; float rise; unsigned colour; vec2 landing; float direction; bool weathered; float turn = 0; };
   std::vector<Deck> decks;
   std::vector<vec2> units, vents;
   std::vector<Line> ducts;
@@ -245,7 +245,15 @@ struct Mall {
     return nullptr;
   }
   static bool approach(vec2 pt) {
-    for (auto p = nearby(pt); p; p = p->above)
+    auto site = nearby(pt);
+    if (site && site->seed == 62131) {
+      // The east plaza is paved right up to the bank and the patio.
+      vec3 d = vec3{pt.x, 0, pt.y} - site->at(site->doors[2].at);
+      float out = dot(d, xdir(site->X, {1, 0, 0}));
+      float across = dot(d, xdir(site->X, {0, 0, 1}));
+      if (out > -2 && out < 14 && across > -19 && across < 36) return true;
+    }
+    for (auto p = site; p; p = p->above)
       for (auto &d : p->doors) {
         vec3 o = p->at(d.at);
         if (len(pt - vec2{o.x, o.z}) < d.width * .5f + (p->rise ? 9 : 4)) return true;
@@ -287,7 +295,9 @@ struct Mall {
         float x = dot(d, u), z = dot(d, v);
         float edge = std::max({-151 - x, x - 143, -166 - z, z - 173, std::min(z - 94, x - 34), std::min(z - 130, x - 9), std::min(z - 105, -115 - x)});
         if (edge > 36) continue;
-        int k = j * t.gx + i, change = (int)roundf((m.base * 100 - t.hill[k]) * sat((36 - edge) / 14));
+        // The south drive meets the bottom of the five steps.
+        float drop = .67f * sat((36 - len(vec2{x - 18.4f, z - 122})) / 16);
+        int k = j * t.gx + i, change = (int)roundf(((m.base - drop) * 100 - t.hill[k]) * sat((36 - edge) / 14));
         t.hill[k] += change, t.deep[k] += change;
       }
     // Keep the covered walks level with the north lot and Viscount Road.

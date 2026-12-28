@@ -47,7 +47,23 @@ struct Plaza {
   static bool oakridgeLot(float x, float z);
   static constexpr vec2 oxCorner{3153, -2595}, oakCorner{-5922, 690};
   static bool near(const TownTile &t, vec2 p) { return fabsf(t.x0 + 128 - p.x) < 310 && fabsf(t.z0 + 128 - p.y) < 310; }
-  static bool inLot(vec2 p, bool ox) {
+  enum Lot { NONE, OX_LOT, OAK_LOT, WHITE_LOT };
+  static Lot lotAt(const TownTile &t) {
+    if (near(t, oxCorner)) return OX_LOT;
+    if (near(t, oakCorner)) return OAK_LOT;
+    if (near(t, {2008, 5634}) || near(t, {2176, 5850})) return WHITE_LOT;
+    return NONE;
+  }
+  static bool inLot(vec2 p, Lot site) {
+    if (site == WHITE_LOT) {
+      // The 2026 aerial shows continuous parking and loading aprons on the north face.
+      vec2 d = p - vec2{2040, 5809};
+      float x = dot(d, vec2{.98404f, -.17794f}), z = dot(d, vec2{.17794f, .98404f});
+      if (x > -118 && x < 114 && z > -210 && z < -120) return true;
+      if (x > 11 && x < 22 && z > 125 && z < 138) return true;
+      return x > 137 && x < 166 && z > -55 && z < 18;
+    }
+    bool ox = site == OX_LOT;
     vec2 d = p - (ox ? oxCorner : oakCorner);
     float x = dot(d, vec2{.938f, -.346f}), z = dot(d, vec2{.346f, .938f});
     return ox ? oxburyLot(x, z) : oakridgeLot(x, z);
@@ -56,8 +72,8 @@ struct Plaza {
   static void fell(TownTile &t) {
     if (near(t, southBoard))
       t.tree.erase(std::remove_if(t.tree.begin(), t.tree.end(), [](const TownTile::Tree &q) { return len(q.p - southBoard) < 3.2f; }), t.tree.end());
-    bool ox = near(t, oxCorner);
-    if (!ox && !near(t, oakCorner)) return;
+    Lot site = lotAt(t);
+    if (site == NONE) return;
     auto paved = [&](vec2 p) {
       for (auto &l : t.layer)
         for (size_t i = 0; l.k == TC_LOT && i + 2 < l.i.size(); i += 3) {
@@ -71,13 +87,13 @@ struct Plaza {
         }
       return false;
     };
-    t.tree.erase(std::remove_if(t.tree.begin(), t.tree.end(), [&](const TownTile::Tree &q) { return inLot(q.p, ox) && paved(q.p); }), t.tree.end());
+    t.tree.erase(std::remove_if(t.tree.begin(), t.tree.end(), [&](const TownTile::Tree &q) { return inLot(q.p, site) && paved(q.p); }), t.tree.end());
   }
   // Aerials show pavement in gaps between the mapped parking rows.
   // Move those triangles before indexing so tyres feel the same surface.
   static void pave(TownTile &t) {
-    bool ox = near(t, oxCorner);
-    if (!ox && !near(t, oakCorner)) return;
+    Lot site = lotAt(t);
+    if (site == NONE) return;
     TownLayer lot;
     lot.k = TC_LOT;
     for (auto &l : t.layer) {
@@ -85,7 +101,7 @@ struct Plaza {
       size_t keep = 0;
       for (size_t i = 0; i + 2 < l.i.size(); i += 3) {
         vec2 p = (l.v[l.i[i]] + l.v[l.i[i+1]] + l.v[l.i[i+2]]) * (1.f / 3);
-        if (inLot(p, ox)) {
+        if (inLot(p, site)) {
           for (int j = 0; j < 3; j++) {
             lot.i.push_back((uint32_t)lot.v.size());
             lot.v.push_back(l.v[l.i[i+j]]);
@@ -97,7 +113,7 @@ struct Plaza {
       l.i.resize(keep);
     }
     if (lot.i.empty()) return;
-    lot.up.assign(lot.v.size(), 255);  // Both lots meet the walk at kerb height.
+    lot.up.assign(lot.v.size(), 255);  // The lots meet the walk at kerb height.
     t.layer.push_back(std::move(lot));
   }
   static std::vector<Plaza> survey(const std::string &city, std::vector<std::string> &names,

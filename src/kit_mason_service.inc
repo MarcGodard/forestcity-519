@@ -61,8 +61,23 @@
     m.st = blue;
     m.box({0, 3.36f, 0}, {1.47f, .31f, .057f});
     shopName(m, "DOCK  1    RIGHT", 0, 0, 3.36f, .067f, 2.67f, .251f, 0xfdf6df, .28f);
-    for (vec2 q : {vec2{403, 568}, {403, 573}, {421, 575}, {426, 575}, {492, 558}})
+    for (vec2 q : {vec2{403, 568}, {403, 573}, {492, 558}})
       mallPallet(p, q, q.x * .027f);
+
+    // The stair is visible from the roll-up door, even on night shift.
+    m.X = p.along({421, 568}, {455, 568});
+    m.st = blue;
+    m.box({0, 3.63f, 0}, {.102f, .35f, 1.86f});
+    MB entrance = on(m.X, {}, {-1, 0, 0});
+    shopName(entrance, "ROOF ACCESS", 0, 0, 3.63f, .12f, 2.77f, .27f, 0xfff5dc, .32f);
+    for (float side : {-1.f, 1.f}) {
+      m.st = trim;
+      m.box({0, 1.62f, side * 1.73f}, {.104f, 1.64f, .116f});
+      m.st = stripe;
+      m.box({-.11f, 1.01f, side * 1.73f}, {.019f, .94f, .091f});
+      m.st = tube;
+      for (float t : {.18f, .52f, .86f}) m.box({34 * p.scale * t, 2.61f + p.roof * t, side * 1.733f}, {.65f, .077f, .06f});
+    }
 
     // Guest Services by the foot of the dining escalators.
     m.X = mAt(p.at(p.desk), p.yaw + PI / 4);
