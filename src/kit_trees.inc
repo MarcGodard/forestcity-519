@@ -5,6 +5,7 @@
     uint32_t a, b;
     vec3 at;
     int on;  // the limb it hangs on goes first, -1: the trunk
+    float reach = 0;  // from the centre of a leaf card to its corners
   };
   std::vector<Bough> bough;
   struct Bone {
@@ -183,7 +184,7 @@
                    return lerp(.42f, 1.f, smooth(.25f, .95f, o)) * lerp(.72f, 1.f, smooth(-.9f, .5f, (v.y - c.y) / puff[i].r));
                  },
                  std::min(.98f, .12f + .62f * rim + .26f * r.f()));
-        bough.push_back({i0, (uint32_t)mesh.i.size(), p, -1});
+        bough.push_back({i0, (uint32_t)mesh.i.size(), p, -1, s * 1.42f});
       }
     }
   }
@@ -202,7 +203,7 @@
       const uint32_t i0 = (uint32_t)mesh.i.size();
       const float L = len(g);
       leafCard(m, o, g, w, lift, [&](vec3 v) { return norm(norm(flat(v) + vec3{.001f, 0, 0}) + vec3{0, .35f, 0} + norm(v - o + vec3{0, .01f, 0}) * .3f); }, [&](vec3 v) { return lerp(in, 1.f, sat(len(v - o) / L)); }, 1);
-      bough.push_back({i0, (uint32_t)mesh.i.size(), o + g * .7f, -1});
+      bough.push_back({i0, (uint32_t)mesh.i.size(), o + g * .7f, -1, .7f * L + len(w)});
     };
     const auto core = [&](float y0, float r0, float y1, float r1) {  // dark behind the boughs, so that no sky shows down its middle
       m.st = S(col * .8f, M_LEAF, .9f, 0, 1);
