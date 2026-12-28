@@ -1034,6 +1034,14 @@ struct Town {
       for (auto &p : plazas) if (p.place(h)) return;
     if (h.kind == TB_CIVIC || h.kind == TB_STATION) return;
     const int c = (int)h.p.size();
+    if (const TownLook &k = looks[h.look]; k.has("seatwall") && !h.shop.empty()) {  // its door was drawn by hand: the shop is used there, seatx metres along that wall
+      const int e = (int)k.num("seatwall", 0);
+      if (e < c) {
+        for (size_t i = 1; i < h.shop.size(); i++) h.shop[i].wall = 255;
+        h.shop[0].wall = e, h.shop[0].x = sat(k.num("seatx", 2) / len(h.p[(e + 1) % c] - h.p[e]));
+        return;
+      }
+    }
     const bool own = looks[h.look].has("own");  // cut to the width of its front
     for (int e = 0; e < c; e++) {
       std::vector<int> s;
