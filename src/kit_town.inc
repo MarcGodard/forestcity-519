@@ -2855,7 +2855,8 @@
   void townBoards(const TownTile &t) {  // what is there to shop, on posts at the road: by the places the city has on its map
     const uint32_t tile = (uint32_t)(gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1));
     for (size_t i = 0; i < t.fixed.size() && i < 4096; i++)
-      if (const auto &q = t.fixed[i]; q.kind == TownTile::FX_BOARD || q.kind == TownTile::FX_BOARD2)
+      if (const auto &q = t.fixed[i]; (q.kind == TownTile::FX_BOARD || q.kind == TownTile::FX_BOARD2) &&
+          !(gTown.file == "london-on" && len(q.p - Plaza::highbury) < 4))
         prop(q.kind == TownTile::FX_BOARD ? PR_BOARD : PR_BOARD_S, {q.p.x, gTown.lift(q.p.x, q.p.y) + CURB, q.p.y}, q.yaw, (tile << 12 | (uint32_t)i) + 1);
   }
   void townBoard1(const TownTile::Fixed &q) {  // one of them, where it stands at the origin

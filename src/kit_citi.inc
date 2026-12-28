@@ -187,10 +187,10 @@
       vec3 l = rim[i], r = rim[(i + 1) % 8], c{0, h + 3.6f, 0};
       vec3 u{l.x * .45f, c.y, l.z * .45f}, v{r.x * .45f, c.y, r.z * .45f};
       m.st = insideMall(0xb9d9ec, 0, .74f);
-      m.quad(c, u, v, c);
+      m.quad(c, u, v, v);
       m.st = S(0x586970, M_METAL, .33f);
       vec3 lip{0, .035f, 0};
-      m.quad(c + lip, v + lip, u + lip, c + lip);
+      m.quad(c + lip, v + lip, u + lip, u + lip);
       m.st = frame;
       strut(m, c, u, .14f, .16f);
       strut(m, lerp(c, u, .5f), lerp(c, v, .5f), .076f, .12f);
@@ -475,7 +475,7 @@
       m.box({x, 1.36f, -3.32f}, {.65f, 1.13f, .028f});
     }
     shopName(m, "LONDON PUBLIC LIBRARY", 0, 2.23f, 3.44f, -3.21f, 8.17f, .529f, 0xfef7ec, .12f);
-    shopName(m, "HUDSON BAY PASSAGEWAY", 0, 2.23f, 2.81f, -3.21f, 4.65f, .211f, 0xeaf3ee);
+    shopName(m, "LIBRARY PASSAGEWAY", 0, 2.23f, 2.81f, -3.21f, 4.65f, .211f, 0xeaf3ee);
     for (float z : {-3.43f, 8.94f}) {
       m.st = insideMall(0x596566);
       m.box({2, 7.79f, z}, {10.93f, 2.36f, .073f});
