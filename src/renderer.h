@@ -594,6 +594,60 @@ vec4 out_(vec3 c,float a){ int e=(vId>>27)&3; return vec4(0.,0.,0.,uEdgeK.x>0.&&
 #endif
 vec4 out_(vec3 c,float a){ c=c.r+c.g+c.b<1e20?min(c,vec3(48.)):vec3(0.); if(uEdgeK.x>0.){ int e=(vId>>27)&3; float g=e>0?gone(vP.xz,max(abs(dFdx(vE.xz)),abs(dFdy(vE.xz)))):0.; if(g>0.){ c=mix(c,wire(vP,vE,e,vUV),g); return vec4(mix(fogged(c,vP),c,g*uEdgeK.y*.8),a*(1.-g)); } } return vec4(fogged(c,vP),a); }      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture. The test comes first: min() turns no number into 48 on some drivers, and those pixels shone white
 float ns(vec2 p){return texture(uNoise,p).r;}
+// Northbound. A passing train and the reflection of the high bridge.
+vec3 northbound(vec2 uv,float start){
+  float t=mod(floor((uTime+start)*24.)/24.,24.);
+  vec2 p=uv*vec2(2.,1.);
+  float ripple=ns(vec2(p.x*.83,p.y*12.+.24*t))-.5;
+  bool lake=p.y<.31;
+  if(lake){
+    p.x+=ripple*(.08+.33*(.31-p.y));
+    p.y=.62-p.y+.048*ripple;
+  }
+  float night=smoothstep(3.,20.,t), pan=.018*t;
+  vec2 moon=p-vec2(1.54-pan,.68-.013*t);
+  float r=length(moon);
+  vec3 glow=mix(vec3(1.9,.47,.088),vec3(.37,.074,.086),night);
+  vec3 sky=mix(glow,vec3(.021,.04,.13),smoothstep(.42,.99,p.y));
+  sky+=glow*1.05*exp(-6.*r)+vec3(3.3,2.1,1.1)*(1.-smoothstep(.087,.091,r));
+  float cloud=ns((p+vec2(pan*1.42,0))*vec2(.43,2.21));
+  sky*=.72+.4*cloud;
+  vec2 star=vec2(p.x+pan,p.y)*99.;
+  if(h21(floor(star))>.988) sky+=night*(1.-smoothstep(.02,.18,length(fract(star)-.5)));
+  for(int i=0;i<3;i++){
+    float k=float(i),x=p.x+pan*(1.4+.85*k);
+    float h=.534-.067*k+.068*sin(x*5.+k*2.)+.044*sin(10.*x+2.*k);
+    h+=ns(vec2(x*.83,k*.33))*.066;
+    float pine=x*53., leaf=h21(vec2(floor(pine),k));
+    h+=(1.-2.*abs(fract(pine)-.5))*.049*leaf;
+    sky=mix(sky,mix(vec3(.32,.105,.148),vec3(.024,.025,.071),k*.5)*(1.-.63*night),smoothstep(-.002,.002,h-p.y));
+  }
+  // Steel bents and paired cross braces below the track.
+  float x=p.x+pan*3.2,y=p.y-.535;
+  float bay=abs(mod(x,.32)-.16), strut=abs(mod(x,.08)-.04);
+  vec3 iron=vec3(.012,.009,.027);
+  if(abs(y)<.013||(y<0.&& (bay<.019-.111*y||abs(bay-abs(mod(y,.24)-.12))<.005||
+     (y>-.066&&(abs(y+.061)<.005||abs(strut+.75*y-.045)<.004))))) sky=iron;
+  // Locomotive, lit coaches and the last red lamp.
+  float behind=t*.195-.29-x;
+  if(behind>-.33&&behind<2.14&&y>0.&&y<.18){
+    float car=mod(behind,.2675), edge=min(car,.2675-car);
+    bool engine=behind<.2675;
+    if(behind>0.&&((y<.032&&edge>.029&&edge<.082)||abs(y-.035)<.005)) sky=iron;
+    if(behind>0.&&edge>.004&&y>.031&&y<.115&&(!engine||behind>.042||y<.071+behind)){
+      sky=y<.047||y>.104?iron:vec3(.086,.021,.029);
+      if(y>.056&&y<.063) sky=vec3(.87,.31,.057);
+      if(y>.074&&y<.098&&(engine?behind>.037&&behind<.068:edge>.023&&fract(car*37.38)>.28))
+        sky=mix(vec3(.32,.094,.02),vec3(2.3,.94,.23),step(.25,h21(vec2(floor(behind*37.38),0))));
+    }
+    float lamp=length(vec2(behind-.009,y-.071));
+    sky+=vec3(5.,3.5,1.4)*exp(-79.*lamp);
+    if(behind<0.&&y<.071&&y>.061+behind*.18) sky+=vec3(1.,.49,.14)*exp(13.*behind);
+    sky+=vec3(3.,.025,0.)*exp(-112.*length(vec2(behind-2.136,y-.063)));
+  }
+  if(lake) sky=vec3(.016,.036,.088)+sky*max(.05,.43+ripple);
+  return sky*smoothstep(0.,.87,min(t,24.-t));
+}
 // Broad patches on the ground of a pack: one sample, where ns() takes up to eight at a flat angle that nobody can tell from it. l: log2 of the pixel in texels, less one
 #ifdef TOWN
 float nw(vec2 p,float l){return textureLod(uNoise,p,max(l,0.)).r;}
@@ -1458,24 +1512,7 @@ void main(){
       c+=vec3(.065,.079,.082)*alb*exp(-30.*dot(aisle,aisle))*(.32+up);
     }
     if(par>.885&&par<.895){
-      // Original silent projection. Pan across a lake at sunset.
-      vec2 p=vec2(uv.x*1.95+.26*sin(uTime*.16),uv.y);
-      vec2 sun=p-vec2(1.36,.57);
-      vec3 sky=mix(vec3(2.,.61,.18),vec3(.023,.085,.31),smoothstep(.39,1.02,p.y));
-      sky+=vec3(4.,2.4,1.3)*exp(-340.*dot(sun,sun));
-      float clouds=ns(p*vec2(3.,18.)+uTime*.045);
-      sky*=.65+.59*clouds;
-      for(int i=0;i<3;i++){
-        float k=float(i),x=p.x*(3.+k)+k*12.+uTime*(.023+.01*k);
-        float ridge=.39-k*.078+.22*ns(vec2(x,k))+.064*ns(vec2(7.*x,k));
-        if(p.y<ridge) sky=vec3(.14,.105,.18)*(1.55-k*.69);
-      }
-      if(p.y<.29){
-        float wake=ns(p*vec2(13.,210.)+uTime*.44);
-        float stripe=sun.x+.36*(wake-.5);
-        sky=(vec3(.076,.15,.29)+vec3(2.4,1.06,.22)*exp(-58.*stripe*stripe))*wake;
-      }
-      c=uCinema.z>.5?sky*lit:vec3(.004);
+      c=uCinema.z>.5?northbound(uv,vC.r*24.)*lit:vec3(.004);
     } else if(par>.6&&par<.61){   // Orbit, between games
       vec2 p=(uv-.5)*vec2(1.12,1.);
       float r=length(p), t=uTime+vC.r*21.;

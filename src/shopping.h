@@ -44,6 +44,8 @@ struct Shopping {
   Person me;
   vec3 mid{1e9f, 0, 0};
   float restT = 0, signT = 0;  // signT: he reads the hours on the door
+  double visitT = 0;
+  int parcels = 0;
   uint32_t sign = 0;           // which one
   Rng luck{(uint32_t)time(nullptr)};
   std::string teller;  // the bank whose door he has just gone through, see Game::menu
@@ -144,9 +146,30 @@ struct Shopping {
     sold(n.c_str(), where, 0x7af08a);
     dress(outfit, hair);
   }
+  bool counter() {
+    if (hero.mode != PM_FOOT || hero.heat > 0 || hero.busted || hero.dead || missions.cur >= 0 ||
+        gDash.owned() || places.busy() || missions.ask || !player.ground || player.act != Player::A_MOVE) return false;
+    vec3 p = hero.p - vec3{RowHouse::x, 0, RowHouse::z};
+    if (fabsf(p.x + 2.67f) > 1.36f || p.z < -2.33f || p.z > -.9f || p.y > -1.5f || gTown.file != "london-on") return false;
+    if (!Env::weekday(gEnv.day) || gEnv.hour < 10 || gEnv.hour >= 18)
+      return gDash.own("Closed. Monday to Saturday, 10 AM to 6 PM."), true;
+    if (restT > 0) return true;
+    gDash.own("[E] Buy one cigar   $15");
+    if (gKeys.act) {
+      gKeys.act = false;
+      if (places.spend(15)) {
+        ++parcels;
+        visitT = 300;
+        restT = 1.5f;
+        gDash.tipT = 0;
+      } else restT = 2.5f;
+    }
+    return true;
+  }
   void step(float dt) {
     if (!gTown.on || hero.hp <= 0 || denAt(hero.p)) return;  // behind its door already
     restT = std::max(0.f, restT - dt);
+    if (counter()) return;
     look_(hero.p);
     Vehicle *c = hero.veh >= 0 && hero.mode == PM_CAR ? &cars.v[hero.veh] : nullptr;
     const bool foot = hero.mode == PM_FOOT;

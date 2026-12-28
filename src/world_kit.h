@@ -285,6 +285,7 @@ enum PropKind {
   PR_BEAVER,  // iron panel of the fence round the cathedral lawn, on its stone foot, see kit_odd.inc
   PR_LEDGE,   // a stretch of a low wall, drawn with its tile and broken by what is heavy, see Kit::townLedges
   PR_DISPLAY, PR_RACK, PR_DENIM, PR_STOCK, PR_SHOWCASE, PR_LOUNGE, PR_DINING, PR_KIOSK, PR_SHOES, PR_BOOKS, PR_CARE, PR_PHONES, PR_FOLDED, PR_KITCHEN, PR_CAFE, PR_GRILLE,
+  PR_ENTRY, PR_SHEER,
   PR_COUNT
 };
 static inline bool isPole(int k) { return k == PR_POLE || k == PR_POLELAMP || (k >= PR_POLE_NEW && k <= PR_POLELAMP_MAIN); }
@@ -347,7 +348,8 @@ static constexpr PropDef PROPS[] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"SIGNA
                                         {"SHOP WINDOW", 25, .72f, 3, true}, {"CLOTHES RACK", 30, .78f, 1.5f, true}, {"CLOTHES RACK", 34, .78f, 1.5f, true}, {"SHELF", 95, .94f, 1.8f, true},
                                         {"DISPLAY CASE", 62, .84f, 1, true}, {"SOFA", 56, .95f, .85f, true}, {"TABLE", 32, .85f, .84f, true}, {"KIOSK", 125, 1.3f, 2.25f, true}, {"SHOE RACK", 42, .94f, 1.78f, true},
                                         {"BOOKS", 140, .94f, 1.78f, true}, {"BOTTLES", 71, .94f, 1.78f, true}, {"PHONES", 50, .94f, 1.08f, true},
-                                        {"FOLDED CLOTHES", 42, .94f, 1.14f, true}, {"POTS", 42, .94f, 1.13f, true}, {"CAFE TABLE", 32, .85f, .84f, true}, {"GRILLE", 0, 1, 3, true}};
+                                        {"FOLDED CLOTHES", 42, .94f, 1.14f, true}, {"POTS", 42, .94f, 1.13f, true}, {"CAFE TABLE", 32, .85f, .84f, true}, {"GRILLE", 0, 1, 3, true},
+                                        {"DOOR", 0, .65f, 2.4f, true}, {"CURTAIN", 0, 1.74f, 2.1f, false}};
 
 static constexpr bool propIs(int kind, const char *name) {
   const char *a = PROPS[kind].name;
@@ -358,6 +360,17 @@ static_assert(sizeof PROPS / sizeof *PROPS == PR_COUNT, "one row for each kind o
 static_assert(propIs(PR_TOLLARM, "TOLL ARM") && propIs(PR_TALL_END, "TREE") && propIs(PR_NAMEPOST, "STREET SIGN") && propIs(PR_BRICKS, "BRICKS") && propIs(PR_NET, "NET") && propIs(PR_DRUM, "DRUM") && propIs(PR_PRICE, "PRICE SIGN") && propIs(PR_BOARD_S, "PLAZA SIGN") &&
                   propIs(PR_BB_FRAME, "BILLBOARD") && propIs(PR_BB_DIGITAL, "BILLBOARD") && propIs(PR_FLEX, "POST"),
               "PROPS goes in the order of PropKind");
+
+namespace RowHouse {
+static constexpr float x = -1008.61f, z = 1347.94f, floor = 3.75f;
+static vec3 chair(int i) { return {-4.51f, 0, i ? .25f : -1.96f}; }
+static float facing(int i) { return i ? -.46f : .46f; }
+
+static bool inside(vec3 p) {
+  return p.x > x - 8.08f && p.x < x + 1.43f && p.z > z - 4.04f && p.z < z + 3.52f &&
+         (p.x < x - .22f || (p.y < 1 && p.z < z + 3.24f)) && p.y < 4.35f && gTown.file == "london-on";
+}
+}
 
 struct Kit {
   struct Arcade {

@@ -234,7 +234,7 @@ struct Step {
   int who = NOBODY, slot = -1, thing = 0;
   float full = 1;
   int noise = SX_STEP_SOFT;
-  bool foot = false, gone = false;
+  bool foot = false, gone = false, bench = false;
   const char *late = nullptr, *knock = nullptr, *careful = nullptr, *hint = nullptr;
   std::vector<Line> line, words;  // words: said while it lasts, after wordT seconds
   float wordT = 0;
@@ -251,6 +251,7 @@ struct Step {
   Step &from(float k) { return full = k, *this; }           // smooth: where the bar begins, 1 is full
   Step &in(int car) { return slot = car, *this; }             // only with that car of the story
   Step &sound(int sx) { return noise = sx, *this; }          // hold: heard about once a second
+  Step &onBench() { return bench = true, *this; }  // both already at their seats
   Step &onFoot() { return foot = true, *this; }
   Step &within(float r) { return R = r, *this; }
   Step &later(float s, std::vector<Line> l) { return wordT = s, words = std::move(l), *this; }  // said that many seconds into the step, which goes on
@@ -920,7 +921,7 @@ struct Run {
         if (!beside) {
           if (still > 0) return still == 2;
           const float d = len(flat(a.p - hero.p));
-          if (d < 9) a.face = atan2f(hero.p.z - a.p.z, hero.p.x - a.p.x);
+          if (d < 9 && !q.bench) a.face = atan2f(hero.p.z - a.p.z, hero.p.x - a.p.x);
           if (!near2(a.p, hero.p, hero.riding() ? 6.f : 2.6f, 3) || len(flat(hero.v)) > (hero.riding() ? 1.f : 5.f) || !(afoot() || hero.riding())) {
             missions.goal(a.p, q.task.empty() ? std::string("Talk to ") + name(q.who) : q.task, .9f);
             return false;
@@ -928,7 +929,7 @@ struct Run {
         }
         std::vector<Missions::Beat> b;
         for (auto &l : q.line)
-          if (l.only.ok(m)) b.push_back({id(l.who), l.text});
+          if (l.only.ok(m)) b.push_back({id(l.who), l.text, q.bench});
         if (beside || b.empty()) {
           for (auto &l : b) gDash.talk(castName(l.who), l.text);
           return true;

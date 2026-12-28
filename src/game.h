@@ -400,6 +400,7 @@ struct Game {
     cur.hour = gEnv.hour, cur.rail = gEnv.railHour();
     if (hero.mode == PM_BOARD) sk8.write(cur);
     player.write(cur);
+    if (missions.onBench()) missions.benchPose(cur);
     if (missions.cur == Missions::MALL) mallWork.write(cur);
     estate.write(cur);
     if (highScore.on) highScore.write(cur);
@@ -506,6 +507,7 @@ struct Game {
     lowBridge = LowBridge();
     for (auto &q : lots.held) q.gone = false;
     shopping.restT = shopping.signT = 0, shopping.teller.clear();
+    shopping.visitT = 0, shopping.parcels = 0;
     for (float &t : karma.restT) t = 0;
     burgle.drop();
     army = Army(), police.back = false;
@@ -956,6 +958,7 @@ struct Game {
     }
     if (mode != REPLAY) {
       if (mode == PLAY) {
+        if (shopping.visitT > 0) shopping.visitT = std::max(0., shopping.visitT - dt);
         float g = Front::gainOf(front.gain);
         mcam.look(in.mx * g, in.my * (front.invert ? -g : g));
       }

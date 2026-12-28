@@ -537,6 +537,7 @@ struct Missions {
   struct Beat {
     int who;
     const char *text;
+    bool bench = false;
   };
   std::vector<Beat> scene;
   size_t beat = 0;
@@ -1126,13 +1127,18 @@ struct Missions {
   void tricks(float dt);
   void yard();
   void step(float dt);
+  bool onBench() const { return talking() && scene.front().bench && hero.mode == PM_FOOT && !hero.dead && !hero.busted; }
+  void benchPose(Snap &s) const {
+    s.sk = walkSkel(hero.p, hero.yaw, 0, 0, 0, 0, true, player.look, 3);
+    s.flags &= ~SNF_BOARD, s.item = 0, s.aim = {};
+  }
   void sceneStep(float dt) {
     if (scene.empty()) return;
     if (hero.veh >= 0) cars.v[hero.veh].v *= .96f;
     if ((gKeys.ok && beatT > .3f) || hero.dead || hero.busted) beatD = 0;  // a line stays until he has read it; dead men press nothing
     beatT += dt;
     gKeys.ok = false;
-    {  // the two look at each other, he at whoever speaks
+    if (!onBench()) {  // the two look at each other, he at whoever speaks
       CastMember *o = &act[with];
       if (beat > 0)
         for (auto &a : act)
@@ -1198,8 +1204,25 @@ struct Missions {
            : hero.mode == PM_BOARD              ? sk8.sk.j[J_HEAD]
                                                 : player.sk.j[J_HEAD];
   }
+  void benchView(View &v) const {
+    const vec3 row = norm(flat(hero.p - act[with].p)), f{row.z, 0, -row.x};
+    const vec3 mid = (act[with].p + hero.p) * .5f;
+    const float push = std::min(beatT, 7.f) * .04f;
+    v = View();
+    if (beat == 1) {
+      v.eye = mid - f * (2.2f - push) + vec3{0, 1.65f, 0};
+      v.at = mid + f * 1.5f + vec3{0, .65f, 0}, v.fov = .92f;
+    } else {
+      const float side = scene[beat - 1].who == C_DEX ? -1.f : 1.f;
+      v.at = mid + vec3{0, .49f, 0} - row * (side * .18f);
+      v.eye = mid + f * (1.95f - push) + row * (side * .77f) + vec3{0, .78f, 0};
+      v.fov = .70f;
+    }
+    v.fade *= 1 - places.dark();
+  }
   // Last word on the camera: talking scenes, the jump camera and the dip to black.
   void film(View &v) const {
+    if (onBench() && beat) return benchView(v);
     if (!scene.empty() && beat > 0) {
       int who = scene[beat - 1].who;
       vec3 S_ = headOf(who), O = headOf(who == C_DEX ? act[with].who : C_DEX);

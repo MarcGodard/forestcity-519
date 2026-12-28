@@ -97,7 +97,7 @@ things want E.
 
 | Step | What he does |
 |---|---|
-| `talk({{WHO, "..."}, {YOU, "..."}})` | goes there, the camera cuts between them. If that person sits beside him, it is said on the way |
+| `talk({{WHO, "..."}, {YOU, "..."}})` | goes there, the camera cuts between them. With a passenger it is said on the way. Use `.onBench()` for two people already placed side by side facing the same way, the player on the right and the other person in PK_SIT |
 | `say({...})` | words while the game goes on, from the seat beside him or the phone |
 | `go(place, "task", radius)` | gets there, by whatever |
 | `drive(place, "task", car)` | gets there in a car and stops. Without a slot: any car |

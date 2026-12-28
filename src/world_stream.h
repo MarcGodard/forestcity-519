@@ -998,7 +998,10 @@ struct World {
     for (auto &t : tile) {
       if (t->state != Tile::LIVE) continue;
       bool any = false;
-      for (int i = t->prop0; i < t->prop0 + t->nprop && !any; i++) any = props[i].broken;
+      for (int i = t->prop0; i < t->prop0 + t->nprop && !any; i++) {
+        if (props[i].kind == PR_ENTRY) setGrille(i, false);
+        any = props[i].broken;
+      }
       if (!any) continue;
       drop(*t);
       if (const auto b = ads.boardIn.find({t->a, t->b}); b != ads.boardIn.end())
@@ -1550,6 +1553,7 @@ struct World {
       vec3 d = q.p - eye;
       float L = len(d);
       if (q.kind == PR_GRILLE && sol[q.sol0].yb < -500) continue;
+      if (q.kind == PR_SHEER && d.x > 0) continue;
       if (q.kind >= PR_DISPLAY && q.kind <= PR_GRILLE && (L > (q.kind == PR_DISPLAY ? 80 : 48) || (!gBehind && dot(d, fwd) < -5))) continue;
       // A wire in this tile still reaches a pole past the prop cutoff.
       if (t.kind == TK_TOWN && ((isPole(q.kind) && L > 145) || (L > 210 && (q.kind == PR_LAMP || q.kind == PR_LAMPG || isSignal(q.kind))))) {
@@ -1563,6 +1567,8 @@ struct World {
       }
       if (L > (Kit::isBoard(q.kind) ? Ads::FAR : 210) || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30 && !gBehind)) continue;
       mat4 X = Kit::stand(q);
+      if (q.kind == PR_ENTRY && sol[q.sol0].yb < -500)
+        X = X * mTrans({-.617f,0,0}) * mYaw(-PI/2) * mTrans({.617f,0,0});
       if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {1, 1, 1, -1});
       if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
       if (q.tag && hasAd(q.kind)) label(q), adSeen(q.kind, q.tag, X);
@@ -1722,6 +1728,11 @@ struct World {
       if (hall && !gEnv.lamps())  // under a roof they burn by day as well
         for (auto &l : t->lights)
           if (len(l.p - eye) < 45 && Kit::wardAt(l.p) == hall && R.power(l.p) > .5f) R.light(l.p, l.c * .5f, l.r, l.d, l.cone);
+      if (fabsf(eye.x - RowHouse::x) < 36 && fabsf(eye.z - RowHouse::z) < 36) {
+        float day = gEnv.lamps() ? 1 - gEnv.night() : 1;
+        for (auto &l : t->lights)
+          if (day > .01f && RowHouse::inside(l.p) && R.power(l.p) > .5f) R.light(l.p, l.c * (.5f * day), l.r, l.d, l.cone);
+      }
       drawProps(*t, eye, fwd);
     }
     if (gEnv.lamps())

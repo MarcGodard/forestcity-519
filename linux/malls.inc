@@ -178,15 +178,16 @@ static void mallPeople() {
 // Follow survey points using the camera and the normal keys, including collisions.
 static void mallRun(Cue &c, bool *want) {
   const Mall *m = Mall::nearby({hero.p.x, hero.p.z});
-  if (!m) return;
+  const bool street = c.what == "footrun";
+  if (!m && !street) return;
   if (!c.done) c.text.erase(0, c.text.find(',') + 1);
   float x, z;
   int end = 0;
   while (sscanf(c.text.c_str(), "%f,%f%n", &x, &z, &end) == 2) {
-    vec3 d = flat(m->world({x, z}) - hero.p);
+    vec3 d = flat((street ? vec3{x, 0, z} : m->world({x, z})) - hero.p);
     float dist = len(d);
     bool last = end == int(c.text.size());
-    if (dist > (last ? .35f : .68f)) {
+    if (dist > (street ? .27f : last ? .35f : .68f)) {
       mcam.yaw = atan2f(d.z, d.x);
       mcam.freeT = .4f;
       want[K_UP] = true;

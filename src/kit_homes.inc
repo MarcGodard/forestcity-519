@@ -832,3 +832,389 @@
       }
     }
   }
+
+  void homeTrim(int k) {
+    MB m = mb();
+    if (k == PR_SHEER) {
+      for (int i = 0; i < 40; ++i) {
+        m.st = S(i % 2 ? 0x8a7964 : 0xa0947e,M_CLOTH,.82f,.098f);
+        m.box({i % 2 ? 0.f : -.033f,1.04f,(i-19.5f)*.085f},{.021f,1.055f,.044f});
+      }
+      return;
+    }
+    const Finish leaf = S(0x303831,M_PLAIN,.47f);
+    m.st = leaf;
+    m.box({0,1.195f,0},{.626f,1.193f,.042f});
+    solidBox({-.631f,0,-.046f},{.631f,2.39f,.046f},SF_WOOD,true);
+    for (float d : {-1.f,1.f}) {
+      for (float x : {-.271f,.271f})
+        for (float y : {.51f,1.661f}) {
+          float h = y < 1 ? .379f : .598f;
+          m.st = S(0x191d19,M_PLAIN,.61f);
+          m.box({x,y,d*.044f},{.217f,h,.006f});
+          m.st = leaf;
+          m.box({x,y,d*.051f},{.184f,h-.034f,.009f});
+        }
+      m.st = S(0xb49b60,M_METAL,.32f,.053f);
+      m.box({.519f,1.038f,d*.052f},{.044f,.101f,.011f});
+      m.ball({.519f,1.027f,d*.106f},{.044f,.044f,.054f},9,6);
+    }
+  }
+
+  void sideFlight(MB m) {
+    const Finish oak = S(0x925734, M_WOOD, .44f, .065f);
+    const Finish ivory = S(0xeadabc, M_PLAIN, .52f, .083f);
+    const Finish green = S(0x556959, M_PLAIN, .5f, .07f);
+    m.st = green;
+    m.bbox({-8.18f,0,1.86f}, {-2.15f,6.97f,2.01f});
+    hold(m, {-8.18f,0,1.86f}, {-2.15f,6.97f,2.01f}, SF_WOOD, false);
+    m.bbox({-8.24f,0,1.87f}, {-8.09f,6.97f,3.56f});
+    hold(m, {-8.24f,0,1.87f}, {-8.09f,6.97f,3.56f}, SF_WOOD, false);
+    m.bbox({-8.22f,2.53f,3.49f}, {-.63f,6.98f,3.54f});
+    m.bbox({-6.64f,0,3.49f}, {-.63f,2.53f,3.54f});
+    m.bbox({-8.22f,0,3.49f}, {-7.95f,2.53f,3.54f});
+    m.st = S(0x53616a, M_PLAIN, .47f);
+    m.box({-7.98f,1.34f,2.86f},{.048f,1.2f,.62f});
+    m.st = ivory;
+    for (float y : {.82f,1.88f}) m.box({-7.922f,y,2.86f},{.02f,.41f,.45f});
+    m.st = S(0xffe4ac, M_PLAIN, .31f, .76f);
+    m.box({-7.21f,2.86f,2.08f},{.14f,.17f,.08f});
+    lights.push_back({xform(m.X,{-7.21f,2.8f,2.38f}), {1.6f,1.14f,.68f}, 3, {0,-1,0}, 0});
+    m.box({-3.72f,4.26f,2.08f},{.14f,.17f,.08f});
+    lights.push_back({xform(m.X,{-3.72f,4.2f,2.38f}), {1.7f,1.04f,.53f}, 3, {0,-1,0}, 0});
+    m.st = ivory;
+    for (float z : {2.038f,3.47f}) {
+      strut(m,{-6.53f,.42f,z},{-1.756f,4.043f,z},.056f,.17f,true);
+      strut(m,{-6.556f,1.361f,z},{-1.756f,4.987f,z},.065f,.053f,true);
+    }
+    m.st = oak;
+    m.bbox({-8.11f,-.2f,2}, {-6.46f,.14f,3.78f});
+    hold(m, {-8.11f,-.2f,2}, {-6.46f,.14f,3.78f}, SF_WOOD, false);
+    for (int i = 0; i < 19; i++) {
+      float x = -6.46f + .25f*i, y = .14f + (i+1)*.19f;
+      m.st = ivory;
+      m.bbox({x,0,2}, {x+.25f,y-.04f,3.53f});
+      m.st = oak;
+      m.bbox({x-.024f,y-.04f,2}, {x+.25f,y,3.53f});
+    }
+    const vec3 c = xform(m.X, {-4.085f,0,2.765f});
+    solid(SOL_WEDGE, {c.x,0,c.z}, {2.375f,0,.775f}, 0, CURB, CURB+.22f, CURB+3.75f, SF_WOOD);
+    m.st = oak;
+    m.cyl({-6.63f,1.08f,2.12f}, {-1.68f,4.7f,2.12f}, .047f,.047f,9);
+    for (int i = 0; i < 5; ++i) {
+      float x = -6.47f + 1.17f*i;
+      m.cyl({x,1.2f+i*.855f,2}, {x,1.2f+i*.855f,2.12f}, .023f,.023f,6);
+    }
+  }
+
+  // Leather, rolled arms and a line of brass tacks on each face.
+  void clubChair(MB m, int i) {
+    m.X = m.X * mAt(RowHouse::chair(i), RowHouse::facing(i));
+    const Finish hide = S(0x48241f, M_PLAIN, .27f, .021f), welt = S(0x301919, M_PLAIN, .45f, .025f);
+    m.st = welt;
+    for (float x : {-.35f,.35f})
+      for (float z : {-.38f,.38f}) m.cyl({x,.01f,z}, {x,.19f,z}, .045f,.068f,7);
+    m.st = hide;
+    m.roundBox({-.024f,.242f,0}, {.46f,.13f,.5f}, .065f);
+    m.roundBox({.091f,.397f,0}, {.344f,.088f,.345f}, .058f);
+    m.roundBox({-.374f,.632f,0}, {.138f,.433f,.506f}, .106f);
+    m.st = welt;
+    m.cyl({.433f,.407f,-.291f}, {.433f,.407f,.291f}, .006f,.006f,6);
+    for (int j = 0; j < 3; ++j)
+      for (int k = 0; k < 4; ++k) {
+        float y = .565f + j*.159f, z = (k-1.5f)*.166f + (j%2)*.062f;
+        m.st = hide;
+        m.ball({-.245f,y,z}, {.055f,.112f,.108f}, 8,4);
+        m.st = welt;
+        m.ball({-.202f,y+.054f,z-.057f}, {.013f,.013f,.013f}, 6,3);
+      }
+    for (float s : {-1.f,1.f}) {
+      float z = s*.43f;
+      m.st = hide;
+      m.roundBox({.04f,.438f,z}, {.385f,.201f,.096f}, .066f);
+      m.cyl({-.358f,.64f,z},{.402f,.64f,z}, .144f,.108f,16);
+      m.ball({.401f,.64f,z}, {.061f,.108f,.108f},12,6);
+      m.st = S(0xc7954f,M_METAL,.35f,.06f,.58f);
+      for (int k = 0; k < 9; ++k) {
+        float a = k*PI*.125f;
+        m.ball({.444f,.64f+.082f*sinf(a),z+.082f*cosf(a)}, {.01f,.01f,.01f},6,3);
+      }
+      for (int k = 0; k < 7; ++k)
+        m.ball({.428f,.34f+.049f*k,z+s*.039f}, {.01f,.01f,.01f},6,3);
+    }
+    hold(m, {-.5f,0,-.52f},{.43f,.64f,.52f}, SF_WOOD, false);
+    hold(m, {-.5f,.62f,-.48f},{-.23f,1.05f,.48f}, SF_WOOD);
+    MB shade(&glass);
+    shade.X = m.X;
+    shade.st = S(0x100d0b, M_PANE, .1f, 0, 1);
+    shade.quadUV({-.88f,.035f,.9f},{.85f,.035f,.9f},{.85f,.035f,-.9f},{-.88f,.035f,-.9f},{-1,-1,1,1});
+  }
+
+  void studyLibrary(MB m) {
+    m.X = m.X * mAt({-8.03f,0,-1.09f}, -PI/2);
+    const Finish nut = S(0x452a20,M_WOOD,.44f,.036f), edge = S(0x543529,M_WOOD,.4f,.036f);
+    Rng r(173);
+    unsigned spine[] = {0x3e5142,0x394a59,0x72513f,0x6a3d31,0x463329,0x86755d,0x3a3330,0x602930};
+    for (float x : {-1.98f,-.94f,.94f,1.98f}) {
+      hold(m, {x-.52f,0,0},{x+.52f,2.83f,.414f}, SF_WOOD, false);
+      m.st = S(0x694532,M_WOOD,.61f,.051f);
+      m.box({x,1.4f,.047f},{.51f,1.4f,.048f});
+      m.st = nut;
+      m.box({x,.38f,.23f},{.52f,.38f,.21f});
+      for (float s : {-1.f,1.f}) {
+        m.st = nut;
+        m.box({x+s*.232f,.4f,.448f},{.216f,.292f,.015f});
+        m.box({x+s*.494f,1.79f,.231f},{.026f,1.02f,.184f});
+        m.st = edge;
+        m.box({x+s*.494f,1.79f,.424f},{.035f,1.02f,.013f});
+        m.st = S(0xc49d57,M_METAL,.3f,.085f);
+        m.ball({x+s*.056f,.55f,.485f},{.029f,.029f,.029f},7,4);
+      }
+      for (int j = 0; j <= 5; ++j) {
+        float y = .78f+j*.389f;
+        m.st = edge;
+        m.box({x,y,.229f},{.519f,.021f,.216f});
+        if (j == 5) break;
+        float u = x-.449f, end = x+r.r(.32f,.46f);
+        while (u < end-.082f) {
+          float w = r.r(.035f,.058f), h = r.r(.253f,.306f), z = r.r(.343f,.392f);
+          m.st = S(spine[r.i(8)],M_PLAIN,.56f,.055f);
+          m.bbox({u,y+.02f,.11f},{u+w,y+h+.02f,z});
+          m.st = S(0xb49765,M_PLAIN,.44f,.053f);
+          m.box({u+w*.5f,y+h*.78f,z+.002f},{w*.41f,.009f,.003f});
+          u += w+.004f;
+        }
+      }
+      m.st = nut;
+      m.box({x,2.796f,.243f},{.52f,.054f,.24f});
+    }
+    // A pendulum clock in the space between the bookcases.
+    m.st = nut;
+    m.box({0,1.79f,.149f},{.278f,.52f,.131f});
+    m.box({0,1.29f,.166f},{.329f,.04f,.166f});
+    m.cyl({0,2.06f,.079f},{0,2.06f,.284f},.323f,.323f,24);
+    m.st = S(0x231815,M_PLAIN,.47f);
+    m.box({0,1.545f,.283f},{.176f,.194f,.009f});
+    m.st = S(0xc69955,M_METAL,.37f,.079f,.44f);
+    m.cyl({0,1.447f,.3f},{0,1.74f,.3f},.01f,.01f,6);
+    m.cyl({0,1.447f,.299f},{0,1.447f,.316f},.081f,.081f,16);
+    m.cyl({0,2.06f,.282f},{0,2.06f,.307f},.279f,.279f,24);
+    m.st = S(0xffedc9,M_PLAIN,.48f,.073f);
+    m.cyl({0,2.06f,.309f},{0,2.06f,.313f},.249f,.249f,24);
+    m.st = S(0x241914,M_PLAIN,.47f);
+    romanHours(m, {0,2.06f,.316f},.24f);
+    clockHands(m, {0,2.06f,.32f},.126f,.206f,.019f);
+  }
+
+  void studyRadio(MB m) {
+    m.X = m.X * mTrans({-4.86f,0,-3.68f});
+    hold(m, {-1.02f,0,-.3f},{1.02f,.82f,.31f}, SF_WOOD, false);
+    const Finish oak = S(0x492c20,M_WOOD,.43f,.047f), brass = S(0xe2ba70,M_METAL,.38f,.094f,.51f);
+    m.st = oak;
+    m.roundBox({0,.46f,0},{1,.325f,.273f},.04f);
+    for (float s : {-1.f,1.f}) {
+      for (float d : {-1.f,1.f}) m.cyl({s*.89f,0,d*.195f},{s*.85f,.176f,d*.18f},.024f,.044f,8);
+      m.box({s*.48f,.46f,.283f},{.462f,.283f,.017f});
+      m.st = brass;
+      m.box({s*.077f,.46f,.321f},{.009f,.093f,.01f});
+      m.st = oak;
+    }
+    m.box({0,.805f,0},{1.026f,.029f,.31f});
+    m.roundBox({0,1.074f,0},{.389f,.24f,.151f},.046f);
+    m.st = S(0xdab988,M_CLOTH,.71f,.04f);
+    m.box({0,1.153f,.153f},{.323f,.108f,.009f});
+    m.st = oak;
+    for (int k = -6; k <= 6; ++k) m.box({k*.047f,1.153f,.169f},{.006f,.108f,.009f});
+    m.st = S(0x24190e,M_PLAIN,.46f);
+    m.box({0,.936f,.153f},{.22f,.065f,.012f});
+    m.st = S(0xffc063,M_GLOW,.36f,.36f);
+    m.box({0,.937f,.168f},{.193f,.039f,.004f});
+    m.st = S(0x371811,M_PLAIN,.39f);
+    for (int k = -15; k <= 15; ++k) m.box({k*.012f,.965f,.174f},{.0015f,k%5 ? .008f : .017f,.002f});
+    m.box({.037f,.937f,.175f},{.003f,.037f,.002f});
+    for (float x : {-.289f,.289f}) {
+      m.st = brass;
+      m.cyl({x,.947f,.154f},{x,.947f,.193f},.046f,.049f,12);
+      m.st = S(0x271c17,M_PLAIN,.36f);
+      m.cyl({x,.947f,.191f},{x,.947f,.2f},.037f,.037f,12);
+    }
+    for (int i = 0; i < 3; ++i) {
+      m.st = S(!i ? 0x223741 : i==1 ? 0x8c5724 : 0x632827,M_PLAIN,.48f,.051f);
+      m.box({.693f,.861f+i*.055f,0},{.167f-i*.01f,.027f,.121f});
+      m.st = S(0xeccfa6,M_PLAIN,.71f,.045f);
+      m.box({.693f,.861f+i*.055f,.121f},{.153f-i*.01f,.019f,.003f});
+    }
+  }
+
+  // A river in autumn, framed over the radio.
+  static void studyPrint(MB m) {
+    m.X = m.X * mTrans({-4.86f,2.041f,-3.962f});
+    m.st = S(0x462817,M_WOOD,.33f,.041f);
+    m.box({}, {1.016f,.58f,.041f});
+    m.st = S(0xc3934b,M_METAL,.31f,.066f);
+    m.box({0,0,.042f},{.979f,.543f,.006f});
+    m.st = S(0xf4dbb5,M_PLAIN,.74f,.036f);
+    m.box({0,0,.05f},{.968f,.531f,.004f});
+    auto paint = [&](unsigned c, float x, float y, float z, float w, float h) {
+      m.st = S(c,M_CLOTH,.94f,.066f);
+      flatWall(m,x-w,x+w,y-h,y+h,z);
+    };
+    paint(0xa79479,0,.196f,.056f,.86f,.245f);
+    paint(0x505957,0,-.241f,.056f,.86f,.2f);
+    Rng r(19);
+    for (int i = 0; i < 57; ++i) {
+      float x = (i-28)*.0295f, h = r.r(.053f,.147f)+x*x*.214f;
+      unsigned c = r.chance(.44f) ? 0x493e2d : r.chance(.5f) ? 0x6e5241 : 0x846248;
+      paint(c,x,h*.5f-.058f,.058f+(i%3)*.001f,.016f,h*.5f);
+      paint(c,x,-.06f-h*.29f,.058f+(i%3)*.001f,.016f,h*.29f);
+    }
+    for (int j = 0; j < 72; ++j)
+      paint(r.chance(.6f) ? 0x60767a : 0x867768,r.r(-.77f,.77f),r.r(-.426f,-.093f),.063f,r.r(.013f,.082f),.003f);
+    paint(0x332b2a,0,-.017f,.067f,.86f,.012f);
+    for (float x : {-.45f,.45f}) paint(0x332b2a,x,-.059f,.068f,.021f,.055f);
+    for (int i = 0; i <= 22; ++i) {
+      float x = .04f*(i-11), y = .17f*(1-x*x*5.15f);
+      paint(0x332b2a,x,y*.5f,.069f,.003f,y*.5f);
+      paint(0x332b2a,x,y,.07f,.021f,.012f);
+    }
+  }
+
+  void studyLamp(MB m) {
+    m.X = m.X * mTrans({-4.43f,0,-.85f});
+    hold(m,{-.37f,0,-.37f},{.37f,.65f,.37f},SF_WOOD,false);
+    m.st = S(0x46291d,M_WOOD,.31f,.03f);
+    m.cyl({0,.02f,0},{0,.088f,0},.285f,.21f,16);
+    m.cyl({0,.088f,0},{0,.6f,0},.1f,.057f,12);
+    m.cyl({0,.574f,0},{0,.651f,0},.38f,.408f,24);
+    const Finish gold = S(0xc59857,M_METAL,.32f,.055f,.68f);
+    m.st = gold;
+    m.cyl({-.115f,.651f,0},{-.115f,.682f,0},.133f,.106f,16);
+    m.cyl({-.115f,.68f,0},{-.115f,1.488f,0},.021f,.016f,9);
+    m.ball({-.115f,1.506f,0},{.021f,.026f,.021f},8,5);
+    m.st = S(0x2d5550,M_PLAIN,.22f,.044f);
+    m.ball({-.115f,.843f,0},{.102f,.186f,.102f},12,8);
+    m.st = S(0xffdfa0,M_PLAIN,.77f,.38f);
+    m.cyl({-.115f,1.119f,0},{-.115f,1.454f,0},.269f,.177f,24);
+    m.st = gold;
+    m.cyl({-.115f,1.108f,0},{-.115f,1.124f,0},.27f,.27f,24,false);
+    m.cyl({-.115f,1.45f,0},{-.115f,1.46f,0},.18f,.18f,24,false);
+    m.cyl({.191f,.651f,0},{.191f,.699f,0},.081f,.11f,16);
+    m.st = S(0x312a20,M_METAL,.35f);
+    m.cyl({.191f,.699f,0},{.191f,.702f,0},.087f,.087f,16);
+    lights.push_back({xform(m.X,{-.115f,1.089f,0}),{2.21f,1.32f,.64f},3.57f,{0,-1,0},0});
+    lights.push_back({xform(m.X,{-.115f,2.21f,0}),{1.76f,1.03f,.51f},4.14f,{0,1,0},0});
+  }
+
+  static void studyRug(MB m) {
+    m.X = m.X * mTrans({-4.15f,0,-.91f});
+    const unsigned red = 0x532d2d, blue = 0x30333c, wheat = 0x8e7154, russet = 0x673b34;
+    auto band = [&](float h, float r, unsigned c) {
+      m.st = S(c,M_CLOTH,.98f,.018f);
+      m.quad({-r,h,r},{r,h,r},{r,h,-r},{-r,h,-r});
+    };
+    band(.006f,2.25f,blue);
+    band(.007f,2.211f,wheat);
+    band(.008f,2.199f,red);
+    band(.009f,2.137f,blue);
+    band(.01f,1.931f,russet);
+    band(.011f,1.893f,wheat);
+    band(.012f,1.88f,blue);
+    band(.013f,1.835f,red);
+    auto bud = [&](float x, float z, float y, float w, float h, unsigned c) {
+      m.st = S(c,M_CLOTH,.99f,.019f);
+      m.quad({x-w,y,z},{x,y,z+h},{x+w,y,z},{x,y,z-h});
+    };
+    Rng r(18);
+    for (int i = -13; i <= 13; ++i)
+      for (float s : {-2.033f,2.033f})
+        for (int q : {0,1}) {
+          float x = q ? s : i*.151f, z = q ? i*.151f : s;
+          bud(x,z,.012f,.081f,.09f,i%2 ? russet : 0x5b5045);
+          bud(x,z,.013f,.041f,.041f,i%2 ? wheat : red);
+          bud(x,z,.014f,.021f,.021f,blue);
+        }
+    for (int j = -10; j <= 10; ++j)
+      for (int i = -9; i <= 9; ++i) {
+        float x = .18f*i + (j%2)*.09f, z = .169f*j;
+        unsigned c = r.chance(.56f) ? 0x3d3740 : 0x44292b;
+        bud(x,z,.015f,.093f,.117f,c);
+        bud(x,z,.016f,.069f,.09f,russet);
+        bud(x,z,.017f,.042f,.064f,(i+j)%2 ? blue : 0x564a43);
+        bud(x,z,.018f,.021f,.028f,r.chance(.6f) ? wheat : red);
+      }
+    for (int i = 0; i < 4; i++) {
+      float w = .83f-i*.185f;
+      bud(0,0,.019f+.002f*i,w,w*1.16f,i%2 ? russet : blue);
+      for (int j = 0; j < 32; j++) {
+        float a = j*PI/16, u = cosf(a), v = sinf(a), l = w/(fabsf(u)+fabsf(v));
+        bud(u*l,v*l*1.16f,.02f+.002f*i,.049f,.056f,i%2 ? blue : wheat);
+      }
+    }
+  }
+
+  void upperFloor(MB m) {
+    m.X = m.X * mTrans({0,RowHouse::floor,0});
+    const mat4 room = m.X;
+    const Finish oak = S(0x45291f,M_WOOD,.38f,.029f), wall = S(0x41574f,M_PLAIN,.72f,.044f);
+    const Finish cornice = S(0xe9d8b3,M_PLAIN,.61f,.05f);
+    auto panel = [&](float x, float z, float yaw, float w) {
+      m.X = room * mAt({x,0,z},yaw);
+      m.st = wall;
+      m.box({0,2,0},{w,1.21f,.028f});
+      m.st = oak;
+      m.box({0,.441f,.021f},{w,.44f,.028f});
+      m.box({0,.081f,.056f},{w,.08f,.022f});
+      m.box({0,.878f,.04f},{w,.027f,.049f});
+      int n = (int)ceilf(w*2.1f);
+      for (int i = 1; i < n; i++)
+        m.box({w*(2.f*i/n-1),.477f,.057f},{.033f,.38f,.017f});
+      m.st = cornice;
+      m.box({0,3.135f,0},{w,.076f,.083f});
+      m.box({0,3.17f,0},{w,.041f,.138f});
+      m.box({0,3.051f,0},{w,.013f,.065f});
+    };
+    panel(-8.076f,-1.09f,-PI/2,2.95f);
+    panel(-4.425f,-4.04f,0,3.655f);
+    panel(-5.115f,1.86f,PI,2.965f);
+    panel(-.77f,-3.26f,PI/2,.78f);
+    panel(-.77f,2.34f,PI/2,1.16f);
+    m.X = room;
+    m.st = oak;
+    m.box({-.785f,.294f,-.65f},{.042f,.294f,1.84f});
+    m.st = cornice;
+    for (float z : {-2.46f,1.16f}) m.box({-.79f,1.611f,z},{.056f,1.1f,.106f});
+    m.box({-.79f,2.765f,-.65f},{.056f,.08f,1.95f});
+    m.st = wall;
+    m.box({-.785f,3.025f,-.65f},{.027f,.181f,1.85f});
+    m.st = S(0xb68649,M_METAL,.31f,.056f,.53f);
+    m.cyl({-.96f,2.945f,-3.26f},{-.96f,2.945f,1.96f},.024f,.024f,9);
+    for (float s : {-1.f,1.f}) {
+      for (int j = 0; j < 12; ++j) {
+        float z = -.65f + s*(1.58f+j*.072f);
+        m.st = S(j%2 ? 0x543833 : 0x3e2d2a,M_CLOTH,.78f,.06f);
+        m.cyl({j%2 ? -.966f : -.916f,.049f,z},{-.956f,2.946f,z},.066f,.05f,8);
+      }
+    }
+    // Leave the east wall clear where the hall meets the head of the stair.
+    m.st = oak;
+    m.box({-2.139f,1.12f,1.924f},{.046f,1.12f,.122f});
+    m.box({-1.459f,2.285f,1.924f},{.717f,.055f,.122f});
+    m.st = wall;
+    m.box({-1.459f,2.775f,1.924f},{.717f,.432f,.074f});
+    hold(m,{-2.15f,2.24f,1.85f},{-.76f,3.2f,2},SF_WOOD);
+    studyLibrary(m);
+    studyPrint(m);
+    studyRadio(m);
+    studyRug(m);
+    for (int i : {0,1}) clubChair(m,i);
+    studyLamp(m);
+    for (float x : {-6.56f,-3.16f}) {
+      m.st = S(0xb38547,M_METAL,.35f,.054f,.44f);
+      m.box({x,1.88f,-3.997f},{.064f,.177f,.033f});
+      m.cyl({x,1.81f,-4},{x,1.81f,-3.764f},.017f,.017f,7);
+      m.cyl({x,1.81f,-3.764f},{x,2.051f,-3.764f},.024f,.039f,7);
+      m.st = S(0xffdfad,M_GLOW,.43f,.38f);
+      m.cyl({x,1.984f,-3.764f},{x,2.227f,-3.764f},.145f,.093f,14);
+      lights.push_back({xform(m.X,{x,2,-3.69f}),{1.85f,1.09f,.56f},2.94f,{0,-1,0},0});
+    }
+  }
