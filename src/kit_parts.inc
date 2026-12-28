@@ -299,6 +299,35 @@
         m.st = f, m.quad(at(-.42f, -.72f, .003f), at(.42f, -.72f, .003f), at(.42f, .72f, .003f), at(-.42f, .72f, .003f));
       }
       m.st = in, lozenge(m, x + r * .3f, y, r * .2f, r * .34f, z + .02f);
+    } else if (s == "charcoal") {
+      // The little orange and yellow flame to the right of Val's name.
+      auto fire = [&](float scale, float y0, float depth, Finish ink) {
+        const vec2 outline[] = {{0,-.97f},{.35f,-.86f},{.56f,-.57f},{.59f,.18f},
+                                {.36f,.02f},{.31f,.46f},{-.07f,.98f},{.02f,.48f},
+                                {-.17f,.13f},{-.42f,.4f},{-.57f,-.18f},{-.51f,-.62f},{-.29f,-.88f},{0,-.97f}};
+        auto at = [&](vec2 a) { return vec3{x + a.x * scale, y0 + a.y * scale, depth}; };
+        m.st = ink;
+        for (int i = 0; i < 13; ++i)
+          m.quad(at({0, -.4f}), at(outline[i]), at(outline[i + 1]), at({0, -.4f}));
+      };
+      fire(r, y, z, f);
+      fire(.559f * r, y - .314f * r, z + .008f, in);
+    } else if (s == "racquets" || s == "strung") {
+      const float n = s == "racquets" ? -.418f : 0.f, c = sqrtf(1 - n * n);
+      auto pt = [&](float a, float b) {
+        return vec3{x + r * (c * a + n * b), y + r * (c * b - n * a), z};
+      };
+      auto rim = [&](int i) { return pt(.401f * cosf(TAU * i / 24), .493f + .502f * sinf(TAU * i / 24)); };
+      m.st = f;
+      for (int i = 0; i < 24; ++i) strip(m, rim(i), rim(i + 1), {0, 0, 1}, r * .072f);
+      for (float d : {-.241f, .241f}) strip(m, pt(d, .095f), pt(0, -.336f), {0, 0, 1}, .061f * r);
+      strip(m, pt(0, -.29f), pt(0, -1.018f), {0, 0, 1}, r * .114f);
+      m.st = S(0x685e57, M_PLAIN, .7f);
+      for (int i = -3; i <= 3; ++i) {
+        const float t = i * .24f, a = sqrtf(1 - t * t);
+        strip(m, pt(.39f * t, .493f - .49f * a), pt(.39f * t, .493f + .49f * a), {0, 0, 1}, .016f * r);
+        strip(m, pt(-.39f * a, .493f + .49f * t), pt(.39f * a, .493f + .49f * t), {0, 0, 1}, .016f * r);
+      }
     } else if (s == "flame") {
       for (auto [q, e] : {std::pair<float, const Finish *>{1.f, &f}, {.5f, &in}}) {
         const float b = y - r + (1 - q) * r * .15f, o = q < 1 ? .004f : 0;
@@ -598,6 +627,18 @@
       };
       side({a, 0, d}, {b, 0, d}), side({a, 0, .1f}, {a, 0, d}), side({b, 0, d}, {b, 0, .1f});
       hold(m, {a, 0, d - .04f}, {b, 1.02f, d + .04f}, SF_METAL), hold(m, {a - .04f, 0, 0}, {a + .04f, 1.02f, d}, SF_METAL), hold(m, {b - .04f, 0, 0}, {b + .04f, 1.02f, d}, SF_METAL);
+      if (k.has("roadhouse")) {
+        const float mid = d * .5f;
+        for (float x = a + 1.46f; x < b - 1; x += 2.91f) {
+          m.st = S(0x27262a, M_METAL, .6f);
+          m.box({x, .745f, mid}, {.39f, .026f, .39f});
+          m.box({x, .36f, mid}, {.046f, .36f, .046f});
+          m.box({x, .025f, mid}, {.26f, .025f, .26f});
+          hold(m, {x - .39f, 0, mid - .39f}, {x + .39f, .77f, mid + .39f}, SF_METAL);
+          wChair(m, {x - .69f, 0, mid}, .13f);
+          wChair(m, {x + .69f, 0, mid}, PI - .2f);
+        }
+      }
       for (auto &p : partList(k.get("paras"))) {
         const float x = x0 + partNum(p, 0, .5f) * w, z = d * .52f, R = std::min(1.15f, d * .48f);
         m.st = S(0x6a5a48, M_WOOD, .7f);

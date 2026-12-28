@@ -2940,7 +2940,11 @@
         // A marker beside the cenotaph isn't a business sign for the nearest
         // address across the road. Keep the memorial grounds clear.
         if (std::any_of(gTown.thing.begin(), gTown.thing.end(), [&](const TownThing &s) {
-              return len(q.p - s.p) < 12 && gTown.looks[s.look].is("type", "cenotaph");
+              const float d = len(q.p - s.p);
+              if (d >= 12) return false;
+              const TownLook &k = gTown.looks[s.look];
+              // Leave the steps below the barber's own board clear too.
+              return k.is("type", "cenotaph") || (d < 5 && k.has("clippers"));
             })) continue;
         vec3 foot{q.p.x, gTown.lift(q.p.x, q.p.y) + CURB, q.p.y};
         if (gTown.file == "london-on" && len(q.p - Plaza::southBoard) < 2) {

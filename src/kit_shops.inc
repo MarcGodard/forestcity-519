@@ -514,7 +514,7 @@
   }
   // A business in a house has a board on the lawn.
   void shopLawn(const TownHouse &h) {
-    if (h.shop.empty() || farView) return;
+    if (h.shop.empty() || farView || gTown.looks[h.look].is("boards", "none")) return;
     townWalls(h, [&](MB &m, float w, int e, vec3 o, vec3 r) {
       const vec3 out = cross(r, vec3{0, 1, 0});
       int k = 0;
