@@ -182,7 +182,11 @@ struct TownSides {
   void cut(TownTile &t) const {
     const int a = (int)((t.x0 - x0) / T + .5f), b = (int)((t.z0 - z0) / T + .5f);
     if (a < 0 || b < 0 || a >= nx || b >= nz || in.empty() || in[(size_t)b * nx + a].empty()) return;
-    const std::vector<Quad> &Q = in[(size_t)b * nx + a];
+    cutQuads(t, in[(size_t)b * nx + a], true);
+  }
+  // A stair flight also needs a clean cut through the bank. Its caller supplies
+  // the walking slope in place of the triangles inside the quadrilateral.
+  static void cutQuads(TownTile &t, const std::vector<Quad> &Q, bool shoulder) {
     struct Pt {
       vec2 p;
       float up, dip = 0;
@@ -216,7 +220,9 @@ struct TownSides {
     };
     std::vector<Poly> todo, rest;
     for (auto &l : t.layer) {
-      if (l.k != TC_GRAVEL && l.k != TC_BANK && l.k != TC_GRASS && l.k != TC_YARD && l.k != TC_WOOD && l.k != TC_FARM && l.k != TC_PAVED && l.k != TC_SAND && l.k != TC_PITCH) continue;
+      if (!shoulder) {
+        if (l.k != TC_PATH && l.k != TC_GRASS && l.k != TC_BANK) continue;
+      } else if (l.k != TC_GRAVEL && l.k != TC_BANK && l.k != TC_GRASS && l.k != TC_YARD && l.k != TC_WOOD && l.k != TC_FARM && l.k != TC_PAVED && l.k != TC_SAND && l.k != TC_PITCH) continue;
       std::vector<uint32_t> keep;
       TownLayer more{l.k, {}, {}, {}, false};
       const float level = l.k == TC_GRAVEL ? 0 : 255;
@@ -240,9 +246,10 @@ struct TownSides {
               if (out.size() > 2 && size(out) > 2e-4f) off.push_back(out);
               now = in_;
             }
-            if (now.size() > 2 && size(now) > 2e-4f)
-              fan(hard[q.stone], now), rest.insert(rest.end(), off.begin(), off.end());
-            else
+            if (now.size() > 2 && size(now) > 2e-4f) {
+              if (shoulder) fan(hard[q.stone], now);
+              rest.insert(rest.end(), off.begin(), off.end());
+            } else
               rest.push_back(p);
           }
           todo.swap(rest);

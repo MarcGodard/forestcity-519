@@ -1527,7 +1527,7 @@
   // What is behind the window of a shop of a city pack, as interior() in renderer.h counts: by its letter and what it sells, for letters that many trades share by a word of its name.
   // Where that says nothing: a room with a counter. of: four kinds of the same.
   static float windowRoom(const Town::Shop *s, int of) {
-    enum { NEUTRAL, HOME, SHOES, FLOWERS, BOOKS, COUNTER, TABLES, GROCERY, CHEMIST, STORE, CLOTHES };
+    enum { NEUTRAL, HOME, SHOES, FLOWERS, BOOKS, COUNTER, TABLES, GROCERY, CHEMIST, STORE, CLOTHES, FLOWER_DOOR, LOBBY, DISPLAY };
     int room = NEUTRAL;
     if (s) {
       const TownLook *k = gTown.front(s->name);
@@ -1541,16 +1541,33 @@
         return false;
       };
       const char c = s->sells;
-      switch (s->trade | 32) {
+      const int trade = s->trade | 32;
+      // The first slot after the four sets of fourteen interiors is an artist's studio.
+      if (k && k->has("studio")) return 112 * 25.2f;
+      // Banks share a trade with other services. Clinics share one with pharmacies.
+      if ((k && k->has("lobby")) ||
+          (trade == 'o' && says({" BANK", "BANK OF ", "VERSABANK", "CREDIT UNION", "CREDIT CO.", " TRUST", "OFFICE", "FINANCIAL", "INSURANCE", "ACCOUNTANT", "REAL ESTATE"})) ||
+          (trade == 'o' && !strcmp(gTown.text(s->name), "BANK")) ||
+          (trade == 's' && says({"HEARING CLINIC"})))
+        room = LOBBY;
+      else if (k && k->has("books")) room = BOOKS;
+      else if (says({"LIQUIDATION"})) room = DISPLAY;
+      else switch (trade) {
         case 'd': room = c == 'f' ? COUNTER : -1; break;  // sandwiches; else a corner store or a gas station with its coolers
         case 'r': room = of & 1 ? TABLES : COUNTER; break;
         case 'p':
         case 'y': room = of == 1 ? TABLES : COUNTER; break;
-        case 'g': room = c == 'g' ? GROCERY : c == 'c' ? COUNTER : says({"FLOWER", "FLORIST", "BLOOM"}) ? FLOWERS : NEUTRAL; break;
+        case 'u': room = FLOWERS; break;
+        case 'g':  // older city packs put florists and gift shops under the same letter
+          room = c == 'g' ? GROCERY : c == 'c' ? COUNTER : (k && k->has("florist")) || says({"FLOWER", "FLORIST", "BLOOM", "FLORAL", "GREENHOUSE", "GARDEN CENTRE"}) ? FLOWERS : NEUTRAL;
+          break;
         case 'c': room = CLOTHES; break;
         case 'h': room = SHOES; break;
         case 'f': room = says({"MATTRESS", "FLOOR", "TILE", "CARPET", "BLIND", "BATH"}) ? NEUTRAL : HOME; break;
-        case 'x': room = c == 'p' && says({"PHARM", "DRUG", "APOTHEC"}) ? CHEMIST : NEUTRAL; break;
+        case 'x':
+          room = c == 'p' && says({"PHARM", "DRUG", "APOTHEC"}) ? CHEMIST :
+                 says({"CLINIC", "DENTIST", "DOCTOR", "MEDICAL", "OPTOMETRIST", "VETERINARY", "PHYSIO", "CHIROPRACT"}) ? LOBBY : NEUTRAL;
+          break;
         case 's':
         case 'v': room = says({"GIFT"}) ? HOME : says({"TOYS", "GAMES", "HOBB", "DOLLAR", "PET SUPPL", "PET FOOD"}) ? STORE : NEUTRAL; break;
         case 'i':
@@ -1559,6 +1576,13 @@
       }
     }
     return room < 0 ? -1.f : (56 + room + 14 * of) * 25.2f;
+  }
+  static float doorRoom(float u) {
+    // Reserve slot 11 for the door of room 3, with the same view but no display shelf.
+    if (u < 56 * 25.2f) return u;
+    const int room = (int)(u / 25.2f) % 14;
+    if (room == 13) return u - 4 * 25.2f;  // ordinary store behind the doors, no goods on the threshold
+    return room == 3 ? u + 8 * 25.2f : u;
   }
   void shopLite(MB &m, float x0, float w, float G, int k, unsigned trim, int seed) {
     const Fascia real = shopNow ? shopLook(*shopNow) : Fascia{}, &s = shopNow ? real : fascias()[k];
@@ -1582,7 +1606,9 @@
               r.r(2.7f, 12);  // the same trade comes in four kinds: a bar has bottles, a restaurant tables or a kitchen
     if (gTown.on) {
       const float q = windowRoom(of, (int)u0), in = fmodf(u, 25.2f);
-      u = (q >= 0 ? q : u - in) + std::min(in, std::max(.3f, 25 - w));  // a room is 25.2 wide, beyond it another trade begins
+      // Align the passage to the lifts with the middle of a narrow office front.
+      const float offset = q >= 0 && (int)lroundf(q / 25.2f) % 14 == 12 ? 9.9f - w * .5f : in;
+      u = (q >= 0 ? q : u - in) + clampf(offset, .3f, std::max(.3f, 25 - w));  // a room is 25.2 wide, beyond it another trade begins
     }
     if (gTown.on && (worn.own || worn.set)) return groundFloor(m, x0, w, G, shopNow ? wornLook(s, shopNow->trade < 'a') : s, !shopNow, trim, seed, u, s.trade == 'n' && strstr(s.name, "NAIL") ? 18 : neon[tr], worn, wornSide);
     if (farView) {
@@ -1627,6 +1653,7 @@
     auto pane = [&](float p, float q, float y0, float z) { m.quadUV({p, y0, z}, {q, y0, z}, {q, gt, z}, {p, gt, z}, {u + p - a, y0, u + q - a, gt}); };
     if (dx - a > .2f) pane(a, dx, bh, -.12f);
     if (b - dx - dw > .2f) pane(dx + dw, b, bh, -.12f);
+    u = doorRoom(u);
     pane(dx + .1f, dx + dw - .1f, .15f, -.75f);
     m.st = S(blank ? rgb(trim) * .6f : rgb(s.trim) * .8f, M_PLAIN, .5f);
     m.bbox({a, 0, -.2f}, {dx, bh, -.02f}, 16 | 4);

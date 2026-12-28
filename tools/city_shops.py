@@ -24,7 +24,7 @@ KINDS = {
     "jewels": ("j", "JEWELLERY", ["JEWELLERS", "GOLD & SILVER"]), "beauty": ("n", "BEAUTY", ["BEAUTY", "SKIN & NAILS"]), "hair": ("n", "HAIR", ["HAIR CO.", "CUTS"]),
     "optician": ("x", "EYEWEAR", ["EYEWEAR", "OPTICAL"]), "phones": ("e", "PHONES", ["WIRELESS", "MOBILE", "PHONE CO."]), "electronics": ("e", "ELECTRONICS", ["ELECTRONICS", "COMPUTERS"]),
     "games": ("v", "GAMES", ["GAMES", "HOBBIES"]), "books": ("o", "BOOKS", ["BOOKS", "PAPER CO."]), "sports": ("s", "SPORTS", ["SPORTING GOODS", "OUTDOORS"]), "vape": ("s", "VAPE SHOP", ["VAPOUR CO."]),
-    "cannabis": ("s", "CANNABIS", ["CANNABIS CO.", "LEAF"]), "pets": ("s", "PET SUPPLIES", ["PET SUPPLY", "PET FOODS"]), "vet": ("x", "VETERINARY", ["ANIMAL CLINIC"]), "flowers": ("g", "FLOWERS", ["FLOWERS", "FLORISTS"]),
+    "cannabis": ("s", "CANNABIS", ["CANNABIS CO.", "LEAF"]), "pets": ("s", "PET SUPPLIES", ["PET SUPPLY", "PET FOODS"]), "vet": ("x", "VETERINARY", ["ANIMAL CLINIC"]), "flowers": ("u", "FLOWERS", ["FLOWERS", "FLORISTS"]),
     "hardware": ("o", "HARDWARE", ["HARDWARE", "BUILDING SUPPLY"]), "paint": ("o", "PAINT", ["PAINT", "COLOUR CO."]), "furniture": ("f", "FURNITURE", ["FURNITURE", "HOME CO.", "MATTRESS CO."]),
     "auto": ("o", "AUTO REPAIR", ["AUTO", "TIRE & LUBE", "AUTO GLASS"]), "cars": ("o", "CARS", ["MOTORS", "AUTO SALES"]), "rental": ("o", "RENTALS", ["RENTALS", "CAR RENTAL"]), "storage": ("o", "STORAGE", ["STORAGE"]),
     "gifts": ("s", "GIFTS", ["GIFTS", "CARDS & GIFTS"]), "thrift": ("c", "THRIFT STORE", ["THRIFT", "SECOND HAND"]), "music": ("v", "MUSIC", ["MUSIC"]), "travel": ("o", "TRAVEL", ["TRAVEL"]),

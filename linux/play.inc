@@ -147,6 +147,7 @@
 //   skin=0    pose the moving meshes on the CPU for comparison
 //   fit  puts every top over everything for the legs and tells where it shows through; the line "wear legs build tall fem x z yaw step walk turn" shows the nine tops side by side
 //   through  how many people stand in each other (give a span)
+//   folk=radius  also show the appearance of pedestrians within that many metres of the camera
 //   weigh  corners, triangles and time that one person costs at every level of detail
 //   armed=n  n officers with a weapon in the hand stand in a row six metres ahead of him, their backs to him
 //   floor=v  whoever walks nearest is hit as by a car at v m/s, seen from the side
@@ -3644,6 +3645,10 @@ struct Take {
           if (woundOf >= 0 && i % 60 == 0) fprintf(stderr, "wounds t %.0f: %s, hp %.2f, lies on for %.0f s\n", t, life.npc[woundOf].on ? life.npc[woundOf].rag >= 0 ? "down" : "up" : "gone", life.npc[woundOf].hp, life.npc[woundOf].lie);
         } else if (c.what == "folk") {
           if (i % 60 == 0) {
+            if (c.n[0] > 0)
+              for (auto &o : life.folk())
+                if (o.on && len(o.p - player.camEye) < c.n[0])
+                  fprintf(stderr, "folk t %.0f id %d at %.2f %.2f distance %.1f hair %d hat %d top %d\n", t, o.id, o.p.x, o.p.z, len(o.p - player.camEye), o.look.hairT, o.look.hatT, o.look.topT);
             for (auto &o : police.a)
               if (o.on && !o.out) fprintf(stderr, "t %.0f officer %d job %d p %.1f %.1f sp %.1f sees %d d %.0f\n", t, o.id, o.job, o.p.x, o.p.z, o.sp, o.sees, len(o.p - hero.p));
             for (auto &o : life.folk())

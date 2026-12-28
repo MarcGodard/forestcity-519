@@ -280,7 +280,7 @@
       const bool small = k > 3;
       const float px = small ? 72 : k ? 44 : 56, rim = small ? 9 : 0;
       if (small) t.more = 1.3f * 72 / 44 - 1, t.pad = rim / px, t.w[0] = .17f;  // small letters look smaller than capitals
-      t.w['~' - 32] = small ? .62f : 1;
+      t.w['~' - 32] = small ? .62f : k ? 1 : letterW('S');  // the dollar sign takes the place of an S
       for (const char *c = small ? "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.'-&!+/" : "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.'-&"; *c; c++) {
         const char s[2] = {*c, 0};
         if (k) {
@@ -384,7 +384,7 @@
     return {(char)(trade | 32), name, "", c.bg, c.fg, c.trim, (int)(h >> 8) % 4, 5};
   }
   static Fascia shopLook(const Town::Shop &s) {
-    Fascia f = shopLook(gTown.text(s.name), s.trade);
+    Fascia f = shopLook(gTown.text(s.name), s.trade == 'u' ? 'g' : s.trade == 'U' ? 'G' : s.trade);
     if (const TownLook *k = gTown.front(s.name)) {  // as it is
       f.bg = k->ink("bg", f.bg);
       f.fg = k->ink("fg", f.fg);
