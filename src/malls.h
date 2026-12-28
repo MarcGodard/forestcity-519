@@ -108,23 +108,23 @@ struct Mall {
     vec2 grill, dock, turn, corridor;
   } staff{};
   Week hours{"600-1020;600-1260;600-1260;600-1260;600-1260;600-1260;600-1200;"};
-  bool open(int which = SHOP) const {
-    int date = gEnv.day, now = int(gEnv.hour * 60);
-    int before = which == HALL ? 120 : 0;
+  bool open(int which = SHOP, int later = 0) const {  // later: minutes from now
+    int date = gEnv.day, now = int(gEnv.hour * 60) + later;
+    int before = which == HALL ? 120 : 0, after = which == HALL ? 45 : 0;  // halls outlast shops, or a customer at the till turns intruder on the minute
     if (seed == 62131) {
       int y, m, d;
       Env::dateOf(date, y, m, d);
       int day = Env::weekday(date);
       if ((m == 5 && day == 1 && d >= 18 && d <= 24) || (m == 8 && day == 1 && d <= 7))
-        return now >= 600 - before && now < 1020;
-      if (m == 12 && d == 26) return now >= 480 - before && now < 1260;
+        return now >= 600 - before && now < 1020 + after;
+      if (m == 12 && d == 26) return now >= 480 - before && now < 1260 + after;
       if (Week::holiday(date) || (day == 0 && (m == 3 || m == 4) && Week::holiday(date - 2))) return false;
       if (which == NORTH) return now >= 420 && now < (day ? 1320 : 1260);
       if (y == 2026 && ((m == 11 && d >= 27) || (m == 12 && d <= 24)))
-        return now >= (m == 11 && d == 27 ? 480 : day ? 570 : 600) - before && now < (d == 24 ? 1020 : day ? 1260 : 1140);
+        return now >= (m == 11 && d == 27 ? 480 : day ? 570 : 600) - before && now < (d == 24 ? 1020 : day ? 1260 : 1140) + after;
     }
     for (auto &s : hours.on(date))
-      if (now >= s[0] - before && now < s[1]) return true;
+      if (now >= s[0] - before && now < s[1] + after) return true;
     return false;
   }
   static const Mall &white();

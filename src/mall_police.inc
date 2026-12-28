@@ -34,6 +34,8 @@ void Police::mallWatch() {
   bool warned = guardTime > 0;
   if (!damaged && !danger && guardCheck > gTime) return;
   guardCheck = gTime + .2f;
+  static int told = -1;
+  if (told != gEnv.day && gEnv.hour > 12 && !floor->mall->open() && floor->mall->open(Mall::HALL)) told = gEnv.day, gDash.hint("The shops are closed. The doors stay open a little longer.", 6);
   bool intruder = !life.staffPass && !floor->mall->open(Mall::HALL);
   if (intruder && len(hero.p - floor->mall->world(floor->mall->staff.dock)) < 5) intruder = false;
   if (intruder && floor->mall->seed == 62131 && floor->mall->open(Mall::NORTH)) {

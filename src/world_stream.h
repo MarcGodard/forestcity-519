@@ -778,7 +778,7 @@ struct World {
     }
     return true;
   }
-  void shutters(Tile &t) {
+  void shutters(Tile &t, vec3 who) {
     const int now = gEnv.day * 1440 + int(gEnv.hour * 60);
     if (t.minute == now) return;
     t.minute = now;
@@ -794,6 +794,7 @@ struct World {
       }
       Solid &s = sol[q.sol0];
       if (lifted[q.tag] == (s.yb < -500)) continue;
+      if (!lifted[q.tag] && len(q.p - who) < 30) continue;  // comes down once he has left: food stalls have no other way out
       float by = lifted[q.tag] ? -1024.f : 1024.f;
       s.y0 += by, s.ya += by, s.yb += by;
     }
@@ -834,7 +835,7 @@ struct World {
       if (q.kind == PR_GRILLE) t.grilles.push_back(t.prop0 + i);
       else label(q);
     }
-    if (!t.grilles.empty()) shutters(t);
+    if (!t.grilles.empty()) shutters(t, {1e6f, 0, 0});
     if (const auto b = ads.boardIn.find({t.a, t.b}); t.kind == TK_TOWN && b != ads.boardIn.end())
       for (int i : b->second) {  // one that found no room is not to be seen from afar either
         ads.board[i].gone = true;
@@ -1419,7 +1420,7 @@ struct World {
         int s = t->state;
         if (s == Tile::QUEUED) busy++;
         if (s == Tile::LIVE) {
-          if (!t->grilles.empty()) shutters(*t);
+          if (!t->grilles.empty()) shutters(*t, p);
           const bool out = t->d > DROP_R && !hold;
           if (out != t->going) {
             t->going = out;

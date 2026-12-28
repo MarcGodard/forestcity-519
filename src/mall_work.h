@@ -51,6 +51,7 @@ struct MallWork {
     }
     if (which < 0) return;
     if (auto why = work.unavailable(); !why.empty()) return gDash.own(why);
+    if (day && !m.open(Mall::SHOP, 60)) return gDash.own("Closing soon. Come back tomorrow for a shift.");
     const char *what[] = {"run the grill", "check invoices and bring in a delivery", "work security and find a lost bag", "clear the food court"};
     gDash.own(fmt("E to %s for $%ld  (%s)", what[which], wage(which), m.name));
     if (!gKeys.act) return;
