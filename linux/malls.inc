@@ -52,7 +52,7 @@ static void mallFloor(const Mall *m) {
   int shops = 0, missed = 0;
   for (auto &b : m->bays) {
     char t = b.store.trade | 32;
-    if (t == 'v') continue;
+    if (t == 'v' || b.store.display) continue;
     vec3 a = m->world(b.a), f = m->world(b.b) - a, n = cross(norm(f), {0, 1, 0});
     vec3 c = a + f * .5f;
     float approach = walk(c + n, .79f);
@@ -94,9 +94,12 @@ static void mallPeople() {
     if (n.mode != Life::M_FLEE) continue;
     go++;
     moving += n.sp > .7f;
-    if (path && path->hops[path->cell(n.p)] >= 0) {
+    auto floor = ::W.mallAt(n.p);
+    if (!floor) continue;
+    auto &field = floor->routes(!floor->mall->open(Mall::HALL));
+    if (field[floor->cell(n.p)] >= 0) {
       reach++;
-      left += path->hops[path->cell(n.p)] * MallPaths::step;
+      left += field[floor->cell(n.p)] * MallPaths::step;
     }
   }
   fprintf(stderr, "mall play %.2f cash %ld hp %.2f outfit %d hair %d job %d pass %d stage %d mask %d panel %s shifts %d task %s tip %s\n", gTime,
@@ -111,10 +114,24 @@ static void mallPeople() {
   for (auto &n : police.a)
     if (n.on && n.mall) {
       law++;
+      const auto &route = police.mallRoute[&n - police.a];
+      vec3 next = route.empty() ? n.p : route.back();
+      fprintf(stderr, "mall officer %.2f from %.1f %.1f at %.1f %.1f %.1f speed %.1f steps %zu toward %.1f %.1f %.1f sees %d waves %d\n",
+              gTime, n.home.x, n.home.z, n.p.x, n.p.y, n.p.z, n.sp, route.size(), next.x, next.y, next.z, n.sees, police.approaches);
       doors += len(n.p - n.home) < 6;
       closest = std::min(closest, len(hero.p - n.p));
       held = std::max(held, n.hold);
     }
+  if (path) {
+    const auto &field = path->routes(!path->mall->open(Mall::HALL));
+    int k = path->aisle(hero.p, field);
+    while (k && field[k] > 0) k = MallPaths::next(k, field);
+    if (k) {
+      vec3 to = path->point(k);
+      fprintf(stderr, "mall exit %.2f at %.1f %.1f %.1f, hall %d, %zu grille panels held\n", gTime, to.x, to.y, to.z,
+              path->mall->open(Mall::HALL), ::W.heldGrilles.size());
+    }
+  }
   int dist = path ? path->routes(!path->mall->open(Mall::HALL))[path->cell(hero.p)] : -1;
   fprintf(stderr, "mall law %.2f heat %.2f unseen %.2f, guard %.1f m, %d officers %d at doors nearest %.1f m, %d broken %d panes, way out %.1f m, grip %.2f busted %d\n",
           gTime, hero.heat, police.unseen, watch, law, doors, closest, broken, panes, dist * MallPaths::step, held, hero.busted);

@@ -3158,12 +3158,14 @@ vec3 Police::course(Actor &n, vec3 d, float L) {
   return -d;
 }
 void Police::go(Actor &n, vec3 to, float sp, float dt, bool face) {
+  if (n.mall) W.passGrille(n.p, true);
   vec3 e = flat(to - n.p), w{0, 0, 0};
   float l = len(e);
   if (l > .12f && sp > 0 && n.stun <= 0) {
     if ((n.probe -= dt) <= 0) {
       n.probe = .12f;
-      n.dir = course(n, e / l, std::min(l, 3.2f));
+      // A horizontal probe sees the ascending flight as a wall.
+      n.dir = n.mall && to.y > n.p.y + .3f && l < 13 ? e / l : course(n, e / l, std::min(l, 3.2f));
     }
     w = n.dir * std::min(sp, l * 4);
   }
@@ -3844,7 +3846,11 @@ void Police::watch(float dt) {
   gDash.searchR = R;
   gDash.searchT = evade;
   if (gDash.search) {
-    evade += dt / (9 + 2.f * st) * (len(flat(hero.p - last)) > R ? 1.4f : .8f) * (odd ? 1.8f : 1.f);
+    // Allow time to reach a stationary suspect from the far end of a gallery.
+    float distance = len(flat(hero.p - last));
+    float search = 9 + 2.f * st;
+    if (responding && distance < 6 && W.mallAt(last)) search += std::min(18.f, mallWalkTime);
+    evade += dt / search * (distance > R ? 1.4f : .8f) * (odd ? 1.8f : 1.f);
     if (evade >= 1) {
       if (talkT <= 0) gDash.talk("DISPATCH", "We lost him. All units, resume patrol.");
       talkT = 6;

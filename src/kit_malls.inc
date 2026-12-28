@@ -442,6 +442,30 @@
       m.box({x, 1.5f, 0}, {.09f, 1.5f, .123f}, 12);
       hold(m, {x - .09f, 0, -.12f}, {x + .09f, 3, .12f}, SF_METAL);
     }
+    if (q.store.display) {
+      // Glaze the entire frontage, with a pair of handles on the centre lights.
+      int lights = std::max(2, int((w - .36f) / 1.42f));
+      float jamb = (w - 1.42f * lights) / 2;
+      for (float x : {0.f, w - jamb}) {
+        m.st = insideMall(f.bg);
+        m.bbox({x, 0, -.1f}, {x + jamb, 3, .1f});
+        hold(m, {x, 0, -.1f}, {x + jamb, 3, .1f}, SF_METAL);
+      }
+      for (int i = 0; i < lights; i++) prop(PR_DISPLAY, xform(m.X, {jamb + .71f + 1.42f * i, 0, 0}), yaw);
+      m.st = insideMall(0x636565);
+      float seam = jamb + 1.42f * (lights / 2);
+      for (float x : {seam - .12f, seam + .12f}) m.box({x, 1.16f, .052f}, {.022f, .34f, .036f});
+      if (k == 'o') {
+        m.st = insideMall(0x67848a);
+        m.box({c, 1.29f, -.08f}, {c - .05f, .213f, .012f});
+        shopName(m, f.name, 0, c, 1.3f, -.06f, std::min(4.5f, w * .75f), .21f, 0xf5ffff);
+        for (float x = 1.51f; x < w - 1.2f; x += 3.75f) prop(PR_LOUNGE, xform(m.X, {x, 0, -1.56f}), yaw);
+      } else {
+        mallWindow(m, f, k, w, lights);
+        for (float x = 1.4f; x < w - 1.2f; x += 2.21f) prop(mallGoods(k, int(x)), xform(m.X, {x, 0, -1.59f}), yaw);
+      }
+      return;
+    }
     if (food) {
       mallGrille(m, c, w - .28f, Mall::SHOP);
       float a = w > 4.6f ? 1.35f : p.seed == 15344 ? 1.27f : 1.08f;
@@ -563,11 +587,13 @@
     }
   }
 #include "kit_mason_outside.inc"
+#include "kit_west.inc"
 
   void mallDoor(MB m, float w, const Mall::Door &d, bool fine, bool low, int porch) {
     float a = w * .5f, top = d.freight ? 4.5f : low ? 6.53f : 8.85f, h = d.freight ? 3.7f : 2.76f;
     const Finish steel = S(0x33363c, M_METAL, .35f, 0, .83f), cap = S(0xdededa, M_METAL, .44f);
-    if (porch) masonPorch(m, a, porch, fine);
+    if (porch < 0) westPorch(m, a, fine);
+    else if (porch) masonPorch(m, a, porch, fine);
     else if (d.hours == Mall::HALL || d.hours == Mall::NORTH) {
       m.st = steel;
       for (float s : {-1.f, 1.f}) m.box({s * (a + .26f), top * .5f, .18f}, {.29f, top * .5f, .51f});
@@ -804,7 +830,7 @@
       float top = p.roof + (p.above ? 0 : .32f);
       auto wall = [&](float a, float b, float foot) {
         if (b - a < .01f) return;
-        m.st = p.seed == 15344 ? masonBrick(i) : S(0xafa99c, M_STONE, .85f, 0, .53f);
+        m.st = p.seed == 15344 ? masonBrick(i) : p.seed == 37655 ? westBrick(i, p.rise > 0) : S(0xafa99c, M_STONE, .85f, 0, .53f);
         m.bbox({a, foot, -.28f}, {b, top, 0}, 20);
         if (p.seed == 62131 && foot < .1f) whiteOutside(m, i, a, b, fine);
         if (!fine) return;
@@ -814,6 +840,7 @@
         m.st = S(0x807b72, M_STONE, .86f);
         if (foot < .1f && (!p.rise || (i >= 3 && i <= 12) || i >= 93)) m.bbox({a, 0, -.05f}, {b, .87f, .058f}, 20);
       };
+      if (p.seed == 37655 && p.above) westOutside(m, i, w, fine);
       if (p.seed == 15344 && p.above) masonOutside(m, i, w, fine);
       auto centre = [&](int j) { return dot(p.at(p.doors[j].at) - o, u); };
       std::sort(doors[i].begin(), doors[i].end(), [&](int j, int k) { return centre(j) < centre(k); });
@@ -831,7 +858,7 @@
         frame.X = m.X * mTrans({x, 0, 0});
         if (fine) malls.back().gates.push_back({xform(frame.X, {0, p.base + CURB + .055f, 0}), xdir(frame.X, {0, 0, 1}), d.freight, d.hours});
         if (p.rise && fine) hold(frame, {-half - 1, -.95f, -.16f}, {half + 1, .01f, 5.5f}, SF_CONCRETE, false);
-        mallDoor(frame, 2 * half, d, fine, p.above != nullptr, p.seed == 15344 && !d.freight && d.hours == Mall::HALL ? (p.above ? j + 3 : j + 1) : 0);
+        mallDoor(frame, 2 * half, d, fine, p.above != nullptr, p.seed == 37655 ? -1 : p.seed == 15344 && !d.freight && d.hours == Mall::HALL ? (p.above ? j + 3 : j + 1) : 0);
       }
       wall(left, w, 0);
       m.st = S(0x504e49, M_METAL, .4f);
@@ -842,6 +869,7 @@
     size_t signs = mesh.v.size();
     for (auto &q : p.bays) mallBay(p, q);
     if (p.seed == 15344) masonHall(p);
+    if (p.seed == 37655) westHall(p);
     if (p.seed == 62131) {
       mallHall(p);
       whiteAnchors(p);

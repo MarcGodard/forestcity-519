@@ -781,6 +781,51 @@ struct World {
     }
     return true;
   }
+  // A grille can be pushed open from inside even if the tile loaded at night.
+  std::vector<std::pair<int, float>> heldGrilles;
+  void setGrille(int i, bool lift) {
+    Solid &s = sol[props[i].sol0];
+    if (lift == (s.yb < -500)) return;
+    float by = lift ? -1024.f : 1024.f;
+    s.y0 += by, s.ya += by, s.yb += by;
+  }
+  void passGrille(vec3 who, bool key = false) {
+    near(who.x, who.z, 3, [&](int, const Solid &s) {
+      if (s.prop < 0) return false;
+      const Prop &q = props[s.prop];
+      if (q.kind != PR_GRILLE) return false;
+      vec3 d = who - q.p;
+      if (fabsf(d.y) > 2 || dot(d, d) > 9) return false;
+      vec3 u = yawDir(q.yaw);
+      float side = dot(d, vec3{-u.z, 0, u.x});
+      if (!key && (q.tag == Mall::CINEMA_LINK || q.tag == Mall::GAMES_LINK)) return false;
+      if (!key && side > (s.yb < -500 ? .82f : 0.f)) return false;
+      for (auto &hold : heldGrilles)
+        if (hold.first == s.prop) {
+          hold.second = gTime + .65f;
+          return false;
+        }
+      if (s.yb > -500) {
+        heldGrilles.emplace_back(s.prop, gTime + .65f);
+        setGrille(s.prop, true);
+      }
+      return false;
+    });
+  }
+  void releaseGrilles() {
+    for (size_t j = 0; j < heldGrilles.size();) {
+      auto [i, until] = heldGrilles[j];
+      if (until > gTime && until < gTime + 1) {
+        j++;
+        continue;
+      }
+      const Prop &q = props[i];
+      auto m = Mall::nearby({q.p.x, q.p.z});
+      if (m) setGrille(i, m->open(q.tag));
+      heldGrilles[j] = heldGrilles.back();
+      heldGrilles.pop_back();
+    }
+  }
   void shutters(Tile &t, vec3 who) {
     const int now = gEnv.day * 1440 + int(gEnv.hour * 60);
     if (t.minute == now) return;
@@ -795,17 +840,14 @@ struct World {
         last = p;
         for (int k = 0; k < Mall::HOURS; k++) lifted[k] = p->open(k);
       }
-      Solid &s = sol[q.sol0];
-      if (lifted[q.tag] == (s.yb < -500)) continue;
       if (!lifted[q.tag]) {
-        if (len(q.p - who) < (q.tag == Mall::GAMES_LINK || q.tag == Mall::CINEMA_LINK ? 2.f : 30.f)) continue;
-        if (q.tag == Mall::CINEMA_DOOR && p->cinemaRoom(who)) continue;
-        if (q.tag == Mall::GAMES_DOOR && p->gamesRoom(who)) continue;
+        if (sol[q.sol0].yb > -500) continue;
+        if (len(q.p - who) < 1.2f) continue;
         const Mall *floor = p->above && q.p.y > p->base + p->roof - 1 ? p->above : p;
         if (q.tag == Mall::SHOP && floor->clearing(q.p, q.yaw, who)) continue;
+        if (std::any_of(heldGrilles.begin(), heldGrilles.end(), [&](auto h) { return h.first == i; })) continue;
       }
-      float by = lifted[q.tag] ? -1024.f : 1024.f;
-      s.y0 += by, s.ya += by, s.yb += by;
+      setGrille(i, lifted[q.tag]);
     }
   }
   void commit(Tile &t) {
@@ -902,6 +944,10 @@ struct World {
     LAP("World::drop");
     for (auto &a : t.paths) arcades.erase(std::remove(arcades.begin(), arcades.end(), &a), arcades.end());
     t.paths.clear();
+    if (!t.grilles.empty())
+      heldGrilles.erase(std::remove_if(heldGrilles.begin(), heldGrilles.end(), [&](auto h) {
+        return h.first >= t.prop0 && h.first < t.prop0 + t.nprop;
+      }), heldGrilles.end());
     for (int i = t.prop0; i < t.prop0 + t.nprop; i++)
       if (const Prop &q = props[i]; q.broken && q.tag && gTown.on && Kit::isBoard(q.kind)) ads.board[q.tag - 1].down = true;
     for (int i = t.sol0; i < t.sol0 + t.nsol; i++) {
@@ -1470,7 +1516,11 @@ struct World {
       }
       for (auto &t : tile)
         if (t->state != Tile::LIVE && t->kind != TK_WATER && t->kind != TK_LAND) gap |= block ? t->d < NEAR_R : t->d < 1;
-      if (!gap) return;
+      if (!gap) {
+        if (!arcades.empty() && Mall::nearby({p.x, p.z})) passGrille(p);
+        if (!heldGrilles.empty()) releaseGrilles();
+        return;
+      }
       LAP("World::stream (WAITING for the tile under him)");
       std::this_thread::sleep_for(std::chrono::milliseconds(1));  // the ground under the player must exist before the next step
     }
