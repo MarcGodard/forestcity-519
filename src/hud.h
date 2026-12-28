@@ -1495,16 +1495,18 @@ struct Hud {
       heard = station;
     }
     if (hero.riding()) book[L_CAR].done = true;
+    bool indoors = ::W.mallAt(s.pos) || ::W.onMallRoof(s.pos);
+    if (indoors && (lesson == L_CAR || lesson == L_HURT)) lesson = -1;
     if (hero.aim > .6f && gun()) book[L_GUN].done = true;
     if (foot && (player.act == Player::A_CLIMB || player.act == Player::A_FENCE || player.act == Player::A_VAULT)) book[L_WALL].done = true;
     if (k.manual) book[L_MANUAL].done = true;
     if (foot && book[L_SWIM].told) book[L_SWIM].done = true;
     const bool on[L_N] = {s.mode == PM_SWIM && modeT > 2.5f,
-                          hero.hp < .45f && !hero.riding() && !hero.heat,
+                          hero.hp < .45f && !hero.riding() && !hero.heat && !indoors,
                           hero.stars() > 0 && s.mode == PM_CAR && wantT > 14,
                           foot && gun(),
                           wallT > .5f,
-                          foot && modeT > 7 && player.nearVeh < 0,
+                          foot && modeT > 7 && player.nearVeh < 0 && !indoors && !hero.heat,
                           !heard.empty() && modeT > 7,
                           s.mode == PM_BIKE && modeT > 16,
                           s.mode == PM_BOARD && hint > 3 && modeT > 9,
@@ -1589,7 +1591,7 @@ struct Hud {
   std::string rideName, hereSeen;  // hereSet: what one can do right here
   float hereA = 0;
   bool stealing = false;
-  void live(const Skater &k, const Snap &s, const View &v, float dt) {
+  void live(const Skater &k, const Snap &s, const View &v, float dt, bool panel) {
     t += dt;
     playT += dt;
     vec3 f = norm(v.at - v.eye);
@@ -1684,10 +1686,17 @@ struct Hud {
     stripA = damp(stripA, strips ? 1.f : 0.f, 6, dt);
     const float side = 28 + 168 + 14, dialSide = dialA > .5f ? side + (s.mode == PM_CAR ? 58 : 0) : 28;
     float x0 = side, x1 = ink.W - dialSide - phoneRoom;
-    if (stripA > .02f) {
+    if (stripA > .02f && !panel) {
       Ink::Dim d(ink, stripA);
       std::vector<KeyRow> row = keySheet(g).brief;
-      if (g == GU_FOOT) deckless(row);
+      if (g == GU_FOOT) {
+        deckless(row);
+        if (::W.mallAt(s.pos)) {
+          for (auto &key : row)
+            if (!strcmp(key.k, "F")) key = {"E", "Shop, work"};
+        } else if (::W.onMallRoof(s.pos))
+          row.erase(std::remove_if(row.begin(), row.end(), [](const KeyRow &q) { return !strcmp(q.k, "F"); }), row.end());
+      }
       if (s.mode == PM_RIDE && gRail.on == 1) row = {{"E", "Sleep until there"}, {"F", "Get off"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE && gRail.on == 9) row = {{"E", "Let me out"}, {"MOUSE", "Look around"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE && gRail.on) row = {{"W S", "Up, down, walk"}, {"SPACE", "Jump"}, {"X", "Get down"}, {"F", "Off"}, {"C", "Camera"}, {"M", "Map"}};
@@ -1712,6 +1721,7 @@ struct Hud {
     }
     {
       Ink::Dim calm(ink, 1 - helpA);
+      if (panel) yb = H - 405;
       yb -= talk(yb, dt);
       int nv = missions.pull >= 0 && missions.reach(missions.pull) ? missions.pull : player.nearVeh;
       bool ride = nv >= 0 && nv < VEH_MAX && cars.v[nv].on && (s.mode == PM_FOOT || s.mode == PM_BOARD || s.mode == PM_SWIM) && !over;

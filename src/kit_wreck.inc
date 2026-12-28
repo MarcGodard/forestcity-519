@@ -207,7 +207,17 @@
     const Wreck w = gWrecks.of(id);
     const Mark m = mark();
     const size_t beds = bed.size(), ways = homeWay.size();
-    townBuilding(h, fine);
+    if (const Mall *mall = Mall::building(h)) {
+      if (h.p.size() < 60) return;  // the anchor roofs are part of this building
+      size_t floors = malls.size();
+      for (auto level = mall; level; level = level->above) {
+        if (fine) malls.push_back({level, id, {}});
+        townMall(h, *level, fine);
+      }
+      if (fine && w.down) malls.resize(floors), props.resize(m.p);
+      // townTile adds the height of the lot. Keep racks on their own slab.
+      for (size_t j = m.p; j < props.size(); j++) props[j].p.y += h.base - gTown.lift(props[j].p);
+    } else townBuilding(h, fine);
     if (w.down) {
       bed.resize(beds), homeWay.erase(homeWay.begin() + ways, homeWay.end());  // nothing is planted along rubble, and no path leads to it
       vec3 col{.55f, .45f, .40f};

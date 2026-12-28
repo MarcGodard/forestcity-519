@@ -487,12 +487,17 @@ struct VehS {
   int8_t driver = -1;
 };
 struct DebS {
+  // Leave the numbers of car parts intact in recorded play.
+  static constexpr int EXTRA = 9000;
+  static int fixture(int kind) { return kind < 100 ? kind : EXTRA + kind - 100; }
+  int prop() const { return mesh < 100 ? mesh : mesh >= EXTRA && mesh < World::OWN0 ? mesh - EXTRA + 100 : -1; }
+  static_assert(100 + VK_N * VP_N <= EXTRA && EXTRA + PR_COUNT - 100 <= World::OWN0, "pieces have separate numbers");
   vec3 p;
   quat q;
   int16_t mesh = -1, dent = -1;
   vec3 col;
   int16_t kit = 0;
-};  // a flying piece: mesh >= 0 is a PropKind, 100 + kind * VP_N + part is a car part. p, q place the mesh as it is modelled: a prop by its foot, a car part in
+};  // a flying piece: fixture(kind) is a PropKind, 100 + kind * VP_N + part is a car part. p, q place the mesh as it is modelled: a prop by its foot, a car part in
     // the body frame of its car. dent: the shape a car part was torn off in, for inst()
 static const int DEB_N = 40;
 

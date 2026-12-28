@@ -56,8 +56,10 @@ struct Pads {
   // One picture's worth. want: the game's keys the pad holds down. here: the window is in front. Returns true when the player has touched it.
   bool step(Input &in, bool *want, float dt, const Where &w, bool here, bool *lost, const PlatPad *script = nullptr) {
     PlatPad all[4];
-    const int n = script ? 1 : platPads(all, 4);
-    if (script) all[0] = *script;
+    if (script) return all[0] = *script, readPads(in, want, dt, w, here, lost, all, 1);
+    return readPads(in, want, dt, w, here, lost, all, platPads(all, 4));
+  }
+  bool readPads(Input &in, bool *want, float dt, const Where &w, bool here, bool *lost, PlatPad *all, int n) {
     saidT = std::max(0.f, saidT - dt), mouseD = std::max(0.f, mouseD - 60 * dt);
     in.still();
     at = w;

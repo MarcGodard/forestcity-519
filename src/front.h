@@ -1595,7 +1595,7 @@ struct Front {
           const vec2 m{ink.W * .5f, ink.H * .5f}, a{cosf(i * TAU / 48), sinf(i * TAU / 48)}, b{cosf((i + 1.02f) * TAU / 48), sinf((i + 1.02f) * TAU / 48)};
           ink.poly({m + a * (ink.H * .47f), m + a * ink.W, m + b * ink.W, m + b * (ink.H * .47f)}, Ink::C(0x050506));
         }
-      hud.live(sk8, s, v, dt);
+      hud.live(sk8, s, v, dt, mallWork.panel != nullptr);
       estate.draw(hud.help);
       casino.draw(hud.help);
       handset.draw();

@@ -95,6 +95,9 @@
 //   smooth  as pace, on a screen of 120 beats: the sharpness follows the card as in the window
 //   scale=k  draws pictures with that share of the points in either direction
 //   free  no story job (the first one keeps the police away); free=1 no chase of the police after others either
+//   mallpeople  count the crowd and log the shift. mallbag  go to the lost bag. mallalarm  startle them
+//   mallrun=sprint,x,z,x,z,...  follow points on the plan, on foot (give a span)
+//   malls  routes from the food court to every store and exit on this floor
 //   bank=h  at the foot of the nearest raised road that is h m up, facing it
 //   mark=x,z,r  a job marker there, as long as the word lasts (give a span)
 //   online=n  signs in with $GRIDLOCK_TOKEN and goes into world n; plays in real time    say=n, type  says something    net  who is about, twice a second (give a span)
@@ -123,6 +126,7 @@
 //   stand=x,z,up  the picture is taken from that place, so high over the ground, and follows him (give a span)
 //   from=ahead,right,up,height  the picture is taken from there, looking at him (give a span, height optional)
 //   stick=right,forward, wheel=turn,seconds  a stick or a steering wheel instead of the keys, -1 to 1; seconds: from side to side in that time. pedals=gas,brake,clutch,handbrake  with either (give spans)
+//   padtest  with a span, feeds btn, pull and pad straight to the button mapping, without a kernel device
 //   plug=1  plugs in a virtual pad, through the kernel where /dev/uinput lets us; 2 one of Sony's, 3 one of Nintendo's, 4 a scripted pad without a device, 0 pulls it out. pad=lx,ly,rx,ry  its sticks, pull=left,right  its triggers, btn=a+rb  its buttons: a b x y lb rb view menu l3 r3 up down left right (give spans)
 //   hints  what the pad is taken to be doing and the line of advice on the screen (give a span)
 //   beam=x,z,k  as a click on the map there after Shift+T, see beam.h; k 1: on the gas station nearest to it, with a fifth of a tank    tap  a click of the mouse where it is on the map    beamno  every reason why not, by turns
@@ -283,7 +287,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "walknet" && c.what != "watchman" && c.what != "heeds" && c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "gas" && c.what != "signs" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes" && c.what != "swims")
+      } else if (c.what != "padtest" && c.what != "mallbag" && c.what != "mallpeople" && c.what != "mallalarm" && c.what != "malls" && c.what != "walknet" && c.what != "watchman" && c.what != "heeds" && c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "gas" && c.what != "signs" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes" && c.what != "swims")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -481,6 +485,7 @@ struct Take {
 #include "stroll.inc"
 #include "burgle.inc"
 #include "stamps.inc"
+#include "malls.inc"
   static void nudge(int id, float v) {
     cars.v[id].v = cars.v[id].fwd() * v;
     if (Bike &b = gBikes[id]; cars.v[id].s().cls != VC_CAR && b.gen == cars.v[id].gen) b.s = v, b.lastV = cars.v[id].v;  // or it is taken for a blow
@@ -503,6 +508,18 @@ struct Take {
       v.q = qmul(qaxis({0, 1, 0}, -v.yaw()), qaxis({1, 0, 0}, a));
       v.p.y = W.ground(v.p.x, v.p.z, v.p.y + .5f).y + .1f + fabsf(sinf(a)) * v.s().half.z + std::max(0.f, -cosf(a)) * (v.s().cy + v.s().half.y);
       v.w = v.fwd() * (n[1] * PI / 180);
+    } else if (c.what == "malls") {
+      mallWalk(hero.p);
+      mallPeople();
+    } else if (c.what == "mallpeople") {
+      mallPeople();
+    } else if (c.what == "mallbag" && mallWork.site) {
+      int i = mallWork.find;
+      vec3 q = MallWork::place(*mallWork.site, i, false), u = xdir(mallWork.site->X, {i & 1 ? 1.f : -1.f, 0, 0});
+      player.toFoot(q + u * 1.31f, Life::toYaw(-u));
+      mcam.yaw = cam.yaw = hero.yaw;
+    } else if (c.what == "mallalarm") {
+      life.alarm(hero.p, 56, L_GUN, 9);
     } else if (c.what == "shorescan") {
       shoreScan();
     } else if (c.what == "shorekeep") {
@@ -1954,7 +1971,7 @@ struct Take {
         return;
       }
       const vec3 p = at->p + yawDir(at->yaw) * std::max(.6f, n[1]);
-      fprintf(stderr, "shop %s at %.0f %.0f\n", gTown.text(at->name), p.x, p.z);
+      fprintf(stderr, "shop %s at %.0f %.0f\n", at->title(), p.x, p.z);
       if (hero.veh >= 0)
         cars.v[hero.veh].p = onLand(p + vec3{0, 1, 0}) + vec3{0, .5f, 0}, cars.v[hero.veh].v = {0, 0, 0};
       else
@@ -1983,7 +2000,7 @@ struct Take {
         }
         const vec3 p = onLand(at->p + yawDir(at->yaw) * std::max(.6f, n[1]) + vec3{0, 1, 0});
         ::W.stream(p, {0, 0, 0}, true);
-        fprintf(stderr, "bank %d %s: door %.1f off the list, moved %.2f, ground %d\n", i, gTown.text(at->name), len(vec2{at->p.x - L[i].x, at->p.z - L[i].z}), len(flat(Player::freeNear(p, p.y + 1.2f) - p)), (int)gTown.at(p.x, p.z));
+        fprintf(stderr, "bank %d %s: door %.1f off the list, moved %.2f, ground %d\n", i, at->title(), len(vec2{at->p.x - L[i].x, at->p.z - L[i].z}), len(flat(Player::freeNear(p, p.y + 1.2f) - p)), (int)gTown.at(p.x, p.z));
         player.toFoot(p, at->yaw + PI), mcam.yaw = cam.yaw = hero.yaw;
       }
     } else if (c.what == "bankset") {
@@ -2024,7 +2041,7 @@ struct Take {
       int no;
       for (auto &d : shopping.door)
         if (const float l = len(flat(d.p - hero.p)); l < (n[0] > 0 ? n[0] : 150))
-          fprintf(stderr, "hours %.0f m %s %c: %s | %s\n", l, gTown.text(d.name), d.sells ? d.sells : '-', d.week ? d.week->now(gEnv.day, gEnv.hour).c_str() : gEnv.live || !Shopping::shut(d.sells, gEnv.hour, no) ? "not known, open" : "not known, closed", d.week ? d.week->all().c_str() : "");
+          fprintf(stderr, "hours %.0f m %s %c: %s | %s\n", l, d.title(), d.sells ? d.sells : '-', d.week ? d.week->now(gEnv.day, gEnv.hour).c_str() : gEnv.live || !Shopping::shut(d.sells, gEnv.hour, no) ? "not known, open" : "not known, closed", d.week ? d.week->all().c_str() : "");
     } else if (c.what == "cop") {  // a patrol car so far ahead
       const int i = cars.spawn(VK_POLICE, onLand(hero.p + yawDir(hero.yaw) * n[0] + vec3{-sinf(hero.yaw), 0, cosf(hero.yaw)} * n[1] + vec3{0, 1, 0}), hero.yaw, VM_SIM);
       if (i >= 0) put = i, cars.v[i].driver = DR_COP, cars.v[i].v = yawDir(hero.yaw) * n[2];
@@ -2935,12 +2952,14 @@ struct Take {
       memset(rhold.down, 0, sizeof rhold.down);
       std::vector<const Cue *> marks;
       const Cue *from = nullptr, *eye = nullptr, *strolls = nullptr, *aboard = nullptr;
-      bool hears = false;
+      bool hears = false, padtest = false;
       const Vehicle *filmed = nullptr;
       float filmD = 13, filmH = 6.5f, filmR = 0;
       for (Cue &c : cue) {
         if (t < c.a - 1e-4f || (c.done && t >= c.b)) continue;
-        if (c.what == "pad") {
+        if (c.what == "padtest") {
+          padtest = true;
+        } else if (c.what == "pad") {
           hold.lx = c.n[0], hold.ly = c.n[1], hold.rx = c.n[2], hold.ry = c.n[3];
         } else if (c.what == "pull") {
           hold.lt = c.n[0], hold.rt = c.n[1];
@@ -2978,6 +2997,8 @@ struct Take {
           v.v = d * c.n[0] + flat(p - v.p) * 4.f, v.health = 1;  // no speed downwards: he is put on the ground, and it would add up
           v.q = qbasis(norm(d), {0, 1, 0}), v.w = {0, 0, 0};
           mcam.yaw = atan2f(d.z, d.x);
+        } else if (c.what == "mallrun") {
+          mallRun(c, want);
         } else if (c.what == "shorewalk") {
           shoreWalk(c, want, i);
         } else if (c.what == "bench") {  // see below
@@ -4734,6 +4755,11 @@ struct Take {
         heldButtons = hold.down;
         bool lost = false;
         pads.step(in, want, dt, game.doing(), true, &lost, &hold);
+      } else if (padtest) {
+        bool lost = false;
+        hold.id = 1;
+        hold.hit = hold.down & ~pads.p.down;
+        pads.readPads(in, want, dt, game.doing(), true, &lost, &hold, 1);
       } else if (padded || plugged || rimmed) {
         const Input was = in;
         game.feed(want, 1 / 60.f, true);

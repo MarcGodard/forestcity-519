@@ -151,6 +151,7 @@ struct Game {
     traffic.init();
     showToys();
     work.init();
+    mallWork.init();
     burgle.init(), burgle.initWatch();
     trades.init();
     sportsBegin(), sportsMap();
@@ -363,6 +364,7 @@ struct Game {
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
     tale::oak::work(DT);
     stories.step(DT);   // beside somebody of a story as well
+    if (!W.arcades.empty()) mallWork.offer();
     work.step();        // in its ring E is for the shift, also with a shop door in reach
     shopping.step(DT);  // at the door of a shop E is for what it sells
     garages.step(DT);
@@ -397,6 +399,7 @@ struct Game {
     cur.hour = gEnv.hour, cur.rail = gEnv.railHour();
     if (hero.mode == PM_BOARD) sk8.write(cur);
     player.write(cur);
+    if (missions.cur == Missions::MALL) mallWork.write(cur);
     estate.write(cur);
     tale::oak::tick(cur);
     if (mode == PLAY && handset.lift > 0 && !missions.talking() && !gHose.held && !player.deckOut &&
@@ -744,7 +747,7 @@ struct Game {
   // ---- a pad ----
   Pads::Where doing() const {
     Pads::Where w;
-    w.ctx = mode == TITLE || mode == PAUSE ? front.page == Front::CHART ? Pads::CHART : Pads::MENU : mode == REPLAY ? (int)Pads::TAPE : casino.at >= 0 ? (int)Pads::CASINO : Hud::guide(hero.mode, hero.veh);
+    w.ctx = mode == TITLE || mode == PAUSE ? front.page == Front::CHART ? Pads::CHART : Pads::MENU : mode == REPLAY ? (int)Pads::TAPE : (casino.at >= 0 || mallWork.panel) ? (int)Pads::CASINO : Hud::guide(hero.mode, hero.veh);
     w.phone = mode == PLAY && handset.choosing();
     w.person = w.ctx == Pads::MENU && front.page == Front::PERSON;
     if (w.ctx == Pads::BOARD) w.air = sk8.st == SK_AIR, w.loose = sk8.st != SK_GROUND || sk8.manual, w.bumper = sk8.tow >= 0 || sk8.towCan >= 0;
@@ -1138,6 +1141,7 @@ struct Game {
     wild.draw(b, s, v);
     if (!gTown.on) harbor.draw(b, v);
     missions.draw(b, s, v);
+    MallWork::draw(b, s, v);
     Trades::cables(b, s, v);
     stories.draw(b, s, v);
     tale::domeDraw(b, v), tale::locals::roads();

@@ -1411,6 +1411,21 @@ static void carry(MB &b, const NpcS &n, const Look &L, const Skel &k, const Snap
   const int ha = left ? J_HAL : J_HAR;
   const float S0 = left ? -1.f : 1.f;
   const bool up = n.pose == PK_NONE || n.pose == PK_SIT;
+  if (n.pose == PK_SIT && n.b == -2 && n.a > .5f) {  // a tray on his half of the table
+    MB tray(b.out);
+    tray.X = mAt(n.p + F * .46f + U * .31f, n.yaw);
+    tray.st = Kit::insideMall(n.id % 3 ? 0x5b2633 : 0x425466);
+    tray.box({}, {.164f, .009f, .236f});
+    tray.st = Kit::insideMall(0xf5ebd4);
+    tray.box({0, .012f, -.07f}, {.142f, .004f, .133f});
+    tray.cyl({.068f, .01f, .15f}, {.068f, .158f, .15f}, .041f, .056f, 8);
+    tray.cyl({0, .017f, -.05f}, {0, .067f, -.05f}, .069f, .096f, 8);
+    tray.st = Kit::insideMall(n.id % 2 ? 0xce8737 : 0x93a543);
+    tray.cyl({0, .067f, -.05f}, {0, .082f, -.05f}, .087f, .065f, 8);
+    tray.st = Kit::insideMall(0x9e2427);
+    tray.cyl({.068f, .159f, .15f}, {.068f, .17f, .15f}, .06f, .058f, 8);
+    if (fine) tray.cyl({.068f, .17f, .15f}, {.044f, .235f, .14f}, .004f, .004f, 4);
+  }
   if (n.phone > .5f && up) switch (heldBy(n, L)) {
       case HD_CALL:
       case HD_BOOTH: {
@@ -1696,6 +1711,8 @@ struct Life {
     bool aloud = false;  // what he says can be heard
     int pal = -1, mode = M_WALK, act = AC_NONE, lk = -1, link = -1, next = -1, mate = -1, site = -1, post = -1, car = -1, hold = HD_NONE, kit = 0, by = 0,
         pose = PK_NONE;
+    int mall = 0, seatProp = -1;
+    bool depart = false;
     bool ward = false;  // belongs into a hall: there is no pavement for him to go back to
     bool lead = true, jog = false, fan = false, tourist = false, vendor = false, jay = false, puppet = false, mood = false;
     const Lines *lines = nullptr;  // lk: his clothes in gWardrobe. lead: of a pair, the one who picks the way. pal: who sits next to him. by: who floored him.
@@ -2705,7 +2722,16 @@ struct Life {
 
   // ---- changes of heart ----
   // Back to the ordinary business of the day.
+#include "mall_life.inc"
   void resume(Npc &n) {
+    if (n.mall) {
+      n.mode = M_WALK, n.act = AC_NONE, n.hold = HD_NONE;
+      n.t = n.a = n.b = n.fuss = n.dread = 0;
+      n.next = n.link = n.seatProp = -1;
+      n.goal = n.p, n.stopT = r.r(8, 28);
+      if (n.mall != GUARD) n.mall = CUSTOMER;
+      return;
+    }
     if (n.ward) {
       n.act = AC_NONE;
       n.hold = HD_NONE;
@@ -2785,6 +2811,7 @@ struct Life {
       return;
     }
     n.mode = M_FLEE;
+    if (n.mall) return;
     int l = net.find(n.p, 30);
     if (l >= 0) n.link = l;
     if (n.link >= 0) {
@@ -3307,6 +3334,12 @@ struct Life {
   static float kerbSide(const WalkNet::Link &l) { return l.hi > -l.lo ? -1.f : 1.f; }  // which hand the road is on: 1 right, -1 left
   void unseat(Npc &n) {
     vec3 f = yawDir(n.yaw) * (n.b < 0 ? -.55f : .55f);
+    if (n.b == -2 && n.mall) {  // slide sideways out of a booth
+      vec3 d = side(yawDir(n.yaw)) * .98f;
+      vec3 ground = n.p - vec3{0, .475f, 0};
+      if (!blocked(ground + d, .24f)) f = d;
+      else if (!blocked(ground - d, .24f)) f = -d;
+    }
     n.p += f;
     n.p.y = W.ground(n.p.x, n.p.z, n.p.y + .2f).y;
     n.a = n.b = 0;
@@ -3760,6 +3793,10 @@ struct Life {
     n.t += dt;
     switch (n.mode) {
       case M_WALK: {
+        if (n.mall) {
+          speed = mallMove(n);
+          break;
+        }
         if (n.link < 0) {
           n.link = net.find(n.p, 34);
           if (n.link < 0) {
@@ -3940,7 +3977,11 @@ struct Life {
         turnTo = true;
         arm = n.act == AC_PAPER && n.a > .95f ? 1.f : 0.f;
         if (n.act == AC_PAPER) n.hold = HD_PAPER;
-        if (n.site < 0 && n.post < 0 && !leaving) n.fuss = .01f;
+        if (n.mall && (n.seatProp < 0 || n.seatProp >= (int)W.props.size() || W.props[n.seatProp].broken)) {
+          flee(i, me, 10);
+          break;
+        }
+        if (!n.mall && n.site < 0 && n.post < 0 && !leaving) n.fuss = .01f;
         if ((tick + i) % 90 == 0) {
           n.pal = -1;
           for (int k = 0; k < NPC_N; k++)
@@ -3955,6 +3996,10 @@ struct Life {
         break;
       }
       case M_FLEE: {
+        if (n.mall) {
+          speed = mallMove(n);
+          break;
+        }
         if (n.link >= 0) {
           follow(n, 3.2f, true);
           speed = n.limp > 0 ? 1.4f : lerp(3.6f, 5.3f, fmodf(n.id * .377f, 1.f)) * lerp(1.f, .72f, smooth(6, 14, n.t));
@@ -4250,6 +4295,11 @@ struct Life {
   }
   // No progress for a while: turn round, or give up on what he was heading for.
   void unstick(Npc &n, int i) {
+    if (n.mall && n.mode == M_WALK) {
+      n.goal = n.p;
+      n.dir = -n.dir;
+      return;
+    }
     if (n.mode == M_WALK && n.link >= 0 && (n.lead || n.mate < 0)) {
       n.lat = -n.lat;
       n.think = 0;
@@ -4749,7 +4799,7 @@ struct Life {
     }
     int i = (int)(tick % NPC_N);
     Npc &n = npc[i];
-    if (n.on && !n.puppet) {
+    if (n.on && !n.puppet && !n.mall) {
       vec3 d = n.p - me;
       float L = len(flat(d));
       const bool hid = L > 24 && !seen(n.p);
@@ -4782,6 +4832,7 @@ struct Life {
     if (fresh || len(flat(me - poolAt)) > 14) poll();
     hear(dt, bailed);
     if (tick % 3 == 0) threats(dt * 3);
+    if ((visiting || !W.arcades.empty()) && (fresh || tick % 36 == 1 || (!visiting && tick % 8 == 0))) mallCrowd(fresh);
     if (fresh)
       fill();
     else
@@ -4908,7 +4959,8 @@ struct Life {
     std::sort(q, q + n, [](const D &a, const D &c) { return a.d < c.d; });
     for (int k = 0; k < n; k++) {
       const NpcS &o = s.npc[q[k].i];
-      const Look &l = gWardrobe.out(o.look);
+      bool inside = !W.arcades.empty() && W.mallAt(o.p);
+      const Look &l = inside ? gWardrobe[o.look] : gWardrobe.out(o.look);
       int lod = q[k].d < 8.5f && k < 7 ? 0 : q[k].d < 25 && k < 30 ? 1 : 2;
       Skel sk = personSkel(o, l, s);
       if (lod < 2) {
@@ -4917,7 +4969,9 @@ struct Life {
         footing(sk, o, l, !lod);
       }
       if (!lod) eyesOf(o, sk, s);
-      drawPerson(b, sk, l, lod);
+      // Across a crowded hall only the people nearest us need finger and face shapes.
+      if (inside && bodyKit.on && !l.hero) ::figures.draw(b, sk, l, lod, q[k].d < 8.5f ? 0 : q[k].d < 20 ? 2 : 3);
+      else drawPerson(b, sk, l, lod);
       gFace = {};
       fx.feet(sk, len(o.p - v.eye));
       if (q[k].d < 60 && (o.hold || o.kit)) carry(b, o, l, sk, s, lod == 0);

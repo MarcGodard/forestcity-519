@@ -927,6 +927,7 @@ struct Chart {
     constexpr int N = 40;
     for (int i = 0; out && i < N && q.size() > 2; i++) {
       const vec2 n{cosf(TAU * i / N), sinf(TAU * i / N)};
+      if (std::none_of(q.begin(), q.end(), [&](vec2 p) { return dot(p - c, n) > r; })) continue;
       std::vector<vec2> o;
       for (size_t j = 0; j < q.size(); j++) {
         const vec2 a = q[j], b = q[(j + 1) % q.size()];
@@ -981,13 +982,15 @@ struct Chart {
     for (float y = -r + 2; y < r; y += 3)
       if (const float w = sqrtf(std::max(0.f, r * r - y * y)); w > 2) ink.box(c.x - w, c.y + y, 2 * w, 1, 0, Ink::C(0, .22f * k));
   }
+#include "mall_map.inc"
   // The round window at the lower left: up is where the camera looks.
   void radar(const Snap &s, const View &v, float dt, float cx, float cy, float r, float a) {
     clock += dt;
     const float t = (float)clock;
     float sp = len(flat(s.vel));
     bool ride = s.mode == PM_CAR || s.mode == PM_BIKE;
-    zoom = damp(zoom, ride ? 135 + 4.2f * sp : s.mode == PM_BOARD ? 105 + 3 * sp : 90 + 3 * sp, 1.6f, dt);
+    const MallPaths *floor = ::W.mallAt(s.pos);
+    zoom = damp(zoom, floor ? 49 + 1.8f * sp : ride ? 135 + 4.2f * sp : s.mode == PM_BOARD ? 105 + 3 * sp : 90 + 3 * sp, 1.6f, dt);
     lead = damp(lead, ride ? .34f : .12f, 2, dt);
     vec3 f = v.at - v.eye;
     float yaw = atan2f(f.z, f.x);
@@ -1009,7 +1012,8 @@ struct Chart {
     ink.disc(cx, cy, r, Ink::C(WATER));
     render(e, r - .5f, rim ? 1 : 3);
     if (rim) beyond(e, r - .5f, t), render(e, r - .5f, 2);
-    if (gTown.on) streets(e, s.pos, r, dt);
+    if (floor) mallPlan(e, r - 1, *floor);
+    else if (gTown.on) streets(e, s.pos, r, dt);
     if (gDash.search) {
       vec2 q = e.to({gDash.searchAt.x, gDash.searchAt.z});
       float R_ = gDash.searchR * e.k, d = len(q - e.mid);

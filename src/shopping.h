@@ -35,6 +35,9 @@ struct Shopping {
     uint32_t seed;
     float yaw;  // the way out
     const Week *week;  // its real hours, or none
+    const Mall *mall = nullptr;
+    const Mall::Counter *counter = nullptr;
+    const char *title() const { return counter ? counter->name : gTown.text(name); }
   };
   std::vector<Door> door;  // within reach of the player
   int outfit = 0, hair = 0;
@@ -85,6 +88,7 @@ struct Shopping {
   }
   static bool bank(const TownHouse::Shop &s) { return s.trade == 'O' && isBank(gTown.text(s.name)); }  // the pack has them as offices that sell nothing. A capital: a chain, and so an invented name
   static bool doorOf(const TownHouse &h, const Town::Shop &s, Door &o) {
+    if (Mall::building(h)) return false;
     const char k = s.sells == 'k' ? 0 : s.sells ? s.sells : bank(s) ? 'm' : 0;  // 'k', jewels and loans: these are real shops with their real names, only invented ones sell arms
     if ((!k && s.week < 0) || s.wall >= (int)h.p.size()) return false;
     const vec2 a = h.p[(s.wall + 1) % h.p.size()], b = h.p[s.wall], d = norm(b - a), q = a + (b - a) * s.x + d * Kit::doorOff(s, len(b - a));
@@ -93,12 +97,19 @@ struct Shopping {
   }
   static bool open(const Door &d) {  // among others nobody shuts a shop whose hours are not known
     int at;
+    if (d.mall) return d.mall->open(d.counter->hours);
     return d.week ? d.week->till(gEnv.day, (int)(gEnv.hour * 60)) >= 0 : gEnv.live || !shut(d.sells, gEnv.hour, at);
   }
   void look_(vec3 c) {
     if (len(flat(c - mid)) < 12) return;
     mid = c;
     door.clear();
+    for (auto m = Mall::nearby({c.x, c.z}); m; m = m->above)
+      for (const auto &q : m->counters) {
+        if (len(flat(q.p - c)) > 80) continue;
+        uint32_t key = uint32_t(m->seed + (m->rise ? 65536 : 0)) * 2654435761u + uint32_t(&q - m->counters.data());
+        door.push_back({q.p + vec3{0, 1, 0}, q.sells, 0, key, atan2f(q.out.z, q.out.x), nullptr, m, &q});
+      }
     for (int j = -1; j <= 1; j++)
       for (int i = -1; i <= 1; i++) {
         const float x = c.x + i * Town::T, z = c.z + j * Town::T;
@@ -144,6 +155,11 @@ struct Shopping {
     signT = std::max(0.f, signT - dt);
     for (auto &d : door) {
       const float l = len(flat(d.p - hero.p));
+      if (d.mall) {
+        if (l > 2.15f || fabsf(hero.p.y + 1 - d.p.y) > 1.6f || !foot) continue;
+        const auto *floor = W.mallAt(hero.p);
+        if (!floor || floor->mall != d.mall || !W.clear(hero.p + vec3{0, 1.45f, 0}, d.p + vec3{0, .45f, 0})) continue;
+      }
       if (d.sells == 'm' && l < 60) beacons.add(onLand(d.p), .7f, GOLD, false);  // d.p is chest high
       if (d.sells && strchr("xaswhp", d.sells) && l < 90) gDash.blip(d.p, d.sells == 'x' ? 0xf5c22a : d.sells == 'a' ? 0x6ab0ff : d.sells == 'p' ? 0x6ae08a : 0xe8e4da, d.sells == 'x' ? BI_CAR : BI_DOT);
       const bool drive = d.sells == 'a' && missions.cur != Missions::TRADE && c && c->s().cls != VC_BICYCLE;
@@ -152,7 +168,7 @@ struct Shopping {
       if ((r < best ? !at || !at->sells || d.sells : r < 3.4f && at && !at->sells && d.sells) && fabsf(hero.p.y - d.p.y) < 3.5f) best = r, at = &d;  // one that sells nothing only tells its hours: it stands back
     }
     if (!at || restT > 0 || gDash.owned() || (c && len(c->v) > 1.5f) || hero.heat > 1) return;
-    const std::string name = gTown.text(at->name);
+    const std::string name = at->title();
     const uint32_t s = at->seed;
     const std::string now = at->week ? at->week->now(gEnv.day, gEnv.hour) : "", label = at->week && now[0] == 'O' ? name + ", o" + now.substr(1) : name;
     if (at->week && (now[0] == 'C' || !at->sells)) {
@@ -162,6 +178,7 @@ struct Shopping {
       return gDash.hint(signT > 0 && sign == s ? name + ": " + at->week->all() : name + ": " + now + ".   E: all hours", .2f);
     }
     if (int opens; !open(*at)) {
+      if (at->mall) return gDash.hint(name + " is closed.", .2f);
       shut(at->sells, gEnv.hour, opens);
       if (foot) gDash.hint(name + " is closed. It opens at " + std::to_string(opens) + (opens < 12 ? " AM." : " PM."), .2f);
       return;
@@ -178,7 +195,19 @@ struct Shopping {
     };
     const auto heal = [&](float k) { hero.hp = std::min(1.f, hero.hp + k); };
     const bool hurt = hero.hp < .99f;
+    if (at->counter && at->counter->dish) {
+      bool snack = at->sells == 'c';
+      if (offer(at->counter->dish, snack ? 8 : 12)) {
+        heal(snack ? .25f : .6f);
+        hero.stamina = 1;
+        sold("THAT HIT THE SPOT", name);
+      }
+      return;
+    }
     switch (at->sells) {
+      case 'i':
+        if (Parts::wares && offer("ice boots", 90, !gear.has(Gear::BOOTS), "you own a pair of ice boots")) handed(Gear::BOOTS);
+        break;
       case 'm':
         gDash.hint("E: your money at the bank  (" + label + ")", .2f);
         if (gKeys.act) gKeys.act = false, restT = .6f, teller = name;
