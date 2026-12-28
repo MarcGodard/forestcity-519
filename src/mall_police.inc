@@ -39,7 +39,7 @@ void Police::mallWatch() {
   bool intruder = !life.staffPass && !floor->mall->open(Mall::HALL);
   if (intruder && floor->mall->cinemaRoom(hero.p) && floor->mall->open(Mall::CINEMA_DOOR)) intruder = false;
   if (intruder && floor->mall->gamesRoom(hero.p) && floor->mall->open(Mall::GAMES_DOOR)) intruder = false;
-  if (intruder && len(hero.p - floor->mall->world(floor->mall->staff.dock)) < 5) intruder = false;
+  if (intruder && floor->mall->staff.dock.x && len(hero.p - floor->mall->world(floor->mall->staff.dock)) < 5) intruder = false;
   if (intruder && floor->mall->seed == 62131 && floor->mall->open(Mall::NORTH)) {
     vec3 v = hero.p - floor->mall->world({331, 394});
     if (dot(v, xdir(floor->mall->X, {1, 0, 0})) > 0 && dot(v, xdir(floor->mall->X, {0, 0, 1})) < 0) intruder = false;
@@ -62,11 +62,11 @@ void Police::mallWatch() {
         if (unseen > .65f) spotted();
       } else if (!warned) {
         guardTime = gTime;
-        n.say = "We're closed. Head for the service doors, please.";
+        n.say = "We're closed. Head for the nearest exit, please.";
         n.sayT = 3.2f;
         n.aloud = false;
-        gDash.hint("Security has spotted you. Get out of sight.", 3);
-      } else if (gTime - guardTime > 5) {
+        gDash.hint("Walk up to an exit. The doors open from inside.", 5);
+      } else if (gTime - guardTime > 75 || (gTime - guardTime > 12 && len(flat(hero.v)) < .3f)) {
         crime(.35f, 1, hero.p, true);
         guardTime = gTime;
         n.say = "Control, I need an officer here.";
@@ -83,40 +83,47 @@ void Police::mallWatch() {
 // officer covers the door. No new positions are learned from this route.
 void Police::mallDispatch() {
   auto floor = W.mallAt(last);
-  if (!floor || floor->gates.empty()) return;
-  if (responding != floor->mall) {
+  if (!floor || (floor->gates.empty() && !floor->mall->hasDescent())) return;
+  if (!responding || responding->seed != floor->mall->seed) {
     responding = floor->mall;
     arrival = gTime + 2.6f;
     approaches = 0;
+    mallWalkTime = 0;
   }
   if (gTime < arrival || approaches >= std::min(3, hero.stars())) return;
+  arrival = gTime + 1;  // retry if an entrance is in sight or blocked by a car
   bool closed = !floor->mall->open(Mall::HALL);
-  auto &field = floor->routes(closed);
-  int k = floor->aisle(last, field);
   std::vector<vec3> way;
-  vec3 near = last;
-  for (int j = 0; k && j < 2000; j++) {
-    near = floor->point(k);
-    if (!field[k]) break;
-    if (j % 4 == 0) way.push_back(near);
-    k = MallPaths::next(k, field);
-  }
-  // The arcade stair is also the approach from its own parking lot.
-  bool games = floor->mall->gamesRoom(last);
-  if (games && floor->mall->rise && len(near - floor->mall->world(floor->mall->gamesStair.b)) < 3) {
+  auto trace = [&](vec3 p) {
+    auto &field = floor->routes(closed);
+    int k = floor->aisle(p, field);
+    for (int j = 0; k && j < 2000; j++) {
+      p = floor->point(k);
+      if (!field[k]) break;
+      if (j % 4 == 0) way.push_back(p);
+      k = MallPaths::next(k, field);
+    }
+    return p;
+  };
+  vec3 near = trace(last);
+  bool games = floor->mall->gamesRoom(last), cinema = floor->mall->cinemaRoom(last);
+  if (floor->mall->rise && floor->mall->hasDescent() && len(near - floor->mall->world(floor->mall->descent.b)) < 3) {
     auto &m = *floor->mall;
-    vec3 high = m.world(m.gamesStair.b), low = m.world(m.gamesStair.a) - vec3{0, m.rise, 0};
+    vec3 high = m.world(m.descent.b), low = m.world(m.descent.a) - vec3{0, m.rise, 0};
     way.push_back(high);
     way.push_back(low);
-    near = low;
     for (auto a : W.arcades)
       if (a->mall->above == &m) floor = a;
+    if (floor->mall == &m) return;
+    games = m.seed == 15344;
+    near = games ? low : trace(low + norm(flat(low - high)) * 1.5f);
   }
   const Kit::Arcade::Gate *gate = nullptr;
   float best = 230;
   for (auto &d : floor->gates) {
-    if (closed && !d.freight && !(games && d.hours == Mall::GAMES_DOOR) &&
-        !(d.hours == Mall::CINEMA_DOOR && floor->mall->cinemaRoom(last))) continue;
+    // Security admits responders through a hall door or an isolated venue's own door.
+    if (!d.freight && d.hours != Mall::HALL && !floor->mall->open(d.hours) &&
+        !(games && d.hours == Mall::GAMES_DOOR) && !(cinema && d.hours == Mall::CINEMA_DOOR)) continue;
     float score = len(d.p - near);
     if (approaches && score < 5) continue;
     for (auto &n : a)
@@ -124,7 +131,10 @@ void Police::mallDispatch() {
     if (score < best) gate = &d, best = score;
   }
   if (!gate) return;
-  if (best > (games ? 10 : 4)) way.clear();
+  if (best > (games ? 10 : 4)) {
+    if (!approaches) return;
+    way.clear();
+  }
   int count = 0;
   for (int i : {-1, 1}) {
     vec3 p = gate->p + gate->out * (4.f + i) + Life::side(gate->out) * (.71f * i);
@@ -151,7 +161,13 @@ void Police::mallDispatch() {
     count++;
   }
   if (count) {
-    if (!approaches) gDash.talk("DISPATCH", std::string(responding->name) + " security, officers are at the doors.");
+    if (!approaches) {
+      float metres = 0;
+      vec3 prev = gate->p;
+      for (auto i = way.rbegin(); i != way.rend(); ++i) metres += len(*i - prev), prev = *i;
+      mallWalkTime = std::max(0.f, metres / 4 - 9);
+      gDash.talk("DISPATCH", std::string(responding->name) + " security, officers are at the doors.");
+    }
     approaches++;
   }
   arrival = gTime + 3;
@@ -165,6 +181,8 @@ void Police::mallSearch(int id, float dt) {
   n.hold = 0;
   if (!route.empty()) go(n, route.back(), 5.1f, dt);
   else {
+    // Rounding a short step this far from the origin can keep him sliding.
+    if (len(n.v) < .75f) n.v = {};
     go(n, n.p, 0, dt);
     n.yaw = lerpAng(n.yaw, Life::toYaw(last - n.p) + sinf(n.t * 2) * .8f, 5 * dt);
   }

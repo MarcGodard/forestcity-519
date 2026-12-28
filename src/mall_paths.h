@@ -88,9 +88,9 @@ struct MallPaths {
       };
       for (auto &d : gates)
         if (!service || d.freight || (!dock && d.hours == Mall::HALL) || d.hours == Mall::GAMES_DOOR || d.hours == Mall::CINEMA_DOOR) start(d.p - d.out * .38f);
-      if (mall->rise && mall->gamesStair.b.x) {
-        vec3 b = mall->world(mall->gamesStair.b);
-        start(b + norm(b - mall->world(mall->gamesStair.a)) * .82f);
+      if (mall->rise && mall->hasDescent()) {
+        vec3 b = mall->world(mall->descent.b);
+        start(b + norm(b - mall->world(mall->descent.a)) * .82f);
       }
       for (size_t j = 0; j < queue.size(); j++) {
         int i = queue[j];
@@ -98,19 +98,24 @@ struct MallPaths {
           if (dist[a] == isolated) dist[a] = dist[i] + 1, queue.push_back(a);
       }
     };
-    if (mall->gamesStair.b.x || dock) {
+    if ((mall->hasDescent() && mall->seed == 15344) || dock) {
       night = hops;
       for (const Solid &s : k.sol) {
         if (s.prop < 0 || s.y0 >= o.y + 1.75f || s.yb <= o.y + .25f) continue;
         auto &q = k.props[s.prop];
-        if (q.kind == PR_GRILLE && q.tag != Mall::GAMES_DOOR && q.tag != Mall::CINEMA_DOOR && (dock || q.tag != Mall::HALL)) paint(s, false);
+        // Isolate each late venue with its own exit. Store grilles still let people out.
+        if (q.kind == PR_GRILLE && (dock || q.tag == Mall::GAMES_LINK || q.tag == Mall::CINEMA_LINK)) paint(s, false);
       }
       hops.swap(night);
       flood(night, true);
     }
     flood(hops, false);
   }
-  const std::vector<int16_t> &routes(bool closed) const { return closed && !night.empty() ? night : hops; }
+  const std::vector<int16_t> &routes(bool closed) const {
+    if (night.empty()) return hops;
+    if (closed || (mall->seed == 15344 && (!mall->open() || !mall->open(Mall::GAMES) || !mall->open(Mall::CINEMA)))) return night;
+    return hops;
+  }
   int aisle(vec3 p, const std::vector<int16_t> &dist) const {
     int k = cell(p);
     if (!k || dist[k] >= 0) return k;
@@ -132,10 +137,10 @@ struct MallPaths {
   }
   vec3 escape(vec3 p, bool closed) const {
     // Aim down the open flight until the lobby floor takes over.
-    if (mall->gamesStair.b.x && mall->gamesRoom(p)) {
-      vec3 a = mall->world(mall->gamesStair.a), b = mall->world(mall->gamesStair.b);
+    if (mall->hasDescent() && (mall->seed != 15344 || mall->gamesRoom(p))) {
+      vec3 a = mall->world(mall->descent.a), b = mall->world(mall->descent.b);
       vec3 u = norm(b - a), d = flat(p - a);
-      if (dot(d, u) > -.4f && dot(d, u) < len(b - a) + 1.4f && fabsf(dot(d, vec3{-u.z, 0, u.x})) < 1.45f)
+      if (dot(d, u) > -.4f && dot(d, u) < len(b - a) + 1.4f && fabsf(dot(d, vec3{-u.z, 0, u.x})) < (mall->seed == 15344 ? 1.45f : .79f))
         return a - u * 2;
     }
     auto &dist = routes(closed);

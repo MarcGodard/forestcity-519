@@ -14,7 +14,9 @@ struct Mall {
     const char *name;
     float share = 1;
     Hours hours = SHOP;
+    bool display = false;
   };
+  static Tenant window(char trade, const char *name, float share = 1) { return {trade, name, share, SHOP, true}; }
   struct Bay {
     vec2 a, b, left, right;  // front seen from the hall, then the two back corners
     Tenant store;
@@ -28,6 +30,7 @@ struct Mall {
   };
   int seed;  // stable decoration seed, independent of the pack
   struct Footprint { float x, z, w, d; };
+  bool quiet = false;
   std::vector<Footprint> footprints;  // main slab first, then the separate anchor roofs
   const char *name;
   vec2 origin;
@@ -174,11 +177,13 @@ struct Mall {
     return false;
   }
   static const Mall &white();
+  static const Mall &west();
   static const Mall &mason();
   static const Mall &masonUpper();
   mat4 gamesFrame() const { return along({411, 776}, {463, 828}); }
   bool gamesRoom(vec3 pt) const;
-  Line gamesStair{};
+  Line descent{};  // route from an upper hall to the exit below
+  bool hasDescent() const { return descent.a.x != descent.b.x || descent.a.y != descent.b.y; }
   mat4 cinemaFrame() const { return along({995, 549}, {1024, 578}); }
   bool cinemaRoom(vec3 pt) const;
   struct Screen {
@@ -196,6 +201,7 @@ struct Mall {
   static const Mall *nearby(vec2 pt) {
     if (fabsf(pt.x - 2040) < 245 && fabsf(pt.y - 5809) < 245 && gTown.file == "london-on") return &white();
     if (fabsf(pt.x + 2368) < 240 && fabsf(pt.y + 4695) < 240 && gTown.file == "london-on") return &mason();
+    // Westmount is still under survey.
     return nullptr;
   }
   static bool approach(vec2 pt) {
@@ -244,7 +250,22 @@ struct Mall {
         int k = j * t.gx + i, change = (int)roundf((m.base * 100 - t.hill[k]) * sat((36 - edge) / 14));
         t.hill[k] += change, t.deep[k] += change;
       }
+    // Keep the covered walks level with the north lot and Viscount Road.
+    if (nearby({-3478, 3927})) westGrade(t);
+  }
+  static void westGrade(Town &t) {
+    const Mall &w = west();
+    for (int j = std::max(0, int((3760 - t.z0) / Town::G)); j < t.nz * 16 && t.z0 + j * Town::G < 4100; j++)
+      for (int i = std::max(0, int((-3680 - t.x0) / Town::G)); i < t.gx && t.x0 + i * Town::G < -3270; i++) {
+        vec3 d{t.x0 + i * Town::G + 3478, 0, t.z0 + j * Town::G - 3927};
+        float x = dot(d, xdir(w.X, {1, 0, 0})), z = dot(d, xdir(w.X, {0, 0, 1}));
+        float edge = std::max({-155 - x, x - 142, z - 96, -5 - z});
+        if (edge > 32) continue;
+        int k = j * t.gx + i, change = (int)roundf((w.base * 100 - t.hill[k]) * sat((32 - edge) / 20));
+        t.hill[k] += change, t.deep[k] += change;
+      }
   }
 };
 #include "mall_white.inc"
 #include "mall_mason.inc"
+#include "mall_west.inc"

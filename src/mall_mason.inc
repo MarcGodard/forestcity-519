@@ -41,8 +41,8 @@ const Mall &Mall::masonUpper() {
     m.gallery({204, 384}, {168, 384}, 1.85f, Gallery::PAIR);
     m.gallery({736, 462}, {762, 436}, 1.85f, Gallery::PAIR);
     m.gallery({587, 692}, {551, 692}, 1.85f, Gallery::PAIR);
-    m.gamesStair = {{384, 1023}, {409, 998}};
-    m.gallery(m.gamesStair.a, m.gamesStair.b, 1.74f, Gallery::STEPS);
+    m.descent = {{384, 1023}, {409, 998}};
+    m.gallery(m.descent.a, m.descent.b, 1.74f, Gallery::STEPS);
     m.gallery({544, 501}, {544, 536}, 2.65f, Gallery::STEPS);
     for (int x : {337, 401, 467, 590, 655}) m.gallery({float(x), 488}, {float(x + 41), 488}, 3.15f);
     m.gallery({538, 557}, {538, 621}, 2.85f);
@@ -130,7 +130,7 @@ const Mall &Mall::mason() {
     m.hall({{732, 703}, {840, 811}});
     m.hall({{845, 592}, {1029, 610}});
     m.galleries = m.above->galleries;
-    m.gamesStair = m.above->gamesStair;
+    m.descent = m.above->descent;
 
     // Entrance 6 beside the former Sears. Clinics between Thaifoon and the showroom.
     m.row({175, 255}, {175, 291}, {218, 238}, {205, 291}, {{'b', "Thaifoon"}});

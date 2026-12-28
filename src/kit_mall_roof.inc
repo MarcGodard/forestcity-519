@@ -16,6 +16,40 @@
       solid(SOL_WEDGE, o, {span, 0, width}, p.yaw + sky.turn + (z < 0 ? PI / 2 : -PI / 2),
             o.y, o.y + low, o.y + high, SF_METAL);
     };
+    if (sky.type == 5) {
+      const Finish steel = insideMall(0x48788b, .044f);
+      int bays = int(ceilf(a * 1.6f)), rows = int(ceilf(b * 1.24f));
+      for (float z : {-b, b}) {
+        vec3 l{-a, p.roof, z}, r{a, p.roof, z}, u{-a, p.roof + sky.rise, 0}, v{a, u.y, 0};
+        slope(z / 2, b / 2, a, 0, sky.rise);
+        m.st = insideMall(0xb8dcf4, .18f, .74f);
+        m.quad(l, r, v, u);
+        for (float x : {-a, a}) m.quad({x, l.y, z}, {x, u.y, 0}, {x, l.y, 0}, {x, l.y, 0});
+        m.st = glassTop;
+        m.quad(l + up, r + up, v + up, u + up);
+        for (float x : {-a, a}) {
+          float e = 1.001f * x;
+          m.quad({e, l.y, z}, {e, u.y, 0}, {e, l.y, 0}, {e, l.y, 0});
+        }
+        m.st = steel;
+        for (int i = 0; i <= bays; i++) {
+          float x = a * (2.f * i / bays - 1);
+          bool web = i % 4 == 0 || i == bays;
+          if (fine || web) strut(m, {x, l.y, z}, {x, u.y, 0}, web ? .14f : .044f, web ? .24f : .075f);
+        }
+        for (int j = 0; j < rows; j++) {
+          float f = float(j) / rows;
+          if (fine || !j) strut(m, lerp(l, u, f), lerp(r, v, f), .055f, .076f);
+        }
+        for (float x : {-a, a})
+          for (int j = 0; j < rows; j++) {
+            float f = float(j) / rows;
+            strut(m, {x, l.y, z * f}, {x, u.y - sky.rise * f, z * f}, .063f, .063f);
+          }
+      }
+      m.box({0, p.roof + sky.rise, 0}, {a, .085f, .09f});
+      return;
+    }
     if (sky.type == 3) {
       m.st = blue;
       m.quad({-a, p.roof, -b}, {a, p.roof, -b}, {a, p.roof, b}, {-a, p.roof, b});

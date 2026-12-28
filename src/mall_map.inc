@@ -30,11 +30,11 @@
       char k = shop.store.trade | 32;
       bool food = k == 'r' || k == 'y';
       if (len(shop.a - shop.left) > .1f)
-        fill({a, b, at(shop.right), at(shop.left)}, k == 'v' ? 0x394449 : food ? 0xad7357 : 0x517482);
+        fill({a, b, at(shop.right), at(shop.left)}, k == 'v' || shop.store.display ? 0x394449 : food ? 0xad7357 : 0x517482);
       float w = len(b - a);
       if (len(c - e.mid) > r + w * .5f) continue;
       bool shut = shop.store.hours == Mall::SHOP ? closed : !m.open(shop.store.hours);
-      if (shut || k == 'v' || food) line(a, b, 1.6f, shut && k != 'v' ? 0xc45239 : 0x23373c);
+      if (shop.store.display || shut || k == 'v' || food) line(a, b, 1.6f, shut && k != 'v' && !shop.store.display ? 0xc45239 : 0x23373c);
       else {
         vec2 opening = norm(b - a) * (Mall::opening(w / e.k) * e.k);
         line(a, c - opening, 1.6f, 0x23373c);
@@ -70,7 +70,7 @@
       bool shut = !gate.freight && !m.open(gate.hours);
       vec2 u = norm(aim(gate.p + gate.out) - a), v{u.y, -u.x};
       ink.disc(a.x, a.y, 5.8f, Ink::C(shut ? 0xc45239 : gate.freight ? 0xb67625 : 0x16724b), 1.3f, Ink::C(0x142d34));
-      if (shut) ink.line(a - v * 3, a + v * 3, 2, Ink::C(0xffffff));
+      if (shut && gate.hours != Mall::HALL) ink.line(a - v * 3, a + v * 3, 2, Ink::C(0xffffff));
       else for (float s : {-1.f, 1.f}) ink.line(a - u * 1.5f + v * (s * 2.8f), a + u * 2, 1.7f, Ink::C(0xffffff));
     }
   }

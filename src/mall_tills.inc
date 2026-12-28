@@ -8,7 +8,7 @@
     return 0;
   }
   static bool salon(const char *s) {
-    return strstr(s, "HAIR") || strstr(s, "Barber") || strstr(s, "Fades") || strstr(s, "Salon");
+    return strstr(s, "Diamond Cuts") || strstr(s, "HAIR") || strstr(s, "Hair") || strstr(s, "Barber") || strstr(s, "Fades") || strstr(s, "Salon");
   }
   enum Food { GRILL, BURGERS, PITA, SUBS, CHICKEN, WOK, CAFE, SCOOPS, CANDY };
   struct Menu {
@@ -56,6 +56,7 @@
     for (auto &atm : machines)
       counters.push_back({world(atm.at), yawDir(yaw + atm.angle + PI / 2), atm.bank, 'm', HALL, nullptr});
     for (auto &b : bays) {
+      if (b.store.display) continue;
       auto name = b.store.name;
       auto has = [&](const char *word) { return strstr(name, word) != nullptr; };
       char k = b.store.trade | 32, sells = 0;
