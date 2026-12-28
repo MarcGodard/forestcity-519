@@ -26,7 +26,7 @@
       if (fine) solid(SOL_WEDGE, {x, 0, z - 2.23f}, {2.23f, 0, 2}, -PI / 2, 8, y, y + 2.95f, SF_CONCRETE);
       for (int i = 0; i < 17; i++) {
         float k = y + (i + 1) * (2.95f / 17), edge = z - i * (4.46f / 17);
-        m.st = concrete;
+        m.st = S(i % 3 ? 0xbeb9ae : 0xb8b3a9, M_PLAIN, .87f);
         m.bbox({x - 2, 8, edge - 4.46f / 17}, {x + 2, k, edge}, 20);
         if (!fine) continue;
         m.st = S(0x69625a, M_PLAIN, .87f);
@@ -43,7 +43,7 @@
     };
     landing(-4599.4f, 1.6f, h);
     landing(-4605.46f, 1.08f, h + 2.95f);
-    landing(-4611, 3.55f, h + 5.9f);
+    landing(-4611, 4.1f, h + 5.9f);
     for (float u : {x - 1.91f, x, x + 1.91f})
       masonFence(m, {u, h + 3.03f, -4605.46f}, {u, h + 3.03f, -4606.54f}, fine);
   }
@@ -68,7 +68,9 @@
         if (fine) solidPoly({{l.x, l.z}, {h.x, h.z}, {v.x, v.z}, {u.x, u.z}}, foot.y, .5f * (u.y + v.y), surf);
       };
       auto walk = [](MasonBank p, float z) { return vec3{p.x, p.high + .19f, p.crest + z}; };
-      course(walk(a, -3.55f), walk(b, -3.55f), walk(a, .43f), walk(b, .43f), S(0xb6aea0, M_SIDEWALK, .86f), SF_CONCRETE);
+      auto path = [](MasonBank p, float z) { return vec3{p.x, p.low + .19f, p.toe + z}; };
+      course(path(a, 0), path(b, 0), path(a, 1.6f), path(b, 1.6f), S(0xbeb9ae, M_SIDEWALK, .86f), SF_CONCRETE);
+      course(walk(a, -4.1f), walk(b, -4.1f), walk(a, .43f), walk(b, .43f), S(0xb6aea0, M_SIDEWALK, .86f), SF_CONCRETE);
       for (int j = 0; j < 2; j++) {
         auto bed = [&](MasonBank p, bool front) {
           float z = j ? (front ? p.toe : (p.crest + p.toe) * .5f) : (front ? (p.crest + p.toe) * .5f : p.crest + .43f);
@@ -82,7 +84,7 @@
           m.st = S(0x978f82, M_PLAIN, .95f);
           if (i % 3 == 0) m.box({u.x, u.y - .85f, u.z}, {.009f, .84f, .012f});
         }
-        if (i % 2 || u.z - l.z < 1.25f) continue;
+        if (i % 2 || u.z - l.z < 1.25f || a.x == -2505 || (b.x > -2509.45f && end == -2509)) continue;
         vec3 p = lerp(l, u, r.r(.33f, .66f));
         float s = r.r(.61f, .94f), height = s * (j ? .64f : 1.19f);
         m.st = S(r.chance(.4f) ? 0x536924 : j ? 0x46602c : 0x284827, M_LEAF, .87f, 0, 1);
@@ -121,6 +123,17 @@
     masonGarden(m, -2558, -2548, fine);
     masonGarden(m, -2548, -2509, fine);
     masonGarden(m, -2505, -2497.6f, fine);
+    // Two broad clumps of juniper at the bend.
+    Rng r(341);
+    for (float x : {-2541.5f, -2534.4f})
+      for (int i = -1; i <= 1; i++) {
+        MasonBank b(x + i * 1.56f);
+        for (int j : {0, 1}) {
+          float y = lerp(b.low, b.high, j ? .28f : .64f) + .19f;
+          evergreen({b.x, y, b.crest + (j ? 6.f : 2.5f)}, r.r(1.32f, 1.83f), r.r(1.55f, 2.38f),
+                    r.chance(.55f) ? 0x334829 : 0x26402b, .86f, r);
+        }
+      }
     masonSteps(m, fine);
     if (fine)
       for (float x : {-2546.f, -2530.f, -2527.f, -2517.f}) masonBench(MasonBank(x));

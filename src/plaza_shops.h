@@ -48,8 +48,9 @@ struct Plaza {
   static bool oakridgeLot(float x, float z);
   static constexpr vec2 oxCorner{3153, -2595}, oakCorner{-5922, 690};
   static bool near(const TownTile &t, vec2 p) { return fabsf(t.x0 + 128 - p.x) < 310 && fabsf(t.z0 + 128 - p.y) < 310; }
-  enum Lot { NONE, OX_LOT, OAK_LOT, WHITE_LOT, ADELAIDE_LOT };
+  enum Lot { NONE, OX_LOT, OAK_LOT, WHITE_LOT, ADELAIDE_LOT, MASON_LOT };
   static Lot lotAt(const TownTile &t) {
+    if (near(t, {-2525, -4616})) return MASON_LOT;
     if (near(t, oxCorner)) return OX_LOT;
     if (near(t, oakCorner)) return OAK_LOT;
     if (near(t, {2008, 5634}) || near(t, {2176, 5850})) return WHITE_LOT;
@@ -57,6 +58,12 @@ struct Plaza {
     return NONE;
   }
   static bool inLot(vec2 p, Lot site) {
+    if (site == MASON_LOT) {
+      // Both approaches to the garden are paved up to the walks.
+      float z = p.y + 4611 - .42f * (p.x + 2509);
+      return (p.x > -2567 && p.x < -2486 && z > -26 && z < 24 && p.y > -4654) ||
+             (p.x > -2500 && p.x < -2485 && p.y > -4600 && p.y < -4586);
+    }
     // Gaps between parking rows and the lane round the two end restaurants.
     if (site == ADELAIDE_LOT)
       return (p.x > 2761 && p.x < 2855 && p.y > 4440 && p.y < 4471) ||

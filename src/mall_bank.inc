@@ -20,7 +20,7 @@ struct MasonBank {
   }
   static void grade(Town &t) {
     FineLand &g = t.terrace;
-    g.x0 = -2576, g.z0 = -4672, g.x1 = -2416, g.z1 = -4576;
+    g.x0 = -2576, g.z0 = -4688, g.x1 = -2416, g.z1 = -4576;
     g.step = 1, g.w = int(g.x1 - g.x0) + 1, g.h = int(g.z1 - g.z0) + 1;
     g.y.resize(g.w * g.h);
     for (int i = 0; i < g.w; i++) {
@@ -28,8 +28,7 @@ struct MasonBank {
       MasonBank b(x);
       for (int j = 0; j < g.h; j++) {
         float z = g.z0 + j, y = t.grid(t.hill, x, z);
-        // All of the drop lies under the upper walk, or it shows through
-        // the beds and beside the stair. Both stand on their own feet.
+        // Hide the transition beneath the upper walk, clear of both beds.
         float h = lerp(b.high, b.low, sat((z - b.crest + 3.2f) / 3));
         // Carry the high lot to the north face, then cut back inside
         // the blind corner before the first lower shop.
@@ -38,10 +37,11 @@ struct MasonBank {
           h = lerp(h, lerp(b.high, b.low, smooth(wall, wall + 6, z)), smooth(-2501, -2497, x));
         }
         float k = smooth(g.x0, -2558, x) * smooth(-2448, -2480, x) *
-                  smooth(g.z0, std::min(b.crest - 6, -4627.f), z) * smooth(g.z1, -4595, z);
+                  smooth(-4672, std::min(b.crest - 6, -4627.f), z) * smooth(g.z1, -4595, z);
         // The recess next to door 1 shares a survey cell with shops below.
-        float corner = smooth(-2448, -2435, x) * smooth(-2421, -2427, x) *
-                       smooth(-4662, -4656, z) * smooth(-4631, -4637, z);
+        float edge = -2428 - .3f * std::min(0.f, z + 4655);
+        float corner = smooth(-2448, -2435, x) * smooth(std::min(g.x1, edge + 7), edge + 1.5f, x) *
+                       smooth(-4682, -4669, z) * smooth(-4631, -4637, z);
         g.y[j * g.w + i] = lerp(lerp(y, h, k), b.high, corner);
       }
     }

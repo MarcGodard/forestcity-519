@@ -11,7 +11,7 @@
 
 #include "handset_route.h"
 static void tradeTake(int k);  // trades.h: he takes the k-th job of the page
-static bool atCabinet();  // mall_arcade.h
+static bool atCabinet();
 struct Gigs {
   enum { OFF, DRIVER, COURIER };
   enum { HOUSE, FOOD, BAR, CAFE, SHOP, CORNER, CAMPUS, HOSPITAL, STATION, AIRPORT, ARENA, KINDS };
@@ -373,7 +373,7 @@ struct Gigs {
   bool inBook() const { return row.size() == 1 && row[0].does == BOOK; }
 #include "gig_offers.inc"
   bool phone() const { return !row.empty() || !offer.empty(); }
-  static bool sitting() { return casino.at >= 0 || atCabinet() || estate.idle.kind || hero.mode == PM_SPORT; }  // at a table, in bed or at a game the keys mean something else
+  static bool sitting() { return atCabinet() || casino.at >= 0 || estate.idle.kind || hero.mode == PM_SPORT; }  // at a table, in bed or at a game the keys mean something else
   // Before the shops, beds and churches: while the phone asks, or at the door of an order, the keys are for that.
   void listen() {
     yes = no = false;

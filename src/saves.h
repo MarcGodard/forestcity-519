@@ -726,8 +726,8 @@ struct Saves {
   // The last word, on every way out.
   void quit() {
     if (off) return;
+    if (highScore.on) highScore.finish(true);
     casino.refund();
-    if (highScore.on) highScore.finish(true);  // the record of a run he quits in the middle of
     flush();
     off = true;
   }

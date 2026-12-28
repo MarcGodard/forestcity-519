@@ -215,6 +215,6 @@
     const int kind = alarm.kind;
     finish(FIRE, sum, fmt("%d%% saved", pc) + (quick ? ", there in good time" : ", a little late"));
     if (left > .5f) karma.add(3, "Put a fire out");
-    static const char *G[] = {"The owner asks if you do weddings.", "One bin. Somewhere a raccoon is lighting a candle for you.", "The grass will be back in two weeks. So will the cigarettes.", "They will repaint. The neighbours have brought sandwiches."};
+    static const char *G[] = {"The owner asks if you do weddings.", "One bin. Somewhere a raccoon is lighting a candle for you.", "The grass will be back in two weeks. So will the barbecue.", "They will repaint. The neighbours have brought sandwiches."};
     gDash.talk("CAPTAIN", std::string(left > .5f ? G[kind] : "It is out, and nobody is hurt. That is what counts.") + promoted(FIRE, n));
   }

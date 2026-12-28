@@ -751,6 +751,7 @@ struct Game {
     Pads::Where w;
     w.ctx = mode == TITLE || mode == PAUSE ? front.page == Front::CHART ? Pads::CHART : Pads::MENU : mode == REPLAY ? (int)Pads::TAPE : (casino.at >= 0 || mallWork.panel || highScore.on) ? (int)Pads::CASINO : Hud::guide(hero.mode, hero.veh);
     w.phone = mode == PLAY && handset.choosing();
+    w.cabinet = mode == PLAY && highScore.on;
     w.person = w.ctx == Pads::MENU && front.page == Front::PERSON;
     if (w.ctx == Pads::BOARD) w.air = sk8.st == SK_AIR, w.loose = sk8.st != SK_GROUND || sk8.manual, w.bumper = sk8.tow >= 0 || sk8.towCan >= 0;
     if (hero.veh < 0) return w;

@@ -12,7 +12,7 @@ struct Pads {
   enum { VIEW = 32, LB = 64, AIR = 128, BTN = 31 };  // with a rule: only while View or LB is held, only off the ground
   struct Where {
     int ctx = MENU;
-    bool phone = false;
+    bool phone = false, cabinet = false;
     bool air = false, loose = false, bumper = false, plane = false, person = false, gears = false;  // gears: LB and RB change them, else LB takes out the phone. person: the page CHARACTER. loose: off the ground or on one wheel or a rail, where the stick balances. bumper: one to hold on to.
   };
   struct Rule {
@@ -150,7 +150,8 @@ struct Pads {
         if (leans[k]) want[K_UP + k] = true;
       }
     }
-    if (c == MENU || c == CASINO) {  // held: one step after the other
+    if (w.cabinet) heldT = 0;  // A held direction steers continuously.
+    else if (c == MENU || c == CASINO) {  // held: one step after the other
       if (fabsf(l.x) > fabsf(l.y)) want[K_UP] = want[K_UP] && p.down >> PB_UP & 1, want[K_DOWN] = want[K_DOWN] && p.down >> PB_DOWN & 1;
       else if (len(l) > 0) want[K_LEFT] = want[K_LEFT] && p.down >> PB_LEFT & 1, want[K_RIGHT] = want[K_RIGHT] && p.down >> PB_RIGHT & 1;
       const bool any = want[K_UP] || want[K_DOWN] || want[K_LEFT] || want[K_RIGHT];
