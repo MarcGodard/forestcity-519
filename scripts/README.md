@@ -22,6 +22,16 @@ To take a bad version back: `git revert` that commit and push. Who has it alread
 
 Versions are numbers with dots, `0.2` or `0.2.1`, each higher than the last. The package names must stay as they are: the game accepts no others, and the website links to `releases/latest/download/<name>`.
 
+## Where a download comes from
+
+From the first release after 0.5 on, GitHub signs a statement for every file: built by `release.yml` in this repository from this tag. Anybody can check it with GitHub's command line tool, and compare the file with `SHA256SUMS.txt`:
+
+```bash
+gh attestation verify Forest-City-Setup.exe --repo MarcGodard/forestcity-519
+```
+
+That says who built it. It is not the signature Windows asks for, SmartScreen still warns.
+
 ## What a release holds
 
 | File | For |

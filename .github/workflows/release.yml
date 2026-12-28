@@ -47,12 +47,16 @@ jobs:
   publish:  # only when all three are there, so that nobody finds an old one beside two new ones
     needs: [macos, windows, linux]
     runs-on: ubuntu-latest
+    permissions: {contents: write, id-token: write, attestations: write}
     steps:
       - uses: actions/checkout@v5
         with: {sparse-checkout: scripts}
       - uses: actions/download-artifact@v5
         with: {path: out, pattern: pack-*, merge-multiple: true}  # never the symbols
+      - run: cd out && sha256sum * > SHA256SUMS.txt && ls -la
+      - uses: actions/attest@v4  # anybody can check that a download was built here from this tag: gh attestation verify FILE --repo ...
+        with: {subject-path: "out/*"}
       - run: |
-          cd out && sha256sum * > SHA256SUMS.txt && ls -la
+          cd out
           gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --title "Forest City ${GITHUB_REF_NAME#v}" --notes-file ../scripts/release-notes.md
         env: {GH_TOKEN: "${{ github.token }}"}
