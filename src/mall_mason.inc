@@ -68,15 +68,16 @@ const Mall &Mall::masonUpper() {
     m.gallery({204, 384}, {168, 384}, 1.85f, Gallery::PAIR);
     m.gallery({736, 462}, {762, 436}, 1.85f, Gallery::PAIR);
     m.gallery({587, 692}, {551, 692}, 1.85f, Gallery::PAIR);
-    m.descent = {{384, 1023}, {409, 998}};
-    m.gallery(m.descent.a, m.descent.b, 1.74f, Gallery::STEPS);
+    m.descents.push_back({{384, 1023}, {409, 998}});
+    m.gallery(m.descents.back().a, m.descents.back().b, 1.74f, Gallery::STEPS);
     m.gallery({544, 501}, {544, 536}, 2.65f, Gallery::STEPS);
     for (int x : {337, 401, 467, 590, 655}) m.gallery({float(x), 488}, {float(x + 41), 488}, 3.15f);
     m.gallery({538, 557}, {538, 621}, 2.85f);
     m.gallery({625, 703}, {687, 703}, 3.1f);
     m.gallery({753, 532}, {753, 632}, 2.8f);
     // Two service flights behind receiving. Their positions are inferred.
-    m.gallery({421, 568}, {455, 568}, 1.4f, Gallery::STEPS);
+    m.descents.push_back({{421, 568}, {455, 568}});
+    m.gallery(m.descents.back().a, m.descents.back().b, 1.4f, Gallery::STEPS);
     m.stairs = {{{463, 568}, {501, 568}}};
     m.staffRooms = {{{418, 562}, {502, 574}}};
     m.wall({{419, 562}, {419, 574}, {463, 574}});
@@ -89,8 +90,9 @@ const Mall &Mall::masonUpper() {
     m.wall({{131, 408}, {131, 365}, {148, 348}});
     m.wall({{192, 348}, {204, 360}});
     m.wall({{337, 391}, {374, 365}});
-    m.row({204, 360}, {286, 442}, {230, 334}, {286, 386}, {{'C', "RICHMOND WOMAN"}});
-    m.row({286, 442}, {337, 391}, {286, 386}, {311, 365}, {{'C', "RICHMOND WOMAN"}});
+    // Offset the glass from the shop below. Broken panes travel by x and z.
+    m.row({204, 360}, {287, 441}, {230, 334}, {286, 386}, {{'C', "RICHMOND WOMAN"}});
+    m.row({287, 441}, {337, 391}, {286, 386}, {311, 365}, {{'C', "RICHMOND WOMAN"}});
     m.row({263, 463}, {208, 408}, {211, 515}, {177, 481}, {{'C', "CARLING OUTFITTERS"}});
     m.row({208, 408}, {131, 408}, {177, 481}, {74, 445}, {{'C', "CARLING OUTFITTERS"}});
     m.wall({{263, 463}, {318, 518}});
@@ -164,7 +166,7 @@ const Mall &Mall::mason() {
     m.hall({{732, 703}, {840, 811}});
     m.hall({{845, 592}, {1029, 610}});
     m.galleries = m.above->galleries;
-    m.descent = m.above->descent;
+    m.descents = m.above->descents;
 
     // Entrance 6 beside the former Sears. Clinics between Thaifoon and the showroom.
     m.row({175, 255}, {175, 291}, {218, 238}, {205, 291}, {{'b', "Thaifoon"}});

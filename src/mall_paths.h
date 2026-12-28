@@ -89,9 +89,9 @@ struct MallPaths {
       };
       for (auto &d : gates)
         if (!service || d.freight || (!dock && d.hours == Mall::HALL) || d.hours == Mall::GAMES_DOOR || d.hours == Mall::CINEMA_DOOR) start(d.p - d.out * .38f);
-      if (mall->rise && mall->hasDescent()) {
-        vec3 b = mall->world(mall->descent.b);
-        start(b + norm(b - mall->world(mall->descent.a)) * .82f);
+      if (mall->rise) for (auto &flight : mall->descents) {
+        vec3 b = mall->world(flight.b);
+        start(b + norm(b - mall->world(flight.a)) * .82f);
       }
       for (size_t j = 0; j < queue.size(); j++) {
         int i = queue[j];
@@ -138,8 +138,8 @@ struct MallPaths {
   }
   vec3 escape(vec3 p, bool closed) const {
     // Aim down the open flight until the lobby floor takes over.
-    if (mall->hasDescent() && (mall->seed != 15344 || mall->gamesRoom(p))) {
-      vec3 a = mall->world(mall->descent.a), b = mall->world(mall->descent.b);
+    for (auto &flight : mall->descents) {
+      vec3 a = mall->world(flight.a), b = mall->world(flight.b);
       vec3 u = norm(b - a), d = flat(p - a);
       if (dot(d, u) > -.4f && dot(d, u) < len(b - a) + 1.4f && fabsf(dot(d, vec3{-u.z, 0, u.x})) < (mall->seed == 15344 ? 1.45f : .79f))
         return a - u * 2;
