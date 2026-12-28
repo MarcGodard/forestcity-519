@@ -41,6 +41,9 @@ Trust the files over this table when they disagree.
 | `src/highway.h` | 4a | hard and gravel shoulders of the highways, cut out of the land of a tile when it is read (`TC_HARD`); line of the wall in the middle of the 401 (`TownSides`) |
 | `src/transit.h` | 4a2 | reading `cities/<name>.bus`: which trips run on a date, where a bus is at a time, the next ones at a stop |
 | `src/speedway.h` | 4a3 | Delaware Speedway: its own ground every 2 m, wall, drivers' line, metres round the track. Sources and guesses: [speedway](speedway.md) |
+| `src/malls.h`, `src/mall_white.inc` | - | Survey of White Oaks. `Mall::white` lays out each `row`, `wall`, `hall` and run of `stock`. `at`, `world` and `along` place them. `building` matches the footprint and `level` sets the approaches when the city loads. `nearby` and `approach` locate the buildings and their doors. `privateArea` keeps shoppers away from receiving. `open` sets hours for `World::shutters` and `lighting` in the renderer. |
+| `src/mall_mason.inc` | - | Masonville Place. `Mall::mason` and `masonUpper` share the survey axes. `masonGrade` brings the two high lots to the upper doors. `gallery` marks the cuts between floors and `belt` carries a rider on each escalator. |
+| `src/mall_tills.inc` | - | In Mall, `till` places the counter and clerk. `checkouts` matches the directory to shopping, food and the cash machines. `menu` and `salon` keep what is for sale and what is on display together. `Shopping::look_` and `Door::title` use them in place of the old doors on the exterior. |
 | `src/water.h` | - | London's water places: Fanshawe Dam, the rink, the jets, the bog's boardwalk; also levels the road over the dam as the pack is read |
 | `src/grounds.h` | - | grounds for sports: rinks, basketball courts (positions from OpenStreetMap), the toboggan hill, holes of the disc golf course, the two tennis domes at the university with their doors; levels the land under rinks and domes as the pack is read |
 | `src/town_lines.h` | 4c | where the lanes of a city pack's roads are painted and driven: which piece runs on into which, tapers, splits, lanes to turn from (`TownRoad::line`); paint, wheel tracks and traffic all read it |
@@ -51,6 +54,9 @@ Trust the files over this table when they disagree.
 | `src/crossings.h` | — | where streets meet rails: tracks laid flat, how rough each crossing is (wheels, sounds) |
 | `src/wreck.h` | — | which buildings and playground pieces of a city pack are broken into or have come down |
 | `src/world_kit.h` | 5 | tiles built on worker threads; `struct Kit`, assembled from the `kit_*.inc` files |
+| `src/mall_map.inc` | - | `Chart::mallPlan` on the radar draws halls, partitions, stairs and gates from MallPaths. Shop glazing and doors share `Mall::panes` and `opening` with the building. |
+| `src/mall_paths.h` | - | `MallPaths` on the tile worker reads the finished floor and fixtures. `cell`, `point`, `inside`, `World::mallAt` and `World::onMallRoof` locate people. `shelter` measures roof cover for `shaded` and the renderer’s `roofShade`. In a crowded hall `bodyCover` finds the nearest surface including strands of hair, then `bodySeen` lights it once. `cook` separates fittings from walls. `Veil` uses indoor surfaces too. `stroll` chooses a clear aisle, `routes` selects the day or night distances, and `escape` follows `aisle` and `next` toward an open door. |
+| `src/mall_life.inc` | - | In Life, `mallCrowd` seats diners and casts shoppers, staff and a guard. `mallMove` feeds the usual steering. Trays travel in the sitting pose of `carry`. The voices, clatter and ventilation use `place`, `within` and `chunk` in audio.h. |
 | `src/world_stream.h` | — | the loaded city: streaming tiles, lawn trees and fences per 64 m square |
 | `src/weather.h` | 2b | which sky there is: London's own online, spells by date and hour alone, the option, the pink glasses. Everybody else reads `gEnv`: `rain` (how hard it falls), `white` (as snow), `snow` (on the ground), `wet`, `fog`, `cloud`, `temp` |
 | `src/gear.h` | - | what he owns besides clothes and weapons, by number, in the save: on him, with him (four places in his pockets, ten with a backpack; weapons count, big ones twice) or at home, where arrest and hospital take nothing. The table says what each does; where it does it, search for `Gear::NAME`. Seen on him: `Shopping::equip()`, lamps: `Player::lit()` |
@@ -87,6 +93,7 @@ Trust the files over this table when they disagree.
 | `src/drivers.h` | 10 | computer drivers (`Pilot`) chasing, fleeing, racing |
 | `src/street_life.h` | 11 | the crowd: who is out, where they go, what they do |
 | `src/street_talk.inc` | 11 | what people say in a city pack (polite Londoners), in place of the New York lines in `street_life.h` |
+| `src/mall_police.inc` | - | In player.h, `Police::mallWatch` handles the guard, damage and calls. `mallDispatch` sends officers to doors, `mallSearch` follows the route to the last report. |
 | `src/police.h` | 12 | wanted stars, officers, roadblocks, helicopter |
 | `src/skating.h` | 13 | 120 Hz skateboard simulation and tricks |
 | `src/edge.h` | 5b | what lies past the last tile of a city pack: hills and roads that run on, where they come apart into lines, the last line, who may go how far. Its shader half is in `GLSL_COMMON` of `renderer.h` |
@@ -124,6 +131,7 @@ Trust the files over this table when they disagree.
 | `src/stories.h` | 11i | stories in chapters: the table they are written in, the steps, people and cars that stand about, memory in the save, the page STORIES, the marker. A running chapter is the job `Missions::STORY`. Guide: [stories](stories.md) |
 | `src/tales.inc`, `src/tale_*.h` | - | the stories themselves, a file each. `tale_oval.h` (Lefts Only) also holds laps behind and against number 8, and who brings his race car to the shed; hands for testing it: `linux/tale_oval.inc` |
 | `src/plays.h` | 11j | small games on a panel for a step of a story (`play()`): memory, two coins by ear, a stove, seats, a seam, quiz, slips, a stone, humidity, sitting still, follow spot, laser tag, tent ropes, a cut, a grill, trays, two prints. Keys through `playKeys` in `missions.h` |
+| `src/mall_work.h` | - | `Missions::MALL`, through `mallShift` and `mallOff`. `MallWork::init`, `start` and `offer` put jobs on the map and at the desk, kitchen and dock. `step` runs them with `Plays::tick`, `off` ends them. `wage` and `paid` share `Work::unavailable` and `clockOut` with the other shifts. `place` and `bag` describe the search, `write` and `draw` keep the objects in replays. |
 | `src/observatory.h` | 11k | the Hume Cronyn Observatory: dome, slit, finder, eyepiece, and the evening's three things out of `heavens()` |
 | `src/tale_locals.h` | - | one small task for each local business, each with a switch that is off until the business has agreed: [locals](locals.md) |
 | `src/tale_oak.h`, `src/stray.h` | - | OAK STREET: beside its table the snow that is pushed off a drive, the street without current (`Renderer::outage`), the closed street, somebody who follows him through a house; a dog off the leash (`Stray`: gait, sitting, sniffing, barking), for any story |
@@ -183,6 +191,11 @@ Trust the files over this table when they disagree.
 | `kit_fronts.inc` | known shop fronts in a city pack ("fronts" in its JSON, by name on the board); its top comment lists the keys |
 | `kit_landmarks.inc` | known buildings and street features including patios and park gates. The top comment lists building keys |
 | `kit_plant.inc` | gate and water tower, and the keys of things a city's file can place: `vehicle` (tank, lav), `map` (name on the big map), `say` (a line on coming near) |
+| `kit_mall_gallery.inc` | `mallGallery` puts in stairs and paired escalators. `mallRail` frames the openings in the balcony. |
+| `kit_mall_roof.inc` | `mallRoof` cuts openings for stairs and skylights. `mallVault` builds the lanterns and the curved trusses, `mallAir` the raised decks, ducts, vents and solid cover, `mallFlight` the stairs between decks. |
+| `kit_mall_service.inc` | `mallStair` reaches the roof through the opening cut by `mallRoof`. `mallPallet` and `whiteService` furnish receiving. `mallHiring` posts vacancies. |
+| `kit_mall_goods.inc` | `mallShelf` builds the different trades’ displays. `mallPoster` and `mallSides` dress walls and shop interiors. `mallChair` makes the barber stations. `mallAmenity` makes a directory from the surveyed bays, cash machines and waste stations. `whiteAnchors` puts in checkouts and showroom furniture. |
+| `kit_malls.inc` | `townMall` in place of the shell in `townStands`. `mallDoor`, `mallWall`, `mallBay` and `mallHall` build the interior under `mallRoof`. `insideMall` selects the finish for M_INDOOR. `mallGoods`, `mallProp`, `mallPlants`, `mallCounter`, `mallKitchen`, `mallWindow` and `mallGrille` furnish them. `whiteOutside` dresses the walls. Numbers for fallen fixtures in replays use `DebS::fixture` and `prop`. |
 | `kit_casino.inc` | the casino's hall: where each machine and table stands (also for `casino.h`), carpet, bar, lounge |
 | `kit_rail.inc` | railways: track, banks, plate bridges, level crossings, the low bridge on Talbot Street with its signs |
 | `kit_under.inc` | walls, railings, lid, piers and lamps of the cuts of `src/underpass.h`; `townBore()`: the cutting of a railway, and walls between two streets |
@@ -212,7 +225,7 @@ Trust the files over this table when they disagree.
 - Linux: `linux/port.h` declares stand-ins for the Apple calls the game makes;
   `paint.cpp` (Core Graphics/Core Text on Cairo and FreeType), `sound.cpp`
   (ALSA), `screen.cpp` (X11, GLX, XInput2), `window.inc` (replaces the Cocoa
-  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for guns and the army: `army.inc`, for the stories: `tales.inc`, `oak.inc`; the word `letters`, shops whose name cannot be read: `letters.inc`; the words for banks: `banks.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`; break-ins: `burgle.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
+  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for guns and the army: `army.inc`, for the stories: `tales.inc`, `oak.inc`; the word `malls`, `mallWalk` and `mallFloor` in `malls.inc` check routes through the shops and halls using loaded solids. `mallPeople` counts the crowd, broken fixtures and responding officers for `mallpeople` and `mallalarm` tests their flight. `mallbag` goes to the lost bag on the security shift. `mallRun` for `mallrun` steers on foot through survey points. `padtest` feeds a script’s buttons and sticks to `Pads::readPads` without a kernel device. The word `letters`, shops whose name cannot be read: `letters.inc`; the words for banks: `banks.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`; break-ins: `burgle.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
   `linux/fonts`.
 - Windows: `linux/port.h`, `paint.cpp`, `window.inc` and `play.inc` as well, with
   `windows/screen.cpp` (Win32, WGL, raw mouse), `sound.cpp` (WASAPI), `posix.cpp`

@@ -52,7 +52,7 @@ struct Plays {
     if (in.hit[K_ENTER]) now->gone = true;
     return true;
   }
-  bool run(Play &p, Run &r, float dt) {
+  bool tick(Play &p, float dt) {
     now = &p, seen = gTime;
     if (p.t == 0) p.begin();
     p.t += dt, p.noteT = std::max(0.f, p.noteT - dt);
@@ -61,9 +61,13 @@ struct Plays {
       for (int k = 0; k < K_COUNT; k++) p.in.down[k] |= bot->down[k], p.in.hit[k] |= bot->hit[k], bot->hit[k] = false;
     p.step(dt);
     std::fill(p.in.hit, p.in.hit + K_COUNT, false);
-    if (p.gone) return now = nullptr, stories.leave(), false;
-    if (p.bad >= p.most) return now = nullptr, r.fail(p.why()), false;
-    if (p.done) now = nullptr;
+    if (p.gone || p.bad >= p.most || p.done) now = nullptr;
+    return p.done;
+  }
+  bool run(Play &p, Run &r, float dt) {
+    tick(p, dt);
+    if (p.gone) return stories.leave(), false;
+    if (p.bad >= p.most) return r.fail(p.why()), false;
     return p.done;
   }
   bool whole() const { return on() && now->whole(); }
@@ -920,7 +924,7 @@ struct Grill : Play {
     for (int i = 0; i < 12; i++) {
       const float cw = (w - 80) / 4, ch = (h - 20) / 3, cx = x + 40 + cw * (i % 4 + .5f), cy = y + 6 + ch * (i / 4 + .5f), d = done_[i];
       ink.shade(cx - cw * .4f, cy - ch * .36f, cw * .8f, ch * .72f, 12, 10, C(0xff5a1c, heat(i) * 6));
-      if (i == cur || i == held) ink.box(cx - cw * .47f, cy - ch * .44f, cw * .94f, ch * .88f, 10, C(0, 0), {0, 0, 0, -1}, 2.5f, C(i == held ? GREEN : GOLD));
+      if (i == cur || i == held) ink.box(cx - cw * .47f, cy - ch * .44f, cw * .94f, ch * .88f, 10, C(i == held ? GREEN : GOLD, .11f), {0, 0, 0, -1}, 2.5f, C(i == held ? GREEN : GOLD));
       const vec4 c = d < .85f ? mix(C(0xd89a8a), C(0x9a4a24), d / .85f) : d < 1.2f ? C(0x8a3c18) : mix(C(0x6a2c14), C(0x141010), sat((d - 1.2f) / .25f));
       ink.box(cx - cw * .34f, cy - 11, cw * .68f, 22, 11, c);
       ink.box(cx - cw * .28f, cy - 7, cw * .5f, 3, 1.5f, C(0xffffff, .25f));

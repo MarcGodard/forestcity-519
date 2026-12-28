@@ -822,6 +822,7 @@ struct Debris {
     vec3 h{d.r, d.h * .5f, d.r}, off{0, d.h * .5f, 0};
     if (q.kind == PR_BENCH || q.kind == PR_SAWHORSE || q.kind == PR_HOTDOG || q.kind == PR_BIKERACK || q.kind == PR_RACK1 || q.kind == PR_RACK0 || q.kind == PR_SHELTER || q.kind == PR_SHELTER_B) h.z = d.r * .45f;
     if (q.kind == PR_LAWNSIGN || q.kind == PR_FORSALE || (q.kind >= PR_FENCE && q.kind <= PR_FENCE_END) || q.kind == PR_FENCE3 || q.kind == PR_BEAVER || q.kind == PR_NET || q.kind == PR_BARRIER || q.kind == PR_BARRIER_OLD) h.z = .06f;
+    if (q.kind >= PR_RACK && q.kind < PR_GRILLE && q.kind != PR_DINING) h.z = d.r * .46f;
     if (q.kind == PR_SHUT) h.x = .06f;
     if (Kit::isBoard(q.kind)) h = {.3f, d.h * .5f, q.kind == PR_BB_FRAME ? Kit::BW * .5f : Kit::MW * .5f};
     if (q.kind == PR_SHED) {
@@ -835,8 +836,11 @@ struct Debris {
     const quat face = qaxis({0, 1, 0}, -q.yaw);
     vec3 c = q.p + qrot(face, off), arm = hitAt - c;
     vec3 ax = cross(arm, v);
+    // A rack catches on its feet. The kick turns it about the base.
+    if (q.kind >= PR_RACK && q.kind < PR_GRILLE && d.h > 1.3f)
+      ax = cross(flat(arm) + vec3{0, d.h, 0}, v);
     float k = d.h > 2.5f ? .55f : 1.f;
-    add(q.own >= 0 ? World::OWN0 + q.own : q.kind, q.p, face, off, h, d.mass, v * k, ax * (1.4f / (h.y * h.y + .15f)) * (d.h > 2.5f ? .8f : .35f) + r.dir() * (d.h > 2.5f ? .2f : 2.f), {q.size.x, q.size.y, q.size.x},
+    add(q.own >= 0 ? World::OWN0 + q.own : DebS::fixture(q.kind), q.p, face, off, h, d.mass, v * k, ax * (1.4f / (h.y * h.y + .15f)) * (d.h > 2.5f ? .8f : .35f) + r.dir() * (d.h > 2.5f ? .2f : 2.f), {q.size.x, q.size.y, q.size.x},
         -1);
   }
   void step(float dt) {
@@ -856,7 +860,7 @@ struct Debris {
       o.v.y -= CAR_G * dt;
       o.v *= 1 - .12f * dt;
       o.w *= 1 - .5f * dt;
-      if (o.mesh >= 100 && o.t < 3 && o.h.z > 3 * o.h.y && o.h.z > 1.5f * o.h.x) {
+      if (o.mesh >= 100 && o.mesh < DebS::EXTRA && o.t < 3 && o.h.z > 3 * o.h.y && o.h.z > 1.5f * o.h.x) {
         const vec3 L = qrot(o.q, {0, 0, 1}), T = cross(L, vec3{0, 1, 0});
         o.w -= T * ((L.y * 34 + dot(o.w, T) * 7) * dt / std::max(.05f, dot(T, T)));
       }
@@ -893,7 +897,7 @@ struct Debris {
         float kn = 1 / (1 + dot(ra, ra) / I), j = -v.y * (v.y < -1.2f ? 1.32f : 1) * kn;
         o.v.y += j;
         o.w += ra * (j / I);
-        if (v.y < -2.2f && o.m > 6) noiseAt(o.mesh >= 100 && o.mesh < World::OWN0 ? SX_CLANK : SX_THUD, p, sat(-v.y / 14) * .5f, o.mesh >= 100 && o.mesh < World::OWN0 ? .8f : 1.2f);
+        if (v.y < -2.2f && o.m > 6) noiseAt(o.mesh >= 100 && o.mesh < DebS::EXTRA ? SX_CLANK : SX_THUD, p, sat(-v.y / 14) * .5f, o.mesh >= 100 && o.mesh < DebS::EXTRA ? .8f : 1.2f);
         vec3 t = flat(o.v + cross(o.w, a));
         float tl = len(t);
         if (tl > .02f) {
@@ -902,7 +906,7 @@ struct Debris {
           float kt = 1 / (1 + dot(rt, rt) / I), f = std::min(tl * kt, .5f * j + .25f * CAR_G * dt);
           o.v -= t * f;
           o.w -= rt * (f / I);
-          if (tl > 5 && o.mesh >= 100 && r.chance(.12f)) fx.sparks(p, t * tl, 2);
+          if (tl > 5 && o.mesh >= 100 && o.mesh < DebS::EXTRA && r.chance(.12f)) fx.sparks(p, t * tl, 2);
         }
       }
       o.c.y += lift * .6f;
@@ -1121,7 +1125,7 @@ static bool gives(int kind, float v, float m, float *lim = nullptr) {
   static const float need[] = {5,  6,    4,    3,   1.4f, .7f, 3, 1.6f, 0,    .8f,  2.5f, 7,  7,  7,    7.5f, 5.5f,
                                99, 2.6f, 2.2f, .4f, .2f,  2,   6, 4.5f, 1.4f, 1.4f, 1.4f, 6,  99, 2.4f, 3,  .3f, 1.6f,
                                4.5f, 4.5f, 6,  6,    8,    8,   28, 28,   28,   28,  28,  99, 99, 99, 99, 1.6f, 1.4f, 2.4f, 2.4f, 2.8f, 2.6f, 1, 3.2f, 4, 12, 12, 1.6f, 1.6f, 2.6f, 2.6f, 1, 2.8f, .4f, 6, 5,
-                               7.5f, 12, 12, 13, 13, 28, 5, 4, 7, .4f, 1.6f, 1.6f, 1.6f, 1.6f, 1.4f, .5f, .5f, 1.6f, 11, 12, 9, 26, 99, 99, .2f, .2f, .2f, .2f, .3f, 3, 18};
+                               7.5f, 12, 12, 13, 13, 28, 5, 4, 7, .4f, 1.6f, 1.6f, 1.6f, 1.6f, 1.4f, .5f, .5f, 1.6f, 11, 12, 9, 26, 99, 99, .2f, .2f, .2f, .2f, .3f, 3, 18, .4f, .7f, .7f, 1.7f, 1.2f, 1, .6f, 2, 1, 2.3f, 1.4f, 1, .9f, 1, 99};
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
   if (m > 20000) l = std::min(l, .02f);  // a tank leans on it until it goes
@@ -1145,6 +1149,12 @@ static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   W.breakProp(pi);
   holes.fell(q.p);
   if (gTown.outside(q.p) > EdgeAt::GO0 + 150) return;  // only its lines were left, see edge.h
+  if (q.kind == PR_DISPLAY) {
+    fx.shards(q.p + vec3{0, 1.6f, 0}, vc * .4f, 42);
+    noiseAt(SX_GLASS, at, .85f, debris.r.r(.92f, 1.1f));
+    gEvents.push(EV_PROP, at, v, pi, by);
+    return;
+  }
   if (q.kind == PR_LEDGE) {
     Rng &r = debris.r;
     const vec3 along = yawDir(q.yaw), go = flat(vc) * .35f + flat(n) * (-v * .15f);
@@ -5429,9 +5439,10 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     if (d.mesh < 0 || len(d.p - vw.eye) > 130) continue;
     const CarArt &A = carArt;
     mat4 X = mTrans(d.p) * mQuat(d.q);
+    const int fixture = d.prop();
     if (R.thin = 0; vw.live && len(d.p - vw.eye) < 16) {
-      const GpuMesh *m = d.mesh < PR_COUNT                                       ? &W.propMesh[d.mesh]
-                         : d.mesh >= 100 && d.mesh < World::OWN0 && shelled((d.mesh - 100) / VP_N) ? &A.lod[(d.mesh - 100) / VP_N][0].part[(d.mesh - 100) % VP_N]
+      const GpuMesh *m = fixture >= 0 && fixture < PR_COUNT ? &W.propMesh[fixture]
+                         : d.mesh >= 100 && d.mesh < 100 + VK_N * VP_N && shelled((d.mesh - 100) / VP_N) ? &A.lod[(d.mesh - 100) / VP_N][0].part[(d.mesh - 100) % VP_N]
                                                                                  : nullptr;
       if (m && m->n && len(m->h) > .35f) R.thin = (int)(3 * inTheWay(d.p, d.q, m->c, m->h, vw, true, [&](float) { return m->c.y + m->h.y; }) + .5f);
     }
@@ -5439,13 +5450,13 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       if (const GpuMesh *m = W.ownOff(d.mesh - World::OWN0)) R.inst(m, X), R.inst(W.offMesh(W.own[d.mesh - World::OWN0].kind), X);
       continue;
     }
-    if (d.mesh < 100) {
+    if (fixture >= 0) {
       for (int i = 0; i < 12; i++) X.m[i] *= i < 4 ? d.col.x : i < 8 ? d.col.y : d.col.z;  // trees are not all of one size
-      if (d.mesh < PR_COUNT) R.inst(W.offMesh(d.mesh), X);
+      if (fixture < PR_COUNT) R.inst(W.offMesh(fixture), X);
       continue;
     }
     int k = (d.mesh - 100) / VP_N, i = (d.mesh - 100) % VP_N;
-    if (!shelled(k)) continue;
+    if (k >= VK_N || !shelled(k)) continue;
     vec4 t{d.col.x, d.col.y, d.col.z, 1};
     if (d.kit > 0 && KitArt::takes(k)) t.w = KitArt::rows(gKits.at(d.kit), k, d.col, 0);
     const int row = d.dent >= 0 && len(d.p - vw.eye) < 45 ? R.defRow(VEH[k].half, VEH[k].cy, gDents.d[d.dent].d) : -1;

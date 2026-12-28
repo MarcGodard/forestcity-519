@@ -14,6 +14,7 @@ struct Actor {  // slot k is person NPC_N + k for everybody else (life.npc, Snap
     FLEE
   };  // walking his round or standing about; after the player; back to his car; keeping to a spot and shooting from there; running for his life
   bool on = false, hostile = false, out = false;
+  bool mall = false;
   bool stays = false;  // keeps to his post in a station while nothing is wrong
   vec3 home;
   int id = 0, role = AR_COP, job = BEAT, unit = -1, weapon = WP_PISTOL, rag = -1, turn = 0, blow = 0, shots = 0,
@@ -126,6 +127,13 @@ struct Police {
   void shot(int k) { if (a[k].on && !a[k].out && a[k].rag >= 0) a[k].lie = r.r(8, 14); }  // stays down for a while
   void hear();
   void watch(float dt);
+  const Mall *responding = nullptr;
+  float arrival = 0, mallDamage = 0, guardTime = 0, guardCheck = 0, mallTrouble = 0;
+  int approaches = 0;
+  std::vector<vec3> mallRoute[LAW_N];
+  void mallWatch();
+  void mallDispatch();
+  void mallSearch(int id, float dt);
   void spotted();
   void bust();
   int witness(vec3 p);

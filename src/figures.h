@@ -322,9 +322,9 @@ struct Figures {
     }
     m.X = was;
   }
-  void draw(MB &m, const Skel &s, const Look &L, int lod) {
+  void draw(MB &m, const Skel &s, const Look &L, int lod, int minimum = 0) {
     if (held > 96u << 20) thin();
-    int q = levelOf(s, L, lod);
+    int q = std::max(minimum, levelOf(s, L, lod));
     Figure &f = of(L);
     if (!f.l[q].ready && madeAt == gTime)  // one is dressed in a picture, or it stutters where many come close at once: the others keep the level they have a moment longer
       for (int d = 1; d < (int)(sizeof f.l / sizeof *f.l); d++)

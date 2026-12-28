@@ -31,7 +31,13 @@ struct Bank {
   };
   static const std::vector<At> &all();
   void init() const {
-    for (auto &q : all()) chart.fixed.push_back({gTown.up({q.x, 1, q.z}) + vec3{0, 1, 0}, Shopping::GOLD, BI_BANK, false, q.name});
+    for (auto &q : all()) {
+      vec3 pos = gTown.up({q.x, 1, q.z});
+      if (auto m = Mall::nearby({q.x, q.z}))
+        for (auto &c : m->counters)
+          if (c.sells == 'm' && c.hours == Mall::SHOP && !strcmp(c.name, q.name)) pos = c.p + c.out * 1.4f;
+      chart.fixed.push_back({pos + vec3{0, 1, 0}, Shopping::GOLD, BI_BANK, false, q.name});
+    }
   }
 
   int roll() {

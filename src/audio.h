@@ -4507,6 +4507,7 @@ struct Scene {
   float mow = 0, mowPan = 0;               // somebody's lawn mower or snow blower
   bool held = false;                       // the pause page: nothing out there is listened to
   float pane = 0;                          // rain on the window and the roof of the room he is in
+  float dishes = 0;
   float room = 0, snow = 0;                // 1 between four walls; how much snow lies about
   bool town = false;                       // a city pack: a middling town, not Midtown
   int season = 2;
@@ -4929,6 +4930,20 @@ struct Mixer {
         nl[i] += x, nr[i] += x * .8f;
       }
     }
+    if (in.dishes > .001f && uni() < dt * 1.25f * in.dishes) {
+      clink = in.dishes * ampOf(52) * (.4f + .8f * uni());
+      plate = 1230 + uni() * 930;
+      dishPan = .68f * nz();
+    }
+    if (clink > 1e-6f) {  // cutlery, a tray coming down
+      for (int i = 0; i < n; i++) {
+        dishPhase += plate / SR;
+        dishPhase -= floorf(dishPhase);
+        float x = (osc(dishPhase) + .28f * osc(2 * dishPhase) + nz() * .21f) * clink * volNow[2];
+        clink *= 1 - 24 / SR;
+        nl[i] += x * (1 - dishPan), nr[i] += x * (1 + dishPan), send[i] += x * .32f;
+      }
+    }
     if (am.inside > .002f) {
       const float a = 1 - expf(-TAU * lerp(15000, 1300, sqrtf(am.inside)) / SR), k = 1 - .62f * am.inside;
       for (int i = 0; i < n; i++) {
@@ -5231,6 +5246,7 @@ struct Mixer {
 
   // ---- the city, the weather, the park, the river ----
   Band8 bedB[2];
+  float clink = 0, dishPhase = 0, plate = 0, dishPan = 0;
   float bedP[2][8] = {}, sway[4] = {}, tap[2] = {}, frog[6] = {}, frogT[6] = {.1f, .3f, .2f, .5f, .4f, .6f}, frogP[6] = {}, lapT = 1, lapE = 0, lapP = 0, lapV = 0, buzz = 0, cicT = 6, cicE = 0, cicP = 0, mowG = 0, mowP = 0, mowW = 0, lp3 = 0, fanP = 0, fanN = 0, fanG = 1, eBug[4] = {}, eRoom = 0;
   int lapN = 0;
   Motor mower;
@@ -7162,6 +7178,16 @@ struct Ears {
       o.bug[0] = ampOf(30) * (north + jersey * .9f) * smooth(.6f, 1, night) * dry * cold;
     o.temp = gEnv.temp, o.spring = gEnv.leafDay() < 202, o.held = cold <= 0, o.town = gTown.on, o.season = gEnv.season, o.snow = gEnv.snow;
     within(o, p);
+    if (auto a = W.mallAt(p)) {
+      float diners = 0;
+      for (const NpcS &person : s.npc)
+        if (person.id >= 0 && person.pose == PK_SIT && person.b == -2) diners += smooth(32, 5, len(person.p - p));
+      o.dishes = sat(diners / 13) * cold;
+      o.crowd = std::min(.58f, o.crowd * (a->mall->open() ? 1.f : .13f) + .19f * o.dishes);
+      o.street = 1.1f + .28f * o.dishes;
+      o.pane *= .12f;
+      o.birds = o.gulls = 0;
+    }
     // the weather: rain on the ground, wind in the trees and round the ears
     {
       static const Oct drops = Oct::of({38, 38, 40, 43, 46, 48, 49, 46}), leaf = Oct::of({20, 22, 25, 31, 37, 41, 42, 37}), twig = Oct::of({30, 33, 36, 38, 36, 32, 27, 20}), open = Oct::of({60, 53, 46, 39, 32, 25, 18, 10}),
@@ -7212,7 +7238,7 @@ struct Ears {
       int shut = 0;
       for (float w : wall) shut += w < 16;
       float to = shut > 4 && p.y < terrainY(p.x, p.z) + 60 && W.ray(p, {0, 1, 0}, 14) < 13.9f ? 1.f : 0.f;
-      if (gTown.on && Grounds::domeAt(p)) to = 1;  // too wide for that rule
+      if (gTown.on && (Grounds::domeAt(p) || W.mallAt(p))) to = 1;  // too wide for that rule
       if (seated) to = 0;
       const bool deck = to < .5f && !seated && W.ray(p, {0, 1, 0}, 9) < 8.9f;  // a bridge or a parkade overhead, open at the sides: all of it comes back
       under_ += ((deck ? 1.f : 0.f) - under_) * .5f;

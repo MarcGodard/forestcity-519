@@ -3209,7 +3209,7 @@
       const int n = std::max(1, (int)lroundf(L / 2.4f));  // the last bit short or over: panels must not stand through each other
       for (int i = 0; i < n; i++) {
         const vec2 p = q.a + d * ((i + .5f) / n);
-        if (doorstep(p) || oddClear(p) || patio(p)) continue;
+        if (doorstep(p) || oddClear(p) || patio(p) || Mall::approach(p)) continue;
         if (const TownClass on = gTown.at(p.x, p.y); on == TC_WALK || on == TC_PATH || on == TC_ROAD) continue;  // surveyed a metre off, or the gate is missing
         const vec2 u = d * (.5f / n);  // upright panels on a slope: down to the lower end
         prop(q.kind == 4 ? (int)PR_FENCE3 : PR_FENCE + q.kind % 4, {p.x, CURB + std::min(0.f, std::min(gTown.lift(p.x - u.x, p.y - u.y), gTown.lift(p.x + u.x, p.y + u.y)) - gTown.lift(p.x, p.y)), p.y}, yaw);
@@ -3230,7 +3230,7 @@
   }
   void townTrees(const TownTile &t, bool fine) {
     for (auto &q : t.tree) {
-      if ((fine && q.size == 150) || doorstep(q.p) || oddClear(q.p)) continue;
+      if ((fine && q.size == 150) || doorstep(q.p) || oddClear(q.p) || Mall::approach(q.p)) continue;
       if (!fine && q.size < 95) continue;
       const size_t v0 = mesh.v.size();
       if (q.green()) {

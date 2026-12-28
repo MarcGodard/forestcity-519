@@ -486,6 +486,8 @@ struct Player {
   void walkOn(float dt) {  // one step of the body through the world: walls, floors, kerbs, drops
     kickCones(hero.p, hv, DR_PLAYER);
     vec3 p0 = hero.p, p = p0 + hv * dt, n;
+    if (ground)
+      for (auto a : W.arcades) p += a->mall->belt(p0) * dt;
     if (plat >= 0) {
       Vehicle &c = cars.v[plat];
       if (!c.on || c.gen != platGen || c.up().y < .75f)
@@ -1117,7 +1119,9 @@ struct Player {
     vec3 f = yawDir(hero.yaw), o = hero.p + vec3{0, leg ? .95f : 1.3f, 0};
     float reach = bat ? 1.55f : leg ? 1.25f : 1.05f;
     int bi = -1;
-    float bd = reach + .2f;
+    int fixture = -1;
+    float hit = W.arcades.empty() ? reach : W.ray(o, f, reach, true, &fixture);
+    float bd = fixture >= 0 ? hit : reach + .2f;
     for (int i = 0; i < NPC_ALL; i++) {
       auto &n = life.npc[i];
       if (!n.on) continue;
@@ -1141,7 +1145,7 @@ struct Player {
       return;
     }
     int c = -1;
-    float t = carsRay(o, f, reach, &c);
+    float t = carsRay(o, f, hit, &c);
     if (c >= 0) {
       cars.hurt(c, o + f * t, f, bat ? .03f : .008f, 0);
       snd.play(SX_THUD, .7f, 0, bat ? 1.2f : 1);
@@ -1149,7 +1153,15 @@ struct Player {
       shake = std::max(shake, .08f);
       return;
     }
-    if (W.ray(o, f, reach, true) < reach) {
+    if (int pi = fixture >= 0 ? W.sol[fixture].prop : -1; pi >= 0 && !W.props[pi].broken) {
+      int k = W.props[pi].kind;
+      if (k == PR_DISPLAY || ((bat || leg) && k >= PR_RACK && k < PR_GRILLE)) {
+        topple(pi, o + f * hit, -f, bat ? 6 : 4, f * (bat ? 5.f : 2.6f), DR_PLAYER);
+        shake = std::max(shake, .085f);
+        return;
+      }
+    }
+    if (fixture >= 0 || W.ray(o, f, reach, true) < reach) {
       snd.play(SX_THUD, .4f, 0, 1.4f);
       gEvents.push(EV_PUNCH, o, .5f, -1, 0);
     }
@@ -1292,6 +1304,13 @@ struct Player {
         if (by == 0) police.crime(.5f, 3, at, true);
       }
     } else if (t < range - .1f) {
+      if (int pi = sol >= 0 ? W.sol[sol].prop : -1; pi >= 0 && !W.props[pi].broken) {
+        int k = W.props[pi].kind;
+        if (k == PR_DISPLAY || k == PR_RACK || k == PR_DENIM || (k == PR_KIOSK && dmg > .7f)) {
+          topple(pi, at, -d, 4, d * 3.f, by);
+          return t;
+        }
+      }
       bool hard = sol >= 0 && W.sol[sol].surf == SF_METAL;
       if (const int pi = sol >= 0 ? W.sol[sol].prop : -1; pi >= 0 && W.props[pi].kind == PR_PUMP && !W.props[pi].broken && r.chance(.1f)) topple(pi, at, d * -1.f, 4, d * 2.f, by);
       holes.wall(o, d, t, sol);
@@ -3153,6 +3172,12 @@ void Police::go(Actor &n, vec3 to, float sp, float dt, bool face) {
       float m = len(s);
       if (m < .62f && m > .01f) q += s * ((.62f - m) * .12f / m);
     }
+  if (n.mall && hero.mode == PM_FOOT && fabsf(q.y - hero.p.y) < 1.2f && len(flat(hero.v)) < 4.3f) {
+    // Leave room for the arrest. Pushing him along would count as his trying to run.
+    vec3 away = flat(q - hero.p);
+    float gap = len(away);
+    if (gap < .77f && gap > .001f) q += away * (std::min(.77f - gap, 5.f * dt) / gap);
+  }
   W.collide(q, .3f, .45f, 1.6f, nn);
   q = outOfCars(q, .3f);
   holdEdge(q, n.p, EdgeAt::LAW);
@@ -3468,7 +3493,7 @@ void Police::act(int k, float dt) {
         if (law && wantd && (!odd || d < 14 || unseen < 1)) spotted();
       }
     }
-    if (d > 115 && ::unseen(n.p, 30)) {
+    if (d > (n.mall && wantd ? 235 : 115) && ::unseen(n.p, 30)) {
       drop(k);
       return;
     }
@@ -3485,6 +3510,15 @@ void Police::act(int k, float dt) {
       }
     }
     if (dodge) {
+    } else if (n.mall && !wantd) {
+      if (::unseen(n.p, 18)) {
+        drop(k);
+        return;
+      }
+      auto floor = W.mallAt(n.p);
+      go(n, floor ? floor->escape(n.p, !floor->mall->open(Mall::HALL)) : n.home, 1.5f, dt);
+    } else if (n.mall && !n.sees && n.lost > 1.2f && !hero.dead && !hero.busted && W.mallAt(last)) {
+      mallSearch(k, dt);
     } else if (n.job == Actor::FLEE) {
       const vec3 bad = n.hostile ? h : n.post;
       go(n, n.p + norm(flat(n.p - bad) + vec3{.01f, 0, 0}) * 8.f, 5.9f, dt);
@@ -3589,9 +3623,11 @@ void Police::act(int k, float dt) {
         }
         if (d < 16 && n.sees && n.sayT < -5) say(n, car ? "Out of the car! Now!" : r.chance(.5f) ? "Freeze! Police!" : "Stop right there!");
         const float lim = car ? 1.1f : 1.25f;
-        if (l < lim && fabsf(h.y - n.p.y) < 1.3f && n.stun <= 0) {
+        if (l < lim && fabsf(h.y - n.p.y) < 1.3f && n.stun <= 0 &&
+            (!n.mall || car || (d < lim && W.clear(eye(n), h + vec3{0, 1.1f, 0})))) {
           const float h0 = n.hold;
           n.hold += dt * (hv < 1.5f ? 1.f : hv < 4.3f ? st < 2 ? .2f : hv > 3.2f ? .3f : .6f : -.8f);
+          if (n.mall) n.hold = std::max(0.f, n.hold);
           if (static int told = 0; h0 < .15f && n.hold >= .15f && told < 4) {
             told++;
             gDash.hint("Keep moving or you get cuffed", 1.6f);
@@ -3621,7 +3657,7 @@ void Police::bust() {
 
 // ---- what the law knows ----
 int Police::witness(vec3 p) {  // 0: nobody saw it, 1: passers-by, 2: the police
-  if (heli.on && !heli.down && len(heli.p - p) < 90) return 2;
+  if (heli.on && !heli.down && len(heli.p - p) < 90 && !W.mallAt(p)) return 2;
   for (auto &n : a)
     if (n.on && !n.out && n.role != AR_THUG && len(n.p - p) < 55 && W.clear(eye(n), p + vec3{0, 1.2f, 0})) return 2;
   for (auto &c : cars.v)
@@ -3652,6 +3688,7 @@ void Police::spotted() {
   known = hero.riding() && hero.veh >= 0 ? cars.v[hero.veh].gen + 1 : 0;
 }
 void Police::clear() {
+  responding = nullptr;
   hero.heat = shown = 0;
   evade = unseen = 0;
   calls.clear();
@@ -4557,6 +4594,7 @@ void Police::dispatch(float dt) {
   if ((beatT -= dt) <= 0) {
     beatT = 1.2f;
     if (gTown.on) duty();
+    if (st && !hero.dead && !hero.busted && !W.arcades.empty()) mallDispatch();
     int n = 0;
     for (auto &q : a) n += q.on && !q.out && q.role != AR_THUG && q.unit < 0 && len(q.p - hero.p) < 110;
     int want = st < 2 ? 2 : 0;
@@ -4829,11 +4867,13 @@ void Police::tyres(float dt) {
 }
 
 // ---- every tick ----
+#include "mall_police.inc"
 void Police::step(float dt) {
   streets.init();
   tick++;
   shooters = melee = 0;
   hear();
+  if (!W.arcades.empty()) mallWatch();
   watch(dt);
   dispatch(dt);
   for (int i = 0; i < UNITS; i++)

@@ -58,29 +58,34 @@ struct Work {
       return offer(j);
     }
   }
-  void offer(const Job &j) {
-    const long pay = j.wage * (long)HOURS * EASY;
-    if (hero.heat > 0) return gDash.hint("Nobody hires a man with the police behind him.", .2f);
+  std::string unavailable() const {
+    if (hero.heat > 0) return "Nobody hires a man with the police behind him.";
     if (gEnv.live) {
       const long long left = last + REST - (long long)time(nullptr);
-      if (left > 0 && left <= REST) return gDash.hint(fmt("You have just worked. The next shift is in %d min", (int)(left + 59) / 60), .2f);
-    } else {
+      if (left > 0 && left <= REST) return fmt("You have just worked. The next shift is in %d min", (int)(left + 59) / 60);
+    } else if (day == gEnv.day && shifts >= A_DAY) return "Two shifts are enough for one day. Come back tomorrow.";
+    return "";
+  }
+  void clockOut() {
+    if (gEnv.live) last = (long long)time(nullptr);
+    else shifts = day == gEnv.day ? shifts + 1 : 1, day = gEnv.day;
+  }
+  void offer(const Job &j) {
+    const long pay = j.wage * (long)HOURS * EASY;
+    if (auto why = unavailable(); !why.empty()) return gDash.hint(why, .2f);
+    if (!gEnv.live) {
       const char sells = !strcmp(j.what, "supermarket") ? 'g' : !strcmp(j.what, "coffee shop") ? 'c' : !strcmp(j.what, "restaurant kitchen") ? 'f' : !strcmp(j.what, "garage") ? 'a' : 0;
       if (const Week *w = sells ? shopping.weekAt(at(j), sells) : nullptr) {  // the shop itself says when
         const int m = (int)(gEnv.hour * 60), t = w->till(gEnv.day, m);
         if (t < m + HOURS * 60) return gDash.hint((t < 0 ? "" : "Too late for a shift. ") + w->now(gEnv.day, gEnv.hour) + "  (" + j.what + ")", .2f);
       } else if (gEnv.hour < j.from || gEnv.hour + HOURS > j.to + (j.to - j.from == 24 ? 24 : 0))
         return gDash.hint(fmt("Shifts begin here from %s to ", Env::clock((float)j.from).c_str()) + Env::clock(j.to - HOURS) + "  (" + j.what + ")", .2f);
-      if (day == gEnv.day && shifts >= A_DAY) return gDash.hint("Two shifts are enough for one day. Come back tomorrow.", .2f);
     }
     gDash.hint(fmt("E: work a shift, %d hours, $%s  (%s)", (int)HOURS, commas(pay).c_str(), j.what), .2f);
     if (!gKeys.act) return;
     gKeys.act = false;
-    if (gEnv.live) {
-      last = (long long)time(nullptr);
-      return paid(pay, fmt("$%s. The next one is in %d minutes.", commas(pay).c_str(), REST / 60));
-    }
-    shifts = day == gEnv.day ? shifts + 1 : 1, day = gEnv.day;
+    clockOut();
+    if (gEnv.live) return paid(pay, fmt("$%s. The next one is in %d minutes.", commas(pay).c_str(), REST / 60));
     places.dip([this, pay] {
       if (!gEnv.live) gEnv.pass(HOURS * 60);
       paid(pay, "$" + commas(pay) + ". It is " + Env::clock(gEnv.hour) + ".");
