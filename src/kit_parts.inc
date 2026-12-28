@@ -9,7 +9,7 @@
   // corn=steps  a gable of steps, how many: steps, tall         corn=crest  a round headed crest in the middle, tall, crestw its share of the width
   // bal         balconies row:i in iron, balc its colour        stairs  fire stairs x0:x1:colour       pipe  x:colour:width, a flue up the wall
   // arcade      how many blind bows side by side under the roof: n:colour
-  // paint       letters painted down the wall: TEXT:x:y of its middle:length:size:colour
+  // paint       letters painted down the wall (up with paintup): TEXT:x:y of its middle:length:size:colour
   // At the ground:
   // display     records, books or pottery in the windows of a front whose trade leaves it open
   // shirts      pairs of T-shirts hung in a window, x:upper colour:lower colour
@@ -102,7 +102,8 @@
       for (auto &q : partList(k.get("paint"))) {
         MB o = m;
         mat4 t = mTrans({partNum(q, 1, .5f) * w, partNum(q, 2, G + 3), 0});
-        const vec3 a{0, -1, 0}, b{1, 0, 0}, n{0, 0, 1};
+        const float direction = k.has("paintup") ? 1.f : -1.f;
+        const vec3 a{0, direction, 0}, b{-direction, 0, 0}, n{0, 0, 1};
         for (int i = 0; i < 3; i++) t.m[i] = (&a.x)[i], t.m[4 + i] = (&b.x)[i], t.m[8 + i] = (&n.x)[i];
         o.X = m.X * t;
         shopName(o, q[0].c_str(), (int)k.num("font", 0), 0, 0, fine ? .16f : .3f, partNum(q, 3, 4), partNum(q, 4, .8f), partInk(q, 5, 0x1c1c1e));
@@ -435,7 +436,7 @@
     }
     if (const float d = k.num("entrypad", 0); d > 0) {
       m.st = S(0xaba69c, M_SIDEWALK, .86f);
-      m.bbox({x0, -.25f, 0}, {x0 + w, .045f, d}, 16);
+      m.bbox({x0, -.25f, 0}, {x0 + w, k.num("padtop", .045f), d}, 16);
     }
     for (auto &q : partList(k.get("more"))) {
       const float bw = partNum(q, 2, 1) * (partNum(q, 2, 1) < 0 ? -w : 1), bh = partNum(q, 3, .6f), x = x0 + clampf(partNum(q, 0, .5f) * w, bw * .5f, w - bw * .5f), y = partNum(q, 1, 3), z = std::max(.1f, proud) + .05f;

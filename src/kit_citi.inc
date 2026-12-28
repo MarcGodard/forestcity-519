@@ -187,10 +187,10 @@
       vec3 l = rim[i], r = rim[(i + 1) % 8], c{0, h + 3.6f, 0};
       vec3 u{l.x * .45f, c.y, l.z * .45f}, v{r.x * .45f, c.y, r.z * .45f};
       m.st = insideMall(0xb9d9ec, 0, .74f);
-      m.quad(c, u, v, c);
+      m.quad(c, u, v, v);
       m.st = S(0x586970, M_METAL, .33f);
       vec3 lip{0, .035f, 0};
-      m.quad(c + lip, v + lip, u + lip, c + lip);
+      m.quad(c + lip, v + lip, u + lip, u + lip);
       m.st = frame;
       strut(m, c, u, .14f, .16f);
       strut(m, lerp(c, u, .5f), lerp(c, v, .5f), .076f, .12f);
