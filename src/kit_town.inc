@@ -404,15 +404,61 @@
       }
     }
   }
+  // The ledge on the river side returns into the abutment under the walk.
+  void bowSteps(const TownFlight &s, bool fine) {
+    const float foot = gTown.waterAt(s.head.x, s.head.y) - 1.8f, R = s.half;
+    MB m = mb();
+    m.X = mAt({s.head.x, 0, s.head.y}, atan2f(s.along.y, s.along.x));
+    const auto height = [&](float z) {
+      const vec2 p = s.head + s.down * z;
+      return gTown.plain(p.x, p.y) + CURB - s.fall * sat(z / s.run);
+    };
+    const auto stone = [&](float lo, float hi, float a, float b, float y, bool wall) {
+      m.st = S(wall ? 0x6c665c : 0x797267, M_STONE, .9f, 0, .55f);
+      m.bbox({lo, foot, a}, {hi, y - .06f, b}, 4);
+      m.st = S(wall ? 0x948c7e : 0x867e71, M_STONE, .88f, 0, .48f);
+      m.bbox({lo - .018f, y - .064f, a}, {hi + .018f, y, b + .016f}, 0);
+      if (wall && fine) solidIn(m.X, {lo, foot, a}, {hi, y, b}, SF_CONCRETE);
+    };
+    stone(-R - 4.8f, R + .88f, -1.88f, .015f, height(0) - .135f, false);
+    const int n = 3 * (int)ceilf(s.fall / .6f);
+    for (int j = 0; j < n; j++) {
+      const float a = s.run * j / n, y = height(a) + .045f;
+      stone(-R, R, a, s.run * (j + 1) / n, y, false);
+      if (j % 3) continue;
+      const float b = s.run * (j + 3) / n;
+      stone(-R - 1.25f, -R, a, b, y + .26f, true);
+      stone(R, R + 1.18f, a, b, y + .26f, true);
+    }
+    if (fine) for (float x : {-R, R}) handrail(m.X, {x, height(0), 0}, {x, height(s.run), s.run}, 1.12f, S(0x284e40, M_METAL, .65f));
+  }
   void townLand(const TownTile &t, bool fine) {
     Mark from = mark();
     MB m = mb();
     const auto &ids = gTown.roadsIn[(size_t)gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1)];
     bool wet[32 * 32] = {};  // water, or a bank that goes down to it
     const auto pits = playPits(t);
+    const auto bows = bowsAt(t);
+    const auto iron = [&](vec2 p) {
+      return std::any_of(bows.begin(), bows.end(), [&](const Bow &w) { return w.spans(p); });
+    };
     auto lay = [&](const TownLayer &l) {
       m.st = townGround(l.stone ? TC_GRAVEL : l.k);
       const float y = townY(l.k);
+      if (l.k == TC_SOFFIT && !bows.empty()) {
+        // Keep the paved surface and its heights. The iron bridge carries it on
+        // shallow floor beams. Other crossings in the same tile keep their slab.
+        for (size_t i = 0; i + 2 < l.i.size(); i += 3) {
+          const vec2 centre = (l.v[l.i[i]] + l.v[l.i[i + 1]] + l.v[l.i[i + 2]]) * (1.f / 3);
+          const bool thin = iron(centre);
+          m.st = thin ? S(0x354039, M_METAL, .74f) : townGround(l.k);
+          for (int j = 0; j < 3; j++) {
+            const vec2 a = l.v[l.i[i + j]];
+            mesh.i.push_back(m.vert({a.x, thin ? -.13f : y, a.y}, {0, -1, 0}, a));
+          }
+        }
+        return;
+      }
       if (l.k == TC_PAVED && l.dip.empty()) {  // triangle by triangle: a yard or a plaza
         const Finish usual = m.st;
         std::vector<vec2> circle;
@@ -523,11 +569,15 @@
       for (k = i + 1; k < E.size() && E[k].x == E[k - 1].z && E[k].y == E[k - 1].w; k++) run += len(vec2{E[k].z - E[k].x, E[k].w - E[k].y});
       if (run < 3 && !rim(E[i].x, E[i].y) && !rim(E[k - 1].z, E[k - 1].w)) std::fill(ditch.begin() + i, ditch.begin() + k, 1);
     }
-    const auto bows = bowsAt(t);
     std::vector<vec4> plank;
     for (size_t at_ = 0; at_ < ditch.size(); at_++) {
       const vec4 e = t.edge[2][at_];
       const vec2 a{e.x, e.y}, b{e.z, e.w}, u = norm(b - a), in = (a + b) * .5f + vec2{-u.y, u.x} * .25f;
+      if (iron((a + b) * .5f)) {
+        m.st = S(0x334e41, M_METAL, .66f);
+        wall(e, -.13f, CURB, 0);
+        continue;  // the truss carries its own railing and footway
+      }
       if (t.hit(in.x, in.y) == TC_PATH) {  // a path over a creek: planks on two beams, and a rail
         plank.push_back(e), ditch[at_] = 2;
         continue;
@@ -582,6 +632,8 @@
     for (vec4 e : t.edge[4]) culvert({e.x, e.y}, {e.z, e.w}, fine);
     if (fine) bankSide(t);
     ovalRubber(from.v);
+    for (const auto &s : gTown.flights)
+      if (s.head.x >= t.x0 && s.head.x < t.x0 + Town::T && s.head.y >= t.z0 && s.head.y < t.z0 + Town::T) bowSteps(s, fine);
     for (int k : {1, 3}) {  // from the bed up to the land, or to the deck that rests there
       for (size_t j = 0; j < t.edge[k].size(); j++) {
         const vec4 e = t.edge[k][j];
@@ -592,7 +644,7 @@
         m.st = k == 3 || wing ? S(0xa8a49a, M_STONE, .85f, 0, .5f) : built ? S(0x9d998c, M_STONE, .88f, 0, .5f) : S(0x5e5c44, M_ROCK, .95f);
         if (built && fine) quayTop(A, A + d, brim.x < -.015f);
         townPieces(A, {e.z, e.w}, [&](vec2 a, vec2 b) {
-          const auto top = [&](vec2 q) { return gTown.plain(q.x, q.y) + (k == 1 ? CURB : -.1f) - lerp(brim.x, brim.y, len(q - A) / std::max(.01f, len(d))); };
+          const auto top = [&](vec2 q) { return gTown.plain(q.x, q.y) + (k == 1 ? CURB : iron(q) ? -.06f : -.1f) - lerp(brim.x, brim.y, len(q - A) / std::max(.01f, len(d))); };
           const float a0 = gTown.waterAt(a.x, a.y) - 2, b0 = gTown.waterAt(b.x, b.y) - 2, a1 = top(a), b1 = top(b);
           m.quad({a.x, a0, a.y}, {b.x, b0, b.y}, {b.x, b1, b.y}, {a.x, a1, a.y});
           m.quad({b.x, b0, b.y}, {a.x, a0, a.y}, {a.x, a1, a.y}, {b.x, b1, b.y});
@@ -1148,6 +1200,8 @@
   // Pillars in the water under a long bridge.
   void townPiers(const TownTile &t, const TownRoad &r, bool fine) {
     if (!r.bridge()) return;
+    for (const auto &bow : bowsAt(t))
+      if (bow.road == &r) return;  // the iron trusses span the river from bank to bank
     const bool up = r.high();  // clear of what passes below
     townAlong(t, r.p, 9, 9, 24, [&](const TownRun &q, float, int) {
       const vec3 n{-q.d.z, 0, q.d.x};
@@ -2855,8 +2909,14 @@
   void townBoards(const TownTile &t) {  // what is there to shop, on posts at the road: by the places the city has on its map
     const uint32_t tile = (uint32_t)(gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1));
     for (size_t i = 0; i < t.fixed.size() && i < 4096; i++)
-      if (const auto &q = t.fixed[i]; q.kind == TownTile::FX_BOARD || q.kind == TownTile::FX_BOARD2)
+      if (const auto &q = t.fixed[i]; q.kind == TownTile::FX_BOARD || q.kind == TownTile::FX_BOARD2) {
+        // A marker beside the cenotaph isn't a business sign for the nearest
+        // address across the road. Keep the memorial grounds clear.
+        if (std::any_of(gTown.thing.begin(), gTown.thing.end(), [&](const TownThing &s) {
+              return len(q.p - s.p) < 12 && gTown.looks[s.look].is("type", "cenotaph");
+            })) continue;
         prop(q.kind == TownTile::FX_BOARD ? PR_BOARD : PR_BOARD_S, {q.p.x, gTown.lift(q.p.x, q.p.y) + CURB, q.p.y}, q.yaw, (tile << 12 | (uint32_t)i) + 1);
+      }
   }
   void townBoard1(const TownTile::Fixed &q) {  // one of them, where it stands at the origin
     {

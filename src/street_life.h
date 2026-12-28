@@ -1597,8 +1597,10 @@ static void pigeon(MB &b, const BirdS &q, int i, bool fine) {
                  G(-.080f, .006f, .038f, .042f, c),
                  G(-.01f, .004f, .058f, .058f, c),
                  G(.045f, .014f, .054f, .050f, c),
-                 G(.075f, .026f, .036f, .036f, c)};
-  b.loft(body, 6, fine ? 9 : 5);
+                 G(.075f, .026f, .036f, .036f, c),
+                 G(.087f, .032f, .024f, .023f, c),
+                 G(.093f, .036f, 0, 0, c)};
+  b.loft(body, 8, fine ? 9 : 5);
   vec3 hd = vec3{.092f + walk + pk * .030f, .096f - pk * .040f, 0};
   Ring neck[] = {{{.040f, .024f, 0}, {.024f, .036f, 0}, {0, 0, .044f}, c, M_CLOTH, .6f},
                  {{.070f + pk * .008f, .054f - pk * .008f, 0}, {.027f, .010f, 0}, {0, 0, .034f}, nk, M_CLOTH, .45f},

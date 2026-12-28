@@ -330,7 +330,7 @@
     const float y0 = gTown.height(foot.x, foot.z) - gTown.plain(foot.x, foot.z) - CURB;
     MB o = m;
     o.X = m.X * mTrans({x, y0, .22f});
-    o.st = S(c, M_METAL, .65f, 0, .2f);
+    o.st = S(c, M_METAL, .65f, 0, .23f);  // weathered steel
     o.bbox({0, .14f, 0}, {1.9f, 1.12f, 1.15f}, 8);
     o.quad({0, 1.12f, 1.15f}, {1.9f, 1.12f, 1.15f}, {1.9f, 1.42f, 0}, {0, 1.42f, 0});
     for (float q : {0.f, 1.9f}) o.quad({q, 1.12f, 0}, {q, 1.12f, 1.15f}, {q, 1.42f, 0}, {q, 1.42f, 0}), o.quad({q, 1.12f, 1.15f}, {q, 1.12f, 0}, {q, 1.42f, 0}, {q, 1.42f, 0});
@@ -345,7 +345,8 @@
   }
   void rearWall(MB &m, const Lot &l, float w, float total, uint32_t seed, bool fine) {
     Rng r(seed * 131 + 7);
-    const Finish wall = r.chance(.22f) ? S(pick_(r, {0xc8c4b8, 0x9c988c, 0x7c7c7a}), M_BRICK, .9f, 0, .75f) : wallOf(l, .92f);
+    // Only the paint facing the service lane can chip. Keep .75 for intact coats.
+    const Finish wall = r.chance(.22f) ? S(pick_(r, {0xc8c4b8, 0x9c988c, 0x7c7c7a}), M_BRICK, .9f, 0, .79f) : wallOf(l, .92f);
     const float G = std::min(l.G, total), F = l.F, rev = .15f;
     std::vector<Pane_> win, shut_;
     const int n = std::max(1, (int)(w / r.r(2.6f, 3.6f)));

@@ -445,6 +445,7 @@ struct Figure {
     vec3 col2, col3;              // these colours: zones 128 and 129
     int onto = -1;                // lies on this one of wear, whatever build and folds do to it, and moves along
     float hangs = 0;              // hangs loose round the thighs, this far off them: a bent knee pushes it out
+    bool bib = false;             // just the front of a tee inside an open shirt
     uint8_t bands = 0;            // of a fire fighter's suit: 1 coat, 2 trousers
   };
   struct Level {
@@ -623,7 +624,15 @@ struct Figure {
         N[a] += e, N[b] += e, N[c] += e;
       }
       for (vec3 &e : N) e = dot(e, e) > 1e-20f ? norm(e) : vec3{0, 1, 0};
-      if (w.puff != 0)
+      if (w.puff != 0 && P.name == "hijab") {  // leave the face opening alone, lift the drape clear of the coat
+        for (int i = 0; i < np; ++i) {
+          const vec3 a = P.p[i];
+          const float d = w.puff * (1 - smooth(1.445f, 1.513f, a.y));
+          p[i] += norm(vec3{a.x, .13f, a.z * .5f}) * d;
+          const float shoulder = smooth(.038f, .080f, fabsf(a.z)) * smooth(1.32f, 1.426f, a.y);
+          p[i].y += d * shoulder * (1.34f - .51f * smooth(.11f, .17f, fabsf(a.z)));
+        }
+      } else if (w.puff != 0)
         for (int i = 0; i < np; i++) {
           float puff = w.puff;
           if (P.kind == BodyKit::K_HAIR) puff *= smooth(0, 14, P.zone[i]);
@@ -683,8 +692,15 @@ struct Figure {
         o.v.push_back(v), o.pi.push_back(p0 + k);
       }
       const auto shows = [&](uint16_t v) { const int z = P.zone[P.pi[v]]; const float y = P.p[P.pi[v]].y; return z >= w.from && z <= w.to && y > w.lo && y < w.hi; };
+      // Keep a margin under the two plackets. The rest, especially the
+      // sleeves, would break through when the shoulders turn.
+      const auto inside = [&](uint16_t v) {
+        const vec3 a = P.p[P.pi[v]];
+        return a.x > .032f && fabsf(a.z) < .109f;
+      };
       for (size_t t = 0; t < I.size(); t += 3)
-        if (w.cut > 0 && std::max(P.p[P.pi[I[t]]].y, std::max(P.p[P.pi[I[t + 1]]].y, P.p[P.pi[I[t + 2]]].y)) < w.cut) continue;
+        if (w.bib && !inside(I[t]) && !inside(I[t + 1]) && !inside(I[t + 2])) continue;
+        else if (w.cut > 0 && std::max(P.p[P.pi[I[t]]].y, std::max(P.p[P.pi[I[t + 1]]].y, P.p[P.pi[I[t + 2]]].y)) < w.cut) continue;
         else if (P.kind == BodyKit::K_CLOTH || (shows(I[t]) && shows(I[t + 1]) && shows(I[t + 2]))) o.i.push_back(v0 + I[t]), o.i.push_back(v0 + I[t + 1]), o.i.push_back(v0 + I[t + 2]);
       if (P.kind == BodyKit::K_CLOTH && q < 2) o.cloth.push_back({p0, i0, (uint32_t)o.i.size(), 0});
       if (w.hangs > 0 && q < 3)

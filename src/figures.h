@@ -93,7 +93,9 @@ struct Figures {
     if (L.topT == 0) {
       if (shirt && !tie && !L.fem && L.town && L.age < .6f && (id >> 13 & 3) == 0) {  // open, over a tee
         static const vec3 T[] = {{.50f, .49f, .47f}, {.05f, .052f, .06f}, {.22f, .225f, .23f}, {.42f, .41f, .38f}};
-        add("tee", T[id >> 17 & 3], 0, old | 128), add("open", L.top, (uint8_t)(6 | (L.pat <= 5 ? L.pat : 0) << 4), old);
+        add("tee", T[id >> 17 & 3], 0, old | 128, -.009f);
+        f.wear.back().bib = true;
+        add("open", L.top, (uint8_t)(6 | (L.pat <= 5 ? L.pat : 0) << 4), old);
       } else if (shirt) add("shirt", L.top, (uint8_t)(6 | (L.pat <= 5 ? L.pat : 0) << 4), old);
       else if (L.longS) add("sweater", L.pat == 8 ? L.top : L.top, L.pat == 8 ? 4 : 0, (uint8_t)(old | 16));
       else add("tee", L.top, (uint8_t)(L.pat == 4 ? 4 << 4 : 0), old | 128);
@@ -122,11 +124,12 @@ struct Figures {
     static const uint8_t MADE[] = {0, 4, 6, 6, 2, 0, 2, 3, 6, 0, 6};
     if (L.hatT > 0 && L.hatT < 11) {
       on(HAT[L.hatT], L.hat, MADE[L.hatT], L.hatT == 1 ? 16 : 0);
+      if (L.hatT == 9 && !f.wear.empty()) f.wear.back().puff = L.topT == 5 ? .032f : L.topT == 2 || L.topT == 3 ? .021f : .011f;
       if (L.hatT == 6 && !f.wear.empty()) f.wear.back().under = true, f.wear.back().col2 = {.016f, .016f, .019f}, f.wear.back().col3 = rgb(0xc9a24a);
       if (L.hatT == 2) f.back = L.capBack ? (int)f.wear.size() - 1 : -1;
     }
-    if (L.topT == 3) on("turn", L.top * .92f, 2, 0);
-    if (L.topT == 5 || (L.topT == 2 && L.pat == 4) || L.wear & WR_BUNKER) on("stand", L.top, 3, 0);
+    if (L.topT == 3 && L.hatT != 9) on("turn", L.top * .92f, 2, 0);
+    if (L.hatT != 9 && (L.topT == 5 || (L.topT == 2 && L.pat == 4) || L.wear & WR_BUNKER)) on("stand", L.top, 3, 0);
     if (L.wear & WR_SCARF) on("scarf", L.top2, id >> 5 & 1 ? 4 : 2, 0), f.wear.back().puff = L.topT == 5 ? .012f : 0;
     if ((L.topT == 1 || L.wear & WR_HOOD) && L.hatT != 5) on("hood", L.wear & WR_HOOD ? L.hood : L.top, 0, 0);
     if (L.topT == 1 && L.hatT != 5) on("strings", vec3{.50f, .49f, .46f}, 0, 0);

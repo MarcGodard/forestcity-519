@@ -269,6 +269,56 @@ struct TownTile {
 };
 
 #include "highway.h"
+// Flight down a bank from the outer edge of a footway. The smooth slope
+// the player climbs and the treads on it use the same run and fall.
+struct TownFlight {
+  static constexpr float half = 1.f;
+  float x, z, run, fall;
+  vec2 head, along, down;
+  TownFlight(const TownThing &q, const TownLook &k)
+      : x(k.num("stairx", 0)), z(q.hw + 2.6f), run(k.num("run", 0)), fall(k.num("fall", 0)),
+        along{cosf(q.yaw), sinf(q.yaw)}, down{-along.y, along.x} {
+    head = q.p + along * x + down * z;
+  }
+  template<class Depth> void cut(TownTile &t, Depth water) const {
+    const vec2 a = head - along * (half + .30f), b = head + along * (half + .30f), d = down * run;
+    TownSides::Quad q{{a, b, b + d, a + d}, a, a, false};
+    for (vec2 p : q.p) {
+      q.lo = {std::min(q.lo.x, p.x), std::min(q.lo.y, p.y)};
+      q.hi = {std::max(q.hi.x, p.x), std::max(q.hi.y, p.y)};
+    }
+    if (q.lo.x < t.x0 || q.lo.y < t.z0 || q.hi.x > t.x0 + TownSides::T || q.hi.y > t.z0 + TownSides::T) return;
+    // The clipped riverbank can contain two elevations at the same point
+    // where an old approach met the water. Weld these thin wedges to the
+    // lower bank before cutting the steps. Keep the water mesh independent.
+    std::unordered_map<uint64_t, int16_t> bank;
+    for (int pass = 0; pass < 2; pass++)
+      for (auto &l : t.layer) {
+        if (l.dip.empty() || (l.k != TC_GRASS && l.k != TC_PATH && l.k != TC_WATER)) continue;
+        for (size_t i = 0; i < l.v.size(); i++) {
+          const vec2 p = l.v[i], local = p - head;
+          if (fabsf(dot(local, along)) > 8 || fabsf(dot(local, down)) > run + 14) continue;
+          const uint64_t key = (uint64_t)(uint32_t)lrintf(p.x * 64) << 32 | (uint32_t)lrintf(p.y * 64);
+          if (l.k == TC_WATER) {
+            if (!pass && l.dip[i] == 0) bank[key] = std::max(bank[key], (int16_t)lrintf(100 * (water(p) + CURB)));
+          } else if (!pass) bank[key] = std::max(bank[key], l.dip[i]);
+          else l.dip[i] = bank[key];
+        }
+      }
+    TownSides::cutQuads(t, {q}, false);
+    const int16_t cm = (int16_t)lrintf(100 * fall);
+    // At the last riser the original path sloped across the steps. Match
+    // the cut edge to the whole width of the landing, including the rails.
+    for (auto &l : t.layer) {
+      if (l.dip.empty() || (l.k != TC_GRASS && l.k != TC_PATH && l.k != TC_BANK)) continue;
+      for (size_t i = 0; i < l.v.size(); ++i) {
+        const vec2 r = l.v[i] - head - d;
+        if (fabsf(dot(r, along)) <= half + .31f && fabsf(dot(r, down)) < .05f) l.dip[i] = cm;
+      }
+    }
+    t.layer.push_back({TC_PATH, {a, b, b + d, a + d}, {0, 3, 2, 0, 2, 1}, {}, false, {0, 0, cm, cm}});
+  }
+};
 struct Town {
   static constexpr float T = 256;
   using Shop = TownHouse::Shop;
@@ -322,6 +372,7 @@ struct Town {
   };
   std::vector<BusLine> line;
   TownSides sides;
+  std::vector<TownFlight> flights;
   std::vector<Place> district, poi;  // poi kinds: 1 fuel 2 hospital 3 police 4 school 5 fire station 6 skate park 7 bus stop 8 with a shelter 9 with none 10 plane 11 helicopter 12 church 13 food for the poor
   struct Track {
     bool bridge;
@@ -503,6 +554,7 @@ struct Town {
     if (looks.empty()) looks.emplace_back();
     thing.resize(in.g<uint16_t>());
     banners.clear();
+    flights.clear();
     patios.clear();
     for (auto &q : thing) {
       q.look = in.g<uint16_t>();
@@ -513,6 +565,8 @@ struct Town {
       q.hw = in.g<float>();
       if (q.look >= (int)looks.size()) q.look = 0;
       if (looks[q.look].is("type", "banners")) banners.push_back(q);
+      if (const TownLook &k = looks[q.look]; k.is("type", "bowstring") && k.has("stairx") && k.num("run", 0) > 0 && k.num("fall", 0) > 0)
+        flights.emplace_back(q, k);
       if (const TownLook &k = looks[q.look]; k.is("type", "patio") && k.num("y", 0) <= 1)
         patios.push_back({q.p, {cosf(q.yaw), sinf(q.yaw)}, k.num("d", 8), k.num("w", 12)});
     }
@@ -1135,6 +1189,7 @@ struct Town {
       if (fresh > l.v.size()) l.i.clear();
     }
     sides.cut(*t);
+    for (const auto &s : flights) s.cut(*t, [&](vec2 p) { return grid(deep, p.x, p.y); });
     for (size_t k = 0; k < t->layer.size(); k++) {
       TownLayer &l = t->layer[k];
       for (uint32_t i = 0; i + 2 < l.i.size() && l.k != TC_SOFFIT; i += 3) {
