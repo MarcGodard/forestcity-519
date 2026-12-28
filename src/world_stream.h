@@ -1440,7 +1440,11 @@ struct World {
       // A wire in this tile still reaches a pole past the prop cutoff.
       if (t.kind == TK_TOWN && ((isPole(q.kind) && L > 145) || (L > 210 && (q.kind == PR_LAMP || q.kind == PR_LAMPG || isSignal(q.kind))))) {
         const int shape = !isPole(q.kind) ? 0 : q.kind >= PR_POLE_MAIN ? 3 : q.kind >= PR_POLE_NEW ? 2 : 1;
-        if (dot(d, fwd) > -30 || gBehind) R.inst(&poleShape[shape], Kit::stand(q));
+        if (dot(d, fwd) > -30 || gBehind) {
+          const mat4 X = Kit::stand(q);
+          R.inst(&poleShape[shape], X);
+          if (L <= 210 && gEnv.lamps() && isPoleLamp(q.kind)) R.lamp(xform(X, {2.32f, 7.7f, 0}), q.p);  // its light still fades there
+        }
         continue;
       }
       if (L > (Kit::isBoard(q.kind) ? Ads::FAR : 210) || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30 && !gBehind)) continue;

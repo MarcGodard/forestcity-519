@@ -2575,6 +2575,7 @@ struct Take {
       // Check actual props after the kit has settled them, even across tiles.
       const vec2 centre{hero.p.x, hero.p.z};
       std::vector<vec2> posts;
+      const auto kit = std::make_unique<Kit>();
       int poles = 0, lines = 0, drops = 0, tris = 0, missing = 0, distant = 0;
       for (auto &t : ::W.tile)
         if (t->state == Tile::LIVE) {
@@ -2589,7 +2590,7 @@ struct Take {
         } else if (t->kind == TK_TOWN && t->afar == Tile::LIVE && t->far.n && t->dist(hero.p) < n[0] + 6) {
           for (auto &q : gTown.get(t->a, t->b).fixed) {
             if (q.kind != TownTile::FX_POLE && q.kind != TownTile::FX_POLELAMP && q.kind != TownTile::FX_LAMP) continue;
-            const vec2 p = Kit::wireFoot(q);
+            const vec2 p = kit->wireFoot(q);
             if (len(p - centre) < n[0]) posts.push_back(p), distant++;
           }
         }

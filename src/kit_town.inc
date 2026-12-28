@@ -3112,7 +3112,7 @@
         const int arms = crossarms(q);
         const int k = arms == 2 ? PR_POLE_MAIN : arms ? PR_POLE_NEW : PR_POLE;
         const bool lit = q.kind == TownTile::FX_POLELAMP;
-        prop(k + lit, {q.p.x, CURB, q.p.y}, q.yaw, (own / 3 % 4 == 0) | (lit ? banner(q.p, q.yaw) : 0));
+        prop(k + lit, {q.p.x, CURB, q.p.y}, q.yaw, (!t.wired && own / 3 % 4 == 0) | (lit ? banner(q.p, q.yaw) : 0));
         props.back().size.y = q.poleScale();
         continue;
       }
@@ -3410,14 +3410,20 @@
       if ((f.kind == TownTile::FX_LAMP || f.kind == TownTile::FX_POLE || f.kind == TownTile::FX_POLELAMP) && len(f.p - p) < .02f) return f;
     return TownTile::Fixed{p, 0, TownTile::FX_POLE};
   }
-  static vec2 wireFoot(const TownTile::Fixed &f) {  // on a signal corner, follow the lamp to the mast
+  std::map<int, std::vector<vec2>> mastsAt;  // by junction: laying one out takes a while, and every lamp near it asks
+  vec2 wireFoot(const TownTile::Fixed &f) {  // on a signal corner, follow the lamp to the mast
     const vec2 p = f.p;
     if (f.kind != TownTile::FX_LAMP) return p;
     for (int id : gTown.roadsIn[(size_t)gTown.iz(p.y) * gTown.nx + gTown.ix(p.x)])
       for (int n : {gTown.road[id].n0, gTown.road[id].n1})
-        if (gMap.node[n].signal && len(flat(gMap.node[n].p) - vec3{p.x, 0, p.y}) < 60)
-          for (auto &c : townPosts(n))
-            if (c.mast && len(flat(c.p) - vec3{p.x, 0, p.y}) < 6) return vec2{c.p.x, c.p.z};
+        if (gMap.node[n].signal && len(flat(gMap.node[n].p) - vec3{p.x, 0, p.y}) < 60) {
+          const auto [at, fresh] = mastsAt.try_emplace(n);
+          if (fresh)
+            for (auto &c : townPosts(n))
+              if (c.mast) at->second.push_back({c.p.x, c.p.z});
+          for (vec2 c : at->second)
+            if (len(c - p) < 6) return c;
+        }
     return p;
   }
   // The span and its two supports can all have different levels of detail.
