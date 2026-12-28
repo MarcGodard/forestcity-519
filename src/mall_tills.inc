@@ -18,6 +18,13 @@
   };
   static Menu menu(const Tenant &s) {
     auto has = [&](const char *word) { return strstr(s.name, word) != nullptr; };
+    if (has("Hubbard")) return {GRILL, "fish and chips", "FISH   10", "FRIES   3", 0x583c28};
+    if (has("Little Panda")) return {WOK, "noodle bowl", "NOODLES   9", "RICE   7", 0xc83b3c};
+    if (has("Mexican Taco")) return {PITA, "tacos and a pop", "TACOS   9", "NACHOS   6", 0x3d7853};
+    if (has("PIZZERIA")) return {GRILL, "slice and a pop", "SLICE   6", "WINGS   7", 0xb83925};
+    if (has("ROTISSERIE")) return {CHICKEN, "chicken and potatoes", "CHICKEN   9", "SIDES   3", 0xcf4b32};
+    if (has("Donut Cafe")) return {CAFE, "coffee and donut", "DONUT   3", "COFFEE   4", 0x6f3720};
+    if (has("Burger")) return {BURGERS, "burger and fries", "BURGER   9", "FRIES   4", 0x974532};
     if (has("Thaifoon")) return {WOK, "pad thai", "NOODLES   9", "RICE   4", 0x9a612a};
     if (has("PASTRY HOUSE")) return {CAFE, "baklava and coffee", "BAKLAVA   6", "COFFEE   4", 0x26625a};
     if (has("GRILL HOUSE") || has("PIN GRILL")) return {GRILL, "steak and fries", "STEAK   9", "SALAD   3", 0x623433};
@@ -82,6 +89,6 @@
       vec3 out = xdir(along(b.a, b.b), {0, 0, 1});
       float depth = till(b);
       vec3 pos = world((b.a + b.b) * .5f) - out * (dish && k != 'b' ? 0 : depth > 0 ? depth : 1.6f);
-      counters.push_back({pos, out, name, sells, SHOP, dish});
+      counters.push_back({pos, out, name, sells, b.store.hours, dish});
     }
   }

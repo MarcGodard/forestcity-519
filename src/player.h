@@ -3522,7 +3522,13 @@ void Police::act(int k, float dt) {
       }
       auto floor = W.mallAt(n.p);
       go(n, floor ? floor->escape(n.p, !floor->mall->open(Mall::HALL)) : n.home, 1.5f, dt);
-    } else if (n.mall && !n.sees && n.lost > 1.2f && !hero.dead && !hero.busted && W.mallAt(last)) {
+    } else if (n.mall && !hero.dead && !hero.busted &&
+               ((!n.sees && n.lost > 1.2f) ||
+                // Sight across a balcony or a row of tables is no shortcut to an arrest.
+                (!mallRoute[k].empty() && fabsf(mallRoute[k].front().y - last.y) < .45f &&
+                 (fabsf(n.p.y - last.y) > .2f ||
+                  (d > 1.24f && hero.stars() < 3 && armed <= 0 && len(mallRoute[k].front() - last) < 1.1f)))) &&
+               W.mallAt(last)) {
       mallSearch(k, dt);
     } else if (n.job == Actor::FLEE) {
       const vec3 bad = n.hostile ? h : n.post;
@@ -4882,7 +4888,7 @@ void Police::step(float dt) {
   tick++;
   shooters = melee = 0;
   hear();
-  if (!W.arcades.empty()) mallWatch();
+  if (!W.arcades.empty()) mallWatch(dt);
   watch(dt);
   dispatch(dt);
   for (int i = 0; i < UNITS; i++)

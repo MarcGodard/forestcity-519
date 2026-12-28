@@ -3,15 +3,18 @@ struct MallWork {
   enum Duty { KITCHEN, RECEIVING, SECURITY, CLOSING };
   static long wage(int k) { return (k == KITCHEN ? 19 : k == CLOSING ? 20 : 22) * Work::EASY * long(Work::HOURS); }
   static vec3 start(const Mall &p, int k) {
+    if (k == SECURITY && p.staff.security.x) return p.world(p.staff.security);
     if (k == SECURITY) return p.world(p.desk) + yawDir(p.yaw + PI * .75f) * 2.2f;
     return p.world(k == KITCHEN ? p.staff.grill : p.staff.dock);
   }
   static void init() {
     if (!gTown.on || gTown.file != "london-on") return;
-    for (auto m : {&Mall::white()}) {
+    for (auto m : {&Mall::white(), &Mall::west()}) {
       const char *names[] = {"FOOD COURT JOB", "RECEIVING AND NIGHT SHIFT", "MALL SECURITY"};
-      for (int k : {KITCHEN, RECEIVING, SECURITY})
+      for (int k : {KITCHEN, RECEIVING, SECURITY}) {
+        if (k != SECURITY && !m->staff.dock.x) continue;
         chart.fixed.push_back({start(*m, k) + vec3{0, 1, 0}, 0x7af08a, BI_WORK, false, names[k]});
+      }
     }
   }
   const Mall *site = nullptr;
@@ -27,6 +30,7 @@ struct MallWork {
   }
   // The four corner tables, west to east in each row.
   static vec3 place(const Mall &p, int i, bool tray) {
+    if (!tray && p.staff.security.x) return p.world(p.staff.bags[i]) + vec3{0, .02f, 0};
     return p.world(p.court) + xdir(p.X, {(i & 1 ? 1 : -1) * (tray ? 9.3f : 10.15f), tray ? .78f : .02f, (i & 2 ? 1 : -1) * 4.35f});
   }
   void offer() {
@@ -38,11 +42,12 @@ struct MallWork {
     auto floor = W.mallAt(hero.p);
     if (!floor) return;
     const Mall &m = *floor->mall;
-    if (!m.staff.dock.x && !m.staff.dock.y) return;
+    bool deskOnly = !m.staff.dock.x && !m.staff.dock.y;
+    if (deskOnly && !m.staff.security.x) return;
     bool day = m.open();
     int which = -1;
     for (int k = 0; k <= CLOSING; k++) {
-      if (day == (k == CLOSING)) continue;
+      if ((deskOnly && k != SECURITY) || day == (k == CLOSING)) continue;
       vec3 point = start(m, k);
       float d = len(hero.p - point);
       if (d > 30) continue;
@@ -134,14 +139,15 @@ struct MallWork {
         if (len(hero.p - back) < 2.3f) stage++;
         return;
       }
-      missions.goal(to, night ? "Return to the loading dock" : job == SECURITY ? "Return the bag to Guest Services" : "Deliver the drinks to the grill", .82f);
+      const char *desk = p.staff.security.x ? "Return the bag to Security" : "Return the bag to Guest Services";
+      missions.goal(to, night ? "Return to the loading dock" : job == SECURITY ? desk : "Deliver the drinks to the grill", .82f);
       if (len(hero.p - to) < 1.9f) {
         gDash.own(night ? "E to drop the garbage and sign out" : "E to hand it over");
         if (gKeys.act) { gKeys.act = false; paid(); }
       }
       return;
     }
-    std::string task = night ? "Clear the four corner tables" : std::string("Food court. Find the ") + bag((find + colour) % 4);
+    std::string task = night ? "Clear the four corner tables" : std::string(p.staff.security.x ? "Coffee court. Find the " : "Food court. Find the ") + bag((find + colour) % 4);
     if (len(hero.p - p.world(p.court)) > 19) return missions.goal(p.world(p.court), task, 1);
     float best = 2.05f;
     int at = -1;

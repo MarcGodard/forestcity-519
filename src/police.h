@@ -132,7 +132,7 @@ struct Police {
   float mallWalkTime = 0;
   int approaches = 0;
   std::vector<vec3> mallRoute[LAW_N];
-  void mallWatch();
+  void mallWatch(float dt);
   void mallDispatch();
   void mallSearch(int id, float dt);
   void spotted();

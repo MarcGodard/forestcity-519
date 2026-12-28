@@ -284,7 +284,7 @@ enum PropKind {
   PR_CAN,
   PR_BEAVER,  // iron panel of the fence round the cathedral lawn, on its stone foot, see kit_odd.inc
   PR_LEDGE,   // a stretch of a low wall, drawn with its tile and broken by what is heavy, see Kit::townLedges
-  PR_DISPLAY, PR_RACK, PR_DENIM, PR_STOCK, PR_SHOWCASE, PR_LOUNGE, PR_DINING, PR_KIOSK, PR_SHOES, PR_BOOKS, PR_CARE, PR_PHONES, PR_FOLDED, PR_KITCHEN, PR_GRILLE,
+  PR_DISPLAY, PR_RACK, PR_DENIM, PR_STOCK, PR_SHOWCASE, PR_LOUNGE, PR_DINING, PR_KIOSK, PR_SHOES, PR_BOOKS, PR_CARE, PR_PHONES, PR_FOLDED, PR_KITCHEN, PR_CAFE, PR_GRILLE,
   PR_COUNT
 };
 static inline bool isPole(int k) { return k == PR_POLE || k == PR_POLELAMP || (k >= PR_POLE_NEW && k <= PR_POLELAMP_MAIN); }
@@ -347,7 +347,7 @@ static constexpr PropDef PROPS[] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"SIGNA
                                         {"SHOP WINDOW", 25, .72f, 3, true}, {"CLOTHES RACK", 30, .78f, 1.5f, true}, {"CLOTHES RACK", 34, .78f, 1.5f, true}, {"SHELF", 95, .94f, 1.8f, true},
                                         {"DISPLAY CASE", 62, .84f, 1, true}, {"SOFA", 56, .95f, .85f, true}, {"TABLE", 32, .85f, .84f, true}, {"KIOSK", 125, 1.3f, 2.25f, true}, {"SHOE RACK", 42, .94f, 1.78f, true},
                                         {"BOOKS", 140, .94f, 1.78f, true}, {"BOTTLES", 71, .94f, 1.78f, true}, {"PHONES", 50, .94f, 1.08f, true},
-                                        {"FOLDED CLOTHES", 42, .94f, 1.14f, true}, {"POTS", 42, .94f, 1.13f, true}, {"GRILLE", 0, 1, 3, true}};
+                                        {"FOLDED CLOTHES", 42, .94f, 1.14f, true}, {"POTS", 42, .94f, 1.13f, true}, {"CAFE TABLE", 32, .85f, .84f, true}, {"GRILLE", 0, 1, 3, true}};
 
 static constexpr bool propIs(int kind, const char *name) {
   const char *a = PROPS[kind].name;
