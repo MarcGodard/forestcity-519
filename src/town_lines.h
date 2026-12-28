@@ -1,3 +1,4 @@
+#pragma once
 // ============================================================================
 //  4c. LINES ON THE ROADS OF A CITY PACK
 //     The pack has every road in pieces, each with a width and lanes of its own.
@@ -24,24 +25,24 @@ struct TownLine {
     float back = 0;  // from this end along the middle of the road
     const Town::Ramp *walk = nullptr;
     float box = 0;   // space between the car stop and the bicycle stop
-    float distance(vec3 q) const { return dot(q - p, n); }
+    float distance(vec3 q) const;
   } stop[2];
   float crossover[2] = {};  // metres from the junction to a ladder on the through road
-  float len() const { return s.back(); }
+  float len() const;
   // What it runs on into at the end of a direction: road * 2 + direction, or -1; lane i goes on as lane i + shift.
   int next[2] = {-1, -1}, shift[2] = {0, 0};
-  float at(const std::vector<float> &v, float x) const {
-    const size_t k = seg(x);
-    return lerp(v[k - 1], v[k], sat((x - s[k - 1]) / std::max(1e-4f, s[k] - s[k - 1])));
-  }
-  size_t seg(float x) const { return std::min(s.size() - 1, (size_t)std::max<ptrdiff_t>(1, std::upper_bound(s.begin(), s.end(), x) - s.begin())); }
-  vec3 point(float x, float off, vec3 *side = nullptr) const {
-    const size_t k = seg(x);
-    const float t = sat((x - s[k - 1]) / std::max(1e-4f, s[k] - s[k - 1]));
-    const vec3 r = lerp(n[k - 1], n[k], t);
-    if (side) *side = norm(r);
-    return lerp(c[k - 1], c[k], t) + r * off;
-  }
+  float at(const std::vector<float> &v, float x) const;
+
+
+
+  size_t seg(float x) const;
+  vec3 point(float x, float off, vec3 *side = nullptr) const;
+
+
+
+
+
+
 };
 
 struct TownLines {
@@ -55,919 +56,919 @@ struct TownLines {
     bool say = true;                  // long enough, or bent, so that the lanes go by its own middle: see say()
     std::vector<std::vector<vec3>> to[2];  // for its start and its end, by edge: the curve that leads there from the road before, or on
     std::vector<vec3> rim[2];
-    bool known(int e, int j) const { return j < (int)to[e].size() && !to[e][j].empty(); }
+    bool known(int e, int j) const;
   };
   std::vector<Half> half;
   std::vector<std::vector<std::pair<int, int>>> ends;  // by node: road and which end of it
   std::vector<std::array<vec3, 2>> across;             // by road and end: to the right of the road where it meets the next, the same for both
   std::set<std::array<float, 4>> ladders;              // endpoints of through crossings to stripe
 
-  const TownRoad &road(int h) const { return T.road[h >> 1]; }
-  float gap(int h) const { return road(h).back ? fabsf(road(h).mid) * .5f : 0; }
-  float base(int h, int j) const {  // edge j as if the road were alone, to the right of its middle as he drives
-    const TownRoad &r = road(h);
-    const int n = half[h].n;
-    return !r.back ? r.skew(false) + r.laneW(n) * (j - n * .5f) : r.skew(h & 1) + (j ? r.lane(j - 1, n) + r.laneW(n) * .5f : gap(h));
-  }
-  static float length(const TownRoad &r) {
-    float L = 0;
-    for (size_t i = 1; i < r.p.size(); i++) L += len(flat(r.p[i] - r.p[i - 1]));
-    return L;
-  }
-  static vec3 spot(const TownRoad &r, float s) {
-    for (size_t i = 1; i < r.p.size(); i++) {
-      const float l = len(flat(r.p[i] - r.p[i - 1]));
-      if (s <= l || i + 1 == r.p.size()) return flat(lerp(r.p[i - 1], r.p[i], l > 1e-4f ? sat(s / l) : 0));
-      s -= l;
-    }
-    return flat(r.p[0]);
-  }
-  // On the way of h, s metres from where it starts; d: how it runs there, without the small bends.
-  vec3 along(int h, float s, vec3 *d = nullptr, float reach = 6) const {
-    const float L = half[h].L;
-    const auto q = [&](float v) { return spot(road(h), h & 1 ? L - v : v); };
-    if (d) *d = norm(q(std::min(L, s + reach)) - q(std::max(0.f, s - reach)));
-    return q(s);
-  }
-  vec3 heading(int h, int e, float reach = 18) const {  // at its start or end
-    const float L = half[h].L, a = std::min(L, reach);
-    return e ? norm(along(h, L) - along(h, L - a)) : norm(along(h, a) - along(h, 0));
-  }
-  int node(int h, int e) const { return (h & 1) != e ? road(h).n1 : road(h).n0; }
+  const TownRoad &road(int h) const;
+  float gap(int h) const;
+  float base(int h, int j) const;
 
-  void match() {
-    for (size_t i = 0; i < T.road.size(); i++)
-      for (int d = 0; d < 2; d++) {
-        Half &h = half[i * 2 + d];
-        h = Half();
-        h.n = d ? T.road[i].back : T.road[i].fwd;
-        h.L = length(T.road[i]);
-      }
-    struct Pair {
-      float cost;
-      int a, b;
-    };
-    std::vector<Pair> l;
-    for (size_t nd = 0; nd < ends.size(); nd++) {
-      l.clear();
-      const int deg = (int)ends[nd].size();
-      bool round = false;  // where a road meets a roundabout it ends: what lies across the circle is another
-      for (auto &x : ends[nd]) round |= T.road[x.first].ring();
-      for (auto &x : ends[nd])
-        for (auto &y : ends[nd]) {
-          const int a = x.first * 2 + !x.second, b = y.first * 2 + y.second;  // comes in by x, leaves by y
-          if (x.first == y.first || !half[a].n || !half[b].n || road(a).ring() != road(b).ring() || road(a).tunnel() != road(b).tunnel()) continue;
-          if (round && (!road(a).ring() || deg > 2)) continue;
-          const bool part = !road(a).back != !road(b).back;  // the halves of a divided road leave the common middle at a flat angle, and only then run beside each other
-          const float turn = acosf(clampf(dot(heading(a, 1, part ? 50 : 18), heading(b, 0, part ? 50 : 18)), -1, 1));
-          if (turn > (part ? .7f : deg == 2 ? 2.2f : .6f)) continue;
-          l.push_back({turn + (road(a).name == road(b).name ? 0 : .25f) + .1f * abs(road(a).rank - road(b).rank), a, b});
-        }
-      std::sort(l.begin(), l.end(), [](const Pair &a, const Pair &b) { return a.cost != b.cost ? a.cost < b.cost : a.a != b.a ? a.a < b.a : a.b < b.b; });
-      for (auto &q : l)
-        if (half[q.a].next < 0 && half[q.b].prev < 0) half[q.a].next = q.b, half[q.b].prev = q.a;
-      for (auto &x : ends[nd]) {
-        const int a = x.first * 2 + !x.second, b = half[a].n ? half[a].next : -1;
-        if (b < 0) continue;
-        int more = 0;  // roads there that are none of these: the two halves of a divided road count as one
-        for (auto &y : ends[nd]) {
-          const int in = y.first * 2 + !y.second, out = y.first * 2 + y.second;
-          const bool same = y.first == a >> 1 || y.first == b >> 1 || (half[in].n && half[in].next == (a ^ 1)) || (half[out].n && half[out].prev == (b ^ 1));
-          more += !same;
-        }
-        half[a].plain = !more && !T.node[nd].signal;
-      }
-    }
-  }
+
+
+
+  static float length(const TownRoad &r);
+
+
+
+
+  static vec3 spot(const TownRoad &r, float s);
+
+
+
+
+
+
+
+  // On the way of h, s metres from where it starts; d: how it runs there, without the small bends.
+  vec3 along(int h, float s, vec3 *d = nullptr, float reach = 6) const;
+
+
+
+
+
+  vec3 heading(int h, int e, float reach = 18) const;
+
+
+
+  int node(int h, int e) const;
+
+  void match();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   // A lane to turn left from is counted with its direction where nobody has measured the road: it lies in the middle.
-  void middle() {
-    for (auto &r : T.road)
-      for (int d : {0, 1}) {
-        int &n = d ? r.back : r.fwd;
-        const int o = d ? r.fwd : r.back;
-        if (r.left[d] != 1 || r.left[!d] || !o || n <= o || n < 2 || r.mid != 0) continue;
-        n--, r.mid = 3.4f, r.left[d] = 0, r.bay[d] = true;
-        r.hw = std::max(r.hw, std::max(n, o) * 3.f + 2);
-      }
-  }
+  void middle();
+
+
+
+
+
+
+
+
+
   // A few metres of road with lanes of their own between two that agree are a flaw of the map.
-  void mend() {
-    for (size_t i = 0; i < T.road.size(); i++) {
-      TownRoad &r = T.road[i];
-      const Half &h = half[i * 2];
-      if (r.dips || h.L > 30 || h.prev < 0 || h.next < 0 || !half[h.prev].plain || !h.plain) continue;
-      const int a = h.prev, b = h.next;
-      const TownRoad &A = road(a), &B = road(b);
-      if (!A.back != !r.back || !B.back != !r.back || half[a].n != half[b].n || half[a ^ 1].n != half[b ^ 1].n) continue;
-      if (r.fwd == half[a].n && r.back == half[a ^ 1].n) continue;
-      r.fwd = half[a].n, r.back = half[a ^ 1].n, r.mid = fabsf(A.mid) < fabsf(B.mid) ? A.mid : B.mid, r.hw = std::min(A.hw, B.hw);
-      for (int d : {0, 1}) r.left[d] = r.right[d] = 0, r.bay[d] = false;
-    }
-  }
+  void mend();
+
+
+
+
+
+
+
+
+
+
+
+
   // What nobody would paint: a lane that begins and ends again within a hundred metres, and a middle that closes between two lanes to turn from just to open again.
-  void calm() {
-    for (size_t i = 0; i < T.road.size(); i++) {
-      TownRoad &r = T.road[i];
-      if (r.dips) continue;  // its walls are measured for the lanes it has
-      for (int d : {0, 1}) {
-        Half &h = half[i * 2 + d];
-        if (!h.n || h.L > 110 || h.prev < 0 || h.next < 0 || !half[h.prev].plain || !h.plain) continue;
-        const int m = std::max(half[h.prev].n, half[h.next].n);
-        if (h.n > m) (d ? r.back : r.fwd) = h.n = m, r.left[d] = r.right[d] = 0;
-      }
-    }
-    const auto turns = [&](int h) { return road(h).back && road(h).fwd && road(h).mid > 2.5f; };
-    for (int h = 0; h < (int)half.size(); h++) {
-      if (!half[h].n || !turns(h)) continue;
-      std::vector<int> gone;
-      float L = 0;
-      int q = half[h].next;
-      while (q >= 0 && !turns(q) && road(q).back && road(q).fwd && fabsf(road(q).mid) < .1f && !road(q).dips && (L += half[q].L) < 60) gone.push_back(q), q = half[q].next;
-      if (gone.empty() || q < 0 || !turns(q) || L >= 60) continue;
-      // A green bicycle lane runs through the junction. There is no
-      // middle turn lane beside it, even with one on both approaches.
-      if (std::any_of(gone.begin(), gone.end(), [&](int g) { return road(g).bike[0].green || road(g).bike[1].green; })) continue;
-      for (int g : gone) {
-        TownRoad &r = T.road[g >> 1];
-        r.mid = std::min(road(h).mid, road(q).mid);
-        r.hw = std::max(r.hw, std::max(r.fwd, r.back) * 3.f + r.mid * .5f + .25f);
-      }
-      // whose it is goes by the road it runs on from without a junction between
-      const auto same = [&](int from, int to) {
-        const TownRoad &a = road(from);
-        TownRoad &b = T.road[to >> 1];
-        for (int d : {0, 1}) b.bay[(to & 1) ^ d] = a.bay[(from & 1) ^ d];
-      };
-      for (int a = h; half[a].plain && a != q; a = half[a].next)
-        if (half[a].next != q) same(a, half[a].next);
-      for (int b = q, a = half[b].prev; a != h && half[a].plain; b = a, a = half[a].prev) same(b, a);
-    }
-  }
+  void calm();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   // Which lane of the wider one goes on as the first of the other: as the map says, else those that lie most nearly ahead.
-  int pick(int a, int b) const {
-    const int na = half[a].n, nb = half[b].n, big = na > nb ? a : b, few = std::min(na, nb), more = abs(na - nb);
-    if (!more) return 0;
-    const TownRoad &r = road(big);
-    int k = 0;
-    if (const int l = r.left[a & 1]; na > nb && big == a && l && road(b).left[b & 1] >= l && !T.node[node(a, 1)].signal)
-      k = 0;  // the lane to turn left from goes on up to the crossing, so it is one on the right that ends
-    else if (const int l = r.left[big & 1], q = r.right[big & 1]; l + q > 0 && l <= more)
-      k = std::max(l, more - q);
-    else if (nb > na && road(a).back && !road(b).back && road(a).mid > 2.5f)
-      k = 1;  // the lane in the middle, now with its own direction
-    else if (!road(a).back == !road(b).back) {
-      const vec3 m = norm(heading(a, 1) + heading(b, 0)), n{-m.z, 0, m.x};
-      const vec3 o = along(a, half[a].L);
-      const float u = dot(along(a, std::max(0.f, half[a].L - 25)) - o, n), v = dot(along(b, std::min(half[b].L, 25.f)) - o, n);
-      float best = 1e9f;
-      for (int q = 0; q <= more; q++) {
-        const float x = u + (base(a, na > nb ? q : 0) + base(a, (na > nb ? q : 0) + few)) * .5f, y = v + (base(b, na > nb ? 0 : q) + base(b, (na > nb ? 0 : q) + few)) * .5f;
-        if (fabsf(x - y) < best - .3f) best = fabsf(x - y), k = q;
-      }
-    }
-    return na > nb ? -k : k;
-  }
-  static std::vector<vec3> curve(vec3 a, vec3 u, vec3 b, vec3 v) {
-    std::vector<vec3> o;
-    const float L = len(b - a);
-    const int m = std::max(6, (int)(L / 3));
-    for (int i = 0; i <= m; i++) {
-      const float t = (float)i / m, t2 = t * t, t3 = t2 * t;
-      o.push_back(a * (2 * t3 - 3 * t2 + 1) + u * (L * (t3 - 2 * t2 + t)) + b * (3 * t2 - 2 * t3) + v * (L * (t3 - t2)));
-    }
-    return o;
-  }
+  int pick(int a, int b) const;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  static std::vector<vec3> curve(vec3 a, vec3 u, vec3 b, vec3 v);
+
+
+
+
+
+
+
+
+
   // How far from where a runs into b its own edges hold: they are led on from there.
-  float hold(int h, int a, int b) const {
-    const bool first = h == a, plain = half[a].plain;
-    const int o = first ? b : a, nd = node(a, 1);
-    const int n = half[h].n, m = half[o].n;
-    const float g = gap(h), q = gap(o), far_ = road(h).rank < 2 ? 1.8f : 1;
-    float d;
-    if (!road(h).back != !road(o).back)  // the two directions part
-      d = road(h).back ? 10 : 45;
-    else if (n == m && fabsf(g - q) < .3f)
-      d = plain ? 20 : 30;
-    else if (fabsf(g - q) >= .3f && (!plain || (g > q ? road(h).mid : road(o).mid) < 0))  // the lane to turn from is there up to the junction, a kerb up to its end
-      d = g > q ? 8 : 40;
-    else
-      d = !plain ? 25 : n > m || (n == m && g > q) ? 35 : 10;
-    if (T.node[nd].signal && road(h).back == road(o).back) d = std::max(d, 14.f);
-    d *= far_;
-    if (!road(h).back == !road(o).back && acosf(clampf(dot(heading(a, 1), heading(b, 0)), -1, 1)) > .6f) d = std::min(d, 7.f);  // round a corner, not across it
-    const bool other = first ? half[h].prev >= 0 : half[h].next >= 0;
-    return std::min(d, half[h].L * (other ? .5f : .8f));
-  }
+  float hold(int h, int a, int b) const;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   // Too short to have a say in where its lanes run, unless the street swings aside there: a curve from one neighbour with a say to the other would lead over the kerb.
-  bool shortOne(int h) const { return !half[h].say; }
-  void say() {
-    const auto off = [&](int h) {
-      int a = h, b = h;
-      for (int n = 0; n < 9 && (a == h || !half[a].say); n++) a = half[a].prev;
-      for (int n = 0; n < 9 && (b == h || !half[b].say); n++) b = half[b].next;
-      if (!half[a].say || !half[b].say) return 0.f;
-      const vec3 m = along(h, half[h].L * .5f);
-      const auto c = curve(along(a, half[a].L - std::min(20.f, half[a].L * .5f)), heading(a, 1), along(b, std::min(20.f, half[b].L * .5f)), heading(b, 0));
-      float d = 1e9f;
-      for (size_t i = 1; i < c.size(); i++) {
-        const vec3 u = flat(c[i] - c[i - 1]), w = flat(m - c[i - 1]);
-        d = std::min(d, len(w - u * clampf(dot(w, u) / std::max(1e-4f, dot(u, u)), 0, 1)));
-      }
-      return d;
-    };
-    for (auto &h : half) h.say = h.L >= 36 || h.prev < 0 || h.next < 0;
-    for (int h = 0; h < (int)half.size(); h++) {
-      if (half[h].say) continue;
-      int worst = h;
-      float d = off(h);
-      for (int q = half[h].next, n = 0; n < 9 && q != h && !half[q].say; q = half[q].next, n++)
-        if (const float e = off(q); e > d + .01f) d = e, worst = q;
-      if (d > 1.5f) half[worst].say = half[worst ^ 1].say = true;
-    }
-  }
-  void lead() {
-    say();
-    for (auto &h : half)
-      for (auto &q : h.to) q.assign(h.n + 1, {});
-    for (int k = 0; k < 2 * (int)half.size(); k++) {  // the long ones first; then what begins on a short one
-      const int a = k % (int)half.size();
-      if (!half[a].n || half[a].next < 0 || shortOne(a) != (k >= (int)half.size())) continue;
-      for (int j = 0; j <= half[a].n; j++) {
-        if (half[a].known(1, j)) continue;
-        // this edge from here to the next road that is long enough to have a say
-        std::vector<std::pair<int, int>> way{{a, j}};
-        int h = a, e = j;
-        bool ok = true;
-        float turned = 0;
-        do {
-          const int b = half[h].next, k = half[h].k;
-          const int lo = std::max(0, k), hi = lo + std::min(half[h].n, half[b].n);
-          e += k;
-          if (!road(h).back == !road(b).back) turned += acosf(clampf(dot(heading(h, 1), heading(b, 0)), -1, 1));
-          if (e < lo || e > hi || b == a) {
-            ok = false;
-            break;
-          }
-          h = b;
-          way.push_back({h, e});
-        } while (shortOne(h) && way.size() < 9);
-        size_t stop = way.size();
-        if (!ok || turned > 2.2f || (way.size() > 2 && turned > .7f) || way.size() > 8) {  // it ends on the way: as far as the first short one then, or not at all
-          if (way.size() < 2) continue;
-          stop = 2;
-        }
-        const int b = way[stop - 1].first, l = way[stop - 1].second, a2 = way[stop - 2].first;
-        const float D = hold(a, a, way[1].first), E = hold(b, a2, b);
-        vec3 u, v;
-        const vec3 p = along(a, half[a].L - D, &u), q = along(b, E, &v);
-        const auto c = curve(p + vec3{-u.z, 0, u.x} * base(a, j), u, q + vec3{-v.z, 0, v.x} * base(b, l), v);
-        half[a].to[1][j] = c;
-        for (size_t i = 1; i < stop; i++) {
-          half[way[i].first].to[0][way[i].second] = c;
-          if (i + 1 < stop) half[way[i].first].to[1][way[i].second] = c;
-        }
-      }
-    }
-  }
+  bool shortOne(int h) const;
+  void say();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  void lead();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   // By road and end: the metres in which it gets as wide, or as narrow, as what it runs on into. As grows() in tools/city_roads.py lays the asphalt.
   std::vector<std::array<float, 2>> grow;
-  void grows() {
-    grow.assign(T.road.size(), {0, 0});
-    for (size_t n = 0; n < ends.size(); n++) {
-      if (ends[n].size() != 2 || T.node[n].signal || ends[n][0].first == ends[n][1].first) continue;
-      auto a = ends[n][0], b = ends[n][1];
-      if (T.road[a.first].hw > T.road[b.first].hw) std::swap(a, b);
-      const TownRoad &A = T.road[a.first], &B = T.road[b.first];
-      if (B.hw - A.hw < .3f || !A.back != !B.back || A.bridge() || B.bridge() || A.tunnel() || B.tunnel() || A.ring() || B.ring() || A.dips || B.dips) continue;
-      const auto &c = half[b.first * 2].L < 30 && half[a.first * 2].L > 30 ? a : b;
-      grow[c.first][c.second] = OPEN * (B.rank < 2 ? 1.8f : 1);
-    }
-    for (size_t i = 0; i < grow.size(); i++) {
-      auto &g = grow[i];
-      const float most = half[i * 2].L * (g[0] > 0 && g[1] > 0 ? .48f : .9f);
-      for (float &m : g) m = std::min(m, most);
-    }
-  }
+  void grows();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   // Rims: the lines along the kerbs go by the kerbs, whatever the lanes do.
-  void rims() {
-    for (int a = 0; a < (int)half.size(); a++) {
-      const int b = half[a].n ? half[a].next : -1;
-      if (b < 0) continue;
-      float D = std::min(25.f, half[a].L * .5f), E = std::min(25.f, half[b].L * .5f);
-      if (const float m = grow[a >> 1][!(a & 1)], q = grow[b >> 1][b & 1]; m > 0 || q > 0) D = m > 0 ? m : .5f, E = q > 0 ? q : .5f;  // as the asphalt does
-      vec3 u, v;
-      const vec3 p = along(a, half[a].L - D, &u), q = along(b, E, &v);
-      half[a].rim[1] = half[b].rim[0] = curve(p + vec3{-u.z, 0, u.x} * verge(a), u, q + vec3{-v.z, 0, v.x} * verge(b), v);
-      // the lane in the middle runs on as the first of this half: from the yellow line on its far side
-      if (road(a).back && !road(b).back && road(a).mid > 2.5f && half[a].k > 0) {
-        const float d = hold(a, a, b), e = hold(b, a, b);
-        const vec3 p = along(a, half[a].L - d, &u), q = along(b, e, &v);
-        half[b].to[0][half[a].k - 1] = curve(p - vec3{-u.z, 0, u.x} * gap(a), u, q + vec3{-v.z, 0, v.x} * base(b, half[a].k - 1), v);
-      }
-    }
-  }
+  void rims();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   // Where that curve crosses the line through c along n, nearest to `usual`.
-  static bool meet(const std::vector<vec3> &q, vec3 c, vec3 n, float usual, float &off) {
-    const vec3 d{n.z, 0, -n.x};
-    float best = 12;
-    for (size_t i = 1; i < q.size(); i++) {
-      const float s = dot(flat(q[i - 1] - c), d), t = dot(flat(q[i] - c), d);
-      if ((s > .02f && t > .02f) || (s < -.02f && t < -.02f)) continue;
-      const vec3 x = lerp(q[i - 1], q[i], fabsf(s - t) > 1e-5f ? sat(s / (s - t)) : 0);
-      const float o = dot(flat(x - c), n) / dot(n, n);
-      if (fabsf(o - usual) < best) best = fabsf(o - usual), off = o;
-    }
-    return best < 12;
-  }
-  float verge(int h) const {  // the line right of the outermost lane: along the edge of the asphalt, or of the bicycle lane
-    const TownRoad &r = road(h);
-    return r.hw - (r.bike[h & 1].kind ? r.taken(h & 1) : .5f);
-  }
-  float room(int h, int side) const {  // from the outermost lane to the line along the kerb; side 0: his left, of a one way road
-    const TownRoad &r = road(h);
-    const float w = side ? verge(h) - base(h, half[h].n) : base(h, 0) + (r.yellow && !r.bike[1].kind ? r.hw - .25f : verge(h ^ 1));
-    return std::max(.02f, w);
-  }
+  static bool meet(const std::vector<vec3> &q, vec3 c, vec3 n, float usual, float &off);
+
+
+
+
+
+
+
+
+
+
+
+  float verge(int h) const;
+
+
+
+  float room(int h, int side) const;
+
+
+
+
   // On a through road a lone marked walk is often a pedestrian
   // crossover. The pack also uses two lines for unspecified markings.
   // On quiet streets look for studs or a crossing set well back from
   // the junction. Narrow streets usually keep two lines closer in.
-  bool loneWalk(const Town::Ramp &q, const TownRoad &r, int nd, float back) const {
-    if (r.rank > 2 && r.fwd + r.back == 2 && !r.core() && !(q.flags & 2) && back < (r.hw < 4.5f ? 12 : 9)) return false;
-    const vec3 p = T.node[nd].p;
-    const vec2 u = norm(q.b - q.a);
-    // Keep pairs and the lines round the corners of a four-way junction.
-    for (const auto &w : T.rampsAt(p.x, p.z)) {
-      if (!(w.flags & 1) || len((w.a + w.b) * .5f - vec2{p.x, p.z}) > 20) continue;
-      if (len(w.a - q.a) < .01f && len(w.b - q.b) < .01f) continue;
-      if (fabsf(dot(u, norm(w.b - w.a))) > .8f || (ends[nd].size() > 3 && back < 11)) return false;
-    }
-    return true;
-  }
-  void crossings(size_t id, TownLine &l) {
-    const auto &r = T.road[id];
-    if (r.atop || r.tunnel() || T.uncrossed(r, l.len())) return;
-    const Town::Ramp *walk[2] = {};
-    for (int e : {0, 1}) {
-      const int nd = e ? r.n1 : r.n0;
-      const auto &node = T.node[nd];
-      if (node.p.y > .3f || ends[nd].size() < 3) continue;
-      // At a pedestrian crossover the side street stops. Both directions
-      // on the through road yield at the same ladder, without a stop bar.
-      const bool yield = !node.signal && !r.halt(e);
-      if (yield) {
-        const int next = l.next[!e];
-        if (!r.back || next < 0 || !road(next).back || road(next).halt(next & 1) || r.rank > 4 ||
-            std::none_of(ends[nd].begin(), ends[nd].end(), [&](auto a) { return T.road[a.first].halt(a.second); })) continue;
-      }
-      float radius = 0;
-      for (auto [id, end] : ends[nd]) radius = std::max(radius, T.road[id].hw);
-      // The last piece of an approach may start just before the bar
-      // where the lane count changes. Only trust a mapped crossing
-      // there, with a straight continuation behind it.
-      const bool shortArm = l.len() < radius + 10;
-      if (shortArm) {
-        const int prev = half[2 * id + !e].prev;
-        if (!node.signal || prev < 0 || !half[prev].plain || l.len() < radius + 4) continue;
-      }
-      // Follow this arm to the crossing, even if the two streets meet at a
-      // sharp angle or their centre lines meet well inside a wide junction.
-      const float guess = radius + 2.6f;
-      float limit = node.signal ? guess + 18 : yield ? 20 : radius + 14;
-      const vec3 mid = l.point(e ? l.len() - guess : guess, 0);
-      const vec3 mouth = e ? l.c.back() : l.c.front(), out = norm(flat(mid - mouth));
-      // An acute corner sets the crossing well back, even on a narrow
-      // road. Allow for the flare before the two kerbs meet.
-      if (node.signal && ends[nd].size() >= 4)
-        for (auto [id, end] : ends[nd]) {
-          const auto &p = T.road[id].p;
-          if (p.size() < 2) continue;
-          const float turn = dot(out, norm(flat(p[end ? p.size() - 2 : 1] - mouth)));
-          if (turn > .55f && turn < .95f) {
-            limit += 7;
-            break;
-          }
-        }
-      const bool split = node.signal && dot(mouth - vec3{node.group.x, 0, node.group.y}, out) > 5;
-      float best = 1e9f;
-      for (const auto &q : T.rampsAt(mid.x, mid.z)) {
-        if (yield && !(q.flags & 1)) continue;
-        if (!node.signal && r.rank > 4 && !(q.flags & 1)) continue;
-        const vec3 a{q.a.x, 0, q.a.y}, b{q.b.x, 0, q.b.y}, u = norm(b - a);
-        vec3 n{-u.z, 0, u.x};
-        for (size_t k = 1; k < l.s.size(); k++) {
-          const size_t i = e ? l.s.size() - k : k - 1, j = e ? i - 1 : i + 1;
-          const float from = e ? l.len() - l.s[i] : l.s[i];
-          if (from > limit) break;
-          const vec3 d = norm(flat(l.c[j] - l.c[i]));
-          if (dot(n, d) < 0) n = -n;
-          const float cos_ = dot(n, d);
-          if (cos_ < .5f) continue;
-          const float s = dot(a - l.c[i], n) / cos_, at = from + s;
-          if (s < 0 || s > fabsf(l.s[j] - l.s[i]) || at < (split ? 0.f : 1.f) || at > limit) continue;
-          if (shortArm && (!(q.flags & 1) || at < radius * .7f)) continue;
-          if (!node.signal && at < radius * .55f) continue;
-          const vec3 p = l.c[i] + d * s;
-          if (l.point(e ? l.len() - at : at, 0).y > .6f || dot(p - a, u) < -1 || dot(p - b, u) > 1) continue;
-          // On a flared approach the sidewalk can be well behind the
-          // nominal corner. A distant walk must span both sides of this
-          // road and leave room for the lane behind the stop line.
-          if (!node.signal && !yield && at > radius + 8 &&
-              (cos_ < .8f || std::min(dot(p - a, u), dot(b - p, u)) < r.hw * .7f || at + 8 > l.len())) continue;
-          if (yield) {
-            if (cos_ > .8f && dot(p - a, u) > 2 && dot(b - p, u) > 2 &&
-                (!(q.flags & 4) || loneWalk(q, r, nd, at))) {
-              l.crossover[e] = at;
-              walk[e] = &q;
-            }
-            continue;
-          }
-          const float score = fabsf(at - guess) + 6 * (1 - cos_);
-          const float back = at + 2.15f / cos_;
-          if (score >= best || back > l.len() + (shortArm ? 2.15f : 1.f)) continue;
-          l.stop[e] = {p + n * 2.15f, n, back, &q};
-          best = score;
-        }
-      }
-      if (yield || shortArm) continue;
-      // Where two bicycle routes meet at the head of a green passage
-      // through a double junction, riders queue in front of the cars.
-      auto &stop = l.stop[e];
-      if (stop.walk && (stop.walk->flags & 1) && node.signal && r.bike[!e].kind &&
-          r.back && !r.high() && dot(out, stop.n) > .85f && stop.back + 14 < l.len()) {
-        bool green = false, turn = false;
-        for (auto [id, end] : ends[nd]) {
-          const auto &w = T.road[id];
-          if (w.bike[0].green && w.bike[1].green && T.uncrossed(w, half[2 * id].L)) green = true;
-          if (w.name != r.name && w.bike[!end].kind) turn = true;
-        }
-        if (green && turn) {
-          stop.box = 4;
-          stop.p = stop.p + stop.n * stop.box;
-          stop.back += stop.box / dot(out, stop.n);
-        }
-      }
-      // At a stop sign on a collector or larger road there is usually
-      // a bar even without a marked walk. Keep it off quiet side streets.
-      if (!node.signal && r.rank <= 4 && !l.stop[e].back) {
-        const float back = radius + 4.2f, x = e ? l.len() - back : back;
-        const vec3 d = norm(flat(l.point(x + 1, 0) - l.point(x - 1, 0)));
-        l.stop[e] = {l.point(x, 0), e ? -d : d, back};
-      }
-      // Where a turn lane splits off first, a crossing can lie just
-      // inside this node. Stop before the split without adding another.
-      if (!split || l.stop[e].back) continue;
-      bool slip = false;
-      for (auto [id, end] : ends[nd]) {
-        const TownRoad &w = T.road[id];
-        if (!w.back && w.fwd == 1 && !*T.text(w.name)) slip = true;
-      }
-      for (const auto &q : T.rampsAt(mouth.x, mouth.z)) {
-        const vec3 a{q.a.x, 0, q.a.y}, b{q.b.x, 0, q.b.y}, u = norm(b - a), n{-u.z, 0, u.x};
-        if (fabsf(dot(n, out)) < .75f) continue;
-        const float d = dot(mouth - a, n) / dot(n, out);
-        const vec3 p = mouth - out * d;
-        if (d >= 0 && d < (slip ? 20.f : 2.f) && dot(p - a, u) >= 0 && dot(p - b, u) <= 0) {
-          l.stop[e] = {mouth + out * 2.15f, out, 2.15f};
-          break;
-        }
-      }
-    }
-    // A side street just before the lights can see the ladder at
-    // the lights. The stop bar there takes priority over yield teeth.
-    for (int e : {0, 1})
-      if (l.crossover[e] && l.stop[!e].walk && l.len() - l.crossover[e] < l.stop[!e].back + 7)
-        l.crossover[e] = 0;
-    // Two nearby side streets can find the same crossing between them.
-    if (l.crossover[0] && l.crossover[1] && fabsf(l.crossover[0] + l.crossover[1] - l.len()) < .5f)
-      l.crossover[l.crossover[0] < l.crossover[1] ? 1 : 0] = 0;
-    for (int e : {0, 1})
-      if (l.crossover[e] && (walk[e]->flags & 4)) {
-        const auto &q = *walk[e];
-        ladders.insert({q.a.x, q.a.y, q.b.x, q.b.y});
-      }
-  }
-  void draw(size_t id) {
-    TownRoad &r = T.road[id];
-    if (r.p.size() < 2) return;
-    auto out = std::make_shared<TownLine>();
-    TownLine &o = *out;
-    const float L = half[id * 2].L;
-    // stations: every point of the road, and close together near its ends
-    std::vector<float> s{0};
-    std::vector<bool> own{true};
-    for (size_t i = 1; i < r.p.size(); i++) {
-      const float a = s.back(), b = a + len(flat(r.p[i] - r.p[i - 1]));
-      if (b - a < .05f && i + 1 < r.p.size()) continue;
-      if (i + 1 == r.p.size() && b - a < .05f && s.size() > 1) {
-        s.back() = b;
-        continue;
-      }
-      bool near_ = false;
-      for (int d : {0, 1}) near_ |= half[id * 2 + d].next >= 0 || half[id * 2 + d].prev >= 0;
-      const int m = std::max(1, (int)ceilf((b - a) / 4));
-      for (int k = 1; k < m && near_; k++)
-        if (const float x = lerp(a, b, (float)k / m); x < 90 || x > L - 90) s.push_back(x), own.push_back(false);
-      s.push_back(b), own.push_back(true);
-    }
-    const size_t n = s.size();
-    o.s = s, o.c.resize(n), o.n.resize(n);
-    {
-      float at = 0;
-      size_t i = 1;
-      for (size_t k = 0; k < n; k++) {
-        while (i + 1 < r.p.size() && at + len(flat(r.p[i] - r.p[i - 1])) < s[k] - 1e-3f) at += len(flat(r.p[i] - r.p[i - 1])), i++;
-        const float l = std::max(1e-4f, len(flat(r.p[i] - r.p[i - 1])));
-        o.c[k] = lerp(r.p[i - 1], r.p[i], sat((s[k] - at) / l));
-      }
-    }
-    for (size_t k = 0; k < n; k++) {
-      const vec3 u = k ? norm(flat(o.c[k] - o.c[k - 1])) : norm(flat(o.c[1] - o.c[0])), v = k + 1 < n ? norm(flat(o.c[k + 1] - o.c[k])) : u, h = norm(u + v);
-      o.n[k] = vec3{-h.z, 0, h.x} / std::max(.5f, dot(h, u));
-      if (k == 0 || k + 1 == n)
-        if (const vec3 w = across[id][k ? 1 : 0]; dot(w, w) > 0) o.n[k] = w / std::max(.5f, fabsf(dot(vec3{w.z, 0, -w.x}, u)));
-    }
-    for (int e : {0, 1}) {  // where the halves of a road part, it turns slowly from square to the common road to square to its own, else those lines would cross
-      const int q = (int)id * 2, b = e ? half[q].next : half[q].prev;
-      if (r.back || b < 0 || !road(b).back) continue;
-      const float far_ = std::min(40.f, L * .8f);
-      const vec3 w = across[id][e];
-      for (size_t k = 0; k < n; k++)
-        if (const float x = e ? L - s[k] : s[k]; x < far_) {
-          const vec3 d = norm(flat(o.c[std::min(k + 1, n - 1)] - o.c[k ? k - 1 : 0])), own_{-d.z, 0, d.x}, m = norm(lerp(w, own_, smooth(0, far_, x)));
-          o.n[k] = m / std::max(.5f, dot(m, own_));
-        }
-    }
-    for (int d = 0; d < 2; d++) {
-      const int h = (int)id * 2 + d, N = half[h].n;
-      if (!N) continue;
-      o.next[d] = half[h].next, o.shift[d] = half[h].k;
-      o.cut[d].assign(N + 1, std::vector<float>(n)), o.way[d].assign(N, std::vector<float>(n));
-      const float sg = d ? -1.f : 1.f;
-      // an edge that no curve leads to at one end begins there at the nearest that has one, or beside it where a junction lies between
-      int from[2][8];
-      float open[2] = {0, 0};
-      for (int e : {0, 1}) {
-        for (int j = 0; j <= N; j++) {
-          from[e][j] = -1;
-          if (half[h].known(e, j)) continue;
-          for (int q = 0; q <= N; q++)
-            if (half[h].known(e, q) && (from[e][j] < 0 || abs(q - j) < abs(from[e][j] - j))) from[e][j] = q;
-        }
-        if (const int a = e ? h : half[h].prev; a >= 0 && half[a].next >= 0 && half[a].plain) open[e] = std::min(OPEN * (r.rank < 2 ? 1.8f : 1), L * .9f);
-      }
-      bool begins[2] = {false, false};
-      for (int e : {0, 1})
-        for (int j = 0; j <= N; j++) begins[e] |= from[e][j] >= 0;
-      if (begins[0] && begins[1])
-        for (float &q : open) q = std::min(q, L * .48f);
-      std::vector<float> v(N + 1), led(N + 1), w(N);
-      for (size_t k = 0; k < n; k++) {
-        const float x = d ? L - s[k] : s[k];
-        for (int j = 0; j <= N; j++) {
-          led[j] = base(h, j);
-          for (int e : {0, 1})
-            if (half[h].known(e, j)) {
-              const auto &q = half[h].to[e][j];
-              float off;
-              if ((e ? L - x : x) < len(flat(q.back() - q[0])) + 8 && meet(q, o.c[k], o.n[k] * sg, led[j], off)) led[j] = off;
-            }
-        }
-        v = led;
-        float f[2];
-        for (int e : {0, 1}) {
-          f[e] = open[e] > 0 ? smooth(0, open[e], e ? L - x : x) : 1;
-          for (int j = 0; j <= N; j++)
-            if (const int b = from[e][j]; b >= 0) v[j] += (led[b] - base(h, b)) * (1 - smooth(L * .25f, L * .75f, e ? L - x : x)) - (1 - f[e]) * (base(h, j) - base(h, b));
-        }
-        for (int j = 1; j <= N; j++) v[j] = std::max(v[j], v[j - 1]);
-        for (int i = 0; i < N; i++) {
-          w[i] = (v[i] + v[i + 1]) * .5f;
-          const float own = w[i];
-          for (int e : {0, 1})  // whoever comes into a lane that begins, or leaves one that ends, does so from the next lane, not from the line
-            if (const int j = from[e][i] >= 0 ? i : i + 1; from[e][j] >= 0) {
-              const int b = from[e][j], q = b > i ? std::min(b, N - 1) : std::max(0, b - 1);
-              w[i] += (1 - f[e]) * ((v[q] + v[q + 1]) * .5f - own);
-            }
-        }
-        for (int j = 0; j <= N; j++) o.cut[d][j][k] = v[j] * sg;
-        for (int i = 0; i < N; i++) o.way[d][i][k] = w[i] * sg;
-      }
-    }
-    for (int side = 0; side < 2; side++) {  // along the kerbs
-      const int h = (int)id * 2 + (side && r.back ? 1 : 0), q = side && !r.back ? 0 : 1;
-      if (!half[h].n) continue;
-      o.rim[side].resize(n);
-      const float usual = room(h, q);
-      float at[2] = {usual, usual};
-      for (int e : {0, 1}) {
-        const int b = e ? half[h].next : half[h].prev;
-        if (b < 0) continue;
-        const bool part = !road(b).back != !r.back;
-        at[e] = q == 0 && part ? .06f : (usual + room(b, q)) * .5f;
-        if (q == 0 && part && r.back) at[e] = usual;
-      }
-      for (size_t k = 0; k < n; k++) {
-        const float x = side && r.back ? L - s[k] : s[k], e0 = lerp(at[0], usual, smooth(0, std::min(30.f, L * .5f), x)), e1 = lerp(at[1], usual, smooth(0, std::min(30.f, L * .5f), L - x)), m = x < L * .5f ? e0 : e1;
-        if (q == 0) {
-          o.rim[side][k] = o.cut[0][0][k] - m;
-          continue;
-        }
-        const float sg = side ? -1.f : 1.f, edge = verge(h);
-        float off = edge;
-        for (int e : {0, 1})
-          if (const auto &c = half[h].rim[e]; !c.empty() && (e ? L - x : x) < 63) meet(c, o.c[k], o.n[k] * sg, edge, off);
-        o.rim[side][k] = std::max(off, o.cut[side].back()[k] * sg) * sg;
-      }
-    }
-    for (int e : {0, 1}) {
-      const int h = (int)id * 2 + (r.fwd ? 0 : 1), b = (h & 1) != e ? half[h].next : half[h].prev;
-      o.half[e] = b >= 0 && r.high() && road(b).high() && !road(b).back == !r.back ? (r.hw + road(b).hw) * .5f : r.hw;
-    }
-    // paint that runs on
-    for (int e : {0, 1}) {
-      const int h = (int)id * 2;
-      const bool f = (e ? half[h].next : half[h].prev) >= 0, b = !r.back || (e ? half[h ^ 1].prev : half[h ^ 1].next) >= 0;
-      const int nd = e ? r.n1 : r.n0;
-      if (!f || !b || T.node[nd].signal) continue;
-      const int nx = e ? half[h].next : half[h].prev, bk = !r.back ? -1 : e ? half[h ^ 1].prev : half[h ^ 1].next;
-      const bool plain = e ? half[h].plain : half[half[h].prev].plain;
-      float w = 0;
-      if (!plain) {
-        for (auto &y : ends[nd])
-          if (y.first != (int)id && y.first != nx >> 1 && (bk < 0 || y.first != bk >> 1)) {
-            const TownRoad &z = T.road[y.first];
-            const int hz = y.first * 2 + (z.fwd ? 0 : 1);
-            const vec3 a = heading(hz, y.second), c = heading(h, e);
-            if (fabsf(dot(a, c)) < .8f) w = std::max(w, (z.hw + 1.5f) / std::max(.5f, sqrtf(1 - dot(a, c) * dot(a, c))));
-          }
-        if (r.rank > 1 && T.road[nx >> 1].rank != r.rank) continue;  // it leaves the better road
-      }
-      o.on[e] = true, o.bare[e] = std::min(w, L * .4f);
-    }
-    // leave out stations that lie on the line between their neighbours
-    std::vector<size_t> keep{0};
-    const auto each = [&](auto &&fn) {
-      for (int d : {0, 1}) {
-        for (auto &q : o.cut[d]) fn(q);
-        for (auto &q : o.way[d]) fn(q);
-        if (!o.rim[d].empty()) fn(o.rim[d]);
-      }
-    };
-    for (size_t k = 1; k + 1 < n; k++) {
-      bool need = own[k];
-      if (!need)
-        for (size_t j = k; j > keep.back() && !need; j--) {
-          const size_t a = keep.back(), b = k + 1;
-          const float t = (s[j] - s[a]) / std::max(1e-4f, s[b] - s[a]);
-          const vec3 N_ = lerp(o.n[a], o.n[b], t);
-          need |= len(N_ - o.n[j]) > .003f;
-          each([&](std::vector<float> &q) { need |= fabsf(lerp(q[a], q[b], t) - q[j]) > .012f; });
-        }
-      if (need) keep.push_back(k);
-    }
-    keep.push_back(n - 1);
-    const auto thin = [&](auto &v) {
-      for (size_t i = 0; i < keep.size(); i++) v[i] = v[keep[i]];
-      v.resize(keep.size());
-    };
-    thin(o.s), thin(o.c), thin(o.n);
-    each([&](std::vector<float> &q) { thin(q); });
-    crossings(id, o);
-    r.line = out;
-  }
+  bool loneWalk(const Town::Ramp &q, const TownRoad &r, int nd, float back) const;
+
+
+
+
+
+
+
+
+
+
+
+  void crossings(size_t id, TownLine &l);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  void draw(size_t id);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   // The arrows of the city's file, "arrows=x z to lanes;": to the road they were read off. Which lane each of them goes into is settled where they are drawn.
-  void arrows() {
-    for (auto &r : T.road) r.arrows[0].clear(), r.arrows[1].clear(), r.marks.clear();
-    const size_t at = T.look.find("\narrows=");
-    if (at == std::string::npos) return;
-    const char *p = T.look.c_str() + at + 8;
-    float x, z, to;
-    char w[16];
-    for (int n = 0; sscanf(p, "%f %f %f %15[^;];%n", &x, &z, &to, w, &n) == 4; p += n) {
-      const vec3 c{x, 0, z}, f{sinf(to * PI / 180), 0, -cosf(to * PI / 180)};
-      const std::string row(w);
-      const bool buses = row.find('B') != std::string::npos && row.find_first_not_of("BT") == std::string::npos;
-      int best = -1;
-      float bd = 1e9f, bs = 0;
-      for (int dx = -1; dx < 2; dx++)
-        for (int dz = -1; dz < 2; dz++)
-          for (int id : T.roadsIn[(size_t)std::max(0, std::min(T.nz - 1, T.iz(z + dz * 20))) * T.nx + std::max(0, std::min(T.nx - 1, T.ix(x + dx * 20)))])
-            for (int h : {id * 2, id * 2 + 1}) {
-              if (!half[h].n) continue;
-              const auto inner = [&](int h) { return w[0] == '-' && w[1] == 'L' && w[2] && half[h].n == w[2] - '0'; };
-              if (w[0] == '-') {
-                float s = 0;
-                const TownRoad &r = T.road[id];
-                for (size_t k = 1; k < r.p.size(); k++) {
-                  const vec3 a = flat(r.p[k - 1]), e = flat(r.p[k]) - a;
-                  const float L = len(e), t = clampf(dot(c - a, e) / std::max(.01f, dot(e, e)), 0, 1), d = len(c - a - e * t);
-                  if (d < std::min(bd, 12.f) && ((r.mid > 2.5f && r.back) || inner(h)) && dot(e, f) * (h & 1 ? -1.f : 1.f) > .8f * L) bd = d, best = h, bs = s + t * L;
-                  s += L;
-                }
-              } else if (const vec3 e = flat(along(h, half[h].L)) - c; len(e) < 32 && half[h].L > 12 && dot(heading(h, 1), f) > .85f) {
-                // A bus row is at the actual end of a street piece. A
-                // surveyed arrow is at the junction, often across a median.
-                if (buses && len(e) > 2) continue;
-                const float d = buses ? len(e) : dot(e, f) + len(e) * .1f;
-                if (d < bd) bd = d, best = h;
-              }
-            }
-      if (best < 0) continue;
-      TownRoad &r = T.road[best >> 1];
-      if (w[0] == '-') {
-        const bool mid = r.mid > 2.5f && r.back;
-        const int both = r.bay[0] == r.bay[1] ? 2 : r.bay[1];
-        bool had = false;
-        for (auto &o : r.marks)
-          if (mid && fabsf(o.s - bs) < 7) o.d = both, had = true;  // one each way at the same place
-        if (!had) r.marks.push_back({bs, w[1] == 'B' ? both : best & 1, !mid});
-      } else
-        r.arrows[best & 1] = w;
-    }
-    // One stays away where the road has it otherwise than the photograph: inside a crossing, against those whose lane it is, in a lane that never leads to the left.
-    const auto turns = [&](int h, float go) {
-      for (int k = 0; h >= 0; k += half[h].k, h = half[h].next, go += h < 0 ? 0 : half[h].L) {
-        const TownRoad &r = road(h);
-        const std::string &a = r.arrows[h & 1];
-        if (k < 0 || k < r.left[h & 1] || (k < (int)a.size() && a[k] == 'L')) return true;
-        if (go > 400) break;
-      }
-      return false;
-    };
-    const auto box = [&](int nd) {  // metres from its middle that belong to a crossing, stop line and all
-      float o = 0;
-      for (auto &x : ends[nd]) o = std::max(o, T.road[x.first].hw);
-      return ends[nd].size() < 3 ? 0 : o + 5;
-    };
-    for (size_t i = 0; i < T.road.size(); i++) {
-      TownRoad &r = T.road[i];
-      const float L = half[i * 2].L, a = box(r.n0) + 2, b = box(r.n1) + 2;
-      r.marks.erase(std::remove_if(r.marks.begin(), r.marks.end(), [&](const TownRoad::Mark &m) {
-        const float far_ = m.d < 2 ? 0 : 3.2f;
-        return m.s < a + far_ || m.s > L - b - far_ || (m.inner ? !turns((int)i * 2 + m.d, m.d ? m.s : L - m.s) : m.d < 2 && r.bay[!m.d] && !r.bay[m.d]);
-      }), r.marks.end());
-    }
-  }
-  void crossrides() {
-    // Only the copy in the tile of the midpoint draws the crossing.
-    const auto owner = [&](const Town::Ramp &q) -> Town::Ramp * {
-      const vec2 p = (q.a + q.b) * .5f;
-      for (auto &w : T.ramps[(size_t)T.iz(p.y) * T.nx + T.ix(p.x)])
-        if (len(w.a - q.a) < .01f && len(w.b - q.b) < .01f) return &w;
-      return nullptr;
-    };
-    // A protected track can continue as a painted lane across the
-    // junction. Carry each side along its parallel ladder.
-    for (size_t nd = 0; nd < ends.size(); nd++) {
-      if (!T.node[nd].signal || T.node[nd].calm) continue;
-      const vec2 centre = T.node[nd].group;
-      for (auto [id, e] : ends[nd]) {
-        const auto &r = T.road[id];
-        if (r.bike[0].kind != 3 && r.bike[1].kind != 3) continue;
-        const vec3 d = heading(2 * id, e);
-        bool through = false;
-        for (auto [j, f] : ends[nd]) {
-          const auto &w = T.road[j];
-          if (w.name != r.name || !(w.bike[0].kind || w.bike[1].kind)) continue;
-          if (dot(d, heading(2 * j, f)) * (e == f ? -1 : 1) > .9f) through = true;
-        }
-        if (!through) continue;
-        for (auto &q : T.ramps[(size_t)T.iz(centre.y) * T.nx + T.ix(centre.x)]) {
-          const vec2 mid = (q.a + q.b) * .5f, u = norm(q.b - q.a), n{-u.y, u.x};
-          if ((q.flags & 5) != 1 || len(mid - centre) > 23 || fabsf(dot(u, {d.x, d.z})) < .94f) continue;
-          const float side = dot(mid - centre, {-d.z, d.x});
-          if (fabsf(side) < 6 || r.bike[side < 0].kind != 3 || fabsf(dot(mid - centre, u)) > 6) continue;
-          if (auto *w = owner(q)) w->ride = dot(centre - mid, n) > 0 ? 1 : -1;
-        }
-      }
-    }
-    // A path shared with bicycles need not have a separate green crossing.
-    // Look for a set of them alongside ladders at the same lights. The path
-    // is rounded to metres and can take a shortcut across a corner.
-    std::vector<Town::Ramp *> found;
-    for (auto &path : T.paths) {
-      if (path.kind) continue;
-      for (size_t i = 1; i < path.p.size(); i++) {
-        const vec2 a = path.p[i - 1], b = path.p[i], v = b - a, p = (a + b) * .5f;
-        if (len(v) < 5) continue;
-        for (auto &q : T.ramps[(size_t)T.iz(p.y) * T.nx + T.ix(p.x)]) {
-          if ((q.flags & 5) != 1 || len(q.b - q.a) < 9) continue;
-          const vec2 mid = (q.a + q.b) * .5f, u = norm(q.b - q.a), n{-u.y, u.x};
-          const float h = dot(v, u);
-          if (fabsf(h) < .95f * len(v) || fabsf(dot(mid - p, u)) + len(q.b - q.a) * .25f > fabsf(h) * .5f) continue;
-          if (fabsf(dot(a + v * (dot(mid - a, u) / h) - mid, n)) > 3.4f) continue;
-          if (auto *w = owner(q); w && std::find(found.begin(), found.end(), w) == found.end()) found.push_back(w);
-        }
-      }
-    }
-    for (auto *q : found) {
-      const vec2 mid = (q->a + q->b) * .5f, u = norm(q->b - q->a), n{-u.y, u.x};
-      vec2 centre{};
-      float best = 35;
-      for (const auto &j : T.node)
-        if (j.signal && !j.calm && len(j.group - mid) < best) centre = j.group, best = len(centre - mid);
-      if (best >= 35 || fabsf(dot(centre - mid, n)) < 5 || fabsf(dot(centre - mid, u)) > len(q->b - q->a) * .5f + 3) continue;
-      // Where an on-road lane goes through the lights in this direction,
-      // cyclists already have a passage separate from the sidewalk.
-      bool lane = false;
-      for (int id : T.roadsIn[(size_t)T.iz(centre.y) * T.nx + T.ix(centre.x)]) {
-        const auto &r = T.road[id];
-        if (!(r.bike[0].kind || r.bike[1].kind) || !T.node[r.n0].signal || !T.node[r.n1].signal) continue;
-        if (len(T.node[r.n0].group - centre) > 1 || len(T.node[r.n1].group - centre) > 1) continue;
-        if (fabsf(dot(norm(flat(r.p.back() - r.p.front())), vec3{u.x, 0, u.y})) > .9f) lane = true;
-      }
-      if (lane) continue;
-      for (auto *other : found) {
-        const vec2 p = (other->a + other->b) * .5f;
-        if (len(centre - p) < 35 && len(mid - p) > 10) q->ride = dot(centre - mid, n) > 0 ? 1 : -1;
-      }
-    }
-  }
-  explicit TownLines(Town &t) : T(t) {
-    half.resize(T.road.size() * 2), ends.resize(T.node.size()), across.resize(T.road.size());
-    for (size_t i = 0; i < T.road.size(); i++)
-      if (T.road[i].p.size() > 1) ends[T.road[i].n0].push_back({(int)i, 0}), ends[T.road[i].n1].push_back({(int)i, 1});
-    middle();
-    match();
-    mend();
-    match();
-    calm();
-    match();
-    for (auto &r : T.road) r.yellow = r.twin;
-    for (bool more = true; more;) {  // the yellow line on the left of a one way road that is half of a divided one goes on as far as that does
-      more = false;
-      for (int a = 0; a < (int)half.size(); a++) {
-        const int b = half[a].n ? half[a].next : -1;
-        if (b < 0) continue;
-        TownRoad &A = T.road[a >> 1], &B = T.road[b >> 1];
-        if (A.back && B.back) continue;
-        // a two way road that parts into halves, not one that only goes on one way
-        const int other = A.back ? half[a ^ 1].prev : B.back ? half[b ^ 1].next : -1;
-        const bool two = other >= 0 && !road(other).back;
-        if (!half[a].plain && !two) continue;
-        for (TownRoad *q : {&A, &B})
-          if (!q->back && !q->yellow && !q->ring() && (two || A.yellow || B.yellow)) q->yellow = more = true;
-      }
-    }
-    // a bridge is not surveyed: as wide as what leads up to it
-    for (size_t i = 0; i < T.road.size(); i++) {
-      TownRoad &r = T.road[i];
-      if (!r.bridge() || !r.high()) continue;
-      float w = 1e9f;
-      for (int e : {0, 1}) {
-        const int q = e ? half[i * 2].next : half[i * 2].prev;
-        w = std::min(w, q >= 0 && !road(q).back == !r.back ? road(q).hw : 0);
-      }
-      if (w <= r.hw) continue;
-      const vec3 m = spot(r, half[i * 2].L * .5f);
-      const auto high = [&](vec3 p, bool atop) { return atop ? T.onLand(p).y : p.y + T.plain(p.x, p.z); };  // not up(): it asks tiles for banks, and there are none yet while a city loads
-      for (int j : T.roadsIn[(size_t)T.iz(m.z) * T.nx + T.ix(m.x)]) {  // room for the other carriageway
-        const TownRoad &o = T.road[j];
-        if (j == (int)i || !o.high()) continue;
-        for (size_t k = 1; k < o.p.size(); k++) {
-          const vec3 a = flat(o.p[k - 1]), e = flat(o.p[k]) - a;
-          const float t = clampf(dot(m - a, e) / std::max(.01f, dot(e, e)), 0, 1);
-          if (fabsf(high(lerp(o.p[k - 1], o.p[k], t), o.atop) - high(r.p[r.p.size() / 2], r.atop)) < 3) w = std::min(w, len(m - a - e * t) * .5f - .15f);
-        }
-      }
-      r.hw = std::max(r.hw, w);
-    }
-    for (int a = 0; a < (int)half.size(); a++)
-      if (half[a].n && half[a].next >= 0) {
-        const int b = half[a].next;
-        half[a].k = pick(a, b);
-        const TownRoad &A = road(a), &B = road(b);
-        const vec3 u = heading(a, 1), v = heading(b, 0), m = !A.back == !B.back ? norm(u + v) : A.back ? u : v, n{-m.z, 0, m.x};
-        across[a >> 1][!(a & 1)] = a & 1 ? -n : n;
-        across[b >> 1][b & 1] = b & 1 ? -n : n;
-      }
-    crossrides();
-    for (auto &r : T.road)  // where the map has more lanes by now than fit beside it
-      if (r.bike[0].kind + r.bike[1].kind && r.laneW(std::max(r.fwd, r.back)) < 2.7f) r.bike[0] = r.bike[1] = {};
-    lead();
-    grows();
-    rims();
-    for (size_t i = 0; i < T.road.size(); i++) draw(i);
-    // Keep the copies on both sides of a tile edge in agreement.
-    for (auto &tile : T.ramps)
-      for (auto &q : tile)
-        if ((q.flags & 4) && ladders.count({q.a.x, q.a.y, q.b.x, q.b.y})) q.flags &= ~4;
-    arrows();
-  }
+  void arrows();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  void crossrides();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  explicit TownLines(Town &t);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 };
-void Town::paint() { TownLines{*this}; }
+
 // Metres free between the outer lane and the kerb, s metres along r. side 0: to the right of p.
-static float kerbRoom(const TownRoad &r, int side, float s) {
-  if (!r.line || r.bike[side].kind) return 0;
-  const TownLine &l = *r.line;
-  const auto &C = l.cut[r.back && side ? 1 : 0];
-  if (C.empty()) return 0;
-  return r.back ? r.hw - fabsf(l.at(C.back(), s)) : r.hw - (side ? -l.at(C[0], s) : l.at(C.back(), s));
-}
-static bool kerbParks(const TownRoad &r, int side, float s) {
-  if (!r.town() || r.high() || r.tunnel() || r.ring() || r.rank < 2 || r.rank > 5 || r.spd > 17 || r.mid < 0) return false;
-  if (kerbRoom(r, side, s) > 2.25f) return true;
-  // on a narrow street of houses those who drive go round them, as anywhere: on one side of it only
-  return r.rank == 5 && r.fwd && r.back && r.cars() >= 4 && !r.bike[side].kind && (r.cars() >= 5.2f || side == (r.name & 1));
-}
+float kerbRoom(const TownRoad &r, int side, float s);
+
+
+
+
+
+
+bool kerbParks(const TownRoad &r, int side, float s);
+
+
+
+
+

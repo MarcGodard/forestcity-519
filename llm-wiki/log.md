@@ -2,6 +2,8 @@
 
 ## 2026-12-27
 
+- Split the single-TU header build into matching `src/*.cpp` objects built in parallel by root `Makefile` (Linux, macOS and Windows); removed `gridlock.cpp`. Updated build/test links and [codebase map](codebase-map.md).
+
 - Marked the older [storefront scores](storefronts.md) for Richmond Row and
   added the routes for shared shop rows and street features to the
   [codebase map](codebase-map.md). Recorded the owner's guidance on temporary

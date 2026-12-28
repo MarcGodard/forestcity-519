@@ -1,3 +1,4 @@
+#pragma once
 // ============================================================================
 //  12. POLICE AND ARMED PEOPLE
 //      Wanted stars, officers on foot and in cars, roadblocks, a helicopter,
@@ -25,7 +26,7 @@ struct Actor {  // slot k is person NPC_N + k for everybody else (life.npc, Snap
   const char *say = nullptr;
   Look look;  // at: what the gun points at. hold: seconds of having a grip on the suspect. lost: seconds since he saw him. duck: seconds left behind cover.
               // open: his last look along the barrel showed nothing in the way
-  bool gun() const { return weapon >= WP_PISTOL; }
+  bool gun() const;
 };
 struct Squad {  // a car with people in it who act together
   enum Task { PATROL, CHASE, BLOCK, LEAVE, CROOK, ANSWER, STOP };  // STOP: behind a driver who has broken the rules of the road, until he pulls over
@@ -76,54 +77,54 @@ struct Police {
                             // cap: no more stars than this; grip: how many times longer an arrest takes
 
   // ---- for everyone else ----
-  void init() {
-    for (int &i : ragOf) i = -1;
-  }
+  void init();
+
+
   void step(float dt);
   void write(Snap &s) const;
   void draw(MB &b, const Snap &s, const View &v);
   void crime(
       float stars, int least, vec3 p,
       bool certain = false);  // something the law minds: adds stars (fewer the more there are), at least `least`, if anybody saw it; certain: no witness needed
-  void raise(float stars, int least) { hero.heat = std::max(hero.heat, std::min(cap, std::max(hero.heat + stars / (1 + .45f * hero.heat), least - .7f))); }
+  void raise(float stars, int least);
   void clear();  // resprayed, changed, forgiven: nobody looks for him any more
-  void bribe() {
-    if (hero.heat > 0) {
-      hero.heat = std::max(0.f, ceilf(hero.heat - .01f) - 1);
-      shown = hero.heat;
-      if (hero.heat <= 0) clear();
-    }
-  }
+  void bribe();
+
+
+
+
+
+
   int thug(vec3 p, float yaw, int weapon, const Look &k, bool hostile = true,
            float hp = .6f);  // a gangster on foot; hostile: attacks on sight, else only when provoked. Returns his person number or -1
   int gang(int kind, vec3 p, float yaw, int crew, int weapon);  // a car full of them that hunts the player. Returns the vehicle or -1
   void enlist(int car, int crew);                               // a mission car whose Boot Boys come after the player from now on, bare-knuckled
-  void rouse(int who, const char *s) {
-    if (alive(who)) {
-      Actor &n = a[who - NPC_N];
-      if (!n.hostile) {
-        n.hostile = true;
-        n.job = Actor::HUNT;
-        n.sayT = 0;
-        say(n, s, 2.2f);
-      }
-    }
-  }                // somebody hired by thug() has seen enough
+  void rouse(int who, const char *s);
+
+
+
+
+
+
+
+
+
+                // somebody hired by thug() has seen enough
   void callOff();  // the gangsters of a job go home
-  bool alive(int who) const { return who >= NPC_N && who < NPC_ALL && a[who - NPC_N].on && !a[who - NPC_N].out; }
-  void dismiss(int who) {
-    if (who >= NPC_N && who < NPC_ALL) drop(who - NPC_N);
-  }
+  bool alive(int who) const;
+  void dismiss(int who);
+
+
   void puncture(int car, int wheel);
-  bool wanted() const { return hero.heat > 0; }
-  bool hunted() const { return hero.heat > 0 && unseen < 1.2f; }
+  bool wanted() const;
+  bool hunted() const;
 
   // ---- inside ----
   int person(int role, vec3 p, float yaw, int weapon, int unit = -1);
   void dress(int k, const Look &l);
   void drop(int k);
   void hit(int k, vec3 at, vec3 dv, float dmg);
-  void shot(int k) { if (a[k].on && !a[k].out && a[k].rag >= 0) a[k].lie = r.r(8, 14); }  // stays down for a while
+  void shot(int k);  // stays down for a while
   void hear();
   void watch(float dt);
   void spotted();
@@ -164,48 +165,48 @@ struct Police {
   bool stroller = false;  // a policeman on foot is about, in a city pack
   void tyres(float dt);
   void fly(float dt);
-  int insiders(int i) const {
-    int n = 0;
-    for (auto &q : a) n += q.on && !q.out && q.unit == i;
-    return n;
-  }
-  static vec3 eye(const Actor &n) { return n.p + vec3{0, 1.6f - .55f * n.crouch, 0}; }
+  int insiders(int i) const;
+
+
+
+
+  static vec3 eye(const Actor &n);
 };
-static Police police;
+extern  Police police;
 // Somebody you would rather not meet: dark hood or track top, no tourist's camera. gang 0..3 gives a crew its colour.
-static Look thugLook(Rng &r, int gang = 0) {
-  static const uint32_t C[] = {0x7a1a1c, 0x1f4a2c, 0x23346e, 0x4a2a66};
-  Look l = randomLook(r);
-  l.fem = l.skirt = l.phones = l.open = false;
-  l.bag = l.hold = l.wear = 0;
-  l.topT = r.chance(.45f) ? 1 : r.chance(.5f) ? 6 : 2;
-  l.top = r.chance(.55f) ? rgb(C[gang & 3]) : rgb(r.chance(.5f) ? 0x202227 : 0x2c2a28);
-  l.top2 = rgb(C[gang & 3]);
-  l.pants = rgb(r.chance(.5f) ? 0x1b1d22 : 0x2f3a4e);
-  l.baggy = r.r(1.1f, 1.4f);
-  l.shoeT = 0;
-  l.shoe = rgb(0xd8d8d4);
-  l.hatT = l.topT == 1 && r.chance(.5f) ? 5 : r.chance(.6f) ? 1 : 0;
-  l.hat = l.hatT == 5 ? l.top : rgb(C[gang & 3]);
-  if (l.hairT == 1 || l.hairT == 4 || l.hairT == 5 || l.hairT == 9 || l.hairT == 14) l.hairT = 3;
-  l.beard = r.i(4);
-  l.belly = 0;
-  l.bulk = r.r(1.0f, 1.16f);
-  l.glasses = r.chance(.2f);
-  return l;
-}
+Look thugLook(Rng &r, int gang = 0);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // Lott's men: helmet, reflective vest, big yellow boots.
-static Look bootLook(Rng &r) {
-  Look l = thugLook(r);
-  l.topT = 2;
-  l.top = l.top2 = l.hat = rgb(0xf5c518);
-  l.pants = rgb(0x26282c);
-  l.hatT = 7;
-  l.wear = WR_VEST | WR_BELT;
-  l.shoeT = 2;
-  l.shoe = rgb(0xe8b81a);
-  l.belly = r.r(0, .5f);
-  return l;
-}
-static void lawHit(int i, vec3 at, vec3 dv, float dmg) { police.hit(i - NPC_N, at, dv, dmg); }
-static void lawShot(int i) { police.shot(i - NPC_N); }
+Look bootLook(Rng &r);
+
+
+
+
+
+
+
+
+
+
+
+void lawHit(int i, vec3 at, vec3 dv, float dmg);
+void lawShot(int i);

@@ -52,7 +52,7 @@ EXCLUDED_DIRECTORIES = {
 }
 LOCAL_DATA_DIRECTORY = ("citydata",)
 REQUIRED_DIRECTORIES = ("src", "linux", "tools", "cities", "llm-wiki", "scripts")
-REQUIRED_FILES = ("README.md", "AGENTS.md", "Makefile", "gridlock.cpp")
+REQUIRED_FILES = ("README.md", "AGENTS.md", "Makefile")
 INCLUDE_RE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.MULTILINE)
 
 errors: list[str] = []
@@ -408,9 +408,9 @@ def validate_gitignore() -> None:
 
 
 def validate_includes() -> None:
-    """The single-program build: every quoted include resolves, and no source file is orphaned."""
+    """Every quoted include resolves and no src header or .inc fragment is orphaned."""
     included: set[Path] = set()
-    sources = [ROOT / "gridlock.cpp", *sorted((ROOT / "src").iterdir()), *sorted((ROOT / "linux").glob("*.*"))]
+    sources = [*sorted((ROOT / "src").iterdir()), *sorted((ROOT / "linux").glob("*.*"))]
     for source in sources:
         if not source.is_file() or source.suffix not in {".cpp", ".h", ".inc"}:
             continue
@@ -421,7 +421,7 @@ def validate_includes() -> None:
             included.add(target)
     for path in sorted((ROOT / "src").iterdir()):
         if path.suffix in {".h", ".inc"} and path.resolve() not in included:
-            errors.append(f"{relative(path)}: not included anywhere; gridlock.cpp would not build it")
+            errors.append(f"{relative(path)}: not included by any source or header in src/ or linux/")
 
 
 def validate_layout() -> None:

@@ -9,7 +9,7 @@ root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 keep = sys.argv[1]
 os.makedirs(keep, exist_ok=True)
 exe = keep + "/sky_check"
-subprocess.run(["g++", "-std=c++17", "-O2", "-w", root + "/tools/sky_check.cpp", "-lz", "-o", exe], check=True)
+subprocess.run(["g++", "-std=c++17", "-O2", "-w", "-I" + root, root + "/tools/sky_check.cpp", root + "/src/heaven.cpp", "-lz", "-o", exe], check=True)
 LAT, LON = 42.98, -81.25
 
 

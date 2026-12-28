@@ -1,4 +1,4 @@
-// Linux stand-in for Apple frameworks gridlock.cpp uses. Only calls game makes. Impl: paint.cpp, sound.cpp, screen.cpp.
+// Linux stand-in for Apple frameworks the game uses. Only calls game makes. Impl: paint.cpp, sound.cpp, screen.cpp.
 // X11 headers stay out of here: X11 `Window`, `Font` clash with game types.
 #pragma once
 #define PORTED

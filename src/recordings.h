@@ -1,3 +1,4 @@
+#pragma once
 // ============================================================================
 //  8a. RECORDINGS
 //     cities/world.sounds, made by tools/sound_bake.py: real dogs, doors,
@@ -44,16 +45,16 @@ struct Recordings {
       if (!k.w.empty()) all[name] = std::move(k);
     }
   }
-  static Kind *of(int sfx) {  // each kind is asked for once and may be emptied
-    static const std::map<int, const char *> names = {
-        {SX_BARK, "BARK"}, {SX_CROW, "CROW"}, {SX_GULL, "GULL"}, {SX_GOOSE, "GOOSE"}, {SX_JAY, "JAY"}, {SX_ROBIN, "ROBIN"}, {SX_CHURCH, "CHURCH"},
-        {SX_THUNDER, "THUNDER"}, {SX_GLASS, "GLASS"}, {SX_HORN, "HORN"}, {SX_DOOR, "DOOR"}, {SX_STEP, "STEP"}, {SX_STEP_SOFT, "STEP_SOFT"},
-        {SX_STEP_WOOD, "STEP_WOOD"}, {SX_STEP_METAL, "STEP_METAL"}, {SX_STEP_WET, "STEP_WET"}, {SX_STEP_SNOW, "STEP_SNOW"}, {SX_STEP_GRAVEL, "STEP_GRAVEL"},
-        {SX_STEP_LEAVES, "STEP_LEAVES"}, {SX_JACKHAMMER, "JACKHAMMER"}, {SX_HAMMER, "HAMMER"}, {SX_AIRBRAKE, "AIRBRAKE"}, {SX_BUSDOOR, "BUSDOOR"}};
-    const auto n = names.find(sfx);
-    if (n == names.end()) return nullptr;
-    static Recordings r;  // the first worker that asks reads it, the others wait
-    const auto k = r.all.find(n->second);
-    return k == r.all.end() ? nullptr : &k->second;
-  }
+  static Kind *of(int sfx);
+
+
+
+
+
+
+
+
+
+
+
 };

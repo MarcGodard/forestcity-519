@@ -1,3 +1,4 @@
+#pragma once
 // ============================================================================
 //  4a3. THE SPEEDWAY
 //     Delaware Speedway on Gideon Drive: its ground every two metres as the
@@ -9,7 +10,7 @@
 //     Round the track one counts metres along the wall, against the clock as the
 //     cars go, and metres in from it.
 // ============================================================================
-static inline vec2 lerp(vec2 a, vec2 b, float t) { return a + (b - a) * t; }
+vec2 lerp(vec2 a, vec2 b, float t);
 struct Oval {
   bool on = false;
   bool calm = false;  // an evening with him in it goes by as in life, see Riding::ask()
@@ -22,117 +23,117 @@ struct Oval {
   std::vector<vec2> room;                        // by station of line: how far to the right (wall) and to the left (inside) of it there is track
   std::vector<float> at, bend;                   // by station of line: metres from the first one, and how sharply it turns, 1/m
   float round = 0;                               // length of the line
-  static std::vector<vec2> pairs(const std::string &s) {
-    std::vector<vec2> o;
-    const char *q = s.c_str();
-    float a, b;
-    for (int n; sscanf(q, "%f %f%n", &a, &b, &(n = 0)) == 2 && n; q += n) o.push_back({a, b});
-    return o;
-  }
+  static std::vector<vec2> pairs(const std::string &s);
+
+
+
+
+
+
   // Outlines read off a photograph by hand are never quite smooth, and a car that slides along a wall would hit every corner of it head on.
-  static void tidy(std::vector<vec2> &p, bool closed, int times) {
-    for (size_t i = 1; i + 1 < p.size();) {  // a point set twice, there and back
-      const vec2 a = p[i] - p[i - 1], b = p[i + 1] - p[i];
-      if (a.x * b.x + a.y * b.y < 0) p.erase(p.begin() + i);
-      else i++;
-    }
-    const size_t n = p.size();
-    for (int k = 0; k < times * 2 && n > 4; k++) {  // every second step gives back what the one before has shrunk
-      const float w = k & 1 ? -.53f : .5f;
-      const std::vector<vec2> o = p;
-      for (size_t i = closed ? 0 : 1; i < (closed ? n : n - 1); i++) p[i] = o[i] * (1 - w) + (o[(i + n - 1) % n] + o[(i + 1) % n]) * (w * .5f);
-    }
-  }
-  static float gap(const std::vector<vec2> &p, vec2 q) {  // from a place to a closed outline
-    float o = 1e18f;
-    for (size_t i = 0, j = p.size() - 1; i < p.size(); j = i++) {
-      const vec2 e = p[i] - p[j], d = q - p[j];
-      const vec2 c = d - e * clampf((d.x * e.x + d.y * e.y) / std::max(1e-6f, e.x * e.x + e.y * e.y), 0, 1);
-      o = std::min(o, c.x * c.x + c.y * c.y);
-    }
-    return sqrtf(o);
-  }
+  static void tidy(std::vector<vec2> &p, bool closed, int times);
+
+
+
+
+
+
+
+
+
+
+
+
+  static float gap(const std::vector<vec2> &p, vec2 q);
+
+
+
+
+
+
+
+
   // How far to the left of an outline a place lies (against the way it runs: x east, z south), the way there, and false beyond its ends.
-  static bool beside(const std::vector<vec2> &p, bool closed, vec2 q, float &d, vec2 &n) {
-    float best = 1e18f;
-    const size_t m = p.size();
-    for (size_t i = 0; i + (closed ? 0 : 1) < m; i++) {
-      const vec2 a = p[i], e = p[(i + 1) % m] - a, r = q - a;
-      const float L = e.x * e.x + e.y * e.y, u = (r.x * e.x + r.y * e.y) / std::max(1e-6f, L);
-      if (!closed && ((!i && u < 0) || (i + 2 == m && u > 1))) continue;
-      const vec2 c = r - e * clampf(u, 0, 1);
-      if (const float k = c.x * c.x + c.y * c.y; k < best) {
-        const float l = 1 / sqrtf(L);
-        best = k, n = vec2{e.y * l, -e.x * l}, d = r.x * n.x + r.y * n.y;
-      }
-    }
-    return best < 9;
-  }
-  bool in(float x, float z) const { return on && x > x0 && z > z0 && x < x1 && z < z1; }
-  float grid(float x, float z, vec2 *slope = nullptr) const {  // triangles cut as those of Town::grid
-    const float u = clampf((x - x0) / step, 0, w - 1.001f), v = clampf((z - z0) / step, 0, h - 1.001f);
-    const int a = (int)u, b = (int)v;
-    const float *q = &y[(size_t)b * w + a];
-    const float s = u - a, t = v - b, dx = s >= t ? q[1] - q[0] : q[w + 1] - q[w], dz = s >= t ? q[w + 1] - q[1] : q[w] - q[0];
-    if (slope) *slope = vec2{dx, dz} * (1 / step);
-    return q[0] + dx * s + dz * t;
-  }
-  static bool inside(const std::vector<vec2> &p, float x, float z) {
-    bool o = false;
-    for (size_t i = 0, j = p.size() - 1; i < p.size(); j = i++)
-      if ((p[i].y > z) != (p[j].y > z) && x < (p[j].x - p[i].x) * (z - p[i].y) / (p[j].y - p[i].y) + p[i].x) o = !o;
-    return o;
-  }
+  static bool beside(const std::vector<vec2> &p, bool closed, vec2 q, float &d, vec2 &n);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  bool in(float x, float z) const;
+  float grid(float x, float z, vec2 *slope = nullptr) const;
+
+
+
+
+
+
+
+  static bool inside(const std::vector<vec2> &p, float x, float z);
+
+
+
+
+
   // The station of the line nearest to a place, metres along it from the start and finish line, and how far to the left of it (inside) the place lies.
-  float along(vec2 p, float *left = nullptr, int *hint = nullptr) const {
-    const int n = (int)line.size();
-    int best = 0;
-    float bd = 1e18f;
-    const int from = hint && *hint >= 0 ? *hint - 6 : 0, to = hint && *hint >= 0 ? *hint + 7 : n;
-    for (int k = from; k < to; k++) {
-      const int i = (k % n + n) % n;
-      const vec2 e = line[i] - p;
-      if (const float d = e.x * e.x + e.y * e.y; d < bd) bd = d, best = i;
-    }
-    if (hint && *hint >= 0 && bd > 900) return *hint = -1, along(p, left, hint);
-    const auto to_ = [&](int i, float &u, float &o) {
-      const vec2 a = line[i], e = line[(i + 1) % n] - a, q = p - a;
-      const float L = sqrtf(e.x * e.x + e.y * e.y);
-      u = (q.x * e.x + q.y * e.y) / L, o = (q.x * e.y - q.y * e.x) / L;
-      return L;
-    };
-    float u, o;
-    int i = best;
-    if (float L = to_(i, u, o); u < 0) i = (i + n - 1) % n, L = to_(i, u, o), u = std::min(u, L);
-    if (hint) *hint = best;
-    if (left) *left = o;
-    float s = at[i] + u;
-    return s < 0 ? s + round : s >= round ? s - round : s;
-  }
+  float along(vec2 p, float *left = nullptr, int *hint = nullptr) const;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   // A place so far round and so far to the left of the line; way: where it goes there.
-  vec2 place(float s, float left = 0, vec2 *way = nullptr, float *k = nullptr) const {
-    const int n = (int)line.size();
-    s = fmodf(s, round);
-    if (s < 0) s += round;
-    int i = std::min(n - 1, (int)(s / round * n));
-    while (i > 0 && at[i] > s) i--;
-    while (i + 1 < n && at[i + 1] <= s) i++;
-    const vec2 a = line[i], b = line[(i + 1) % n], c = line[(i + 2) % n], z = line[(i + n - 1) % n];
-    const float L = (i + 1 < n ? at[i + 1] : round) - at[i], u = (s - at[i]) / L;
-    vec2 d = (b - z) * (1 - u) + (c - a) * u;
-    d = d * (1 / sqrtf(d.x * d.x + d.y * d.y));
-    if (way) *way = d;
-    if (k) *k = lerp(bend[i], bend[(i + 1) % n], u);
-    return a + (b - a) * u + vec2{d.y, -d.x} * left;
-  }
-  vec2 wide(float s) const {  // x: track to the right of the line there, y: to the left
-    const int n = (int)line.size();
-    s = fmodf(s, round);
-    if (s < 0) s += round;
-    const float u = s / round * n;
-    const int i = std::min(n - 1, (int)u);
-    return room[i] + (room[(i + 1) % n] - room[i]) * (u - i);
-  }
+  vec2 place(float s, float left = 0, vec2 *way = nullptr, float *k = nullptr) const;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  vec2 wide(float s) const;
+
+
+
+
+
+
+
   // Out of the text of the pack. land: the ground as the pack has it, met at the rim of the box.
   template <class T, class F>
   void read(const T &say, F &&land) {

@@ -17,7 +17,16 @@ static int _NSGetExecutablePath(char *b, uint32_t *n) {
   return k > 0 ? b[k] = 0 : -1;
 }
 #endif
-#include "../gridlock.cpp"
+#include "../src/game_headers.h"
+// Slim headers carry declarations; compile the updater's implementation here with UPDATE_TEST
+// and the test UPDATE_KEY macro above (link with the non-update, non-window objects).
+#undef GAME_VERSION
+#ifdef TEST_VERSION_STR
+#define GAME_VERSION TEST_VERSION_STR
+#else
+#define GAME_VERSION "0.1"
+#endif
+#include "../src/update.cpp"
 static const std::string SEED(32, '\7'), ID = "forestci";
 static std::string secret(std::string *pub = nullptr) {  // as crypto_sign_keypair, from the seed
   unsigned char d[64], pk[32];

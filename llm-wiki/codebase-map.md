@@ -1,7 +1,7 @@
 ---
 type: Codebase Map
 title: Forest City Codebase Map
-description: Which source file owns which game system, in the order gridlock.cpp includes them, with the platform layer, city tools and data.
+description: Which source file owns which game system, in canonical section-header order, with the platform layer, city tools and data.
 tags: [gridlock, code, navigation]
 status: draft
 generated:
@@ -9,8 +9,8 @@ generated:
   at: "2026-12-22T22:00:00-05:00"
 sources:
   - id: main
-    resource: https://github.com/MarcGodard/forestcity-519/blob/main/gridlock.cpp
-    title: gridlock.cpp (include order and section list)
+    resource: https://github.com/MarcGodard/forestcity-519/blob/main/src/game_headers.h
+    title: src/game_headers.h (canonical include order and section list)
   - id: src
     resource: https://github.com/MarcGodard/forestcity-519/tree/main/src
     title: src/ headers, each opening with its section banner
@@ -18,11 +18,23 @@ sources:
 
 # Codebase Map
 
-`gridlock.cpp` is the only translation unit on macOS. It includes the headers
-below in a fixed order, and later headers use earlier ones directly; there are
-no separate interfaces. The section numbers come from each file's opening
-banner. Line counts are approximate (2026-12-22, about 80,000 in `src/`).
-Trust the files over this table when they disagree.
+The game is built as many translation units from root `Makefile` (one `.o` per
+`src/*.cpp`, linked with platform objects). `src/game_headers.h` lists the section
+headers in canonical order after `src/prelude.h` (platform and standard C++
+includes). Each `src/<name>.h` pairs with a matching `src/<name>.cpp` that includes
+the canonical header prefix it needs and holds the out-of-line member/free
+function definitions and non-constant global objects for that section (class
+layouts, constant scalar initializers and templates remain in headers;
+`math.h`, `cost.h` and `plat_pad.h` keep small hot-path/platform inline functions).
+Method bodies originally inside `.inc` fragments (`kit_*.inc`, `car_*.inc`, and
+similar) moved into their including header's `.cpp`; `src/people_data.inc` and
+`src/heaven_data.inc` data moved to `bodies.cpp` and `heaven.cpp`. Generated split
+by `tools/split_headers.py` (clang-move inventory + bounded libclang child passes);
+the build itself never runs that script.
+
+The table names each section's header (with matching `.cpp` beside it). Section
+numbers come from each file's opening banner. Trust the files over this table when
+they disagree.
 
 ## Game sections, in include order
 
@@ -150,7 +162,7 @@ Trust the files over this table when they disagree.
 | `src/person_page.h` | - | the page CHARACTER: its rows, and the person beside them in a studio high over the town |
 | `src/account.h` | 26b | creating an account and signing in inside the game: pages, typing, the website's API; hands its session to the server of the worlds. To try it: `dev/site.js` in forestcity-519-server |
 | `src/friends.h` | 26c | the contacts on the phone: an offer beside another player (E, T), the page YOUR PHONE. The server keeps it all, `src/friends.js` in forestcity-519-server |
-| `src/update.h` | 29 | the game updates itself: feed, download, signature (`src/sign/`: TweetNaCl and BLAKE2b, both public domain), unpacking, and the exchange that may be cut off at any moment. Tests: `tools/update_test.py`. Releases: `scripts/README.md`. `GRIDLOCK_UPDATES` names a feed on 127.0.0.1 |
+| `src/update.h` | 29 | the game updates itself: feed, download, signature (declarations in `src/sign_api.h`, TweetNaCl and BLAKE2b compiled once in `src/sign_crypto.cpp` from `src/sign/`, public domain), unpacking, and the exchange that may be cut off at any moment. Tests: `tools/update_test.py`. Releases: `scripts/README.md`. `GRIDLOCK_UPDATES` names a feed on 127.0.0.1 |
 | `src/speed.h` | 30b | how fast the pictures come, in all and by dark, rain, highway, inside a car, crowd; the machine; the diary, a short log in fixed words |
 | `src/jpeg.h` | - | a small jpg writer |
 | `src/trouble.h` | 30c | "something is wrong here" (key 0, View and Menu, pause page): picture without names of others (`Ink::blank`, `Front::unnamed`), his words, facts, the page |
@@ -159,7 +171,7 @@ Trust the files over this table when they disagree.
 | `src/front.h` | 23 | title flight, pause menu, options (`GRIDLOCK_SEASON`) |
 | `src/game.h` | 24 | game loop |
 | `src/film.h` | 28 | the game started a second time (`GRIDLOCK_CLIP`, a job file) to film a `ClipTape` off screen, sound included, through ffmpeg; framing for upright pictures. Linux only. A new field that a replay reads from outside the `Snap` has to go into `ClipTape` too, and so do the ads that hung (`ClipTape::Hung`): the film is never online |
-| `src/window_mac.h` | — | Cocoa through the Objective-C runtime (macOS only) |
+| `src/window_mac.cpp`, `src/pad_mac.cpp` | — | Cocoa window/main and GameController pads through the Objective-C runtime (macOS only; Linux/Windows window TU is `src/window_ported.cpp`) |
 
 ## World kit pieces (`src/kit_*.inc`, included inside `struct Kit`)
 
@@ -207,12 +219,14 @@ Trust the files over this table when they disagree.
 
 ## Platform layer
 
-- macOS: system frameworks, included in `gridlock.cpp`; window in
-  `src/window_mac.h`.
+- Shared game TU preamble: `src/prelude.h` (system frameworks on macOS,
+  `linux/port.h` plus standard/POSIX headers on `PORTED` platforms).
+- macOS: system frameworks, window and `main` in `src/window_mac.cpp`, pads in
+  `src/pad_mac.cpp`; no `linux/*.cpp` objects.
 - Linux: `linux/port.h` declares stand-ins for the Apple calls the game makes;
   `paint.cpp` (Core Graphics/Core Text on Cairo and FreeType), `sound.cpp`
-  (ALSA), `screen.cpp` (X11, GLX, XInput2), `window.inc` (replaces the Cocoa
-  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for guns and the army: `army.inc`, for the stories: `tales.inc`, `oak.inc`; the word `letters`, shops whose name cannot be read: `letters.inc`; the words for banks: `banks.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`; break-ins: `burgle.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
+  (ALSA), `screen.cpp` (X11, GLX, XInput2), `src/window_ported.cpp` (includes
+  `linux/window.inc`, which replaces the Cocoa window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for guns and the army: `army.inc`, for the stories: `tales.inc`, `oak.inc`; the word `letters`, shops whose name cannot be read: `letters.inc`; the words for banks: `banks.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`; break-ins: `burgle.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
   `linux/fonts`.
 - Windows: `linux/port.h`, `paint.cpp`, `window.inc` and `play.inc` as well, with
   `windows/screen.cpp` (Win32, WGL, raw mouse), `sound.cpp` (WASAPI), `posix.cpp`
@@ -221,7 +235,13 @@ Trust the files over this table when they disagree.
   linker misses it). `PORTED` is defined on Linux and Windows.
 - TLS: OpenSSL at run time on Linux and Windows, Secure Transport on a Mac
   (`src/wire.h`).
-- `GAME_TEST` leaves out the window layer entirely.
+- Test programs that need no game window link the non-window objects via
+  `make test-objects` and `make print-test-objs` (excludes `window_ported.o` or
+  `window_mac.o`). Updater tests compile `tools/update_test.cpp` (which includes
+  `src/update.cpp` with `UPDATE_TEST`) and link the other non-window objects;
+  `tools/build_update_tests.sh` builds the 0.1 and 0.2 pair for CI and Windows
+  setup tests. `tools/sky_check.py` compiles `tools/sky_check.cpp` with
+  `src/heaven.cpp`.
 
 - Installers: `windows/setup.nsi` (Windows setup, NSIS), `scripts/dmg.py` (window of the
   Mac disk image), their pictures from `tools/setup_art.py`; tests `tools/setup_test.py`
@@ -241,7 +261,7 @@ Trust the files over this table when they disagree.
 | `tools/sound_bake.py`, `tools/sounds.json` | cuts and cleans recordings (CC0 only, checked against the licence list of FSD50K) into `cities/world.sounds`; the makers go to `cities/SOUNDS.md`. One dog or one pair of shoes per voice |
 | `tools/voice_bake.py`, `tools/voices.json`, `tools/voices_lines.py` | has the lines of `street_talk.inc` spoken by ElevenLabs (`make`, the owner's key and money: only what is missing) and packs them (`pack`). A changed line has to be made anew or it is silent. Paid clips are kept outside git |
 | `tools/tour.py` | the fixed tour for frame times and pictures: `times`, `pictures`, `parts`, `half`, then `table`, `passes`, `work`, `hitches` |
-| `tools/sky_check.py`, `tools/sky_check.cpp` | compares `src/heaven.h` with JPL Horizons and the US Naval Observatory: places at five dates, rise and set, two eclipses |
+| `tools/sky_check.py`, `tools/sky_check.cpp` | compares `src/heaven.h` / `src/heaven.cpp` (sky_check compiles heaven.cpp alongside) with JPL Horizons and the US Naval Observatory: places at five dates, rise and set, two eclipses |
 | `tools/sky_data.py` | writes `src/heaven_data.inc` from the published tables it names |
 | `tools/city_roads.py` | widths, lanes, medians and islands out of a city's own outline of the asphalt, used by the baker |
 | `tools/city_cross.py` | lanes at crossings: cuts the approach to a signal off as a road of its own with the lane to turn left from, puts in what was read off photographs, signals only the city lists; used by the baker |

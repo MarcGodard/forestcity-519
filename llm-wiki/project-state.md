@@ -93,6 +93,17 @@ checked: play by hand, the Linux build, frame rate.
   `gridlock.cpp` and opens an off-screen OpenGL context can do the same. The two
   used for the bus are local only, in the ignored `build/bus-checks/` (`run.sh`).
 
+## Build layout
+
+- Root `Makefile` builds Linux, macOS (`PLATFORM=mac`) and Windows
+  (`PLATFORM=windows`, also `windows/Makefile`) from one `.o` per `src/*.cpp` in
+  parallel (`-MMD -MP` dependency files). `gridlock.cpp` and the single-TU build
+  are gone; `src/prelude.h` and `src/game_headers.h` carry the shared preamble
+  and canonical header order. `src/window_ported.cpp` (Linux/Windows) includes
+  `linux/window.inc` and `play.inc`; `src/window_mac.cpp` + `src/pad_mac.cpp` are
+  macOS-only. `src/math.h`, `src/cost.h` and `src/plat_pad.h` intentionally keep
+  small inline bodies.
+
 ## Cautions
 
 - `cities/london-on.city` is about 87 MB of baked, tracked output. A change to

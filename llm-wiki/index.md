@@ -1,12 +1,12 @@
 ---
 okf_version: "0.3"
 title: Forest City Agent Context
-description: Continuity and routing for agents working on Forest City (was GRIDLOCK '02), a single-program C++ open-world game with OpenStreetMap city packs.
+description: Continuity and routing for agents working on Forest City (was GRIDLOCK '02), a multi-TU C++17 open-world game with OpenStreetMap city packs.
 ---
 
 # Forest City Knowledge Bundle
 
-Lean agent navigation for this fork. The code in `gridlock.cpp`, `src/` and
+Lean agent navigation for this fork. The code in `src/`, `Makefile` and
 `linux/`, the README, the city tools and Git history remain authoritative. This
 bundle supplies continuity, provenance, and progressive discovery.
 

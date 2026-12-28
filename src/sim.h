@@ -1,3 +1,4 @@
+#pragma once
 // ============================================================================
 //  DRIVING LIKE THE REAL THING
 //     What the driver of the player's car has set: how true the car drives,
@@ -25,7 +26,7 @@ struct Sim {
   float grindT = 0, stallT = 0, startT = 0;
   // What the front wheels tell the hands, see Rims::force. pull: turns the wheel back, positive to the right; kick: a blow that dies away; rough: ground that rattles
   float pull = 0, kick = 0, rough = 0, sag = 0;
-  bool sticks(int driver) const { return drives(driver) && manual && lever != Input::NO_LEVER; }
+  bool sticks(int driver) const;
   // Puts the lever's gear in if engine, road and clutch allow it. top: speed at the red line in a gear.
   template <class Top> int engage(float sp, int n, float &shiftT, float dt, Top top) {
     gears = n;
@@ -45,43 +46,43 @@ struct Sim {
     }
     return engaged;
   }
-  float grip() const { return 1 - smooth(.25f, .8f, clutch); }  // of the clutch
-  bool drives(int driver) const { return on && driver == 0; }  // DR_PLAYER
+  float grip() const;  // of the clutch
+  bool drives(int driver) const;  // DR_PLAYER
   // A key is all or nothing, a foot and a pair of hands are not. Pedals and sticks bring their own feet: only a stick, which is thrown over in no time, still
   // gets hands, quicker ones. A steering wheel gets nothing: the wheels of the car are where it says.
-  void feet(VehCtl &k, float v, float dt, const Input &in, bool heavy) {
-    lever = in.gear, clutch = in.clutch;
-    if (in.felt()) {
-      if (k.thr != 0) back = k.thr < 0;
-      gas = fabsf(k.thr), brake = k.brk;
-      const float home = k.steer * wheel < 0 || fabsf(k.steer) < fabsf(wheel) ? 1.9f : 1, hands = lerp(6.f, 3.f, sat(fabsf(v) / 28)) * home * dt;
-      wheel = in.rim ? k.steer : wheel + clampf(k.steer - wheel, -hands, hands);
-      k.steer = wheel;
-      return;
-    }
-    auto to = [&](float &x, float w, float up, float down) { x = w > x ? std::min(w, x + up * dt) : std::max(w, x - down * dt); };
-    if (k.thr != 0) back = k.thr < 0;
-    to(gas, fabsf(k.thr), back && v < 1 && !heavy ? .22f : 2.6f, 6);  // backing up starts at a crawl: out of a parking spot. What is heavy does so by itself, with this on top it seemed to have no reverse
-    to(brake, k.brk, 3.4f, 8);
-    const float hands = lerp(3.4f, 1.7f, sat(fabsf(v) / 28));  // full lock takes longer at speed
-    wheel += clampf(k.steer - wheel, -hands * dt * (k.steer * wheel < 0 || fabsf(k.steer) < .05f ? 1.9f : 1), hands * dt * (k.steer * wheel < 0 || fabsf(k.steer) < .05f ? 1.9f : 1));
-    k.thr = back ? -gas : gas;  // a foot coming off the pedal is still on the same pedal
-    k.brk = brake;
-    k.steer = wheel;
-  }
-  void signal(int side) {
-    blink = blink == side ? 0 : side;
-    turned = false;
-    clickT = 0;
-    snd.play(SX_CLICK, .2f, 0, 1.3f);
-  }
-  void tick(int car, float steer, float dt) {
-    if (car != veh) veh = car, blink = 0, gas = brake = wheel = 0, limitT = 0, shift = 0, engaged = 0, stalled = false, stallT = startT = 0, pull = kick = rough = 0;
-    if (!blink) return;
-    const float to = steer * (blink == VL_RIGHT ? 1 : -1);
-    if (to > .30f) turned = true;
-    if (turned && to < .06f) blink = 0;
-    if ((clickT += dt) > .345f) clickT = 0, snd.play(SX_CLICK, .10f, 0, turned ? 1.15f : 1.05f);
-  }
+  void feet(VehCtl &k, float v, float dt, const Input &in, bool heavy);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  void signal(int side);
+
+
+
+
+
+  void tick(int car, float steer, float dt);
+
+
+
+
+
+
+
 };
-static Sim sim;
+extern  Sim sim;

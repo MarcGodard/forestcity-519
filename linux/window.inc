@@ -1,6 +1,6 @@
 #include <array>
 #include <map>
-// Included by gridlock.cpp in place of its Cocoa window. Same rules as Window there; platform calls in screen.cpp.
+// Included by src/window_ported.cpp in place of the Cocoa window. Same rules as Window there; platform calls in screen.cpp.
 static double now() { return platNow(); }
 
 #include "play.inc"

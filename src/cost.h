@@ -1,3 +1,4 @@
+#pragma once
 // ---- what a picture costs the main thread, for "bench" in linux/play.inc ----
 // LAP("name") measures from here to the end of its block, without the laps inside it. One test of a bool while nobody measures. Main thread only: tiles are built
 // by workers, so no lap inside what they call.

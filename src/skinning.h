@@ -1,83 +1,8 @@
+#pragma once
 // Pose a dressed mesh once for all views, including the shadow maps.
 // Transform feedback writes exactly GVtx. Only the draw's base vertex
 // changes between people sharing the same clothes and index buffer.
-static const char *VS_SKIN = R"GLSL(
-layout(location=0) in vec3 aP;
-layout(location=1) in vec3 aN;
-layout(location=2) in vec2 aUV;
-layout(location=3) in uvec2 aFinish;
-layout(location=4) in vec4 aJoint;
-layout(location=5) in vec4 aWeight;
-layout(location=6) in vec4 aDetail;
-out vec3 position;
-flat out uint normalBits;
-out vec2 uv;
-flat out uint colour;
-flat out uint material;
-uniform sampler2D detail;
-uniform vec4 pose[249];  // nine controls, up to 80 affine matrices in rows
-vec4 readAt(int i){ return texelFetch(detail,ivec2(i&255,i>>8),0); }
-mat3x4 bone(int i){
-  int b=9+i*3;
-  return mat3x4(pose[b],pose[b+1],pose[b+2]);
-}
-mat3x4 blendBones(ivec4 j,vec4 w){
-  mat3x4 m=bone(j.x)*w.x;
-  if(w.y>0.) m+=bone(j.y)*w.y;
-  if(w.z>0.) m+=bone(j.z)*w.z;
-  if(w.w>0.) m+=bone(j.w)*w.w;
-  return m;
-}
-// Where a knee bends, push the loose hem out around each thigh.
-vec3 hem(vec3 p,float off){
-  if(off>0. && pose[2].w>0.){
-    for(int k=4;k<=6;k+=2){
-      vec3 a=pose[k].xyz,d=pose[k+1].xyz;
-      float t=clamp(dot(p-a,d)/max(dot(d,d),1e-10),.15,1.);
-      float r=(mix(.088,.070,t)+pose[5].w*(1.-t))*pose[4].w+off;
-      vec3 c=a+d*t,v=p-c;
-      float l=length(v);
-      if(l<r && l>.01) p=c+v*(r/l);
-    }
-  }
-  return p;
-}
-vec3 neighbour(int i){
-  vec4 p=readAt(i);
-  return hem(vec4(p.xyz,1.)*blendBones(ivec4(readAt(i+1)),readAt(i+2)),p.w);
-}
-void main(){
-  vec3 p=aP;
-  int start=int(aDetail.x),count=int(aDetail.y)&15,edges=int(aDetail.y)>>4;
-  // Up to nine sparse face and finger shapes followed by the triangles
-  // round a cloth point. A seam shares its neighbours.
-  for(int i=0;i<count;i++){
-    vec4 d=readAt(start+i);
-    int k=int(d.w);
-    p+=d.xyz*(pose[k>>2][k&3]*(k==1?.65:1.));
-  }
-  mat3x4 m=blendBones(ivec4(aJoint),aWeight);
-  position=hem(vec4(p,1.)*m,aDetail.z);
-  vec3 n=vec4(aN,0.)*m;
-  if(edges>0 && pose[3].w>0.){
-    n=vec3(0.);
-    for(int i=0;i<edges;i++){
-      ivec2 edge=ivec2(readAt(start+count+i).xy);
-      n+=cross(neighbour(edge.x)-position,neighbour(edge.y)-position);
-    }
-    if(dot(n,n)<1.e-20) n=vec3(0.,1.,0.);
-  }
-  n*=inversesqrt(max(dot(n,n),1.e-30));
-  uvec3 q=uvec3(ivec3(clamp(n,-1.,1.)*511.+512.5)-512)&1023u;
-  normalBits=q.x|(q.y<<10)|(q.z<<20);
-  if(aDetail.w==2. && pose[0].y<.04) position=pose[3].xyz;
-  position+=pose[8].xyz;
-  uv=aUV-(aDetail.w==1.?pose[2].yz:vec2(0.));
-  colour=aFinish.x;
-  material=aFinish.y;
-  gl_Position=vec4(position,1.);
-}
-)GLSL";
+extern  const char *VS_SKIN ;
 
 struct Skinning {
   struct Vertex {
@@ -91,12 +16,12 @@ struct Skinning {
     std::vector<Chunk> ch;
     int vertices = 0, indices = 0;
     size_t bytes = 0;
-    void free() {
-      glDeleteVertexArrays(1, &input), glDeleteVertexArrays(1, &output);
-      glDeleteBuffers(1, &vb), glDeleteBuffers(1, &ib);
-      if (texture) glDeleteTextures(1, &texture);
-      Cost::held -= bytes;
-    }
+    void free();
+
+
+
+
+
   };
   using Ref = std::shared_ptr<Model>;
   struct Job {
@@ -113,14 +38,14 @@ struct Skinning {
   GLuint buffer = 0;
   bool on = true;
   long long meshes = 0, poses = 0, oldBytes = 0, bodies = 0, native = 0;
-  void init() {
-    static const char *const fields[] = {"position", "normalBits", "uv", "colour", "material"};
-    prog = makeProg("skin", VS_SKIN, "void main(){}", "", false, false, fields);
-    prog.i("detail", TU_A);
-    pose = prog.u("pose[0]");
-    glGenBuffers(1, &buffer);
-    if (const char *s = getenv("GRIDLOCK_SKIN")) on = strcmp(s, "0") != 0;
-  }
+  void init();
+
+
+
+
+
+
+
 
   // Called once per new outfit and level, or once per full library rig.
   template<class Index>
@@ -172,63 +97,63 @@ struct Skinning {
     return r;
   }
 
-  vec4 *add(const Ref &model, int thin, vec3 centre, const mat4 *bone, int count) {
-    if (used == job.size()) job.emplace_back();
-    Job &j = job[used++];
-    j.model = model, j.thin = thin, j.rows = 9 + 3 * count;
-    j.mesh.c = centre, j.mesh.h = {1, 1, 1};
-    j.mesh.vao = model->output, j.mesh.ch = model->ch, j.mesh.n = model->indices;
-    std::fill_n(j.data, 9, vec4{});
-    for (int i = 0; i < count; i++)
-      for (int k = 0; k < 3; k++) {
-        const float *p = bone[i].m + k;
-        j.data[9 + 3 * i + k] = {p[0], p[4], p[8], p[12]};
-      }
-    if (Cost::on) {
-      bodies++, native += count == 80;
-      oldBytes += model->vertices * sizeof(GVtx) + model->indices * 4;
-    }
-    return j.data;
-  }
+  vec4 *add(const Ref &model, int thin, vec3 centre, const mat4 *bone, int count);
 
-  void run() {
-    // Eviction can happen halfway through dressing a crowd. Hold even
-    // those meshes until the last view that uses them has finished.
-    resident.erase(std::remove_if(resident.begin(), resident.end(), [](const Ref &r) {
-      if (r.use_count() != 1) return false;
-      r->free();
-      return true;
-    }), resident.end());
-    size_t n = 0;
-    for (size_t i = 0; i < used; i++) {
-      job[i].mesh.posed = (int)n;
-      n += job[i].model->vertices;
-    }
-    size_t size = n * sizeof(GVtx);
-    glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, buffer);
-    if (size > capacity) {
-      Cost::held -= capacity;
-      capacity = (size + 1048575) & ~size_t(1048575);
-      Cost::held += capacity;
-      glBufferData(GL_TRANSFORM_FEEDBACK_BUFFER, capacity, nullptr, GL_STREAM_COPY);
-    }
-    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, buffer);
-    glEnable(GL_RASTERIZER_DISCARD);
-    glActiveTexture(GL_TEXTURE0 + TU_A);
-    prog.use();
-    glBeginTransformFeedback(GL_POINTS);
-    for (size_t i = 0; i < used; i++) {
-      Job &j = job[i];
-      glBindTexture(GL_TEXTURE_2D, j.model->texture);
-      glBindVertexArray(j.model->input);
-      glUniform4fv(pose, j.rows, &j.data[0].x);
-      glDrawArrays(GL_POINTS, 0, j.model->vertices);
-      Cost::calls++, Cost::sent += j.rows * sizeof(vec4);
-      if (Cost::on) poses += j.rows * sizeof(vec4);
-      j.model.reset();
-    }
-    glEndTransformFeedback();
-    glDisable(GL_RASTERIZER_DISCARD);
-    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
-  }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  void run();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 };

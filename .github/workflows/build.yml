@@ -17,8 +17,9 @@ jobs:
       - uses: actions/checkout@v5
       - name: Compile
         run: |
+          bash scripts/build-flags.sh >/dev/null
           build() {
-            clang++ -std=c++17 -O2 -w -arch $1 -mmacosx-version-min=11.0 -ferror-limit=60 gridlock.cpp -o forest-city-$1 -framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -framework Security -lz 2> err-$1.txt && return
+            make -j8 PLATFORM=mac O=build/mac-$1 BIN=forest-city-$1 CXXFLAGS="-O2 -w -arch $1 -mmacosx-version-min=11.0 -ferror-limit=60" > out-$1.txt 2> err-$1.txt && return
             echo "::error title=$1::$(grep -E 'error:|Undefined|referenced from|ld:|"_' err-$1.txt | head -80 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
             return 1
           }
@@ -44,8 +45,7 @@ jobs:
       - name: Secure line to the website, and none to a false one
         run: |
           cat > line.cpp <<'C'
-          #define GAME_TEST
-          #include "gridlock.cpp"
+          #include "src/game_headers.h"
           int main() {
             Web w;
             std::atomic<int> got{-1};
@@ -55,7 +55,10 @@ jobs:
             _exit(got == atoi(getenv("WANT")) ? 0 : 1);
           }
           C
-          clang++ -std=c++17 -O0 -w line.cpp -o line -framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -framework Security -lz
+          LCXX=$(make -s PLATFORM=mac O=build/mac-x86_64 print-cxx)
+          LOBJ=$(make -s PLATFORM=mac O=build/mac-x86_64 print-test-objs)
+          LLIB=$(make -s PLATFORM=mac O=build/mac-x86_64 print-libs)
+          $LCXX -std=c++17 -O0 -w -I. -arch x86_64 line.cpp $LOBJ -o line $LLIB
           set +e  # the reasons are told below
           WANT=200 ./line 2> l1.txt; a=$?
           WANT=0 GRIDLOCK_SITE=https://wrong.host.badssl.com ./line 2> l2.txt; b=$?
@@ -64,9 +67,8 @@ jobs:
           [ $a = 0 ] && [ $b = 0 ] && [ $c = 0 ]
       - name: The updater, with apps made for the test
         run: |
+          REUSE_OBJ_DIR=build/mac-x86_64 bash tools/build_update_tests.sh mac build/updater-tests ut1 ut2 -mmacosx-version-min=11.0 2> ut-build.txt || { cat ut-build.txt; exit 1; }
           set +e
-          for v in 1 2; do clang++ -std=c++17 -O1 -w -mmacosx-version-min=11.0 -DGAME_VERSION="\"0.$v\"" tools/update_test.cpp -o ut$v -framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -framework Security -lz 2>> ut.txt & p="$p $!"; done
-          wait $p
           ./ut1 load https://github.com/jedisct1/minisign/releases/download/0.11/minisign-0.11.tar.gz >> ut.txt  # a real line, and sent on to another host
           python3 tools/update_test.py mac ut1 ut2 "$RUNNER_TEMP/ut" >> ut.txt 2>&1; ok=$?
           grep -q "^loaded [1-9]" ut.txt || ok=1

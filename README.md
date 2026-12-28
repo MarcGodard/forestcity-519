@@ -7,22 +7,20 @@ London, Ontario, as it stands: every street and building, 28 by 28 km, with its 
   <a href="bus.jpg"><img src="bus.jpg" width="49%" alt="Driving a city bus in London"></a>
 </p>
 
-It compiles as one program: [`gridlock.cpp`](gridlock.cpp) pulls in the parts in [`src`](src). It generates the streets, vehicles, people, sound effects and music at startup. It grew out of GRIDLOCK '02, the game from Bijan Bowen’s Claude Opus 5.6 test, whose New York is still inside: see [Cities](#cities).
+It compiles as one C++17 program from many translation units in [`src`](src): [`src/game_headers.h`](src/game_headers.h) lists the section headers in order, slim headers hold types and declarations, and matching `.cpp` files hold definitions. [`Makefile`](Makefile) compiles each `.cpp` to its own `.o` in parallel. It generates the streets, vehicles, people, sound effects and music at startup. It grew out of GRIDLOCK '02, the game from Bijan Bowen’s Claude Opus 5.6 test, whose New York is still inside: see [Cities](#cities).
 
 ## Run it on macOS
 
 You’ll need Apple’s Command Line Tools. If you don’t have them, run `xcode-select --install` in Terminal first.
 
-Choose **Code → Download ZIP**, unzip the folder, then open Terminal in the folder containing `gridlock.cpp` and run
+Choose **Code → Download ZIP**, unzip the folder, then open Terminal in the folder containing `Makefile` and run
 
 ```sh
-clang++ -std=c++17 -O2 gridlock.cpp -o forest-city \
-  -framework Cocoa -framework OpenGL -framework CoreText \
-  -framework CoreGraphics -framework AudioToolbox -framework Security -lz
+make
 ./forest-city
 ```
 
-The game uses macOS frameworks and needs no extra assets or libraries.
+Plain `make` compiles all `.cpp` files in parallel (all cores by default; `JOBS=n` or `make -jN` overrides). The game uses macOS frameworks and needs no extra assets or libraries.
 
 ## Run it on Linux
 
@@ -34,7 +32,19 @@ sudo apt install g++ make pkg-config zlib1g-dev libegl-dev libcairo2-dev libfree
 make run
 ```
 
-The first build takes a few minutes. The `linux/` folder stands in for the Apple frameworks, and `linux/fonts` holds openly licensed fonts (SIL OFL, and Apache 2.0 for Permanent Marker and Luckiest Guy; listed in `linux/fonts/LICENCES.txt`) in place of the macOS ones. **F11** switches to full screen.
+The first parallel build takes a few minutes (or less); touching one `.cpp` only rebuilds that object and relinks, and `.d` files track header dependencies. `make dev` builds a faster-compiling `-O1` binary in `build/dev`. The `linux/` folder stands in for the Apple frameworks, and `linux/fonts` holds openly licensed fonts (SIL OFL, and Apache 2.0 for Permanent Marker and Luckiest Guy; listed in `linux/fonts/LICENCES.txt`) in place of the macOS ones. **F11** switches to full screen.
+
+## Windows (MinGW)
+
+Cross compile from Linux/Fedora (with `mingw64-gcc-c++`, `mingw64-pkg-config`, cairo/freetype/zlib packages) or run in native MSYS2 with `make`:
+
+```sh
+make PLATFORM=windows -j          # cross: writes build/windows/ForestCity.exe
+# native MSYS2: make PLATFORM=windows CROSS= CXX=g++ -j
+# legacy wrapper used by CI: make -f windows/Makefile -j
+```
+
+`windows/Makefile` delegates to the same root `Makefile`, so all three platforms share parallel object compilation and automatic `.d` dependencies. Useful targets: `make dev`, `make clean`, `make check` (context and include checks), `make help`.
 
 ## Cities
 

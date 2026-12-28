@@ -1,3 +1,4 @@
+#pragma once
 // ============================================================================
 //  1. CORE MATH
 // ============================================================================
@@ -249,7 +250,7 @@ struct Rng {  // xorshift, deterministic per seed
     return {q * cosf(a), z, q * sinf(a)};
   }
 };
-static Rng gRng(77);
+extern Rng gRng;  // the one shared dice; defined in math.cpp (was static: one per TU after the split)
 
 static std::string fmt(const char *f, ...) {
   char b[512];
@@ -325,9 +326,9 @@ struct Input {
   void still() { pad = rim = false, lx = ly = steer = gas = brake = clutch = hand = 0, gear = NO_LEVER; }
 };  // mx, my: mouse travel since the last tick, points; wheel: its notches, up is more
 
-static float gSignalJump = -1e9f;  // gTime when that clock was last set at once
-static double gSignals = 0;  // what the clock of the signals is ahead of gTime: online they follow one that everybody shares, see Net::lamps()
-static float gTime = 0;  // world time in seconds; drives water, signs and signals (rewinds during replay)
+extern float gSignalJump;  // gTime when that clock was last set at once; the one instance is in math.cpp
+extern double gSignals;  // what the clock of the signals is ahead of gTime: online they follow one that everybody shares, see Net::lamps()
+extern float gTime;  // world time in seconds; drives water, signs and signals (rewinds during replay). One shared clock in math.cpp: as a static here it was a separate (often frozen-at-0) copy per TU.
 
 // E, T and Return, pressed since the last tick, and whose they are. A place (door, shop, bed, job, a question on the phone) looks at E or T only while he stands where it would do
 // something with it, so looking is what says that the key is spoken for: a new place has nothing to do for that. What comes behind the places has a rank. It asks spoken() with its
@@ -350,4 +351,4 @@ struct Keys {
     return false;
   }
 };
-static Keys gKeys;
+extern Keys gKeys;  // the one shared key state; defined in math.cpp
