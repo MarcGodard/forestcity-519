@@ -8,7 +8,7 @@ static Look one() { return folk(SEED, FEM, AGE / 100.f, 1 + SEED % 3, TOP, LEGS)
 static Look shopkeeper() {
   Look l{};
   l.part = PART_DRESSED;
-  l.age = .72f, l.skin = rgb(0xe0b291), l.hair = rgb(0xb8b6ae), l.hairT = 11;
+  l.age = .72f, l.skin = rgb(0xf2d0b6), l.hair = rgb(0xb8b6ae), l.hairT = 11;
   l.face = 3, l.town = 83, l.eyes = 1, l.glasses = 1;
   l.shirt = l.longS = true, l.top = l.top2 = rgb(0x8296a3), l.pat = 2;
   l.belly = .23f, l.pants = rgb(0x393735), l.legT = 2;

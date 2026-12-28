@@ -456,22 +456,18 @@
     return low;
   }
   // The drive of the map can end a foot or two short of the wall. Concrete over the lawn between, which lies higher, and down to the drive.
-  void homeApron(const MB &w_, float x0, float w) {
-    const auto at = [&](float x, float z) { const vec3 p = xform(w_.X, {x, 0, z}); return vec2{p.x, p.z}; };
-    float lawn = -9, z = .1f;
-    for (; z < 1.6f; z += .1f) {
-      const vec2 p = at(x0 + w * .5f, z);
-      if (gTown.past(p.x, p.y)) return;
-      float y = 0;
-      if (gTown.get(gTown.ix(p.x), gTown.iz(p.y)).at(p.x, p.y, &y) == TC_LOT) break;
-      lawn = std::max(lawn, y);
-    }
-    if (lawn < -1 || z >= 1.6f) return;
-    MB m = mb();
+  void homeApron(MB m, const TownHouse &h, float x0, float w) {
+    const auto at = [&](float x, float z) { const vec3 p = xform(m.X, {x, 0, z}); return vec2{p.x, p.z}; };
+    float z = .1f;
+    for (; z < 1.6f; z += .1f)
+      if (const vec2 p = at(x0 + w * .5f, z); gTown.at(p.x, p.y) == TC_LOT) break;
+    if (z < .15f || z >= 1.6f) return;
+    const float x1 = x0 + w, e = z + .06f, f = z + .4f;
+    const auto lawn = [&](float x, float z) { return CURB + homeLand(m, h, x, z) + .025f; };
+    const auto drive = [&](float x, float z) { return gTown.lotRise(at(x0 + w * .5f, f)) + homeLand(m, h, x, z) + .012f; };
     m.st = S(0x9a968c, M_SIDEWALK, .88f);
-    const float top = lawn + .025f, low = gTown.lotRise(at(x0 + w * .5f, z + .4f)) + .012f;
-    groundQuad(m, at(x0, .01f), at(x0 + w, .01f), at(x0 + w, z + .06f), at(x0, z + .06f), top, top);
-    groundQuad(m, at(x0, z + .06f), at(x0 + w, z + .06f), at(x0 + w, z + .4f), at(x0, z + .4f), top, low);
+    m.quad({x0, lawn(x0, e), e}, {x1, lawn(x1, e), e}, {x1, lawn(x1, .1f), .01f}, {x0, lawn(x0, .1f), .01f});
+    m.quad({x0, drive(x0, f), f}, {x1, drive(x1, f), f}, {x1, lawn(x1, e), e}, {x0, lawn(x0, e), e});
   }
   void homeGate(MB m, const HomeStyle &q, float x0, float w, bool fine, bool panes, float foot = 0) {
     if (foot < 0) {
@@ -592,17 +588,20 @@
       m.st = b0 > .8f ? lo : S(0x8e8a82, M_STONE, .9f, 0, .5f);
       if (fine || b0 > .8f) {
         float from = 0;
+        const auto part = [&](float x0, float x1) {
+          flatWall(m, x0, x1, 0, foot, .03f);
+          if (b0 > .8f) flatWall(m, x0, x1, foot, b0);
+        };
         const auto past = [&](float g0, float g1) {  // a garage door goes down through it
-          if (g0 > from) flatWall(m, from, g0, 0, foot, .03f);
+          if (g0 > from) part(from, g0);
           from = std::max(from, g1);
         };
         if (gate) past(P.gx - .1f, P.gx + P.gw + .1f);
         const int row = rowed && front ? homeUnits(h, w) : 0;
         for (int i = 0; i < row; i++)
           if (const float g0 = homeUnitGate(m, h, k, a, d, out, w / row, T, i); g0 >= 0) past(g0 - .1f, g0 + 2.7f);
-        if (from < w) flatWall(m, from, w, 0, foot, .03f);
+        if (from < w) part(from, w);
       }
-      if (b0 > .8f) flatWall(m, 0, w, foot, b0);
       if (floors > 1 && (hi.mat != lo.mat || len(hi.col - lo.col) > .001f)) {
         m.st = lo;
         skin(fine || b0 > .8f ? foot : 0, b0 + F);
@@ -628,7 +627,7 @@
             homeLeaf(m, q, dx, b0, fine, homeInk(homePick(k, "paint", c.f(), "33271f")));
             const float D = homeEntry(m, q, entry, dx, U, b0, F, x0 + .1f, x0 + U - .1f, floors > 1, fine);
             if (g)
-              homeApron(m, gateX, 2.6f), homeGate(m, q, gateX, 2.6f, fine, panes, gateFoot(m, h, gateX, 2.6f));
+              homeApron(m, h, gateX, 2.6f), homeGate(m, q, gateX, 2.6f, fine, panes, gateFoot(m, h, gateX, 2.6f));
             else
               homeWindow(m, q, x0 + U * (s > 0 ? .66f : .34f), b0 + .85f, 1.9f, 1.35f, .85f, cell + i * 3, fine, brick, false);
             if (fine && !g) bed.push_back({&h, a, b, out, x0 + .1f, x0 + U - .1f, {{dx - 1.1f, dx + 1.1f}}});
@@ -647,7 +646,7 @@
       if (gate) {
         const bool twin = P.gw > 4 && P.year > 1994 && split < .35f;
         const float sunk = gateFoot(m, h, P.gx, P.gw);
-        homeApron(m, P.gx, P.gw);
+        homeApron(m, h, P.gx, P.gw);
         if (twin)
           homeGate(m, q, P.gx, P.gw * .5f - .18f, fine, panes, sunk), homeGate(m, q, P.gx + P.gw * .5f + .18f, P.gw * .5f - .18f, fine, panes, sunk);
         else

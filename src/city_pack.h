@@ -1448,7 +1448,8 @@ struct Town {
           found = true;
           break;
         }
-      if (!found && inRoad && f.kind != TownTile::FX_POLE && f.kind != TownTile::FX_POLELAMP) gone.push_back(&f - t.fixed.data());
+      const auto wired = [&](const auto &w) { return (w.x == f.p.x && w.y == f.p.y) || (w.z == f.p.x && w.w == f.p.y); };
+      if (!found && inRoad && f.kind != TownTile::FX_POLE && f.kind != TownTile::FX_POLELAMP && std::none_of(t.wire.begin(), t.wire.end(), wired)) gone.push_back(&f - t.fixed.data());
     }
     for (; !gone.empty(); gone.pop_back()) t.fixed.erase(t.fixed.begin() + gone.back());
   }
