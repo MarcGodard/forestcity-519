@@ -98,7 +98,7 @@ struct Window {
     ph = std::max(1, h);
     scale = std::min(1.f, sqrtf(4.2e6f / ((float)pw * ph)));  // by area: wide screens keep their sharpness. R.scale follows graphics chip from there
     pace.screen(platHz());
-    speed.full = platWhole();
+    front.whole = speed.full = platWhole();
   }
   void show() {
     double t = now();
@@ -114,6 +114,7 @@ struct Window {
   void picture() {
     const double t0 = now();
     const float dt = pace.step(t0);
+    if (front.turn) front.turn = false, platFull();
     place();
     if (held.pad(dt, platActive())) touched = t0;
     game.frame(dt, 0, pw, ph, scale * R.scale);

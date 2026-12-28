@@ -9,6 +9,7 @@
 //     the picture), the shader's half in GLSL_COMMON, in metres past the border:
 //       370 .. 670  squares, trees and road lose their surface
 //       400 .. 840  the sky goes over into the dark
+//       420 .. 900  the daylight goes out, also over the city behind
 //       760 .. 1100 lines grow thin and leave off
 //            1100   the last line. Nobody drives over it
 // ============================================================================
@@ -382,12 +383,13 @@ struct Edge {
   void draw(vec3 eye, vec3 fwd) {
     auto &e = R.edge;
     e.wire.clear();
-    e.k = {0, 0, 0, 0};
+    e.k = {0, 0, 0, 0}, e.dark = 0;
     if (!gTown.on) return;
     const float o = gTown.outside(eye);
     if (o > 0) {
       e.box = {gTown.x0, gTown.z0, gTown.x1, gTown.z1};
       e.k = {smooth(0, 110, o), smooth(400, 840, o), 0, smooth(350, 620, o)};
+      e.dark = smooth(420, 900, o);
     }
     for (auto &q : piece) {
       R.statics.push_back(&q->t.mesh);

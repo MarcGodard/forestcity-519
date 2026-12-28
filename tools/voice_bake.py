@@ -10,7 +10,7 @@ import base64, json, os, random, struct, subprocess, sys, urllib.error, urllib.r
 from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from voices_lines import HERE, lines
+from voices_lines import HERE, lines, moods
 
 RATE = 22050
 
@@ -58,6 +58,12 @@ def plan(cast):
             deal(name, 1)
     for name in cast["last"]:
         deal(name, 1)
+    turn = 0  # after all that is paid for, so that nothing above changes hands
+    for mood, l in moods().items():
+        for t in l:
+            for _ in range(3):
+                out.append((order[turn % len(order)], mood, t, cast["how"].get(mood, "")))
+                turn += 1
     return out
 
 

@@ -1044,10 +1044,13 @@ struct Town {
   void settle(TownHouse &h) const {
     if (h.kind == TB_STORE || h.kind == TB_ROW)
       for (auto &p : plazas) if (p.place(h)) return;
-    if (h.kind == TB_CIVIC || h.kind == TB_STATION) return;
+    const TownLook &look = looks[h.look];
+    if (h.kind == TB_STATION || (h.kind == TB_CIVIC && !look.has("seatwall"))) return;
     const int c = (int)h.p.size();
-    const bool own = looks[h.look].has("own");  // cut to the width of its front
-    for (int e = 0; e < c; e++) {
+    const bool own = look.has("own");  // cut to the width of its front
+    // Civic buildings have no shop bays, but can have a hand-placed door.
+    const int walls = h.kind == TB_CIVIC ? 0 : c;
+    for (int e = 0; e < walls; e++) {
       std::vector<int> s;
       for (size_t i = 0; i < h.shop.size(); i++)
         if (h.shop[i].wall == e) s.push_back((int)i);
@@ -1109,7 +1112,6 @@ struct Town {
     }
     // A hand-drawn entrance is measured from the left as seen from the street.
     // Keep one door for a shop mapped on two walls, retaining its index for hours.
-    const TownLook &look = looks[h.look];
     if (!h.shop.empty() && look.has("seatwall") && look.has("seatx")) {
       const int e = (int)look.num("seatwall", -1);
       const float x = look.num("seatx", -1);
@@ -1405,13 +1407,14 @@ struct Town {
   // are known, move obstructions to the nearest clear patch beside the ramp.
   // During parse only this tile is available, even if a wire crosses its edge.
   void clearCrossings(TownTile &t) const {
+    std::vector<size_t> gone;
     for (auto &f : t.fixed) {
       const bool sign = f.kind >= TownTile::FX_SIGN && f.kind <= TownTile::FX_SIGN_END;
-      if (f.kind > TownTile::FX_YIELD && f.kind != TownTile::FX_LAMP2 && !sign) continue;
+      if (f.kind > TownTile::FX_YIELD && f.kind != TownTile::FX_LAMP2 && f.kind != TownTile::FX_TRASH && !sign) continue;
       if (f.p.x >= t.x0 + T || f.p.y >= t.z0 + T) continue;
-      // A widened corner can put the pole of a stop sign in the road.
-      const TownClass ground = f.kind == TownTile::FX_STOP ? t.at(f.p.x, f.p.y) : TC_N;
-      const bool inRoad = ground == TC_ROAD || ground == TC_SETT || ground == TC_DECK;
+      // A widened corner can put a pole or a sign in the road. Lamps do stand on the deck of a bridge.
+      const TownClass ground = t.at(f.p.x, f.p.y);
+      const bool inRoad = ground == TC_ROAD || ground == TC_SETT || (ground == TC_DECK && f.kind == TownTile::FX_STOP);
       if (!inRoad && !onCrossing(f.p, 2, true)) continue;
       const auto fits = [&](vec2 p) {
         if (p.x < t.x0 + .3f || p.y < t.z0 + .3f || p.x > t.x0 + T - .3f || p.y > t.z0 + T - .3f) return false;
@@ -1422,10 +1425,13 @@ struct Town {
         if (onCrossing(p, 2, false)) return false;
         if (sign) {  // Keep the sign on its corner.
           const vec2 d = p - f.p;
+          bool off = !inRoad;
           for (float s = .5f; s < len(d); s += .5f) {
             const vec2 q = f.p + norm(d) * s;
             const TownClass k = t.at(q.x, q.y);
-            if (k == TC_ROAD || k == TC_SETT || k == TC_DECK) return false;
+            const bool road = k == TC_ROAD || k == TC_SETT || k == TC_DECK;
+            if (road && off) return false;
+            off |= !road;
           }
         }
         for (auto &q : t.fixed)
@@ -1433,7 +1439,7 @@ struct Town {
         return t.clearOfHouses(p, .6f);
       };
       bool found = false;
-      for (float r = .5f; r <= 7 && !found; r += .5f)
+      for (float r = .5f; r <= (inRoad ? 16 : 7) && !found; r += .5f)
         for (int i = 0; i < 16; i++) {
           const float a = i * TAU / 16 + (inRoad ? f.yaw - PI * .5f : 0);
           const vec2 p = f.p + vec2{cosf(a), sinf(a)} * r;
@@ -1443,7 +1449,10 @@ struct Town {
           found = true;
           break;
         }
+      const auto wired = [&](const auto &w) { return (w.x == f.p.x && w.y == f.p.y) || (w.z == f.p.x && w.w == f.p.y); };
+      if (!found && inRoad && f.kind != TownTile::FX_POLE && f.kind != TownTile::FX_POLELAMP && std::none_of(t.wire.begin(), t.wire.end(), wired)) gone.push_back(&f - t.fixed.data());
     }
+    for (; !gone.empty(); gone.pop_back()) t.fixed.erase(t.fixed.begin() + gone.back());
   }
   vec2 wireEnd(vec2 p) const {
     for (auto &q : get(ix(p.x), iz(p.y)).movedPole)

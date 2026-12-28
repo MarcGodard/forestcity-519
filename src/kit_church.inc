@@ -31,6 +31,19 @@
     Rng r(h.seed * 3 + 11);
     Church c;
     c.T = townFront(h, k, true);
+    if (k.has("wesley")) {
+      // The short wall facing Askin sets the width, clear of the rear addition.
+      const vec2 u = {c.T.X.m[0], c.T.X.m[2]};
+      const vec2 v{-u.y, u.x};
+      float front = -1e6f, lo = 1e6f, hi = -1e6f;
+      for (vec2 p : h.p) front = std::max(front, dot(p, u));
+      for (vec2 p : h.p) if (dot(p, u) > front - 1.5f) lo = std::min(lo, dot(p, v)), hi = std::max(hi, dot(p, v));
+      if (hi - lo > 20) {
+        const vec2 mid = u * (front - c.T.a) + v * ((lo + hi) * .5f);
+        c.T.X = mAt({mid.x, CURB, mid.y}, atan2f(u.y, u.x));
+        c.T.b = (hi - lo) * .5f;
+      }
+    }
     const TownFront &T = c.T;
     float area = 0;
     for (size_t i = 0; i < h.p.size(); i++) area += h.p[i].x * h.p[(i + 1) % h.p.size()].y - h.p[(i + 1) % h.p.size()].x * h.p[i].y;
@@ -75,6 +88,9 @@
       ok &= e > d.w * .5f + .2f;
       if (e < c.b) c.x1 = c.nx1 + .5f - 2 * c.ts - .3f;
     }
+    // At St James the door is beside the four lower windows.
+    if (k.has("wesley")) d.p.y = 6.36f, d.w = 1.94f;
+    if (k.has("askin")) d.p.y = -6.46f, d.w = 1.94f;
     d.in = d.p.x - c.x1;
     if (k.has("greyentry")) {
       const float bay = (c.nx1 - c.nx0) / Church::bays(c.nx1 - c.nx0);
@@ -186,6 +202,7 @@
     };
     const bool front = c.door[0].bay < 0;
     const float up = c.eave + c.rise * .4f, w = front ? c.door[0].w * .5f : 0, xf = c.door[0].p.x;
+    const float centre = front ? c.door[0].p.y : 0;
     block({c.nx0, -1, -c.b}, {c.x0, up, c.b});
     for (float q : {1.f, -1.f}) {
       const Church::Door *d = nullptr;
@@ -198,10 +215,10 @@
         block({d->p.x - d->w * .5f, FL + DH, z0}, {d->p.x + d->w * .5f, c.eave, z1});
       } else
         block({c.x0, -1, z0}, {c.nx1, c.eave, z1});
-      block({c.x1, -1, q > 0 ? w : -c.b}, {c.nx1, up, q > 0 ? c.b : -w});
+      block({c.x1, -1, q > 0 ? centre + w : -c.b}, {c.nx1, up, q > 0 ? c.b : centre - w});
       if (c.tw == "front") block({c.x1, -1, q > 0 ? w : -c.ts}, {xf, c.th, q > 0 ? c.ts : -w});
     }
-    block({c.x1, FL + DH, -w}, {c.nx1, up, w});
+    block({c.x1, FL + DH, centre - w}, {c.nx1, up, centre + w});
     if (c.tw == "front") block({c.x1, FL + DH, -w}, {xf, c.th, w});
     block({c.x0, up - .4f, -c.b}, {c.x1, up, c.b});  // what lands on the roof
     if (c.apse > 0) block({c.nx0 - c.apse, c.aisle, -c.b * .41f}, {c.nx0, c.eave, c.b * .41f});
@@ -254,7 +271,7 @@
     const float N = c.x1 - c.x0;
     line({c.x0, 0, c.bi}, {1, 0, 0}, 2 * c.bi, {}, true);
     std::vector<vec2> frontGap;
-    if (front) frontGap.push_back({c.bi - w, c.bi + w});
+    if (front) frontGap.push_back({c.bi + centre - w, c.bi + centre + w});
     line({c.x1, 0, -c.bi}, {-1, 0, 0}, 2 * c.bi, frontGap, true);
     for (float q : {1.f, -1.f}) {
       std::vector<vec2> gap;
@@ -304,6 +321,7 @@
         m.st = brass;
         m.bbox({-.09f, FL + .95f, std::min(-e * (len - .04f), -e * (len - .1f))}, {.09f, FL + 1.35f, std::max(-e * (len - .04f), -e * (len - .1f))}, 0);
       }
+      if (d.bay < 0 && (gTown.looks[h.look].has("askin") || gTown.looks[h.look].has("wesley"))) continue;  // steps built with the portals
       for (int i = 0; i < 3; i++) {  // steps
         const float x = .8f + i * .4f, y = FL - i * .16f, z = (d.bay < 0 ? std::max(3.f, g + 1) : g + .7f) + i * .4f;
         lump(D, {0, -1, -z}, {x, y, z}, S(0xa8a49a, M_STONE, .85f, 0, 1), 0);

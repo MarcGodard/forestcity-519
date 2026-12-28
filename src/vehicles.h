@@ -8676,6 +8676,9 @@ struct Ragdoll {
   vec3 p[J_N], q[J_N];
   float L[33] = {}, t = 0, still = 0, slam = 0, upT = -1;
   int skip = -1, over = -1;
+  float drag = 0, shoveT = 0;  // m he went along the road before a car, and s since it last touched him
+  int shove = -1, past = -1;   // that car, and the one that goes over him for the rest of this fall
+  static constexpr float DRAGS = 5;
   bool on = false, front = false, wet = false;
   vec3 foot;
   float yaw = 0;
@@ -8692,7 +8695,8 @@ struct Ragdoll {
     t = still = slam = 0;
     upT = -1;
     skip = skipVeh;
-    over = -1;
+    over = shove = past = -1;
+    drag = 0;
     for (int i = 0; i < 33; i++) L[i] = len(k.j[C[i][0]] - k.j[C[i][1]]);
     for (int i = 0; i < J_N; i++) {
       p[i] = k.j[i];
@@ -8793,8 +8797,9 @@ struct Ragdoll {
     const Vehicle *near[4];
     int nn = 0;
     for (auto &c : cars.v)
-      if (nn < 4 && c.on && !((c.id == skip || c.id == over) && t < .5f) && carNear(c, p[0], 1.3f)) near[nn++] = &c;
+      if (nn < 4 && c.on && c.id != past && !((c.id == skip || c.id == over) && t < .5f) && carNear(c, p[0], 1.3f)) near[nn++] = &c;
     float fast = 0;
+    shoveT += dt;
     for (int i = 0; i < J_SOL; i++) {  // contacts change the speed only by the impact, never by the push out
       vec3 &a = p[i], v = a - q[i], pn;
       float rd = RAD[i];
@@ -8826,12 +8831,25 @@ struct Ragdoll {
       for (int k = 0; k < nn; k++)
         if (float dp = carBall(*near[k], a, rd, pn); dp > 0) {
           const vec3 cv = carVel(*near[k], a) * dt;
+          if (len(flat(cv)) > 1.5f * dt) {
+            if (shove != near[k]->id) shove = near[k]->id, drag = 0;
+            shoveT = 0;
+          }
           a += pn * std::min(dp, .02f + std::max(0.f, dot(cv - v, pn)));
           touch(pn, .35f, cv);
         }  // eased out of a body he lies in: the bones would turn a jump into speed
       q[i] = a - v;
       fast = std::max(fast, dot(v, v));
     }
+    // It knocks him on and catches up again, or takes him along upright against its front, for as far as it drives. On a roof he may stay.
+    if (shoveT > 1.5f) shove = -1;
+    if (shove >= 0 && p[J_PELVIS].y < W.ground(p[J_PELVIS].x, p[J_PELVIS].z, p[J_PELVIS].y + .35f).y + 1.45f)
+      if (const float s = len(flat(vel(dt))); s > 2.5f && (drag += s * dt) > DRAGS) {
+        for (int k = 0; k < nn; k++)
+          if (near[k]->id == shove)
+            for (int i = 0; i < J_SOL; i++) q[i] = p[i] - (p[i] - q[i]) * .65f;  // still at it: he stays behind
+        past = shove, shove = -1;
+      }
     still = sqrtf(fast) < .55f * dt || (t > 1.3f && dot(vel(), vel()) < .3f * .3f) ? still + dt
             : wet && t > 1.2f                                                      ? still + dt * .5f
                                                                                    : std::max(0.f, still - dt);

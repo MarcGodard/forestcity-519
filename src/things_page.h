@@ -190,7 +190,7 @@ struct ThingsPage {
     const float w = tab ? std::min(W_ - 120, 1060.f) : std::min(560.f, W_ * .56f);
     ink.plate(x, y, w, h, .88f, 12);
     for (int i = 0; i < (Cards::here() ? 3 : 1); i++) {
-      const float tw = tab ? 122 : 91, a = x + 18 + i * (tw + 6);
+      const float tw = 91, a = x + 18 + i * (tw + 6);
       ink.box(a, y + 12, tw, 32, 7, C(i == tab ? Ink::CAB : 0x24222a));
       ink.text(FN_CAPS, 17, a + tw / 2, y + 28.5f, C(i == tab ? Ink::NIGHT : Ink::PAPER), i == 2 ? "STAMPS" : i ? "CARDS" : "GEAR", 0);
       spot(a, y + 12, tw, 32, i == 2 ? 94 : 90 + i);

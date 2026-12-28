@@ -342,6 +342,7 @@ struct Game {
     cars.step(DT);
     wires.spark(DT);
     laps.to("tick: people");
+    life.karma = karma.v * .01f;
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {
       sk8.bump(flat(life.npc[h].p - sk8.pos));
@@ -570,6 +571,7 @@ struct Game {
     prev = cur;
   }
   void refund() {  // the wheel still turns: no money is lost on the way out
+    if (highScore.on) highScore.finish(true);  // the record of a run he leaves in the middle
     front.tally.cashWas += casino.refund();
   }
   // A game alone, from the title or in place of the one he is in.

@@ -22,12 +22,12 @@ static bool forced() {  // for the scripted runs only
 static const int ANY = 127, TUE_SAT = 0x7c, MON_FRI = 0x3e, SAT = 0x40;
 static When open(float from, float to, int days = ANY) { return When().days(1).hours(from, to).week(days); }
 struct Task {
-  Task(Switch yes, const char *key, const char *title, const char *about, std::vector<Person> who, When when, std::vector<Step> step, long pay, float good, const char *why, const char *end, std::vector<Car> car = {},
+  Task(Switch on, const char *key, const char *title, const char *about, std::vector<Person> who, When when, std::vector<Step> step, long pay, float good, const char *why, const char *end, std::vector<Car> car = {},
        std::function<void(Run *, const Memory &, MB &, const Snap &, const View &)> draw = nullptr) {
     static std::deque<Story> keep;  // they are kept by their address
     Story s{key, title, about, std::move(who), std::move(car), {{"do", title, A, nullptr, when, std::move(step), {{pay, good, why}}, end}}};
     s.draw = std::move(draw), s.again = true;
-    keep.push_back(std::move(s)), Add(keep.back(), forced() ? ON : yes);
+    keep.push_back(std::move(s)), Add(keep.back(), forced() ? ON : on);
   }
 };
 static vec3 land2(vec2 p) { return onLand({p.x, gTown.lift(p.x, p.y) + 1, p.y}); }

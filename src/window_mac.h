@@ -351,7 +351,7 @@ struct Window {
       }
     }
     pace.screen(hz);
-    speed.full = full();
+    front.whole = speed.full = full();
   }
   void show() {
     double t = now();
@@ -366,6 +366,7 @@ struct Window {
   }  // the graphics chip gets its work before the wait, so that the picture is finished when its turn comes
   void picture() {
     if (busy) return;
+    if (front.turn && !turning) return front.turn = false, msg<void>(win, "toggleFullScreen:", (id) nullptr);
     busy = true;
     id fp = msg<id>(cls("NSAutoreleasePool"), "new");
     const double t0 = now();

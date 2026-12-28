@@ -176,20 +176,18 @@
       R.inst(&pawnMesh, X);
       if (pawnOpen() && gEnv.lamps() && len(pawn.door - v.eye) < 90) R.light(xform(X, {-.9f, 2.0f, -.4f}), {1.6f, 1.2f, .7f}, 7);
     }
-    if (stir.fx == LIGHT && stir.t > .7f) {  // a lamp over that door, and the little pane in it
+    if (stir.fx == LIGHT && stir.t > .7f) {  // the lamp that hangs beside that door
       const float k = std::min(1.f, (9 - stir.t) * 2);
       b.X = mAt(stir.p + vec3{0, CURB, 0}, stir.in);
-      b.st = S(0xffe8b8, M_GLOW, .4f, k), b.ball({-.14f, 2.75f, 0}, {.07f, .09f, .07f}, 12, 8), b.st = S(0x2a2a2c, M_METAL, .5f, 0, .4f), b.bbox({-.16f, 2.83f, -.04f}, {0, 2.87f, .04f});
-      R.light(xform(b.X, {-.5f, 2.6f, 0}), vec3{2.4f, 1.9f, 1.1f} * k, 11);
+      vec3 at = xform(b.X, {-.5f, 2.6f, 0});
+      if (stir.seen && stir.door.lamp.y > 0) {
+        const vec3 l = stir.door.lamp;
+        b.X = stir.door.X, at = xform(b.X, l + vec3{0, -.1f, .4f});
+        b.st = S(0xffe2b4, M_GLOW, .5f, k), b.bbox(l - vec3{.05f, .092f, .05f}, l + vec3{.05f, .092f, .05f});
+      }
+      R.light(at, vec3{2.4f, 1.9f, 1.1f} * k, 11);
     }
-    if (stir.fx == CURTAIN && stir.t > .4f) {  // a warm pane in that door, somebody's outline, the curtain falls again
-      const float k = std::min(1.f, (9 - stir.t) * 2), o = .16f * smooth(.4f, .9f, stir.t) * smooth(5.2f, 4.2f, stir.t);
-      b.X = mAt(stir.p + vec3{0, CURB + Kit::HF, 0}, stir.in);
-      b.st = S(0xffd890, M_GLOW, .4f, .35f * k), b.quad({-.10f, 1.25f, -.22f}, {-.10f, 1.25f, .22f}, {-.10f, 1.85f, .22f}, {-.10f, 1.85f, -.22f});
-      b.st = S(0x2a1c14, M_PLAIN, .9f), b.ball({-.105f, 1.50f, 0}, {.004f, .11f, .08f * sat(o * 9)}, 12, 8);
-      for (float q : {-1.f, 1.f}) b.st = S(0xd8ccb0, M_CLOTH, .9f), b.bbox({-.112f, 1.25f, std::min(q * .22f, q * o)}, {-.108f, 1.85f, std::max(q * .22f, q * o)});
-      R.light(xform(b.X, {-.5f, 1.6f, 0}), vec3{1.1f, .8f, .45f} * k, 5);
-    }
+    if (stir.seen && (stir.fx == CURTAIN || stir.fx == PEEP) && stir.t > .4f) peep(b);
     b.X = mat4();
     const bool here = room >= 0 || (phase == INSIDE && at >= 0) || (phase == TASK && way == PANEL);
     if (!here) return;
@@ -211,6 +209,47 @@
       R.light(e + f * .5f, {.10f, .10f, .09f}, 5);  // what the walls give back
     } else if (room >= 0)
       R.light(e, {.05f, .06f, .08f}, 9);  // eyes used to the dark
+  }
+
+  // One of the neighbours, pressed as flat as the gap between glass and curtain is, and only what fits the pane. The leaf is solid, nobody can stand behind it.
+  void lookOut(MB &b, vec4 r, float x) const {
+    static Mesh m;
+    m.clear();
+    MB o(&m);
+    const Look l = CarArt::crewLook(seedOf({stir.p.x, stir.p.z}), DR_CIVIL);
+    drawPerson(o, walkSkel({x, .02f, -.1f}, PI / 2, 0, 0, 0, 0, false, l, 0), l, 0);
+    const uint32_t n0 = (uint32_t)b.out->v.size();
+    for (Vtx v : m.v) {
+      v.p = xform(b.X, {clampf(v.p.x, r.x, r.y), clampf(v.p.y, r.z, r.w), .014f + .029f * sat((v.p.z + .20f) / .30f)});
+      v.n = norm(xdir(b.X, v.n));
+      for (int k = 0; k < 3; k++) v.c[k] = (uint8_t)(v.c[k] * .16f);  // against the light, and no features: lids and lips lie too close behind each other for a depth as small as this
+      v.c[3] = 255, v.m[0] = M_PLAIN, v.m[1] = 230, v.m[2] = v.m[3] = 0;
+      b.out->v.push_back(v);
+    }
+    for (size_t k = 0; k + 2 < m.i.size(); k += 3) {
+      const vec3 p = m.v[m.i[k]].p, q = m.v[m.i[k + 1]].p, s = m.v[m.i[k + 2]].p;
+      const float x0 = std::min({p.x, q.x, s.x}), x1 = std::max({p.x, q.x, s.x}), y0 = std::min({p.y, q.y, s.y}), y1 = std::max({p.y, q.y, s.y});
+      if (x1 < r.x || x0 > r.y || y1 < r.z || y0 > r.w || cross(q - p, s - p).z <= 0) continue;  // outside, or its far side
+      for (int e = 0; e < 3; e++) b.out->i.push_back(n0 + m.i[k + e]);
+    }
+  }
+  // Somebody looks out: a hand draws one half of the curtain aside and a face comes into the gap, or the spy hole lights up and an eye covers it.
+  void peep(MB &b) const {
+    const Kit::FrontDoor &d = stir.door;
+    const float t = stir.t, night_ = gEnv.lamps() ? 1.f : .25f, on = smooth(.4f, .7f, t) * smooth(8.4f, 7.9f, t);
+    b.X = d.X;
+    if (!d.curtain()) {
+      const float eye = smooth(1.5f, 1.8f, t) * smooth(6.2f, 5.9f, t);
+      b.st = S(vec3{1, .78f, .45f} * lerp(.9f, .02f, eye), M_GLOW, .3f, .9f * on * (1 - eye)), b.cyl({0, Kit::SPY, .008f}, {0, Kit::SPY, .0105f}, .0105f, .0105f, 12);
+      return;
+    }
+    const vec4 r = d.pane();
+    const float in = smooth(.9f, 1.9f, t) * smooth(6.6f, 5.7f, t), open = in * (.74f + .03f * sinf(t * 2.3f)), x = lerp(-.52f, -.06f, smooth(1.2f, 2.3f, t) * smooth(6.2f, 5.5f, t)) + .010f * sinf(t * 1.3f);
+    if (in > .001f) b.st = S(vec3{.34f, .23f, .13f} * (gEnv.lamps() ? 1.f : .5f), M_PLAIN, .8f, .16f * on * night_), Kit::flatWall(b, r.x, r.y, r.z, r.w, .011f);  // the hall behind, only while the cloth is away from the pane: at rest it hangs nearer than this
+    if (in > .02f) lookOut(b, r, x);
+    // The cloth comes away from the pane to let the face in under it. The leaf is 10 cm back in the wall, so nobody sees that from the side.
+    Kit::doorCurtain(b, r, lerp(.0105f, .047f, smooth(.4f, .9f, t) * smooth(7.4f, 6.7f, t)), d.cloth, open, .06f * in, .025f * on * night_);
+    if (gEnv.lamps()) R.light(xform(b.X, {0, 1.5f, .5f}), vec3{.30f, .22f, .13f} * on, 3);
   }
 
   // ---- the panel ----

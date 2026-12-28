@@ -3488,6 +3488,7 @@ struct Targets {
 
 #include "night.inc"
 
+static bool indoorsAt(vec3 p);  // world_stream.h
 struct Renderer : Targets {
   Night night;
   static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 160, KITS = 40 /* customized cars in one picture */, KITROWS = 5;
@@ -3537,6 +3538,7 @@ struct Renderer : Targets {
   Target rearT;
   struct {  // past the border of a city pack, set by edge.h for every picture. k: uEdgeK
     vec4 box{0, 0, 0, 0}, k{0, 0, 0, 0};
+    float dark = 0;  // 1: no daylight is left out here, wherever one looks
     struct Wire {
       vec3 p;
       float h;
@@ -4478,9 +4480,11 @@ struct Renderer : Targets {
                                   {15, .18f}, {17.1f, .34f}, {19.5f, .60f}, {21.5f, .62f}, {24, .30f}},
                        OF[][2] = {{0, .17f},  {3, .10f},  {5.5f, .12f}, {8, .55f}, {16, .55f},
                                   {18, .72f}, {20, .52f}, {22, .30f},   {24, .17f}};  // share of windows lit through the day: homes, offices
+    const float left = 1 - edge.dark;
+    sunCol *= left * left;
     if (gLawn) c[PA_DOWN] += (c[PA_UP] * .34f + sunCol * (.13f * std::max(sun.y, 0.f))) * gEnv.snow;  // snow throws the light back up: no wall in shade is dark above it
-    for (int i = 0; i < PA_SUN; i++) fr.pal[i] = {c[i].x, c[i].y, c[i].z, 0};
-    vec3 d = c[PA_SUN] * 8.f * smooth(-3, 0, e) / (o.covered > 0 ? powf(1 - o.covered + .0004f, .4f) : 1);
+    for (int i = 0; i < PA_SUN; i++) c[i] *= std::max(.03f, left * left), fr.pal[i] = {c[i].x, c[i].y, c[i].z, 0};
+    vec3 d = c[PA_SUN] * 8.f * left * left * smooth(-3, 0, e) / (o.covered > 0 ? powf(1 - o.covered + .0004f, .4f) : 1);
     fr.pal[15] = {d.x, d.y, d.z, float(Env::weekday(gEnv.day))};
     float day = lum(c[PA_UP]) / .70f, gain = .94f / ex * lerp(1, 1.2f, nt);
     fr.pal[16] = {.16f * day + .012f, .145f * day + .008f, .135f * day + .005f, day};
@@ -5598,7 +5602,7 @@ struct Renderer : Targets {
     tex(TU_D, GL_TEXTURE_2D, bloom[0].tex);
     tex(TU_E, GL_TEXTURE_2D, aoB.tex);
     post.v3("uSunS", ss);
-    post.v3("uBal", gEnv.rose ? bal * vec3{1.06f, .97f, 1.01f} : bal);
+    post.v3("uBal", gEnv.rose && !indoorsAt(v.eye) ? bal * vec3{1.06f, .97f, 1.01f} : bal);
     post.f("uVhs", v.vhs);
     post.f("uDof", v.dof);
     post.f("uFocus", v.focus);
