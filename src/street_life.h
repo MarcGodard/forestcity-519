@@ -2681,7 +2681,7 @@ struct Life {
         if (!loud && len(m.p - n.p) < 4.5f) return;
       }
     if (near >= (loud ? 6 : 4)) return;
-    const char *w = nullptr;
+    const char *w = nullptr, *again = nullptr;
     const bool cold = gEnv.season == Env::WINTER || gEnv.air() < 4, fair = !cold && gEnv.air() > 19 && gEnv.rain < .1f && gEnv.night() < .5f;
     const Kit::Past *past = &l == &L_CHAT || &l == &L_WALK || &l == &L_NIGHT || &l == &L_PARK ? Kit::pastNear({n.p.x, n.p.z}, 90) : nullptr;  // what stood here, for those who knew it
     const Voices &vo = voices_();
@@ -2699,13 +2699,16 @@ struct Life {
       if ((*q == '*' && !cold) || (*q == '+' && !fair)) continue;
       q += *q == '*' || *q == '+';
       if (vo.on() && k < 10 && !(past && k < 3) && vo.find(n.voice, q) < 0) continue;  // rather something he can say aloud
-      bool old = false;
+      bool old = false, just = false;
       for (const char *h : heard) old |= h == q;
       if (!old) {
         w = q;
         break;
       }
+      for (int j = 1; j < 7; j++) just |= heard[(heardAt - j) & 31] == q;
+      if (own && !just && (!again || vo.find(n.voice, q) >= 0)) again = q;  // the lists of a mood are short: rather once more than nothing
     }
+    if (!w) w = again;
     if (!w) return;
     heard[heardAt++ & 31] = w;
     n.say = w;

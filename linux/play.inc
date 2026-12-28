@@ -4526,6 +4526,30 @@ struct Take {
           if (c.n[1] == 0) want[K_UP] = dot(q.v, f) < c.n[0], want[K_DOWN] = dot(q.v, f) > c.n[0] + 1.5f;
         } else if (c.what == "held") {
           gEnv.hour = c.n[0] + (t - c.a) / 3600;
+        } else if (c.what == "saycount") {  // the same people, 300 near misses, bumps and the like at each karma: the moods, what is said aloud, a few examples
+          if (i != (int)(c.a * 60)) continue;
+          const std::pair<const char *, const Lines *> L[] = {{"near", &L_NEAR}, {"bump", &L_BUMP}, {"dodge", &L_DODGE}, {"stare", &L_STARE}, {"pass", &L_THANKS}, {"horn", &L_HORN}};
+          std::vector<int> who;
+          for (int k = 0; k < NPC_N; k++)
+            if (life.npc[k].on && len(life.npc[k].p - life.me) < 20) who.push_back(k);
+          const float kept = life.karma;
+          for (auto &l : L)
+            for (int k : {-100, -60, -25, 0, 25, 60, 100}) {
+              life.karma = k * .01f;
+              int mood[3] = {}, aloud = 0, none = 0;
+              std::string some;
+              for (int t = 0; t < 300 && !who.empty(); t++) {
+                for (int q : who) life.npc[q].sayT = 0;
+                Life::Npc &n = life.npc[who[t % who.size()]];
+                n.say = nullptr;
+                life.speak(n, *l.second, true, t % 10 != 9 || k == 0);
+                if (!n.say) none++;
+                else mood[n.feel + 1]++, aloud += n.aloud, t % 75 == 0 ? void(some += std::string(" / ") + n.say) : void();
+              }
+              fprintf(stderr, "saycount %-5s karma %4d: short %3d, plain %3d, kind %3d, aloud %3d, silent %d%s\n", l.first, k, mood[0], mood[1], mood[2], aloud, none, some.c_str());
+            }
+          life.karma = kept;
+          for (int q : who) life.npc[q].sayT = 0;
         } else if (c.what == "saylog") {  // what people near him say, with their mood: saylog=karma keeps his karma there
           static const char *last[NPC_N];
           if (i == (int)(c.a * 60)) std::fill(last, last + NPC_N, nullptr);
