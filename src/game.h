@@ -566,6 +566,7 @@ struct Game {
     prev = cur;
   }
   void refund() {  // the wheel still turns: no money is lost on the way out
+    if (highScore.on) highScore.finish(true);  // the record of a run he leaves in the middle
     front.tally.cashWas += casino.refund();
   }
   // A game alone, from the title or in place of the one he is in.
