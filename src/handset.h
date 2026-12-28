@@ -37,8 +37,8 @@ struct Handset {
     return p.y < 123 || p.y >= 515 ? -1 : first() + (int)((p.y - 123) / 56);
   }
   void keys(Input &in, float dt) {
+    if (!choosing()) return;  // The folded offer leaves the mouse on the street, and Enter to the chat.
     if (in.hit[K_OK]) in.hit[K_OK] = false, in.hit[K_ACT] = true;
-    if (!choosing()) return;  // The folded offer leaves the mouse on the street.
     if (gigs.inBook()) return bookKeys(in, dt);
     const bool bus = ridingList();
     if (in.hit[K_BACK]) in.hit[K_T] = true;
