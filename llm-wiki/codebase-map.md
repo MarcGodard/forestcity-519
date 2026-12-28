@@ -37,7 +37,7 @@ Trust the files over this table when they disagree.
 | `src/signage.h` | 3 | shop signs, posters and tags painted into one atlas |
 | `src/underpass.h` | - | streets that dip below the tracks (Richmond, Wellington, Frank's Lane): where a cut runs and how deep; `Town::lift()` is the ground with it, `Town::land()` without. Also the railway in its cutting below the roundabout at Hale and Trafalgar Street (`rail`), where it is the other way round: under the lid `lift()` is the street, and `Town::height()` gives the floor to who asks from below |
 | `src/hours.h` | - | real opening hours of shops: open until when, next opening, the week in words, public holidays of Ontario; the pack has them from `tools/city_hours.py` |
-| `src/city_pack.h` | 4a | reading `cities/<name>.city`; picking the city (`GRIDLOCK_CITY`) |
+| `src/city_pack.h` | 4a | reading `cities/<name>.city`; picking the city (`GRIDLOCK_CITY`). `Town::parse` reads arm counts (survey bit 4 and FX_ARMS, also the flags for Fixed::poleScale and byRail) and house services (FX_DROP and FX_EAVE, tags together give the wall height in cm). FX_RISER and FX_GUY follow the foot of the pole. Pylon tags give the form and crossarm direction of a transmission tower, repeated at each end of a span |
 | `src/highway.h` | 4a | hard and gravel shoulders of the highways, cut out of the land of a tile when it is read (`TC_HARD`); line of the wall in the middle of the 401 (`TownSides`) |
 | `src/transit.h` | 4a2 | reading `cities/<name>.bus`: which trips run on a date, where a bus is at a time, the next ones at a stop |
 | `src/speedway.h` | 4a3 | Delaware Speedway: its own ground every 2 m, wall, drivers' line, metres round the track. Sources and guesses: [speedway](speedway.md) |
@@ -51,7 +51,7 @@ Trust the files over this table when they disagree.
 | `src/crossings.h` | — | where streets meet rails: tracks laid flat, how rough each crossing is (wheels, sounds) |
 | `src/wreck.h` | — | which buildings and playground pieces of a city pack are broken into or have come down |
 | `src/world_kit.h` | 5 | tiles built on worker threads; `struct Kit`, assembled from the `kit_*.inc` files |
-| `src/world_stream.h` | — | the loaded city: streaming tiles, lawn trees and fences per 64 m square |
+| `src/world_stream.h` | — | the loaded city: streaming tiles, lawn trees and fences per 64 m square. `InWay::sizeTree` keeps trunks below wires, `beside` and `clips` trim branches in `woodMesh` along spans and service drops |
 | `src/weather.h` | 2b | which sky there is: London's own online, spells by date and hour alone, the option, the pink glasses. Everybody else reads `gEnv`: `rain` (how hard it falls), `white` (as snow), `snow` (on the ground), `wet`, `fog`, `cloud`, `temp` |
 | `src/gear.h` | - | what he owns besides clothes and weapons, by number, in the save: on him, with him (four places in his pockets, ten with a backpack; weapons count, big ones twice) or at home, where arrest and hospital take nothing. The table says what each does; where it does it, search for `Gear::NAME`. Seen on him: `Shopping::equip()`, lamps: `Player::lit()` |
 | `src/characters.h`, `src/recorded.h` | 6 | 23 pose points, limb solving and dressing. `walkSkel()` blends walks and runs from `cities/people.motion`, resting poses and gestures use `cities/people.actions`. See `Footwork` and `personSkel()` in `street_life.h` for feet, benches and conversation. `townsman()` and `tailored()` give street people build, background and cut. `clearArms()` keeps arms out of the trunk |
@@ -80,7 +80,7 @@ Trust the files over this table when they disagree.
 | `src/windshield.h` | — | rain and snow on the glass of vehicles close by, the shape of each windshield, wipers and their motors. Its shader needs no memory: a drop shows if it fell after the blade was last there. `Wet`: height of the ground round the camera, where drops burst (`VS_RAIN` in `renderer.h`) |
 | `src/cycling.h` | — | the rider of the player's bicycle: power, tiredness, rolling and air drag, the wind over the streets; the wheels, lean, brakes and falls are `BikeSim` in `crash.h` |
 | `src/crash.h` | 9 | rigid bodies on sprung wheels with a deformable node lattice: driving and crashing |
-| `src/wires.h` | 9 | wires and transformers of a pole that was knocked over: wiped out of the mesh of their tile, then ropes that fall, lie on the street and on cars, and spark until the breaker of the line gives up |
+| `src/wires.h` | 9 | `sync` wipes cables and transformers from a tile when the pole falls. `Kit::Cable::grounded` holds a riser or guy at its foot. Live wires spark until the breaker gives up |
 | `src/trains.h` | — | trains of a city pack by the hour of `Env::railHour()`: timetable with its sources, lines traced along the tracks, consists, gates and bell of the level crossings, where traffic waits, the holiday train |
 | `src/turf.h` | | blades of grass on lawns within 14 m of the camera (`Turf`): what grows where is asked of the ground by squares of a quarter metre, a few hundred a picture; the painted grass of `FS_SCENE` goes on further out |
 | `src/play.h` | - | seats of the playground swings, moving in the wind |
@@ -169,12 +169,13 @@ Trust the files over this table when they disagree.
 | `kit_trees.inc` | trees of a city pack, near and far: a form for each kind of prop, limbs, boughs; `World::woodMesh` leaves out boughs in walls, wires and over roads; their pictures are layers 7 to 10 of `Renderer::makeLeaves` |
 | `kit_vehicles.inc` | vehicle meshes, parked and moving |
 | `kit_buildings.inc` | façades and shop windows |
-| `kit_party_block.inc`, `kit_party_surroundings.inc` | the block-party street and its surroundings |
+| `kit_party_block.inc`, `kit_party_surroundings.inc` | the block-party street and its surroundings, including the pin heights for zero, one and two crossarms on hydro poles |
 | `kit_city.inc` | ordinary blocks: streets, sidewalks, lots, buildings, near and far versions |
 | `kit_west_side.inc`, `kit_east_side.inc` | Manhattan landmarks and Central Park |
 | `kit_river_bridge.inc` | the river, the bridge |
 | `kit_jersey.inc` | New Jersey terrain and roads |
-| `kit_town.inc` | one tile of a city pack including roads, crossings, lamp posts with red banners and the shared upper floors of shop rows |
+| `kit_grid.inc` | `townGrid` builds transmission towers, spans and substations, near and far. `gridBase` and `gridSag` give heights for the cables and tree clearance |
+| `kit_town.inc` | one tile of a city pack including roads, crossings, lamp posts with red banners and the shared upper floors of shop rows. `townFurniture` and `townStop` keep hydro supports at stops. `poleBase` measures the foot on raised roads and railway banks. `wirePost` and `wireFoot` locate supports across tile boundaries, `farWires` and `farPole` keep the run in view past the detail cutoff. `townWires` finds the pins, uses `crossarms` to hang the lines and attaches risers, stays and house services |
 | `kit_yards.inc` | before the houses of a city pack: finding the driveway each has (cars on them: `Traffic::driveways`), shrubs, hedges and beds along the front |
 | `kit_docks.inc` | truck yards: worn asphalt or concrete bays round plants (`yardAt`), and at the places of `trades_places.inc` roller doors with numbers, bumpers, painted bays, tyre and oil marks |
 | `kit_styles.inc` | houses by the part of town they stand in: kinds of houses are data ("houses" in the city's JSON, keys in its top comment), storeys, roofs, garage, door and drive are each house's own (`TownHouse::plan`). Without that a house is drawn by `townHouse()` and `townOldHouse()` as before |
@@ -212,7 +213,7 @@ Trust the files over this table when they disagree.
 - Linux: `linux/port.h` declares stand-ins for the Apple calls the game makes;
   `paint.cpp` (Core Graphics/Core Text on Cairo and FreeType), `sound.cpp`
   (ALSA), `screen.cpp` (X11, GLX, XInput2), `window.inc` (replaces the Cocoa
-  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for guns and the army: `army.inc`, for the stories: `tales.inc`, `oak.inc`; the word `letters`, shops whose name cannot be read: `letters.inc`; the words for banks: `banks.inc`; the word `listen`, sound as WAV files with the parts apart: `listen.inc`; break-ins: `burgle.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
+  window), `play.inc` (scripted takes for `GRIDLOCK_SHOTS`; the lines for the buses: `buses.inc`, for the speedway: `speedway.inc`, for guns and the army: `army.inc`, for the stories: `tales.inc`, `oak.inc`; the word `letters`, shops whose name cannot be read: `letters.inc`; the words for banks: `banks.inc`; `linewalk` builds the whole city and checks supports, guy anchors, crossings, eave contact and clearance over tracks and streets, and samples trimmed trees, `linecheck` counts cables, triangles and missing supports after streaming, `pole` knocks one over, the word `listen`, sound as WAV files with the parts apart: `listen.inc`; break-ins: `burgle.inc`), `backing.inc` (its test of cars passing through each other). Fonts in
   `linux/fonts`.
 - Windows: `linux/port.h`, `paint.cpp`, `window.inc` and `play.inc` as well, with
   `windows/screen.cpp` (Win32, WGL, raw mouse), `sound.cpp` (WASAPI), `posix.cpp`
@@ -254,15 +255,21 @@ Trust the files over this table when they disagree.
 | `tools/city_fronts.py` | cuts a house of its own, as wide and high as it says, out of the block for every described front |
 | `tools/city_shops.py` | shop names and invented chain names, used by the baker |
 | `tools/city_hours.py` | opening hours of shops: reads `opening_hours` of the map into the weeks of the pack, the last part of a tile; run alone it tests itself |
-| `tools/city_signs.py` | turns the city's own road signs to their roads; used by the baker, or alone to put them into the pack that is there |
+| `tools/city_signs.py` | turns the city's own road signs to their roads, used by the baker or alone. `Pack` reads roads, tracks and elevated track sections for editing tiles in place |
 | `tools/city_turns.py` | turns that are not allowed, from OpenStreetMap, into the pack (`noturn=`); traffic and GPS have no lane for them |
 | `tools/city_walks.py` | surveyed sidewalks, crossings and openings in islands for the baker; lines `walk=` and `ramp=` of the pack |
 | `tools/city_walk.py` | walks every sidewalk, path, crossing, median and curb of a pack, with `linux/stroll.inc` (words `sidewalks`, `walknet`); tables and lists of pictures, see [streets](streets.md) |
 | `tools/city_patch.py` | bakes some tiles, or all, into a pack that is there |
 | `tools/city_paths.py` | bicycle paths and trails for both maps, lines `path=` |
 | `tools/radio_test.py` | four seconds of every real station with a given program, as the game asks for them; GitHub runs it on a Mac and on Windows |
-| `tools/city_wires.py` | wires between hydro poles that all carry a light; used by the baker, or alone on the pack that is there |
-| `tools/city_feeds.py` | reconcile spans with streetlight feeds and pole use, place transformers after city_wires |
+| `tools/city_wires.py` | `put` runs the survey rebuild for full and partial bakes or on an existing pack. Without a survey it extends the rows between lit poles. Pack geometry for checks and siting poles in `footprints`, `crossings` and `ground` |
+| `tools/city_wire_check.py` | `check` walks all spans and poles of a pack, `gaps` finds breaks in rows, `priority` orders the optional CSV by area and traffic volume |
+| `tools/city_feeds.py` | `survey` reads the lighting circuits, `network` builds distribution and places transformers, `put` rewrites the wires in a pack |
+| `tools/city_poles.py` | `Streets` checks the actual tiles for a clear site (`hard`, `clear`, `site`) and street alignment (`beside`), `Posts` finds nearby supports. `rounded` and `close` for spatial checks |
+| `tools/city_lines.py` | `Lines.surveyed` follows lighting routes, `mapped` adds rural feeders from OpenStreetMap, `crossroads` carries aligned runs past traffic lights, `rows`, `countryside` and `connect` complete runs, `post`, `infill`, `around` and `join` site the poles and spans. `corners` and `junctions` share poles at intersections using `split`, `ties` closes short breaks, `traces` fits crossings read off aerial photos. `buried`, `free`, `room`, `angle`, `middle` test a link, `link` and `remove` change the graph, `components` walks the result for `prune` and `finish` |
+| `tools/city_grid.py`, `tools/cities/london-on.power.json` | `transmission` fits towers, long spans and transformer banks to the pack. `tag` packs the form and direction. Routes and yards from OpenStreetMap and the City |
+| `tools/city_services.py` | `services` runs one drop to an older home when clear, using footprints and eaves read in `Streets`. `over_road` tests the low part against paved road triangles. `cans` groups these by pole for transformers |
+| `tools/city_hardware.py` | `arms` follows the size of the street along a run, `levels` raises a row over another or a railway using pole heights from `terrain`, `anchor` finds space for a guy, `fittings` puts these and the risers on the completed lines |
 | `tools/city_homes.py` | picks the houses that are for sale, used by the baker; prices per area in `tools/cities/<name>.json` |
 | `tools/city_heights.py` | heights of the houses out of the federal lidar, a patch of a metre a cell each, into `citydata/` |
 | `tools/city_fill.py` | buildings the map lacks, out of the federal lidar and the City's own outlines, made square, with their heights and the trees round them, into `tools/cities/<name>.fill.json` and `.fill.npz`; the baker treats them like mapped ones. `--split` only counts. Run it again when the map is fetched anew |

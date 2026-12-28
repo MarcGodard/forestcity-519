@@ -182,6 +182,8 @@
 //   date=y,m,d,h  that day, at that hour (0: the same)    heaven=k,m  k: 1 a satellite, 2 meteors, 4 northern lights, whatever the night; m: the faintest magnitude he sees    stands  how dark it is for the eye, stands=1 and where sun, moon and planets are (give a span)
 //   tales=-1  checks every story    tale=key,n  before the person of chapter n    talenote=key,note,value    talelog=1  what the chapter does, every second (give a span)    taleshops=a  every door that sells that    talelot=x,z,r  the nearest open lot    taleplay=k  goes through whatever chapter by itself: E, jumps to the goals, takes option k (give a span)    talecars=kind  every car of that kind about    talebook=1  which stories are on    talewait=key  the days until its next chapter go by    taledent=.3  dents his car, or the nearest    talego=1  to where the step wants him: see llm-wiki/stories.md
 //   ledges=r  the low walls within r m
+//   linewalk=1  check the supports of all the city after settling, including across tile boundaries
+//   linecheck=r  count cables and look for missing supports within r metres of the player
 //   pole=r,v  the nearest pole within r m is knocked over at v m/s; v 0 tells where they stand
 //   lay=x,z,w,h  prints what lies on the ground there    outage=x,z,r,1  no lamp and no window burns there    kevin=ahead,right,pose,speed,turn  the dog of src/tale_oak.h: see oak.inc    oakrooms=1  the rooms of her house    oakstate=1  what of the story is about    oakplay=options,far,rash  goes through a chapter by the keys (give a span)
 #include "bench.inc"
@@ -2343,6 +2345,249 @@ struct Take {
         for (int k = 0; k < 3; k++) pay[k] += (16 + d * .09f) * (1 + .15f * (k == 0 ? 1 : k == 1 ? 4 : 10)) + std::max(0.f, limit - go);
       }
       fprintf(stderr, "taxirow: %d fares, %.0f s each, $ a minute: first %.1f, fourth in a row %.1f, tenth %.1f\n", n_, secs / n_, pay[0] / secs * 60, pay[1] / secs * 60, pay[2] / secs * 60);
+    } else if (c.what == "linewalk" && gTown.on) {
+      // Build both sides of every tile seam, without uploading the meshes.
+      std::map<std::pair<int, int>, int> post, end;
+      const auto key = [](vec2 p) { return std::make_pair((int)lrintf(p.x * 64), (int)lrintf(p.y * 64)); };
+      int made = 0, poles = 0, risers = 0, guys = 0, drops = 0, cables = 0, tris = 0;
+      int shorter = 0, low = 0, road = 0, changed = 0, grid = 0, gridLow = 0, ground = 0;
+      int farTris = 0, gridTris = 0, propTris = 0, movedPower = 0;
+      int missed = 0, tight = 0, crossed = 0, tightDrops = 0, tracks = 0;
+      int onWalk = 0, onGrass = 0, onHard = 0, groves = 0, leaves = 0, trimmed = 0, left = 0;
+      float trackRoom = 1e6f;
+      std::map<std::pair<int, int>, std::vector<Kit::Cable>> lines;
+      const auto det = [](vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; };
+      const auto wireY = [](const Kit::Cable &l, float f) { return lerp(l.from.y, l.to.y, f) - 4 * l.sag * f * (1 - f); };
+      for (const auto &t : ::W.tile) {
+        if (t->kind != TK_TOWN) continue;
+        const auto &tile = gTown.get(t->a, t->b);
+        if (tile.transmission.empty() && tile.pylon.empty() && tile.station.empty() && tile.wire.empty() && tile.service.empty() && tile.fixed.empty() && gTown.roadsIn[t->b * gTown.nx + t->a].empty()) continue;
+        Kit kit;
+        World::buildNear(*t, kit);
+        Kit distant;
+        distant.farWires(tile);
+        farTris += (int)distant.mesh.i.size() / 3;
+        distant.mesh = Mesh();
+        distant.townGrid(tile, true);
+        gridTris += (int)distant.mesh.i.size() / 3;
+        for (auto &span : tile.transmission) {
+          const auto &a = span.first, &b = span.second;
+          const float sag = Kit::gridSag(len(a.p - b.p));
+          grid++;
+          for (int i = 0; i <= 100; i++) {
+            const float f = i * .01f;
+            const vec2 p = a.p + (b.p - a.p) * f;
+            const float y = lerp(Kit::gridBase(a).y + a.lower(), Kit::gridBase(b).y + b.lower(), f) - 4 * sag * f * (1 - f);
+            const float land = gTown.height(p.x, p.y);
+            float room = y - land;
+            Kit::housesNear(p, 70, [&](const TownHouse &h) {
+              if (h.base + h.H > y - 6 && Kit::houseOff(h, p) < 7) room = std::min(room, y - h.base - h.H);
+            });
+            if (room < 6) {
+              fprintf(stderr, "linewalk grid clearance %.1f at %.1f %.1f, ground %.1f\n", room, p.x, p.y, y - land);
+              gridLow++;
+              break;
+            }
+          }
+        }
+        for (auto &q : kit.props)
+          if (isPole(q.kind) || World::isLamp(q.kind) || isSignal(q.kind)) {
+            post[key({q.p.x, q.p.z})] = q.kind;
+            if (!isPole(q.kind)) continue;
+            poles++;
+            propTris += ::W.propMesh[q.kind].n / 3;
+            const TownClass k = gTown.at(q.p.x, q.p.z);
+            if (k == TC_ROAD || k == TC_DECK || k == TC_APRON || k == TC_LOT || k == TC_WATER || k == TC_SETT || k == TC_GRAVEL)
+              if (++ground <= 25) fprintf(stderr, "linewalk ground %d at %.2f %.2f\n", (int)k, q.p.x, q.p.z);
+          }
+        for (auto &q : kit.props)
+          if (World::inWood(q.kind) && q.size.y < .8f) shorter++;
+        for (auto &f : tile.fixed) {
+          if (f.kind != TownTile::FX_POLE && f.kind != TownTile::FX_POLELAMP && f.kind != TownTile::FX_LAMP) continue;
+          if (post.count(key(f.p))) continue;
+          for (auto &s : kit.sol) {
+            float u, v;
+            if (!s.local(f.p.x, f.p.y, u, v)) continue;
+            const float y = gTown.lift(f.p.x, f.p.y);
+            if (s.top(u) > y + .5f)
+              fprintf(stderr, "linewalk blocked %d %.2f %.2f at %.2f solid %d surf %d %.2f %.2f by %.2f %.2f y %.2f..%.2f\n", f.kind, f.p.x, f.p.y, y, (int)s.t, s.surf, s.cx, s.cz, s.hx, s.hz, s.y0, s.top(u));
+          }
+        }
+        changed += (int)tile.movedPole.size();
+        for (auto &m : tile.movedPole) {
+          auto at = post.find(key({m.z, m.w}));
+          if (at != post.end() && isPole(at->second)) movedPower++;
+        }
+        for (auto &s : tile.service) {
+          const vec2 p{s.wall.x, s.wall.z};
+          bool wall = false;
+          Kit::housesNear(p, 64, [&](const TownHouse &h) {
+            if (h.kind != TB_HOUSE || Kit::houseOff(h, p) > .025f) return;
+            const float low = h.old() && !h.plan.style ? 3.6f : std::max(2.6f, h.low());
+            wall |= s.wall.y <= h.base + CURB + low;
+          });
+          if (!wall && ++missed <= 10) fprintf(stderr, "linewalk eave %.2f %.2f at %.2f\n", p.x, p.y, s.wall.y);
+        }
+        for (auto &l : kit.overheads) {
+          if (!l.can && !l.grounded) {
+            const vec2 a{l.from.x, l.from.z}, d{l.to.x - l.from.x, l.to.z - l.from.z};
+            const auto bin = [](vec2 p) { return std::make_pair((int)floorf(p.x / 72), (int)floorf(p.y / 72)); };
+            const auto lo = bin({std::min(l.from.x, l.to.x), std::min(l.from.z, l.to.z)});
+            const auto hi = bin({std::max(l.from.x, l.to.x), std::max(l.from.z, l.to.z)});
+            if (!l.house)
+              for (auto &r : gTown.rail) {
+                if (r.hi.x < std::min(l.from.x, l.to.x) || r.hi.y < std::min(l.from.z, l.to.z) ||
+                    r.lo.x > std::max(l.from.x, l.to.x) || r.lo.y > std::max(l.from.z, l.to.z)) continue;
+                for (size_t j = 1; j < r.p.size(); j++) {
+                  const vec3 u = r.p[j - 1], v = r.p[j];
+                  const vec2 e{v.x - u.x, v.z - u.z}, w{u.x - a.x, u.z - a.y};
+                  const float k = det(d, e);
+                  if (fabsf(k) < .001f) continue;
+                  const float f = det(w, e) / k, g = det(w, d) / k;
+                  if (f < 0 || f > 1 || g < 0 || g > 1) continue;
+                  const float h = wireY(l, f) - lerp(gTown.onLand(u).y, gTown.onLand(v).y, g) - .3f;
+                  tracks++;
+                  trackRoom = std::min(trackRoom, h);
+                  if (h < 7) fprintf(stderr, "linewalk over rail %.2f at %.1f %.1f\n", h, a.x + f * d.x, a.y + f * d.y);
+                }
+              }
+            for (int x = lo.first; x <= hi.first; x++)
+              for (int z = lo.second; z <= hi.second; z++) {
+                auto &cell = lines[{x, z}];
+                for (auto &m : cell) {
+                  if (len(l.a - m.a) < .1f || len(l.a - m.b) < .1f || len(l.b - m.a) < .1f || len(l.b - m.b) < .1f) continue;
+                  const vec2 e{m.to.x - m.from.x, m.to.z - m.from.z}, w{m.from.x - a.x, m.from.z - a.y};
+                  const float v = det(d, e);
+                  if (fabsf(v) < .001f) continue;
+                  const float f = det(w, e) / v, g = det(w, d) / v;
+                  if (f < 0 || g < 0 || f > 1 || g > 1) continue;
+                  const vec2 p = a + d * f;
+                  if (bin(p) != std::make_pair(x, z)) continue;
+                  crossed++;
+                  const float clearance = fabsf(wireY(l, f) - wireY(m, g));
+                  if (clearance >= .25f) continue;
+                  if (l.house || m.house) tightDrops++;
+                  else tight++;
+                  if (tight + tightDrops <= 25)
+                    fprintf(stderr, "linewalk close %.2f at %.1f %.1f from %.1f %.1f to %.1f %.1f and %.1f %.1f to %.1f %.1f heights %.2f %.2f services %d %d\n",
+                            clearance, p.x, p.y, l.a.x, l.a.y, l.b.x, l.b.y, m.a.x, m.a.y, m.b.x, m.b.y, wireY(l, f), wireY(m, g), l.house, m.house);
+                }
+                cell.push_back(l);
+              }
+            for (int k = 1; k < 32; k++) {
+              const float f = k / 32.f;
+              const vec3 p = lerp(l.from, l.to, f);
+              const float h = wireY(l, f) - gTown.height(p.x, p.z);
+              const TownClass at = gTown.at(p.x, p.z);
+              const bool over = at == TC_ROAD || at == TC_DECK || at == TC_SETT;
+              if (h < (over ? 4.5f : l.hot ? 5.5f : 2.f)) {
+                if (over) road++;
+                if (++low < 45) fprintf(stderr, "linewalk low %.1f at %.1f %.1f road %d service %d\n", h, p.x, p.z, over, l.house);
+                break;
+              }
+            }
+          }
+          end[key(l.a)]++;
+          if (!l.house && !l.can && !l.grounded) end[key(l.b)]++;
+          drops += l.house;
+          if (l.grounded && l.r < .02f) {
+            guys++;
+            const auto foot = gTown.at(l.to.x, l.to.z);
+            onGrass += foot == TC_GRASS || foot == TC_YARD || foot == TC_BANK || foot == TC_FARM || foot == TC_WOOD;
+            // Sample the entire stay, including the low yellow sleeve.
+            bool walk = false, hard = false;
+            for (int i = 0; i <= 42; i++) {
+              const vec3 p = lerp(l.from, l.to, i / 42.f);
+              const auto k = gTown.at(p.x, p.z);
+              walk |= k == TC_WALK || k == TC_PATH || k == TC_PAVED;
+              hard |= Town::low(k) || k == TC_HARD || k == TC_WATER;
+            }
+            if ((walk || hard) && onWalk + onHard < 10)
+              fprintf(stderr, "linewalk guy at %.2f %.2f walk %d hard %d\n", l.to.x, l.to.z, walk, hard);
+            onWalk += walk;
+            onHard += hard;
+          }
+          risers += l.grounded && l.r >= .02f;
+          cables++;
+        }
+        // Sample the finished tree mesh beside a span. Cut leaves still
+        // have vertices, but no triangle uses them.
+        if (made % 12 == 0 && !tile.wire.empty()) {
+          const auto &w = tile.wire.front();
+          const int cell = World::woodAt(*t, {(w.x + w.z) * .5f, 0, (w.y + w.w) * .5f});
+          std::vector<std::array<int, 3>> owners;
+          const auto m = ::W.woodMesh(*t, kit.props.data(), (int)kit.props.size(), cell, owners);
+          std::vector<bool> used(m.v.size());
+          for (auto i : m.i) used[i] = true;
+          if (!m.i.empty()) groves++;
+          for (size_t i = 0; i < m.v.size(); i++) {
+            if (m.v[i].m[0] != M_LEAF) continue;
+            leaves++;
+            const vec3 p = m.v[i].p;
+            for (auto &l : kit.overheads) {
+              if (l.can || l.grounded) continue;
+              const vec2 d{l.to.x - l.from.x, l.to.z - l.from.z}, a{p.x - l.from.x, p.z - l.from.z};
+              const float f = sat(dot(a, d) / std::max(.01f, dot(d, d)));
+              if (len(a - d * f) > .15f || fabsf(p.y - wireY(l, f)) > .15f) continue;
+              if (used[i]) left++;
+              else trimmed++;
+              break;
+            }
+          }
+        }
+        tris += (int)kit.overhead.i.size() / 3;
+        if (++made % 1000 == 0) fprintf(stderr, "linewalk %d tiles\n", made);
+      }
+      int missing = 0, empty = 0;
+      for (auto &q : end)
+        if (!post.count(q.first)) fprintf(stderr, "linewalk missing %.3f %.3f %d ends\n", q.first.first / 64.f, q.first.second / 64.f, q.second), missing++;
+      for (auto &q : post)
+        if (isPole(q.second) && !end.count(q.first)) fprintf(stderr, "linewalk empty %.3f %.3f\n", q.first.first / 64.f, q.first.second / 64.f), empty++;
+      fprintf(stderr, "linewalk guys %d anchors on grass, %d over walks, %d over hard ground or water\n", onGrass, onWalk, onHard);
+      fprintf(stderr, "linewalk trees %d squares, %d leaf vertices, near cables %d cut %d left\n", groves, leaves, trimmed, left);
+      if (tracks) fprintf(stderr, "linewalk %d over rail, least room %.2f\n", tracks, trackRoom);
+      fprintf(stderr, "linewalk %d crossings, %d close, %d close services, %d missing eaves\n", crossed, tight, tightDrops, missed);
+      fprintf(stderr, "linewalk detail %d pole, %d grid, %d distant distribution triangles, %d power moved, %d on hard ground\n", propTris, gridTris, farTris, movedPower, ground);
+      fprintf(stderr, "linewalk grid %d spans, %d near terrain or roofs\n", grid, gridLow);
+      fprintf(stderr, "linewalk terrain %d short trees, %d low lines (%d road), %d moved for ramps\n", shorter, low, road, changed);
+      fprintf(stderr, "linewalk total %d tiles %d poles %d cables %d drops %d guys %d risers %d triangles %d missing %d empty\n", made, poles, cables, drops, guys, risers, tris, missing, empty);
+    } else if (c.what == "linecheck") {
+      // Check actual props after the kit has settled them, even across tiles.
+      const vec2 centre{hero.p.x, hero.p.z};
+      std::vector<vec2> posts;
+      int poles = 0, lines = 0, drops = 0, tris = 0, missing = 0, distant = 0;
+      for (auto &t : ::W.tile)
+        if (t->state == Tile::LIVE) {
+          for (int i = t->prop0; i < t->prop0 + t->nprop; i++) {
+            const Prop &q = ::W.props[i];
+            if (!isPole(q.kind) && !::W.isLamp(q.kind) && !isSignal(q.kind)) continue;
+            posts.push_back({q.p.x, q.p.z});
+            if (isPole(q.kind) && len(posts.back() - centre) < n[0]) poles++;
+          }
+          for (auto &ch : t->wood[16].m.ch)
+            if (len(vec2{ch.c.x, ch.c.z} - centre) < n[0]) tris += ch.n[0] / 3;
+        } else if (t->kind == TK_TOWN && t->afar == Tile::LIVE && t->far.n && t->dist(hero.p) < n[0] + 6) {
+          for (auto &q : gTown.get(t->a, t->b).fixed) {
+            if (q.kind != TownTile::FX_POLE && q.kind != TownTile::FX_POLELAMP && q.kind != TownTile::FX_LAMP) continue;
+            const vec2 p = Kit::wireFoot(q);
+            if (len(p - centre) < n[0]) posts.push_back(p), distant++;
+          }
+        }
+      const auto check = [&](vec2 p) {
+        if (len(p - centre) >= n[0]) return;
+        if (std::none_of(posts.begin(), posts.end(), [&](vec2 a) { return len(p - a) < .3f; })) {
+          if (missing < 8) fprintf(stderr, "no support at %.2f %.2f\n", p.x, p.y);
+          missing++;
+        }
+      };
+      for (auto &t : ::W.tile)
+        if (t->state == Tile::LIVE)
+          for (auto &l : t->cable) {
+            check(l.a);
+            if (!l.house && !l.can && !l.grounded) check(l.b);
+            if (len((l.a + l.b) * .5f - centre) < n[0]) lines++, drops += l.house;
+          }
+      fprintf(stderr, "linecheck %.0f %.0f r%.0f poles %d cables %d drops %d missing ends %d full detail triangles %d distant supports %d\n", centre.x, centre.y, n[0], poles, lines, drops, missing, tris, distant);
     } else if (c.what == "pole") {  // the pole or lamp nearest to him within n[0] m gives way as if a car at n[1] m/s had hit it; 0: only tells where the nearest six are
       std::vector<std::pair<float, int>> by;
       for (auto &t : ::W.tile)

@@ -192,15 +192,37 @@ struct TownTile {
     vec2 p;
     float yaw;
     uint8_t kind;
+    int8_t arms = -1;  // older packs infer crossarms from the street
+    float poleScale() const { return arms >= 0 && (arms & 4) ? 1.22f : 1.f; }
+    bool byRail() const { return arms >= 0 && (arms & 8); }
   };
   struct Wall {
     int kind;
     std::vector<vec2> p;
   };
-  enum { FX_BOX = 32, FX_TRANSFORMER = 33 };  // after signs
-  bool known = false, hydro = false;
+  enum { FX_BOX = 32, FX_TRANSFORMER = 33, FX_RISER = 34, FX_GUY = 35, FX_ARMS = 36, FX_DROP = 37, FX_EAVE = 38, FX_TOWER, FX_FROM, FX_TO, FX_STATION };  // after signs
+  struct Service {
+    vec2 pole;
+    vec3 wall;
+  };
+  struct Pylon {
+    vec2 p;
+    uint8_t tag;  // form and crossarm direction, as in city_grid.py
+    int form() const { return tag >> 5; }
+    float yaw() const { return (tag & 31) * (PI / 32); }
+    bool single() const { return form() == 2 || form() == 4; }
+    bool terminal() const { return form() == 3 || form() == 4; }
+    float width() const { return terminal() ? 3.1f : form() == 1 ? 3.4f : 5.2f; }
+    float lower() const { return terminal() ? 16.f : single() ? 24.f : 25.f; }
+  };
+  std::vector<Pylon> pylon, station;
+  std::vector<std::pair<Pylon, Pylon>> transmission;
+  std::vector<Service> service;
+  bool known = false, hydro = false, wired = false;
   std::vector<Fixed> fixed;
   std::vector<vec4> wire;  // from pole (x, y) to pole (z, w)
+  mutable std::once_flag measuredBanks;
+  mutable std::vector<vec3> raisedPoles;
   std::vector<vec4> movedPole;  // old and new foot, so the span in the next tile follows it
   std::vector<Wall> wall;
   std::vector<uint32_t> bin[32 * 32];  // triangles by 8 m cell: layer << 24 | first index / 3
@@ -1197,8 +1219,41 @@ struct Town {
     const uint8_t surveys = in.g<uint8_t>();
     t->known = surveys & 1;
     t->hydro = surveys & 2;
-    t->fixed.resize(in.g<uint16_t>());
-    for (auto &q : t->fixed) q.kind = in.g<uint8_t>(), q.p = xy(), q.yaw = in.g<uint8_t>() * (TAU / 256);
+    t->wired = surveys & 4;
+    const int nf = in.g<uint16_t>();
+    t->fixed.reserve(nf);
+    vec2 drop;
+    TownTile::Pylon start{};
+    int lo = -1;
+    for (int i = 0; i < nf; i++) {
+      TownTile::Fixed q;
+      q.kind = in.g<uint8_t>(), q.p = xy();
+      const uint8_t tag = in.g<uint8_t>();
+      q.yaw = tag * (TAU / 256);
+      if (q.kind >= TownTile::FX_TOWER && q.kind <= TownTile::FX_STATION) {
+        const TownTile::Pylon tower{q.p, tag};
+        if (q.kind == TownTile::FX_TOWER) t->pylon.push_back(tower);
+        if (q.kind == TownTile::FX_STATION) t->station.push_back(tower);
+        if (q.kind == TownTile::FX_FROM) start = tower;
+        if (q.kind == TownTile::FX_TO) t->transmission.emplace_back(start, tower);
+        continue;
+      }
+      if (q.kind == TownTile::FX_DROP) {
+        drop = q.p, lo = tag;
+        continue;
+      }
+      if (q.kind == TownTile::FX_EAVE && lo >= 0) {
+        const float y = (int16_t)(lo | (tag << 8)) * .01f;
+        t->service.push_back({drop, {q.p.x, y + CURB, q.p.y}});
+        lo = -1;
+        continue;
+      }
+      if (t->wired && (q.kind == TownTile::FX_POLE || q.kind == TownTile::FX_POLELAMP)) q.arms = 0;
+      if (q.kind == TownTile::FX_ARMS)
+        for (auto &p : t->fixed)
+          if (p.arms == 0 && p.p.x == q.p.x && p.p.y == q.p.y) p.arms = tag;
+      if (q.kind != TownTile::FX_ARMS) t->fixed.push_back(q);
+    }
     t->wire.resize(in.g<uint16_t>());
     for (auto &q : t->wire) {
       const vec2 a = xy(), b = xy();
@@ -1269,7 +1324,7 @@ struct Town {
           const float a = i * TAU / 16;
           const vec2 p = f.p + vec2{cosf(a), sinf(a)} * r;
           if (!fits(p)) continue;
-          if (f.kind == TownTile::FX_POLE || f.kind == TownTile::FX_POLELAMP) t.movedPole.push_back({f.p.x, f.p.y, p.x, p.y});
+          if (f.kind == TownTile::FX_POLE || f.kind == TownTile::FX_POLELAMP || f.kind == TownTile::FX_LAMP) t.movedPole.push_back({f.p.x, f.p.y, p.x, p.y});
           f.p = p;
           found = true;
           break;

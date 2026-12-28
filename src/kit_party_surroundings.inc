@@ -382,17 +382,18 @@
       case PR_POLELAMP_NEW:
       case PR_POLE_MAIN:
       case PR_POLELAMP_MAIN: {
-        const bool lit = isPoleLamp(k), main = k >= PR_POLE_MAIN;
+        const bool lit = isPoleLamp(k), main = k >= PR_POLE_MAIN, single = k == PR_POLE_NEW || k == PR_POLELAMP_NEW;
         MB m = mb();
-        const Finish wood = S(k == PR_POLE_NEW || k == PR_POLELAMP_NEW ? 0x8f8570 : 0x7c756b, M_PLAIN, .95f), pin = S(0x8c9094, M_STONE, .4f);
+        const Finish wood = S(single ? 0x8f8570 : 0x7c756b, M_PLAIN, .95f), pin = S(0x8c9094, M_STONE, .4f);
         m.st = wood;
         m.cyl({0, 0, 0}, {0, PROPS[k].h, 0}, .17f, .11f, 8);
-        if (main)
+        if (main || single)
           for (float y : {ARM_LO, ARM_HI}) {  // across the wires: along x, which is also the way the light reaches. townWires() hangs its wires on the pins
+            if (single && y == ARM_HI) break;
             m.st = wood;
             m.bbox({-1.15f, y - .06f, .1f}, {1.15f, y + .06f, .2f});
             m.st = pin;
-            for (float x : {-1.05f, -.35f, .35f, 1.05f}) m.cyl({x, y, .15f}, {x, y + .24f, .15f}, .045f, .03f, 5);
+            for (float x : {-1.05f, .35f, 1.05f}) m.cyl({x, y, .15f}, {x, y + .24f, .15f}, .045f, .03f, 5);
           }
         else {
           m.st = pin;
