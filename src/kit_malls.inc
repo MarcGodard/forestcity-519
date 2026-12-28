@@ -856,6 +856,7 @@
           m.st = S(i == 1 || i == 2 ? 0x914f37 : 0xd2a071, M_BRICK, .99f, 0, .86f);
           if (!foot) foot = -1.13f;
         }
+        if (p.seed == 62131 && !foot && i >= 38 && i <= 40) foot = -.9f;  // the ground falls to the south steps, see Mall::level, and showed a gap under the service court's walls
         m.bbox({a, foot, -.28f}, {b, top, 0}, 20);
         if (p.seed == 62131 && foot < .1f) whiteOutside(m, i, a, b, fine);
         if (!fine) return;
