@@ -62,10 +62,12 @@
                         o.kind == LOUD || o.kind == LONG_RUN ? 1.08f : o.kind == GENEROUS ? .88f : 1.f;
     o.pay = lroundf(o.pay * extra);
   }
+  float filled = 0;  // when the last one came on
+  bool readable(size_t i) const { return i < choices.size() && (i + 1 < choices.size() || gTime - filled > .8f); }  // E meant for the empty place does not take it
   void clearChoices() { choices.clear(), find = Find(), age = 0, by = -1; }
   void fill(float dt) {
     const int m = means();
-    if (by != m || len(flat(hero.p - origin)) > (m == MOTOR ? 350 : 110) || (!browsing() && age > 55)) {
+    if (by != m || (!browsing() && (age > 55 || len(flat(hero.p - origin)) > (m == MOTOR ? 350 : 110)))) {  // never under his eyes while he drives on
       clearChoices();
       origin = hero.p, by = m;
       firstSlot = browsing() ? 0 : r.i(placesOnPage());
@@ -81,6 +83,7 @@
       if (b.front().from.name == offer.front().from.name && b.front().to.name == offer.front().to.name) return offer.clear();
     choices.emplace_back();
     choices.back().swap(offer);
+    filled = gTime;
   }
   void selectBid(size_t i) {
     find = Find();

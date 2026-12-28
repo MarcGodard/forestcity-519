@@ -514,7 +514,8 @@ struct Gigs {
   void rate(float s) {
     s = clampf(s, 1, 5);
     // A good evening counts even after hundreds of trips.
-    rating = roundf(clampf(rating + std::max(-.35f, (s - rating) * .2f), 1, 5) * 100) / 100;
+    const float d = s - rating;
+    rating = roundf(clampf(rating + (d > 0 ? std::max(d * .2f, std::min(d, .02f)) : std::max(-.35f, d * .2f)), 1, 5) * 100) / 100;  // a whole step at least, or rounding holds him just under 4
   }
   const Order &now_() const { return job[job.size() > 1 && job[0].done]; }  // the one he is busy with
   void giveUp() {

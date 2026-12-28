@@ -151,7 +151,7 @@
           end < (int)(gEnv.hour * 60) + 60 * Work::HOURS ? "No shifts right now" : "Start by " + Week::clock(end - (int)Work::HOURS * 60);
       ink.fit(FN_BODY, 16, 150, bottom + 23, c(mint), note, 244, 0);
     } else if (t.app) ink.text(FN_BODY, 16, 150, bottom + 23, c(mint), "Big tip for five stars", 0);
-    bookFrom = std::max(0, mail.at - 2), bookCount = std::min(3, (int)mail.texts.size()), bookTop = 355;
+    bookFrom = std::min(std::max(bookFrom, std::max(0, mail.at - 2)), std::max(0, std::min(mail.at, (int)mail.texts.size() - 3))), bookCount = std::min(3, (int)mail.texts.size()), bookTop = 355;
     for (int i = bookFrom; i < bookFrom + bookCount; i++) {
       const bool on = i == mail.at;
       const auto &a = mail.texts[i];

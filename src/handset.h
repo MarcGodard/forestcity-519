@@ -487,7 +487,7 @@ void Gigs::page(float dt) {
   }
   const int does = row[at].does;
   if (does == TAKE) {
-    if (at >= choices.size() || hero.heat > 0 || bar(as) || missions.restT > 0) return snd.play(SX_TAP, .4f, 0, .7f);
+    if (!readable(at) || hero.heat > 0 || bar(as) || missions.restT > 0) return snd.play(SX_TAP, .4f, 0, .7f);
     selectBid(at);
     return accept();
   }
