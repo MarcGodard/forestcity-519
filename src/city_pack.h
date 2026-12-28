@@ -903,6 +903,7 @@ struct Town {
     }
   }
   void level();  // see water.h
+  static void slab(TownHouse &h);  // same place
   void paint();  // see town_lines.h
   // ---- past the last tile, see edge.h ----
   struct Way {  // a road that leads out of the city, drawn on from where the pack ends
@@ -1295,7 +1296,7 @@ struct Town {
       const int h = in.g<uint16_t>(), w = in.g<uint8_t>(), x = in.g<uint8_t>(), k = in.g<uint8_t>(), s = in.g<uint16_t>(), sells = in.g<uint8_t>();
       if (h < (int)t->house.size() && s > 0 && s < (int)str.size()) t->house[h].shop.push_back({s, w, x / 255.f, (char)k, (char)sells, -1, i});
     }
-    for (auto &h : t->house) settle(h);
+    for (auto &h : t->house) settle(h), slab(h);
     t->fence.resize(in.g<uint16_t>());
     for (auto &q : t->fence) q.a = xy(), q.b = xy(), q.kind = in.g<uint8_t>();
     t->tree.resize(in.g<uint16_t>());
