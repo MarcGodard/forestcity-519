@@ -22,7 +22,7 @@ bool Mall::cinemaRoom(vec3 pt) const {
 
 const Mall &Mall::masonUpper() {
   static const Mall plan = [] {
-    Mall m(15344, "MASONVILLE PLACE", {-2368, -4695}, {625, 470}, .309375f, -66.7f, 9.7f, 6.7f);
+    Mall m(15344, "MASONVILLE PLACE", {-2368, -4695}, {625, 470}, .309375f, -66.7f, 8.6f, 6.7f);
     m.rise = 5.9f;
     m.X.m[13] += m.rise;
     m.doors = {{{402, 343}, 8, "MASONVILLE PLACE  1"}, {{844, 268}, 8, "MASONVILLE PLACE  2"}};
@@ -148,7 +148,7 @@ const Mall &Mall::masonUpper() {
 
 const Mall &Mall::mason() {
   static const Mall plan = [] {
-    Mall m(15344, "MASONVILLE PLACE", {-2368, -4695}, {625, 470}, .309375f, -66.7f, 9.7f, 5.9f);
+    Mall m(15344, "MASONVILLE PLACE", {-2368, -4695}, {625, 470}, .309375f, -66.7f, 8.6f, 5.9f);
     m.above = &masonUpper();
     m.footprints = {{-2368, -4695, 268, 336}, {-2335, -4824, 84, 80}, {-2441, -4725, 72, 116},
                     {-2460, -4710, 12, 17}, {-2461, -4709, 14, 20}, {-2300, -4836, 10, 23}, {-2289, -4797, 4, 4},
@@ -273,28 +273,48 @@ const Mall &Mall::mason() {
   return plan;
 }
 
-// Keep the high parking lots beside the two upper doors. The land falls
-// away inside the building before it reaches the lower shops.
+// Six metres between the two floors, but the survey shows only four and a half
+// between the west lot and the bus stops. The slab lies so that the low doors
+// are cut in by up to a metre and the high ones filled by one and a half.
+// cm added to the survey at each node of the 16 m grid, first at -2544, -4864.
+// Solved once: level at the ten doors, no node of a triangle under a lower
+// shop, hall or screen above its floor, the survey at the edge, even slopes between.
+// A change of base, of a door or of the land in the pack needs it solved again.
 void Mall::masonGrade(Town &t) {
-  const auto &m = mason();
-  vec3 u = xdir(m.X, {1, 0, 0}), v = xdir(m.X, {0, 0, 1});
-  for (int j = std::max(0, int((-4890 - t.z0) / Town::G)); j < t.nz * 16 && t.z0 + j * Town::G < -4480; j++)
-    for (int i = std::max(0, int((-2560 - t.x0) / Town::G)); i < t.gx && t.x0 + i * Town::G < -2150; i++) {
-      vec3 q{t.x0 + i * Town::G, 0, t.z0 + j * Town::G}, d = q - m.at(m.origin);
-      float x = m.origin.x + dot(d, u) / m.scale, z = m.origin.y + dot(d, v) / m.scale;
-      float edge = std::min({std::max({25 - x, x - 880, 235 - z, z - 580}),
-                             std::max({205 - x, x - 880, 540 - z, z - 1048, x + z - 1715}),
-                             std::max({880 - x, x - 1180, 273 - z, z - 660})});
-      if (edge > 122) continue;
-      float high = x > 305 && x < 915 && z < 362 && q.x <= -2432 ? 1.f : 0.f;
-      int k = j * t.gx + i;
-      float change = ((m.base + high * m.roof) * 100 - t.hill[k]) * sat((122 - edge) / 65);
-      // Ease the north lot down to Fanshawe, leaving the street at survey grade.
-      if ((q.z <= -4800 || (q.z == -4784 && q.x <= -2400)) && q.x >= -2432 && q.x < -2352) {
-        float height = m.base + m.roof * sat((-2352 - q.x) / 32) * sat((q.z + 4856) / 52);
-        change = (height * 100 - t.hill[k]) * sat((q.z + 4848) / 28);
-      }
-      int amount = (int)roundf(change);
-      t.hill[k] += amount, t.deep[k] += amount;
+  static const int16_t cut[][24] = {
+      {0, 0, 0, 0, 0, 0, 0, 0, 0, -26, -113, -115, -163, -144, -134, -124, 0, 0, 0, 0, 0, 0, 0, 0},
+      {0, 0, 0, 0, 0, 0, 0, 0, -17, -66, -194, -153, -139, -130, -121, -111, -99, 0, 0, 0, 0, 0, 0, 0},
+      {0, 0, 0, 0, 0, 0, 0, 0, 15, -15, -145, -136, -123, -117, -110, -100, -88, -42, -23, -13, -6, -1, 0, 0},
+      {0, 0, 0, 0, 0, 0, 0, 42, 92, 108, 106, -116, -109, -109, -103, -94, -83, -58, -38, -22, -9, 0, 0, 0},
+      {0, 0, 0, 0, 0, 0, 0, 77, 204, 247, 236, -3, -118, -112, -102, -91, -80, -69, -48, -27, -9, 0, 0, 0},
+      {0, 0, 0, 0, 0, 0, 11, 62, 192, 235, -185, -199, -149, -124, -106, -92, -77, -62, -59, -29, 0, 0, 0, 0},
+      {0, 0, 0, 0, 0, 0, -16, -33, -88, -340, -283, -220, -169, -136, -112, -93, -72, -60, -49, -28, 0, 0, 0, 0},
+      {0, 0, 0, 0, 0, 0, -42, -91, -172, -324, -274, -223, -178, -143, -116, -94, -73, -60, -50, -35, -14, 0, 0, 0},
+      {0, 0, 0, 0, 0, -23, -62, -115, -185, -258, -268, -222, -181, -146, -117, -94, -75, -60, -56, -49, -20, 0, 0, 0},
+      {0, 0, 0, 0, 0, -29, -68, -124, -195, -256, -264, -220, -179, -144, -114, -90, -70, -55, -42, -30, -19, -6, 0, 0},
+      {0, 0, 0, 0, -6, -24, -57, -117, -214, -306, -260, -215, -174, -138, -108, -83, -63, -47, -33, -20, -8, -4, 0, 0},
+      {0, 0, 0, 0, -1, -5, -20, -74, -238, -305, -254, -207, -164, -127, -97, -73, -53, -37, -23, -10, -5, -2, 0, 0},
+      {0, 0, 0, -1, 7, 27, 55, 81, -361, -301, -245, -194, -149, -111, -81, -58, -40, -25, -13, -1, 0, 0, 0, 0},
+      {0, 0, 0, -10, 3, 50, 134, 166, -359, -291, -230, -176, -127, -87, -58, -38, -24, -13, -2, 8, 5, 3, 2, 0},
+      {0, 0, 0, -44, -33, 35, 139, 171, -348, -273, -209, -151, -97, -52, -26, -14, -6, 1, 8, 10, 9, 6, 4, 2},
+      {0, 0, -61, -131, -128, -46, 74, -373, -310, -242, -180, -121, -62, -10, 10, 11, 12, 14, 18, 16, 13, 9, 6, 2},
+      {0, 0, -111, -293, -302, -319, -318, -295, -253, -202, -149, -92, -31, 23, 41, 34, 28, 26, 26, 23, 18, 12, 7, 2},
+      {0, -30, -90, -157, -179, -217, -233, -225, -200, -163, -119, -69, -16, 46, 72, 55, 41, 34, 32, 32, 23, 15, 7, 0},
+      {0, -30, -63, -84, -105, -146, -170, -171, -156, -130, -96, -56, -12, 39, 66, 56, 44, 38, 35, 34, 28, 17, 8, 0},
+      {-9, -27, -48, -67, -86, -111, -128, -131, -123, -105, -80, -47, -14, 17, 36, 40, 39, 37, 36, 36, 36, 19, 7, 0},
+      {-8, -20, -34, -49, -65, -82, -94, -103, -98, -87, -70, -38, -14, 6, 17, 28, 33, 35, 36, 36, 36, 16, 0, 0},
+      {-5, -11, -19, -31, -44, -56, -65, -70, -68, -59, -44, -23, -9, 3, 12, 20, 29, 34, 36, 28, 21, 9, 0, 0},
+      {0, 0, 0, -14, -23, -33, -41, -45, -43, -36, -23, 0, -2, 3, 9, 17, 29, 34, 26, 19, 12, 0, 0, 0},
+      {0, 0, 0, 0, 0, -13, -20, -24, -25, -21, -12, 0, 0, 0, 5, 9, 16, 18, 16, 11, 6, 0, 0, 0},
+      {0, 0, 0, 0, 0, 0, 0, -9, -11, -9, -5, 0, 0, 0, 0, 0, 6, 8, 7, 5, 0, 0, 0, 0},
+      {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0},
+  };
+  constexpr int x0 = -2544, z0 = -4864;
+  for (int j = 0; j < int(sizeof cut / sizeof *cut); j++)
+    for (int i = 0; i < 24; i++) {
+      const float x = (x0 + i * Town::G - t.x0) / Town::G, z = (z0 + j * Town::G - t.z0) / Town::G;
+      if (x < 0 || z < 0 || x >= t.gx || z >= t.nz * 16) continue;
+      const int k = int(z) * t.gx + int(x);
+      t.hill[k] += cut[j][i], t.deep[k] += cut[j][i];
     }
 }

@@ -43,6 +43,7 @@ What people say in the street (`voices.sounds`) was written for the game and spo
 | [car door close.wav](https://freesound.org/s/208695/) | monotraum | door |
 | [Footsteps on Concrete.mp3](https://freesound.org/s/219673/) | harrietniamh | step |
 | [Walk Snow](https://freesound.org/s/231852/) | alegemaate | step snow |
+| [Stairs.wav](https://freesound.org/s/233065/) | LukeUPF | step stair |
 | [bark02.wav](https://freesound.org/s/235913/) | KFerentchak | bark |
 | [Crow + surrounding.wav](https://freesound.org/s/241754/) | abhijitchirde | crow |
 | [Thunder 1](https://freesound.org/s/253953/) | Yoyodaman234 | thunder |

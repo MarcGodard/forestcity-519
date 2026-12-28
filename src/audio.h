@@ -111,6 +111,7 @@ enum Sfx {
   SX_ARC,     // current jumping from a wire that is down
   SX_VOICE,   // somebody says a line, see voices.h
   SX_BUZZ, SX_HINGE, SX_TAP,
+  SX_STEP_STAIR,
   SX_N
 };
 
@@ -173,7 +174,7 @@ struct Hiss {
     return (int32_t)s * 4.6566e-10f;
   }
 };
-static bool isStep(int s) { return (s >= SX_STEP && s <= SX_STEP_WET) || (s >= SX_STEP_SNOW && s <= SX_STEP_LEAVES); }
+static bool isStep(int s) { return (s >= SX_STEP && s <= SX_STEP_WET) || (s >= SX_STEP_SNOW && s <= SX_STEP_LEAVES) || s == SX_STEP_STAIR; }
 static float osc(float cycles) {
   float x = cycles - floorf(cycles + .5f);
   float y = x * (8 - 16 * fabsf(x));
@@ -1498,6 +1499,7 @@ struct Noises : Foley {
         }
         break;
       case SX_STEP:
+      case SX_STEP_STAIR:
         for (int v = 0; v < 10; v++) {
           Wave w = len(.13f);
           burst(w, 0, 1050 + (v * 7 % 10) * 66, .7f, 150, .9f, .0007f);
@@ -5956,17 +5958,19 @@ struct Audio : Mixer {
   }
   Note said[24];
   // A footfall at speed v on a kind of ground.
-  enum { STONES = 100, LEAVES };  // grounds that only the ear knows
-  static int underfoot(vec3 p, int surf) {  // what lies on it: snow, gravel, in October the leaves
+  enum { STONES = 100, LEAVES, STAIR };  // grounds that only the ear knows
+  static bool wet(vec3 p) { return gEnv.wet > .6f && W.ray(p + vec3{0, .5f, 0}, {0, 1, 0}, 12) > 11.9f; }  // rain does not reach a floor under a roof
+  static int underfoot(vec3 p, const Ground &g) {  // what lies on it: snow, gravel, in October the leaves
+    const int surf = g.id >= 0 && g.n.y < .93f && g.surf == SF_CONCRETE ? (int)STAIR : g.surf;  // a flight is one slope to the feet
     if (gEnv.snow > .5f && surf != SF_WOOD && surf != SF_METAL && W.ray(p + vec3{0, .5f, 0}, {0, 1, 0}, 12) > 11.9f) return SF_SNOW;
-    if (!gTown.on || surf == SF_WOOD || surf == SF_METAL) return surf;
+    if (!gTown.on || surf == SF_WOOD || surf == SF_METAL || surf == STAIR) return surf;
     const TownClass c = gTown.at(p.x, p.z);
     if (c == TC_GRAVEL || (c == TC_PATH && surf != SF_ASPHALT && surf != SF_CONCRETE)) return STONES;
     const float d = gEnv.leafDay();
     return (c == TC_WOOD || c == TC_GRASS || c == TC_YARD) && d > 288 && d < 335 ? LEAVES : surf;
   }
-  void step(int surf, bool wet, float v) {
-    const int s = stepSfx(surf >= SF_SNOW ? surf : underfoot(hero.p, surf), wet);
+  void step(const Ground &g, bool snow, bool wet, float v) {
+    const int s = stepSfx(snow ? (int)SF_SNOW : underfoot(hero.p, g), wet);
     play(s, loud[s] > 0 ? volFor(s, std::min(63.f, 47 + 2.6f * v + (s == SX_STEP_GRAVEL || s == SX_STEP_SNOW ? 4 : 0))) : .1f, 0, .94f + .012f * v);
   }
   static int stepSfx(int surf, bool wet) {
@@ -5974,6 +5978,7 @@ struct Audio : Mixer {
     if (surf == STONES) return SX_STEP_GRAVEL;
     if (surf == LEAVES && !wet) return SX_STEP_LEAVES;
     if (surf == LEAVES) return SX_STEP_SOFT;
+    if (surf == STAIR && !wet) return SX_STEP_STAIR;
     return wet ? SX_STEP_WET : surf == SF_METAL ? SX_STEP_METAL : surf == SF_WOOD ? SX_STEP_WOOD : surf == SF_GRASS || surf == SF_DIRT ? SX_STEP_SOFT : SX_STEP;
   }
   void jot(const Note &q) { note[notes++ % NOTES] = q; }
@@ -6384,6 +6389,7 @@ struct Ears {
       case SX_STEP_GRAVEL:
       case SX_STEP_LEAVES:
       case SX_STEP:
+      case SX_STEP_STAIR:
       case SX_STEP_SOFT:
       case SX_STEP_METAL:
       case SX_STEP_WOOD:
@@ -7017,7 +7023,7 @@ struct Ears {
         steps++;
         const bool heel = woman(i) && n.id % 3 == 0 && n.speed < 2.5f;
         const Ground g = W.ground(n.p.x, n.p.z, n.p.y + .3f);
-        const int k_ = Audio::stepSfx(Audio::underfoot(n.p, g.surf), gEnv.wet > .6f);
+        const int k_ = Audio::stepSfx(Audio::underfoot(n.p, g), Audio::wet(n.p));
         snd.push({k_, -1, snd.volFor(k_, 45 + 2.5f * n.speed + (heel ? 4 : 0) + r.r(-2, 2) - 20 * log10f(std::max(1.2f, d) / 1.6f)), pan(n.p, 1),
                   (heel ? 1.45f : r.r(.92f, 1.1f)) * slow, 0, 0, indoors > .5f});
       }

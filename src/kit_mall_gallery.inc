@@ -48,7 +48,7 @@
     if (g.kind == Mall::Gallery::WELL) return rail(w, -b, w, b);
     vec3 o = xform(m.X, {w * .5f, 0, 0});
     float angle = atan2f(m.X.m[2], m.X.m[0]);
-    solid(SOL_WEDGE, o, {w / 2, 0, b}, angle, o.y - .02f, o.y, o.y + h, SF_METAL);
+    solid(SOL_WEDGE, o, {w / 2, 0, b}, angle, o.y - .02f, o.y, o.y + h, SF_CONCRETE);  // tiles; a belt hums like metal but does not ring under a shoe
     int n = int(ceilf(h / (moving ? .204f : .17f)));
     float tread = w / n, riser = h / n;
     if (moving) {

@@ -60,14 +60,29 @@ def cut(x, at, d):
 
 
 def alike(w, n):
-    """The n cuts whose balance of low and high is nearest to what most have: one hollow step among six is heard every time."""
+    """The n cuts whose balance of low and high is nearest to what most have, brought the rest of the way: one hollow step among six is heard every time."""
     f = np.fft.rfftfreq(16384, 1 / SR)
-    b = []
-    for x in w:
+    edge = (60, 150, 400, 1000, 3000, 9000)
+    mid = np.log([(lo * hi) ** 0.5 for lo, hi in zip(edge, edge[1:])])
+
+    def balance(x):  # dB in each band, all of them together zero
         s = np.abs(np.fft.rfft(x * np.hanning(len(x)), 16384)) ** 2
-        b.append([s[(f >= lo) & (f < hi)].sum() / s.sum() for lo, hi in ((0, 150), (150, 400), (400, 1000), (1000, 3000), (3000, SR))])
-    off = np.abs(np.array(b) - np.median(b, axis=0)).sum(1)
-    return [w[i] for i in sorted(np.argsort(off)[:n])]
+        q = np.array([s[(f >= lo) & (f < hi)].sum() for lo, hi in zip(edge, edge[1:])])
+        return 10 * np.log10(q / q.sum() + 1e-5)
+
+    b = np.array([balance(x) for x in w])
+    want = np.median(b, axis=0)
+    o = []
+    for i in sorted(np.argsort(np.abs(b - want).sum(1))[:n]):
+        x = w[i]
+        for _ in range(3):  # the bands overlap
+            g = np.interp(np.log(np.maximum(np.fft.rfftfreq(len(x), 1 / SR), 1)), mid, np.clip(want - balance(x), -9, 9))
+            x = np.fft.irfft(np.fft.rfft(x) * 10 ** (g / 20), len(x))
+        m = min(len(x) // 3, 2000)
+        x[:60] *= np.linspace(0, 1, 60)
+        x[-m:] *= np.cos(np.linspace(0, np.pi / 2, m)) ** 2
+        o.append(x)
+    return o
 
 
 def steps(x, n, d, among=0):
