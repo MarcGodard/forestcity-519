@@ -612,7 +612,7 @@ struct Town {
     spawn.z = in.g<float>();
     str.resize(in.g<uint32_t>());
     for (auto &s : str) s = in.s();
-    plazas = Plaza::survey(file, str);
+    plazas = Plaza::survey(file, str, looks, thing);
     fronts.clear();
     styles.clear();
     for (size_t a = 0; (a = look.find("\nstyle=", a)) != std::string::npos; a++) {  // style=name|key=value;key=value;
@@ -1223,6 +1223,7 @@ struct Town {
     }
     sides.cut(*t);
     for (const auto &s : flights) s.cut(*t, [&](vec2 p) { return grid(deep, p.x, p.y); });
+    if (!plazas.empty()) Plaza::pave(*t);
     for (size_t k = 0; k < t->layer.size(); k++) {
       TownLayer &l = t->layer[k];
       for (uint32_t i = 0; i + 2 < l.i.size() && l.k != TC_SOFFIT; i += 3) {

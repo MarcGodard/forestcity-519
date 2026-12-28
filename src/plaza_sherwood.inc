@@ -1,6 +1,6 @@
 // Sherwood Forest directory and plan, September 2026. Widths estimated from the roof.
 Plaza Plaza::sherwood() {
-  return {{-4624.9f, -2454.4f}, 32, {
+  return {SHERWOOD, {-4624.9f, -2454.4f}, 32, {
     // Gainsborough Road
     {0, 16, 23, "FAMILY KARATE CENTRE", 'o', 0, 0xeee8de, 0x812523},
     {0, 37, 17, "MEDWAY NOODLE HOUSE", 'R', 'f', 0x631f1e, 0xffedcc},

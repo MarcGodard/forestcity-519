@@ -2934,7 +2934,8 @@
   void townBoards(const TownTile &t) {  // what is there to shop, on posts at the road: by the places the city has on its map
     const uint32_t tile = (uint32_t)(gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1));
     for (size_t i = 0; i < t.fixed.size() && i < 4096; i++)
-      if (const auto &q = t.fixed[i]; q.kind == TownTile::FX_BOARD || q.kind == TownTile::FX_BOARD2) {
+      if (const auto &q = t.fixed[i]; (q.kind == TownTile::FX_BOARD || q.kind == TownTile::FX_BOARD2) &&
+          !(gTown.file == "london-on" && len(q.p - Plaza::highbury) < 4)) {
         // A marker beside the cenotaph isn't a business sign for the nearest
         // address across the road. Keep the memorial grounds clear.
         if (std::any_of(gTown.thing.begin(), gTown.thing.end(), [&](const TownThing &s) {

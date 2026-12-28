@@ -1,13 +1,22 @@
   // Outdoor shopping centres keep the ordinary trading hours and doors.
   void plazaWalk(MB m, const TownHouse &h, float w, float depth) {
-    int n = int(ceilf(w / 4));
+    // Follow the slope across the slabs too, or the parking surface pokes through.
+    auto at = [&](float x, float z) {
+      float y = gTown.lift(xform(m.X, {x, 0, z})) - h.base;
+      return vec3{x, y + .023f, z};
+    };
+    int n = int(ceilf(w / 3));
+    m.st = S(0xd3c9b7, M_SIDEWALK, .88f);
+    const vec3 drop{0, .34f, 0};
     for (int i = 0; i < n; i++) {
-      float a = w * i / n, b = w * (i + 1) / n;
-      vec3 p = xform(m.X, {(a + b) * .5f, 0, depth * .65f});
-      float y = gTown.lift(p) - h.base + .012f;
-      m.st = S(0xd3c9b7, M_SIDEWALK, .88f);
-      m.bbox({a, y - .34f, 0}, {b, y, depth});
-      hold(m, {a, y - .34f, 0}, {b, y, depth}, SF_CONCRETE, false);
+      float l = w * i / n, r = w * (i + 1) / n;
+      vec3 a = at(l, depth), b = at(r, depth), c = at(r, 0), d = at(l, 0);
+      m.quad(a, b, c, d);
+      m.quad(a-drop, b-drop, b, a);
+      if (!i) m.quad(d-drop, a-drop, a, d);
+      if (i == n-1) m.quad(b-drop, c-drop, c, b);
+      float y = (a.y+b.y+c.y+d.y) * .25f;
+      hold(m, {l, y-.34f, 0}, {r, y, depth}, SF_CONCRETE, false);
     }
   }
   void plazaWindow(MB m, const TownHouse &h, const Town::Shop *s, float x, float a, bool fine, bool vacant = false) {
@@ -45,7 +54,10 @@
       m.box({x + z * (a + 1.28f) / 2, y + .14f, .27f}, {(a - 1.28f) / 2, .15f, .058f});
     }
     m.st = S(0x38383b, M_PLAIN, .94f);
-    m.box({x, y + .034f, 1.12f}, {1.48f, .014f, .71f});
+    auto mat = [&](float d, float z) {
+      return vec3{d, gTown.lift(xform(m.X, {d, 0, z})) - h.base + .041f, z};
+    };
+    m.quad(mat(x-1.48f, 1.83f), mat(x+1.48f, 1.83f), mat(x+1.48f, .41f), mat(x-1.48f, .41f));
     if (s && !vacant && a > 4.5f && s->sells != 'h' && s->sells != 'c') {
       bool sale = s->sells == 'w';
       m.st = S(sale ? 0xb43031 : 0xd8572b, M_PLAIN, .79f);
@@ -61,15 +73,28 @@
       if (k.is("rows", "FORKS WORKWEAR")) return "HURON THREADS";
       if (k.is("rows", "LOONIE LANE")) return "TOONIE TOWN";
     }
+    if (gTown.file == "london-on" && len(vec2{X.m[12] - 3165, X.m[14] + 2562}) < 180) {
+      if (k.is("rows", "TOONIE TOWN")) return "LOONIE LANE";
+      if (!strncmp(k.get("rows"), "+OXBURY CENTRE,", 15))
+        return "+OXBURY CENTRE,MIDDLESEX FOODS,!EAST END PIZZA,LOONIE LANE,MEDWAY FITNESS,!HURON CHICKEN SHACK, ";
+    }
     return k.get("rows");
   }
 #include "kit_argyle.inc"
 #include "kit_sherwood.inc"
+#include "kit_northland.inc"
+#include "kit_oxbury.inc"
+#include "kit_oakridge.inc"
   bool townPlaza(const TownHouse &h, bool fine) {
     if (h.kind != TB_STORE && h.kind != TB_ROW) return false;
     for (auto &p : gTown.plazas) {
       if (!p.fits(h) || h.shop.size() != p.front.size()) continue;
-      townSherwood(h, p, fine);
+      if (p.site == Plaza::SHERWOOD) townSherwood(h, p, fine);
+      else if (p.site == Plaza::OX_PANEL) return false;
+      else if (p.site == Plaza::OXBURY) townOxbury(h, p, fine);
+      else if (p.site == Plaza::NORTHLAND || p.site == Plaza::NORTH_STORE || p.site == Plaza::NORTH_MARKET)
+        townNorthland(h, p, fine);
+      else townOakridge(h, p, fine);
       return true;
     }
     return false;
