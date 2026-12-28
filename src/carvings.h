@@ -5,21 +5,7 @@
 //     reads its line, at most once a minute each.
 // ============================================================================
 struct Carvings {
-  std::vector<float> rest;  // seconds until each may speak again
+  std::vector<float> rest; // seconds until each may speak again
   void step(float dt);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 };
-extern  Carvings carvings;
+extern Carvings carvings;

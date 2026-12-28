@@ -21,11 +21,19 @@ struct quat {
 static inline vec2 operator+(vec2 a, vec2 b) { return {a.x + b.x, a.y + b.y}; }
 static inline vec2 operator-(vec2 a, vec2 b) { return {a.x - b.x, a.y - b.y}; }
 static inline vec2 operator*(vec2 a, float s) { return {a.x * s, a.y * s}; }
-static inline vec3 operator+(vec3 a, vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
-static inline vec3 operator-(vec3 a, vec3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+static inline vec3 operator+(vec3 a, vec3 b) {
+  return {a.x + b.x, a.y + b.y, a.z + b.z};
+}
+static inline vec3 operator-(vec3 a, vec3 b) {
+  return {a.x - b.x, a.y - b.y, a.z - b.z};
+}
 static inline vec3 operator-(vec3 a) { return {-a.x, -a.y, -a.z}; }
-static inline vec3 operator*(vec3 a, float s) { return {a.x * s, a.y * s, a.z * s}; }
-static inline vec3 operator*(vec3 a, vec3 b) { return {a.x * b.x, a.y * b.y, a.z * b.z}; }
+static inline vec3 operator*(vec3 a, float s) {
+  return {a.x * s, a.y * s, a.z * s};
+}
+static inline vec3 operator*(vec3 a, vec3 b) {
+  return {a.x * b.x, a.y * b.y, a.z * b.z};
+}
 static inline vec3 operator/(vec3 a, float s) { return a * (1.0f / s); }
 static inline vec3 &operator+=(vec3 &a, vec3 b) {
   a = a + b;
@@ -40,8 +48,12 @@ static inline vec3 &operator*=(vec3 &a, float s) {
   return a;
 }
 static inline float dot(vec2 a, vec2 b) { return a.x * b.x + a.y * b.y; }
-static inline float dot(vec3 a, vec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
-static inline vec3 cross(vec3 a, vec3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+static inline float dot(vec3 a, vec3 b) {
+  return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+static inline vec3 cross(vec3 a, vec3 b) {
+  return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
 static inline float len(vec2 a) { return sqrtf(dot(a, a)); }
 static inline float len(vec3 a) { return sqrtf(dot(a, a)); }
 static inline vec3 norm(vec3 a) {
@@ -52,7 +64,9 @@ static inline vec2 norm(vec2 a) {
   float l = len(a);
   return l > 1e-8f ? a * (1 / l) : vec2{1, 0};
 }
-static inline float clampf(float v, float a, float b) { return !(v >= a) ? a : v > b ? b : v; }  // what is no number becomes a: it may be used as an index
+static inline float clampf(float v, float a, float b) {
+  return !(v >= a) ? a : v > b ? b : v;
+} // what is no number becomes a: it may be used as an index
 static inline float sat(float v) { return clampf(v, 0, 1); }
 static inline float lerp(float a, float b, float t) { return a + (b - a) * t; }
 static inline vec3 lerp(vec3 a, vec3 b, float t) { return a + (b - a) * t; }
@@ -60,21 +74,33 @@ static inline float smooth(float a, float b, float x) {
   float t = sat((x - a) / (b - a));
   return t * t * (3 - 2 * t);
 }
-static inline float damp(float a, float b, float k, float dt) { return lerp(b, a, expf(-k * dt)); }
-static inline vec3 damp(vec3 a, vec3 b, float k, float dt) { return lerp(b, a, expf(-k * dt)); }
+static inline float damp(float a, float b, float k, float dt) {
+  return lerp(b, a, expf(-k * dt));
+}
+static inline vec3 damp(vec3 a, vec3 b, float k, float dt) {
+  return lerp(b, a, expf(-k * dt));
+}
 static inline float wrapPi(float a) {
   a = fmodf(a + PI, TAU);
-  if (a < 0) a += TAU;
+  if (a < 0)
+    a += TAU;
   return a - PI;
 }
 static inline float sgn(float v) { return v < 0 ? -1.f : 1.f; }
-static inline vec3 yawDir(float y) { return {cosf(y), 0, sinf(y)}; }  // heading on the ground plane
+static inline vec3 yawDir(float y) {
+  return {cosf(y), 0, sinf(y)};
+} // heading on the ground plane
 static inline vec3 flat(vec3 a) { return {a.x, 0, a.z}; }
 static inline vec3 projPlane(vec3 v, vec3 n) { return v - n * dot(v, n); }
-static inline vec3 rgb(unsigned h) { return {((h >> 16) & 255) / 255.f, ((h >> 8) & 255) / 255.f, (h & 255) / 255.f}; }
+static inline vec3 rgb(unsigned h) {
+  return {((h >> 16) & 255) / 255.f, ((h >> 8) & 255) / 255.f,
+          (h & 255) / 255.f};
+}
 
 static inline quat qmul(quat a, quat b) {
-  return {a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y, a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x, a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+  return {a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+          a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+          a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
           a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z};
 }
 static inline quat qaxis(vec3 ax, float a) {
@@ -92,15 +118,18 @@ static inline vec3 qrot(quat q, vec3 v) {
 }
 static inline quat qconj(quat q) { return {-q.x, -q.y, -q.z, q.w}; }
 static inline quat qlerp(quat a, quat b, float t) {
-  float d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w, s = d < 0 ? -1.f : 1.f;
-  return qnorm({lerp(a.x, b.x * s, t), lerp(a.y, b.y * s, t), lerp(a.z, b.z * s, t), lerp(a.w, b.w * s, t)});
+  float d = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w,
+        s = d < 0 ? -1.f : 1.f;
+  return qnorm({lerp(a.x, b.x * s, t), lerp(a.y, b.y * s, t),
+                lerp(a.z, b.z * s, t), lerp(a.w, b.w * s, t)});
 }
 // Rotation whose local +x is f, +y is close to u.
 static inline quat qbasis(vec3 f, vec3 u) {
   f = norm(f);
   vec3 r = norm(cross(f, u));
   u = cross(r, f);
-  float m00 = f.x, m10 = f.y, m20 = f.z, m01 = u.x, m11 = u.y, m21 = u.z, m02 = r.x, m12 = r.y, m22 = r.z;
+  float m00 = f.x, m10 = f.y, m20 = f.z, m01 = u.x, m11 = u.y, m21 = u.z,
+        m02 = r.x, m12 = r.y, m22 = r.z;
   float tr = m00 + m11 + m22;
   quat q;
   if (tr > 0) {
@@ -120,24 +149,29 @@ static inline quat qbasis(vec3 f, vec3 u) {
 }
 
 struct mat4 {
-  float m[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};  // column major
+  float m[16] = {1, 0, 0, 0, 0, 1, 0, 0,
+                 0, 0, 1, 0, 0, 0, 0, 1}; // column major
 };
 static mat4 operator*(const mat4 &a, const mat4 &b) {
   mat4 r;
   for (int c = 0; c < 4; c++)
     for (int i = 0; i < 4; i++) {
       float s = 0;
-      for (int k = 0; k < 4; k++) s += a.m[k * 4 + i] * b.m[c * 4 + k];
+      for (int k = 0; k < 4; k++)
+        s += a.m[k * 4 + i] * b.m[c * 4 + k];
       r.m[c * 4 + i] = s;
     }
   return r;
 }
 static inline vec3 xform(const mat4 &m, vec3 p) {
-  return {m.m[0] * p.x + m.m[4] * p.y + m.m[8] * p.z + m.m[12], m.m[1] * p.x + m.m[5] * p.y + m.m[9] * p.z + m.m[13],
+  return {m.m[0] * p.x + m.m[4] * p.y + m.m[8] * p.z + m.m[12],
+          m.m[1] * p.x + m.m[5] * p.y + m.m[9] * p.z + m.m[13],
           m.m[2] * p.x + m.m[6] * p.y + m.m[10] * p.z + m.m[14]};
 }
 static inline vec3 xdir(const mat4 &m, vec3 p) {
-  return {m.m[0] * p.x + m.m[4] * p.y + m.m[8] * p.z, m.m[1] * p.x + m.m[5] * p.y + m.m[9] * p.z, m.m[2] * p.x + m.m[6] * p.y + m.m[10] * p.z};
+  return {m.m[0] * p.x + m.m[4] * p.y + m.m[8] * p.z,
+          m.m[1] * p.x + m.m[5] * p.y + m.m[9] * p.z,
+          m.m[2] * p.x + m.m[6] * p.y + m.m[10] * p.z};
 }
 static mat4 mTrans(vec3 t) {
   mat4 r;
@@ -160,7 +194,9 @@ static mat4 mQuat(quat q) {
   r.m[10] = c.z;
   return r;
 }
-static mat4 mYaw(float a) { return mQuat(qaxis({0, 1, 0}, -a)); }  // local +x points along yawDir(a)
+static mat4 mYaw(float a) {
+  return mQuat(qaxis({0, 1, 0}, -a));
+} // local +x points along yawDir(a)
 static mat4 mAt(vec3 p, float yaw = 0) { return mTrans(p) * mYaw(yaw); }
 static mat4 mPersp(float fovy, float asp, float n, float f) {
   mat4 r;
@@ -204,9 +240,11 @@ static mat4 mInv(const mat4 &a) {
   const float *m = a.m;
   mat4 o;
   float *v = o.m;
-  float s0 = m[0] * m[5] - m[4] * m[1], s1 = m[0] * m[6] - m[4] * m[2], s2 = m[0] * m[7] - m[4] * m[3], s3 = m[1] * m[6] - m[5] * m[2],
+  float s0 = m[0] * m[5] - m[4] * m[1], s1 = m[0] * m[6] - m[4] * m[2],
+        s2 = m[0] * m[7] - m[4] * m[3], s3 = m[1] * m[6] - m[5] * m[2],
         s4 = m[1] * m[7] - m[5] * m[3], s5 = m[2] * m[7] - m[6] * m[3];
-  float c5 = m[10] * m[15] - m[14] * m[11], c4 = m[9] * m[15] - m[13] * m[11], c3 = m[9] * m[14] - m[13] * m[10], c2 = m[8] * m[15] - m[12] * m[11],
+  float c5 = m[10] * m[15] - m[14] * m[11], c4 = m[9] * m[15] - m[13] * m[11],
+        c3 = m[9] * m[14] - m[13] * m[10], c2 = m[8] * m[15] - m[12] * m[11],
         c1 = m[8] * m[14] - m[12] * m[10], c0 = m[8] * m[13] - m[12] * m[9];
   float id = 1 / (s0 * c5 - s1 * c4 + s2 * c3 + s3 * c2 - s4 * c1 + s5 * c0);
   v[0] = (m[5] * c5 - m[6] * c4 + m[7] * c3) * id;
@@ -228,10 +266,11 @@ static mat4 mInv(const mat4 &a) {
   return o;
 }
 
-struct Rng {  // xorshift, deterministic per seed
+struct Rng { // xorshift, deterministic per seed
   uint32_t s;
   explicit Rng(uint32_t seed = 1) : s(seed * 2654435761u + 0x9E3779B9u) {
-    if (!s) s = 1;
+    if (!s)
+      s = 1;
     next();
     next();
   }
@@ -250,7 +289,8 @@ struct Rng {  // xorshift, deterministic per seed
     return {q * cosf(a), z, q * sinf(a)};
   }
 };
-extern Rng gRng;  // the one shared dice; defined in math.cpp (was static: one per TU after the split)
+extern Rng gRng; // the one shared dice; defined in math.cpp (was static: one
+                 // per TU after the split)
 
 static std::string fmt(const char *f, ...) {
   char b[512];
@@ -262,11 +302,13 @@ static std::string fmt(const char *f, ...) {
 }
 static std::string commas(long v) {
   std::string s = std::to_string(v < 0 ? -v : v);
-  for (int i = (int)s.size() - 3; i > 0; i -= 3) s.insert(i, ",");
+  for (int i = (int)s.size() - 3; i > 0; i -= 3)
+    s.insert(i, ",");
   return v < 0 ? "-" + s : s;
 }
 
-// Controls, indexed by game key. `hit` is true for exactly one simulation tick. A key means different things on foot, on a board and at the wheel.
+// Controls, indexed by game key. `hit` is true for exactly one simulation tick.
+// A key means different things on foot, on a board and at the wheel.
 enum Key {
   K_UP,
   K_DOWN,
@@ -281,14 +323,14 @@ enum Key {
   K_IMP,
   K_INDY,
   K_METHOD,
-  K_MANUAL,  // W S A D  SPACE  J K L U I O  N M  SHIFT
+  K_MANUAL, // W S A D  SPACE  J K L U I O  N M  SHIFT
   K_REPLAY,
   K_CAM,
   K_RESET,
   K_MUSIC,
   K_PAUSE,
   K_FULL,
-  K_HELP,  // Z C R B P/ESC cmd-F TAB
+  K_HELP, // Z C R B P/ESC cmd-F TAB
   K_ENTER,
   K_BOARD,
   K_HORN,
@@ -306,49 +348,82 @@ enum Key {
   K_FIRE,
   K_AIM,
   K_CLIP,  // Y
-  K_WRONG,  // 0
+  K_WRONG, // 0
   K_COUNT
-};  // F G H E Q X (or ctrl) V T 1-5 RETURN, left mouse, right mouse
+}; // F G H E Q X (or ctrl) V T 1-5 RETURN, left mouse, right mouse
 struct Input {
   bool down[K_COUNT] = {}, hit[K_COUNT] = {}, rel[K_COUNT] = {};
   bool any = false;
   float mx = 0, my = 0, wheel = 0;
-  // Sticks, pedals and wheels, beside the keys. With neither pad nor rim, a steering wheel, in use only the keys count, and all of this is 0.
+  // Sticks, pedals and wheels, beside the keys. With neither pad nor rim, a
+  // steering wheel, in use only the keys count, and all of this is 0.
   bool pad = false, rim = false;
-  float lx = 0, ly = 0;                                 // left stick -1..1: right, forward
-  float steer = 0;                                      // -1..1, positive right. rim: 1 is full lock
-  float gas = 0, brake = 0, clutch = 0, hand = 0;       // 0..1, pressed
+  float lx = 0, ly = 0; // left stick -1..1: right, forward
+  float steer = 0;      // -1..1, positive right. rim: 1 is full lock
+  float gas = 0, brake = 0, clutch = 0, hand = 0; // 0..1, pressed
   static constexpr int NO_LEVER = -9;
-  int gear = NO_LEVER;                                  // where the lever stands: -1 reverse, 0 between, 1 and up
-  float across() const { return pad && lx != 0 ? lx : (down[K_RIGHT] ? 1.f : 0) - (down[K_LEFT] ? 1.f : 0); }
-  float along() const { return pad && ly != 0 ? ly : (down[K_UP] ? 1.f : 0) - (down[K_DOWN] ? 1.f : 0); }
+  int gear =
+      NO_LEVER; // where the lever stands: -1 reverse, 0 between, 1 and up
+  float across() const {
+    return pad && lx != 0
+               ? lx
+               : (down[K_RIGHT] ? 1.f : 0) - (down[K_LEFT] ? 1.f : 0);
+  }
+  float along() const {
+    return pad && ly != 0 ? ly
+                          : (down[K_UP] ? 1.f : 0) - (down[K_DOWN] ? 1.f : 0);
+  }
   bool felt() const { return pad || rim; }
-  void still() { pad = rim = false, lx = ly = steer = gas = brake = clutch = hand = 0, gear = NO_LEVER; }
-};  // mx, my: mouse travel since the last tick, points; wheel: its notches, up is more
+  void still() {
+    pad = rim = false, lx = ly = steer = gas = brake = clutch = hand = 0,
+    gear = NO_LEVER;
+  }
+}; // mx, my: mouse travel since the last tick, points; wheel: its notches, up
+   // is more
 
-extern float gSignalJump;  // gTime when that clock was last set at once; the one instance is in math.cpp
-extern double gSignals;  // what the clock of the signals is ahead of gTime: online they follow one that everybody shares, see Net::lamps()
-extern float gTime;  // world time in seconds; drives water, signs and signals (rewinds during replay). One shared clock in math.cpp: as a static here it was a separate (often frozen-at-0) copy per TU.
+extern float gSignalJump; // gTime when that clock was last set at once; the one
+                          // instance is in math.cpp
+extern double
+    gSignals; // what the clock of the signals is ahead of gTime: online they
+              // follow one that everybody shares, see Net::lamps()
+extern float
+    gTime; // world time in seconds; drives water, signs and signals (rewinds
+           // during replay). One shared clock in math.cpp: as a static here it
+           // was a separate (often frozen-at-0) copy per TU.
 
-// E, T and Return, pressed since the last tick, and whose they are. A place (door, shop, bed, job, a question on the phone) looks at E or T only while he stands where it would do
-// something with it, so looking is what says that the key is spoken for: a new place has nothing to do for that. What comes behind the places has a rank. It asks spoken() with its
-// own, says claim() with its own for those behind it, and looks at .hit, which claims nothing.
+// E, T and Return, pressed since the last tick, and whose they are. A place
+// (door, shop, bed, job, a question on the phone) looks at E or T only while he
+// stands where it would do something with it, so looking is what says that the
+// key is spoken for: a new place has nothing to do for that. What comes behind
+// the places has a rank. It asks spoken() with its own, says claim() with its
+// own for those behind it, and looks at .hit, which claims nothing.
 struct Keys {
-  enum Rank { PLACE, BUS, NUMBER, STOP, RANKS };  // in this order: the open door of a bus, the number another player offers, for a few seconds, a bus stop
+  enum Rank {
+    PLACE,
+    BUS,
+    NUMBER,
+    STOP,
+    RANKS
+  }; // in this order: the open door of a bus, the number another player offers,
+     // for a few seconds, a bus stop
   struct Key {
     bool hit = false;
     operator bool() const { return claim(), hit; }
     Key &operator=(bool b) { return hit = b, *this; }
   };
   Key act, retry;
-  bool ok = false, held = false;  // held: E is down
-  int dy = 0;  // up and down, while his hands are tied
+  bool ok = false, held = false; // held: E is down
+  int dy = 0;                    // up and down, while his hands are tied
   static inline float at[RANKS] = {-99, -99, -99};
   static void claim(Rank r = PLACE) { at[r] = gTime; }
-  static bool spoken(Rank mine, float since = .3f) {  // by somebody before him, up to so many seconds ago: jobs come last in a tick, so not only in this one
+  static bool spoken(
+      Rank mine,
+      float since = .3f) { // by somebody before him, up to so many seconds ago:
+                           // jobs come last in a tick, so not only in this one
     for (int r = 0; r < mine; r++)
-      if (gTime >= at[r] && gTime - at[r] < since) return true;
+      if (gTime >= at[r] && gTime - at[r] < since)
+        return true;
     return false;
   }
 };
-extern Keys gKeys;  // the one shared key state; defined in math.cpp
+extern Keys gKeys; // the one shared key state; defined in math.cpp

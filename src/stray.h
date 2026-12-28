@@ -9,205 +9,29 @@
 struct Stray {
   bool on = false;
   vec3 p, to;
-  float yaw = 0, v = 0, pace = 0;  // pace: how fast it wants to go to `to`, 0: stays
-  float ph = 0, gait = 0;          // of a cycle, 0..1; 0 walks, 1 trots, 2 gallops
+  float yaw = 0, v = 0,
+        pace = 0;         // pace: how fast it wants to go to `to`, 0: stays
+  float ph = 0, gait = 0; // of a cycle, 0..1; 0 walks, 1 trots, 2 gallops
   float brake = 2.2f;
   float sit = 0, sniff = 0, happy = 0, jaw = 0, tilt = 0;
   bool wantSit = false, wantSniff = false;
   float happyTo = 0;
   float headYaw = 0, headUp = 0, wagT = 0, lost = 0, stuck = 0;
-  vec3 look;       // what it looks at
+  vec3 look; // what it looks at
   bool eyes = false;
   int tick = 0;
-  static constexpr float SIZE = .92f;  // about 50 cm at the shoulder
+  static constexpr float SIZE = .92f; // about 50 cm at the shoulder
 
   void put(vec3 at, float y);
 
-
-
-  void go(vec3 q, float v_, bool on_ = false);  // on_: only a point on its way, it does not slow down for it
+  void go(vec3 q, float v_, bool on_ = false); // on_: only a point on its way,
+                                               // it does not slow down for it
   void stay(bool sits);
   bool there(float r = .8f) const;
   void bark(float vol = 1);
-  static float stride(float g);  // metres a cycle
+  static float stride(float g); // metres a cycle
 
   void step(float dt);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   void draw(MB &b, const View &view) const;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 };

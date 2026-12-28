@@ -1,8 +1,10 @@
 // Platform and standard C++ headers shared by the game translation units.
-// Split from the former single-file preamble in gridlock.cpp by tools/split_headers.py.
+// Split from the former single-file preamble in gridlock.cpp by
+// tools/split_headers.py.
 #pragma once
 #if !defined(__APPLE__) && !defined(__linux__) && !defined(_WIN32)
-#error "This build targets macOS (system frameworks), Linux (linux/) and Windows (linux/ with windows/)."
+#error                                                                         \
+    "This build targets macOS (system frameworks), Linux (linux/) and Windows (linux/ with windows/)."
 #endif
 
 #ifndef __APPLE__
@@ -13,10 +15,10 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <CoreText/CoreText.h>
-#include <Security/SecureTransport.h>
 #include <OpenGL/OpenGL.h>
 #include <OpenGL/gl3.h>
 #include <OpenGL/gl3ext.h>
+#include <Security/SecureTransport.h>
 #include <mach-o/dyld.h>
 #include <mach/mach_time.h>
 #include <objc/message.h>
@@ -43,9 +45,9 @@
 #include <cstring>
 #include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
-#include <map>
 #include <queue>
 #include <random>
 #include <set>
@@ -54,7 +56,9 @@
 #include <unordered_map>
 #include <vector>
 
-// All three from scripts/build-flags.sh. First of all: a plain clang++ or the updater's test sets none. Without a version or a key the game never looks for another.
+// All three from scripts/build-flags.sh. First of all: a plain clang++ or the
+// updater's test sets none. Without a version or a key the game never looks for
+// another.
 #ifndef GAME_VERSION
 #define GAME_VERSION "dev"
 #endif

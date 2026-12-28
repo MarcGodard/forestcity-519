@@ -6,23 +6,41 @@
 //     planned camera moves, and time ramps in and out of slow motion.
 // ============================================================================
 
-// The last half minute of the world, tick by tick. Little of a Snap changes from one tick to the next, so every person, bird, vehicle, loose piece and limp
-// body is stored on its own, when it has changed, in one ring of bytes; a tick is a table saying where the newest version of each lies. Whatever is far from
-// the player is stored every fourth tick only. Everything in Snap before npc[] and after far[] is kept as it is, so new fields there need nothing here.
+// The last half minute of the world, tick by tick. Little of a Snap changes
+// from one tick to the next, so every person, bird, vehicle, loose piece and
+// limp body is stored on its own, when it has changed, in one ring of bytes; a
+// tick is a table saying where the newest version of each lies. Whatever is far
+// from the player is stored every fourth tick only. Everything in Snap before
+// npc[] and after far[] is kept as it is, so new fields there need nothing
+// here.
 struct Recorder {
-  static const int CAP = 120 * 30, CLUMP = 32, SLOTS = NPC_ALL + BIRD_N + VEH_MAX + DEB_N + RAG_ALL + HOUSE_N + FAR_N / CLUMP, FAR = 4;
-  static const size_t BYTES = 30u << 20, HEAD = offsetof(Snap, npc), TAIL = offsetof(Snap, far) + sizeof(FarS) * FAR_N;
-  static_assert(offsetof(Snap, bird) == HEAD + sizeof(NpcS) * NPC_ALL && offsetof(Snap, veh_) == offsetof(Snap, bird) + sizeof(BirdS) * BIRD_N &&
-                    offsetof(Snap, deb) == offsetof(Snap, veh_) + sizeof(VehS) * VEH_MAX && offsetof(Snap, rag) == offsetof(Snap, deb) + sizeof(DebS) * DEB_N &&
-                    offsetof(Snap, house) == offsetof(Snap, rag) + sizeof(RagS) * RAG_ALL && offsetof(Snap, far) == offsetof(Snap, house) + sizeof(HouseS) * HOUSE_N,
-                "the lists of a Snap must follow each other: npc, bird, veh_, deb, rag, house, far");
+  static const int CAP = 120 * 30, CLUMP = 32,
+                   SLOTS = NPC_ALL + BIRD_N + VEH_MAX + DEB_N + RAG_ALL +
+                           HOUSE_N + FAR_N / CLUMP,
+                   FAR = 4;
+  static const size_t BYTES = 30u << 20, HEAD = offsetof(Snap, npc),
+                      TAIL = offsetof(Snap, far) + sizeof(FarS) * FAR_N;
+  static_assert(offsetof(Snap, bird) == HEAD + sizeof(NpcS) * NPC_ALL &&
+                    offsetof(Snap, veh_) ==
+                        offsetof(Snap, bird) + sizeof(BirdS) * BIRD_N &&
+                    offsetof(Snap, deb) ==
+                        offsetof(Snap, veh_) + sizeof(VehS) * VEH_MAX &&
+                    offsetof(Snap, rag) ==
+                        offsetof(Snap, deb) + sizeof(DebS) * DEB_N &&
+                    offsetof(Snap, house) ==
+                        offsetof(Snap, rag) + sizeof(RagS) * RAG_ALL &&
+                    offsetof(Snap, far) ==
+                        offsetof(Snap, house) + sizeof(HouseS) * HOUSE_N,
+                "the lists of a Snap must follow each other: npc, bird, veh_, "
+                "deb, rag, house, far");
   struct Tick {
     uint64_t from;
     uint32_t head;
     long dents;
     float rain, wet, fog;
-    double signals;  // gSignals: online it jumps with every pause
-  };  // from: where in the ring this tick began. The rest is what a replay needs besides the Snap
+    double signals; // gSignals: online it jumps with every pause
+  }; // from: where in the ring this tick began. The rest is what a replay needs
+     // besides the Snap
   std::vector<uint8_t> ring;
   std::vector<uint32_t> tab;
   std::vector<Tick> tick_;
@@ -30,12 +48,14 @@ struct Recorder {
   uint64_t pos = 0, born[SLOTS] = {};
   uint32_t last[SLOTS] = {};
   long count = 0,
-       low = 0;  // now: the newest tick in full; held: the newest stored version of everything; tab: byte offset of each version, + 1 when it was far away
-  template <class F>
-  static void slots(F &&f) {
+       low = 0; // now: the newest tick in full; held: the newest stored version
+                // of everything; tab: byte offset of each version, + 1 when it
+                // was far away
+  template <class F> static void slots(F &&f) {
     int k = 0;
     auto run = [&](size_t at, size_t size, int n) {
-      for (int i = 0; i < n; i++) f(k++, at + size * i, size, i);
+      for (int i = 0; i < n; i++)
+        f(k++, at + size * i, size, i);
     };
     run(HEAD, sizeof(NpcS), NPC_ALL);
     run(offsetof(Snap, bird), sizeof(BirdS), BIRD_N);
@@ -47,128 +67,55 @@ struct Recorder {
   }
   static bool away(const Snap &s, int k, int i);
 
-
-
-
-
-
-
-
-
-
-
-
   static bool other(const Snap &a, const Snap &b, int k, int i);
 
-
   // somebody else has taken the slot
-  uint32_t store(const uint8_t *p, size_t n, const uint8_t *more = nullptr, size_t m = 0);
-
-
-
-
-
-
+  uint32_t store(const uint8_t *p, size_t n, const uint8_t *more = nullptr,
+                 size_t m = 0);
 
   void push(const Snap &s);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   long oldest() const;
   long in(long i) const;
   const Tick &extra(long i) const;
-  const Snap &head(long i) const;  // the player only: everything before npc[]
-  template <class T>
-  const T &item(long i, int k) const {
+  const Snap &head(long i) const; // the player only: everything before npc[]
+  template <class T> const T &item(long i, int k) const {
     return *(const T *)&ring[tab[in(i) % CAP * SLOTS + k] & ~1u];
   }
   const NpcS &npc(long i, int k) const;
   const VehS &veh(long i, int k) const;
   void load(Snap &o, long i, long far, const uint32_t *flag) const;
 
-
-
-
-
-
-
-
-
   const Snap &at(long i) const;
-
-
-
-
-
-
 
   // The world at a moment between two ticks.
   void sample(double t, Snap &o) const;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 };
-extern  Recorder recd;
+extern Recorder recd;
 
 vec3 rightOf(vec3 d);
 
 // ---- something worth seeing again ----
-enum BeatKind { BT_LEAP, BT_HIT, BT_MISS, BT_SLIDE, BT_BOOM, BT_THROWN, BT_FALL, BT_SPLASH, BT_RIDE };
+enum BeatKind {
+  BT_LEAP,
+  BT_HIT,
+  BT_MISS,
+  BT_SLIDE,
+  BT_BOOM,
+  BT_THROWN,
+  BT_FALL,
+  BT_SPLASH,
+  BT_RIDE
+};
 struct Beat {
   int kind;
   long a, t, b;
   float mag = 0;
   vec3 p;
   int veh = -1, with = -1;
-};  // a..b: recorded ticks it lasts, t: the instant that matters; p: where; veh: the vehicle it is about, -1 the player with whatever he rides; with: the other
-    // vehicle
+}; // a..b: recorded ticks it lasts, t: the instant that matters; p: where; veh:
+   // the vehicle it is about, -1 the player with whatever he rides; with: the
+   // other vehicle
 struct Moment {
   int id = 0;
   float worth = 0;
@@ -177,9 +124,11 @@ struct Moment {
   TrickRec rec;
   std::vector<Beat> beat;
   long t1 = 0;
-};  // trick: scored by the skateboard's combo, rec says when; tag: what it was worth, in words
+}; // trick: scored by the skateboard's combo, rec says when; tag: what it was
+   // worth, in words
 
-// Values planned every few ticks and read back through a cubic B-spline, so camera moves never show a corner.
+// Values planned every few ticks and read back through a cubic B-spline, so
+// camera moves never show a corner.
 struct Curve {
   static const int STEP = 6;
   double t0 = 0;
@@ -187,106 +136,33 @@ struct Curve {
   vec3 k(int i) const;
   vec3 at(double t) const;
 
-
-
-
-
   void soften(int r, int passes);
-
-
-
-
-
-
-
-
-
 };
 
-// Whom the cameras follow: the player and whatever he rides, one vehicle, or a place.
+// Whom the cameras follow: the player and whatever he rides, one vehicle, or a
+// place.
 struct Star {
   int veh = -1;
   vec3 at, dir{1, 0, 0};
   float k = 1;
   int sub = -3;
-};  // veh: -1 the player, -2 a place; sub: whoever draws the eye away from that place
+}; // veh: -1 the player, -2 a place; sub: whoever draws the eye away from that
+   // place
 struct Body {
   vec3 c, v;
   float k, rest;
   int veh;
-};  // middle, speed, size (1: a man on a board), height of the middle above the ground at rest, vehicle slot or -1
+}; // middle, speed, size (1: a man on a board), height of the middle above the
+   // ground at rest, vehicle slot or -1
 Body bodyAt(const Star &w, long i);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// Somebody's recorded path, smoothed: middle of the body, direction of travel, ground below and size.
+// Somebody's recorded path, smoothed: middle of the body, direction of travel,
+// ground below and size.
 struct Motion {
   Star who;
   Curve body, dir, floor, size, calm;
-  double a = 0, b = 0;  // calm: the path as a helicopter would fly it
+  double a = 0, b = 0; // calm: the path as a helicopter would fly it
   void build(double a_, double b_, const Star &w);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   vec3 dirAt(double t) const;
   float k(double t) const;
@@ -305,16 +181,17 @@ enum ShotT {
   SH_NOSE,
   SH_WHEEL,
   SH_CABIN
-};  // the last three are bolted to a vehicle
+}; // the last three are bolted to a vehicle
 struct Ramp {
   double a, b;
   float s, in = 18, out = 20;
-};  // time runs at speed s between two ticks, easing in before and out after
+}; // time runs at speed s between two ticks, easing in before and out after
 struct Shot {
   ShotT type;
   int who = 0;
   double a, b;
-  float speed = 1, side = 1, pace = 1, a0 = 0, a1 = 0, w = 0, fov = 1, tall = 3, dof = 0, shake = 0;
+  float speed = 1, side = 1, pace = 1, a0 = 0, a1 = 0, w = 0, fov = 1, tall = 3,
+        dof = 0, shake = 0;
   vec3 fix, dir;
   Curve eye, aim;
   std::vector<Ramp> ramp;
@@ -334,873 +211,78 @@ struct Replay {
   vec3 eye, at;
   float seed = 0;
   long started = -1;
-  bool film = false;  // film: action rather than skate video, so less tape and more lens
+  bool film =
+      false; // film: action rather than skate video, so less tape and more lens
   std::vector<Ramp> slow;
   std::deque<Motion> cast;
   std::vector<std::pair<long, float>> bump;
-  bool wide = false, whole = false;  // whole: for a clip, whose first picture must not be black
-  float worn[12][9] = {};  // worn: how often each move was used on this moment already, so that asking again shows it anew
+  bool wide = false,
+       whole =
+           false; // whole: for a clip, whose first picture must not be black
+  float worn[12][9] = {}; // worn: how often each move was used on this moment
+                          // already, so that asking again shows it anew
 
   // ---- time ----
   static float rate(double q, const std::vector<Ramp> &r, float pace = 1);
 
-
-
-
-  static float playLen(double a, double b, const std::vector<Ramp> &r, float pace = 1);
-
-
-
+  static float playLen(double a, double b, const std::vector<Ramp> &r,
+                       float pace = 1);
 
   float playLen(double a, double b) const;
 
   // ---- planning a camera move ----
   static bool bolted(ShotT t);
-  // Cameras fixed to the outside or the inside of a vehicle. o: the vehicle, e: lens, a: a point it looks at, both in the world.
+  // Cameras fixed to the outside or the inside of a vehicle. o: the vehicle, e:
+  // lens, a: a point it looks at, both in the world.
   static void mount(const Shot &s, const VehS &o, vec3 &e, vec3 &a);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   vec3 eyeAt(const Shot &s, double q) const;
 
-
-
-
-
-
-
   vec3 aimAt(const Shot &s, double q) const;
-
-
-
-
-
-
 
   vec3 ideal(const Shot &s, double q) const;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   void bake(Shot &s) const;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  // Does the line from e to p touch a vehicle? A car counts as a low body with a cabin on top. pad widens it.
+  // Does the line from e to p touch a vehicle? A car counts as a low body with
+  // a cabin on top. pad widens it.
   static bool boxed(const VehS &o, vec3 e, vec3 p, float pad);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   static bool screened(vec3 e, vec3 p, long i, int self);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   static bool stuck(vec3 e, long i, int self);
 
-
-
-
-
-
-
   float judge(const Shot &s) const;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   // Zoom. Long lenses and fixed cameras keep the subject at a steady size.
   float lens(const Shot &s, double q, vec3 e) const;
 
-
-
-
-
-
-
-
-  // Shoot [a, b] with the best move from `types`, listed by preference. `key` is the moment that matters most; time runs by `ramp`.
-  void add(int who, std::vector<ShotT> types, double a, double b, double key, const std::vector<Ramp> &ramp, float pace = 1, bool flash = false);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+  // Shoot [a, b] with the best move from `types`, listed by preference. `key`
+  // is the moment that matters most; time runs by `ramp`.
+  void add(int who, std::vector<ShotT> types, double a, double b, double key,
+           const std::vector<Ramp> &ramp, float pace = 1, bool flash = false);
 
   // ---- the edit ----
   int actor(double a, double b, const Star &w);
 
-
-
-
-
-
   bool start(const Moment &m, int var = 0);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  static bool jump(long i);  // a respawn
-  // A line on the skateboard or a bike: the run is cut at every pop, grind, manual and landing.
+  static bool jump(long i); // a respawn
+  // A line on the skateboard or a bike: the run is cut at every pop, grind,
+  // manual and landing.
   bool editTrick(const TrickRec &tr);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  // Everything else: each beat has its own way of being told, and big ones are shown twice.
+  // Everything else: each beat has its own way of being told, and big ones are
+  // shown twice.
   bool editBeats(const Moment &m);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  // Advances playback; returns false when the edit is over. sdt receives the slowed-down time step for particles.
+  // Advances playback; returns false when the edit is over. sdt receives the
+  // slowed-down time step for particles.
   bool step(float dt, float &sdt);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   View view();
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 };
-extern  Replay replay;
+extern Replay replay;
 
 // ---- the live camera ----
 struct ChaseCam {
@@ -1208,921 +290,125 @@ struct ChaseCam {
   vec3 tgt, eye;
   int mode = 0;
   bool init = false;
-  float titleT = 0, blend = 0, boom = 9, lift = 0, dodge = 0, dodgeTo = 0, hid = 0, clear = 0;
+  float titleT = 0, blend = 0, boom = 9, lift = 0, dodge = 0, dodgeTo = 0,
+        hid = 0, clear = 0;
   void snapTo(const Snap &s);
 
-
-
-  // Is something slim (lamp post, trunk, phone booth) standing between two points?
+  // Is something slim (lamp post, trunk, phone booth) standing between two
+  // points?
   static bool post(vec3 a, vec3 b);
 
-
-
-
-
-
-
-
-
-
-
-  // Slides the lens around trunks and posts instead of through them. b: the way it looks, rt: its right.
+  // Slides the lens around trunks and posts instead of through them. b: the way
+  // it looks, rt: its right.
   static void aside(vec3 &e, vec3 b, vec3 rt);
 
-
-
-
-
-
-
-
-
   // How far one can see from o towards d before a vehicle is in the way.
-  static float traffic(vec3 o, vec3 d, float L, float pad, int skip = -1, int trailer = -1);
-
-
-
-
+  static float traffic(vec3 o, vec3 d, float L, float pad, int skip = -1,
+                       int trailer = -1);
 
   // How far along a..b (0..1) the first fence panel stands.
   static float fence(vec3 a, vec3 b);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   View update(const Snap &s, const Skater &k, float dt, bool title);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 };
-extern  ChaseCam cam;
-// ---- cameras on foot, in the water, at the wheel and at the end ------------------
-// Everything hangs on a pivot near the body or the roof of the car. The mouse turns the camera around it; left alone, it swings in behind by itself.
-       float overSignals(vec3 eye);  // how high the camera has to be to look over a traffic light next to it, in traffic.h
-       bool rideView(View &v, float yaw, float pitch, int mode, const Snap &s);  // riding.h
-       bool sportView(View &v, float yaw, float pitch, int mode, const Snap &s);  // sports.h
+extern ChaseCam cam;
+// ---- cameras on foot, in the water, at the wheel and at the end
+// ------------------ Everything hangs on a pivot near the body or the roof of
+// the car. The mouse turns the camera around it; left alone, it swings in
+// behind by itself.
+float overSignals(vec3 eye); // how high the camera has to be to look over a
+                             // traffic light next to it, in traffic.h
+bool rideView(View &v, float yaw, float pitch, int mode,
+              const Snap &s); // riding.h
+bool sportView(View &v, float yaw, float pitch, int mode,
+               const Snap &s); // sports.h
 struct ModeCam {
-  bool indoor = false;  // in a house: seen through his own eyes
+  bool indoor = false; // in a house: seen through his own eyes
   float lookT = 0;
-  float climb = 0, tightT = 0, dodge = 0, dodgeTo = 0, hid = 0, yaw = 0, pitch = .14f, dist = 4, fov = 1.05f, freeT = 0, roll = 0, side = .34f, revT = 0,
-        over = 0, lift = 0, blend = 1, clock = 0;
-  int glance = 0;  // which end of the car he looked towards when he pressed V
+  float climb = 0, tightT = 0, dodge = 0, dodgeTo = 0, hid = 0, yaw = 0,
+        pitch = .14f, dist = 4, fov = 1.05f, freeT = 0, roll = 0, side = .34f,
+        revT = 0, over = 0, lift = 0, blend = 1, clock = 0;
+  int glance = 0; // which end of the car he looked towards when he pressed V
   float hitchT = 0;
   uint32_t tractor = 0, trailerGen = 0;
   vec3 hitchOffset;
   bool wallNear = false, catchingUp = false;
   float orbit = 0;
   vec3 eye, piv, oldEye, oldAt, relEye, relAt;
-  vec3 nod, was_, headAt;  // behind the wheel: where the head hangs, thrown about by what the car does
+  vec3 nod, was_, headAt; // behind the wheel: where the head hangs, thrown
+                          // about by what the car does
   int headIn = -1;
   float oldFov = 1, seat = 0, seen = 0, spin = 0, hd0 = 0, clear = 0;
   bool init = false;
   bool through = false;
   bool onBoard = false;
-  bool laid = false;  // he has pointed the gun of a tank or LAV: from then on it stays there while the hull turns below it, and nothing moves the camera but he
-  int mode = 0, was = -1;  // mode: C key, 0 normal 1 far 2 close. lift: looking down on him when his back is to a wall. climb: looking over the car behind his.
-                           // dodge: a step sideways when something slim hides him. over: seconds since it all ended
+  bool laid = false; // he has pointed the gun of a tank or LAV: from then on it
+                     // stays there while the hull turns below it, and nothing
+                     // moves the camera but he
+  int mode = 0,
+      was = -1; // mode: C key, 0 normal 1 far 2 close. lift: looking down on
+                // him when his back is to a wall. climb: looking over the car
+                // behind his. dodge: a step sideways when something slim hides
+                // him. over: seconds since it all ended
   void look(float mx, float my);
 
-
-
-
-
-
-
-
-  // How far the camera may stand from o towards d: feelers to the four sides keep the near plane out of walls, and samples along the way out of quays.
+  // How far the camera may stand from o towards d: feelers to the four sides
+  // keep the near plane out of walls, and samples along the way out of quays.
   static float room(vec3 o, vec3 d, float L);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   float parked(vec3 o, vec3 d, float L, int skip) const;
 
-
-
-
-
   View update(const Snap &s, float dt);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 };
-extern  ModeCam mcam;
-// ---- cars against people -----------------------------------------------------
-// Reads where everybody stood in the last recorded instant and reports who was struck. Whoever owns the person decides what happens to them; the car only feels
-// the weight.
+extern ModeCam mcam;
+// ---- cars against people
+// ----------------------------------------------------- Reads where everybody
+// stood in the last recorded instant and reports who was struck. Whoever owns
+// the person decides what happens to them; the car only feels the weight.
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// ---- tricks on two wheels ----------------------------------------------------
-// The bikes score through the skateboard's combo, so the same popups, banners, multipliers and Z replays work for both. The replay finds its way by TrickRec,
-// counted in recorded ticks.
+// ---- tricks on two wheels
+// ---------------------------------------------------- The bikes score through
+// the skateboard's combo, so the same popups, banners, multipliers and Z
+// replays work for both. The replay finds its way by TrickRec, counted in
+// recorded ticks.
 void stuntTick();
 void bikeNote(const char *s);
 void bikeCue(int ev);
 
-
-
-
-
-
-
-
 void bikeTrick(const std::string &name, float pts, bool fresh);
-
-
-
 
 bool bikeAgain(int rail);
 
-
-
-  // the same edge twice in one combo
+// the same edge twice in one combo
 void bikeDown();
 
-
-
-
-  // back on the ground after a small drop: nothing gained, but the tape knows
+// back on the ground after a small drop: nothing gained, but the tape knows
 void bikeHold(float ptsPerSec, float dt);
-
-
-
-
-
 
 void bikeLand(bool clean);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 void bikeBail(const char *why);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// Once per tick, before anything moves. Keeps the combo clock and the messages running while the player is off the board, and the replay's clock true in every
-// mode.
-       void stuntWatch(float dt);
+// Once per tick, before anything moves. Keeps the combo clock and the messages
+// running while the player is off the board, and the replay's clock true in
+// every mode.
+void stuntWatch(float dt);
 void stuntStep(float dt);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-// ---- moments worth a replay --------------------------------------------------
-// Watches the player, his car and the news of every tick for jumps, crashes, drifts, near misses, falls, explosions and arrests that went wrong. Things that
-// follow each other closely become one moment with several beats; Z shows the best recent one. Style at the wheel scores through the skateboard's combo and
-// pays cash.
+// ---- moments worth a replay
+// -------------------------------------------------- Watches the player, his
+// car and the news of every tick for jumps, crashes, drifts, near misses,
+// falls, explosions and arrests that went wrong. Things that follow each other
+// closely become one moment with several beats; Z shows the best recent one.
+// Style at the wheel scores through the skateboard's combo and pays cash.
 struct Moments {
   std::deque<Moment> kept;
   Moment now;
   bool open = false;
   int ids = 0, seen = -1;
   long last = 0;
-  float cueT = 0;  // now: the one still going on; last: the tick of its newest beat; seen: the last one a hint was given for
+  float cueT = 0; // now: the one still going on; last: the tick of its newest
+                  // beat; seen: the last one a hint was given for
   struct Air {
     bool on = false;
     long t0 = 0, topT = 0, land = -1;
@@ -2160,475 +446,47 @@ struct Moments {
   static std::string money(long v);
   static std::string a_(int kind);
 
-
-
-
-
   void close();
 
-
-
-
-
   // Adds one beat, to the moment going on or to a new one.
-  void beat(const Beat &q, float worth, const std::string &title, const std::string &tag = "", bool bad = false);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+  void beat(const Beat &q, float worth, const std::string &title,
+            const std::string &tag = "", bool bad = false);
 
   Beat *lastOf(int kind, long since);
 
-
-
-
-
-  static void pay(long cash, const std::string &a, const std::string &b, unsigned col = 0xffc020);
-
-
-
+  static void pay(long cash, const std::string &a, const std::string &b,
+                  unsigned col = 0xffc020);
 
   static void style(const std::string &name, float pts);
 
-
-
-
-
-  // How far apart two vehicles stand on the road, by their boxes; negative when they overlap.
+  // How far apart two vehicles stand on the road, by their boxes; negative when
+  // they overlap.
   static float gapOf(const Vehicle &a, const Vehicle &b);
-
-
-
-
-
-
-
-
-
-
-
 
   void news(float dt);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  // Jumps, spins and rolls of a car, and long flights on a motorcycle. A car that lies on its roof or side has landed too.
+  // Jumps, spins and rolls of a car, and long flights on a motorcycle. A car
+  // that lies on its roof or side has landed too.
   void flight(float dt);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   void drift(float dt);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   void near(float dt);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   // Falls on his own two feet, or without them.
   void drop();
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   void tricks();
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   void step(float dt);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-  // The one Z should show: recent and worth it. None when nothing that is still on tape was.
+  // The one Z should show: recent and worth it. None when nothing that is still
+  // on tape was.
   const Moment *best() const;
 
-
-
-
-
-
-
-
-
-
-
-
-  // With nothing special on tape, the last few seconds will do, if he went anywhere.
+  // With nothing special on tape, the last few seconds will do, if he went
+  // anywhere.
   Moment ride();
-
-
-
-
-
-
-
-
-
-
 };
-extern  Moments moments;
+extern Moments moments;
 void stuntWatch(float dt);

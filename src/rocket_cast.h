@@ -14,13 +14,6 @@ struct RocketCast {
     float stride;
     std::vector<Frame> frames;
     mat4 local(int j, float frame) const;
-
-
-
-
-
-
-
   };
   struct Point {
     vec3 p, n;
@@ -38,102 +31,10 @@ struct RocketCast {
 
     bool read(FILE *f, uint8_t *pixels);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-    void draw(Mesh &mesh, int layer, vec3 p, float yaw, float phase, int action, float seconds) const;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    void draw(Mesh &mesh, int layer, vec3 p, float yaw, float phase, int action,
+              float seconds) const;
   };
   std::vector<Actor> actor;
   bool load();
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 };
-extern  RocketCast rocketCast;
+extern RocketCast rocketCast;

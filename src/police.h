@@ -6,37 +6,56 @@
 // ============================================================================
 static const int LAW_N = NPC_ALL - NPC_N;
 enum ActorRole { AR_COP, AR_SWAT, AR_THUG };
-struct Actor {  // slot k is person NPC_N + k for everybody else (life.npc, Snap::npc, `who` of an event)
+struct Actor { // slot k is person NPC_N + k for everybody else (life.npc,
+               // Snap::npc, `who` of an event)
   enum Job {
     BEAT,
     HUNT,
     BOARD,
     POST,
     FLEE
-  };  // walking his round or standing about; after the player; back to his car; keeping to a spot and shooting from there; running for his life
+  }; // walking his round or standing about; after the player; back to his car;
+     // keeping to a spot and shooting from there; running for his life
   bool on = false, hostile = false, out = false;
-  bool stays = false;  // keeps to his post in a station while nothing is wrong
+  bool stays = false; // keeps to his post in a station while nothing is wrong
   vec3 home;
-  int id = 0, role = AR_COP, job = BEAT, unit = -1, weapon = WP_PISTOL, rag = -1, turn = 0, blow = 0, shots = 0,
-      block = -1;  // out: he will not get up again. unit: the car he belongs to. turn: which way round he goes about an obstacle
+  int id = 0, role = AR_COP, job = BEAT, unit = -1, weapon = WP_PISTOL,
+      rag = -1, turn = 0, blow = 0, shots = 0,
+      block = -1; // out: he will not get up again. unit: the car he belongs to.
+                  // turn: which way round he goes about an obstacle
   vec3 p, v, post, dir, at;
-  float yaw = 0, sp = 0, phase = 0, hp = 1, react = 0, t = 0, probe = 0, think = 0, fire = 1, aim = 0, pitch = 0, kick = 0, hold = 0, stun = 0, swing = -1,
-        struck = -9, lost = 9, downT = 0, lie = 0, crouch = 0, duck = 0, beat = 0, flash = 0, sayT = 0;
+  float yaw = 0, sp = 0, phase = 0, hp = 1, react = 0, t = 0, probe = 0,
+        think = 0, fire = 1, aim = 0, pitch = 0, kick = 0, hold = 0, stun = 0,
+        swing = -1, struck = -9, lost = 9, downT = 0, lie = 0, crouch = 0,
+        duck = 0, beat = 0, flash = 0, sayT = 0;
   bool sees = false, open = true;
   const char *say = nullptr;
-  Look look;  // at: what the gun points at. hold: seconds of having a grip on the suspect. lost: seconds since he saw him. duck: seconds left behind cover.
-              // open: his last look along the barrel showed nothing in the way
+  Look look; // at: what the gun points at. hold: seconds of having a grip on
+             // the suspect. lost: seconds since he saw him. duck: seconds left
+             // behind cover. open: his last look along the barrel showed
+             // nothing in the way
   bool gun() const;
 };
-struct Squad {  // a car with people in it who act together
-  enum Task { PATROL, CHASE, BLOCK, LEAVE, CROOK, ANSWER, STOP };  // STOP: behind a driver who has broken the rules of the road, until he pulls over
+struct Squad { // a car with people in it who act together
+  enum Task {
+    PATROL,
+    CHASE,
+    BLOCK,
+    LEAVE,
+    CROOK,
+    ANSWER,
+    STOP
+  }; // STOP: behind a driver who has broken the rules of the road, until he
+     // pulls over
   bool on = false, law = true, boots = false;
   int car = -1, crew = 2, task = CHASE, rank = 0, weapon = WP_PISTOL, foe = -1;
   uint32_t gen = 0;
   Pilot pilot;
   float t = 0, still = 0, fire = 2, over = 0, toT = 0;
-  vec3 to, was;  // crew: how many are inside; boots: a Boot Boy's crew; rank: 0 the closest pursuer; foe: vehicle it is after, -1 the player; CROOK: runs from
-                 // the police; ANSWER: somebody has called them to that place. was: velocity a tick ago
+  vec3 to, was; // crew: how many are inside; boots: a Boot Boy's crew; rank: 0
+                // the closest pursuer; foe: vehicle it is after, -1 the player;
+                // CROOK: runs from the police; ANSWER: somebody has called them
+                // to that place. was: velocity a tick ago
 };
 struct Chopper {
   bool on = false, down = false;
@@ -65,55 +84,55 @@ struct Police {
   };
   std::vector<Report> calls;
   vec3 last, heroV;
-  float unseen = 0, evade = 0, shown = 0, armed = 0, fought = 0, crimeT[4] = {}, spawnT = 0, blockT = 12, heliT = 0, rankT = 0, crookT = 140, answerT = 0,
-        hurtT = 0, hp0 = 1, talkT = 0, beatT = 0;
+  float unseen = 0, evade = 0, shown = 0, armed = 0, fought = 0, crimeT[4] = {},
+        spawnT = 0, blockT = 12, heliT = 0, rankT = 0, crookT = 140,
+        answerT = 0, hurtT = 0, hp0 = 1, talkT = 0, beatT = 0;
   uint32_t known = 0;
   int shooters = 0, melee = 0, quick = 0;
   long tick = 0;
-  bool back = false;  // the army is at work: cars keep away from him and close the streets
-  float cap = 5, grip = 1;  // faces: looks by person number, so that a replay can still show who has left. last: where he was last seen; unseen: seconds ago;
-                            // evade: 0..1 of the way to being forgotten; armed, fought: seconds left of "he has a gun", "he hits back"; known: the car they
-                            // look for; quick: cars that come at once, after them a lost one takes its time to be replaced. Set by a running job every tick:
-                            // cap: no more stars than this; grip: how many times longer an arrest takes
+  bool back = false; // the army is at work: cars keep away from him and close
+                     // the streets
+  float cap = 5,
+        grip =
+            1; // faces: looks by person number, so that a replay can still show
+               // who has left. last: where he was last seen; unseen: seconds
+               // ago; evade: 0..1 of the way to being forgotten; armed, fought:
+               // seconds left of "he has a gun", "he hits back"; known: the car
+               // they look for; quick: cars that come at once, after them a
+               // lost one takes its time to be replaced. Set by a running job
+               // every tick: cap: no more stars than this; grip: how many times
+               // longer an arrest takes
 
   // ---- for everyone else ----
   void init();
 
-
   void step(float dt);
   void write(Snap &s) const;
   void draw(MB &b, const Snap &s, const View &v);
-  void crime(
-      float stars, int least, vec3 p,
-      bool certain = false);  // something the law minds: adds stars (fewer the more there are), at least `least`, if anybody saw it; certain: no witness needed
+  void
+  crime(float stars, int least, vec3 p,
+        bool certain = false); // something the law minds: adds stars (fewer the
+                               // more there are), at least `least`, if anybody
+                               // saw it; certain: no witness needed
   void raise(float stars, int least);
-  void clear();  // resprayed, changed, forgiven: nobody looks for him any more
+  void clear(); // resprayed, changed, forgiven: nobody looks for him any more
   void bribe();
 
-
-
-
-
-
-  int thug(vec3 p, float yaw, int weapon, const Look &k, bool hostile = true,
-           float hp = .6f);  // a gangster on foot; hostile: attacks on sight, else only when provoked. Returns his person number or -1
-  int gang(int kind, vec3 p, float yaw, int crew, int weapon);  // a car full of them that hunts the player. Returns the vehicle or -1
-  void enlist(int car, int crew);                               // a mission car whose Boot Boys come after the player from now on, bare-knuckled
+  int thug(
+      vec3 p, float yaw, int weapon, const Look &k, bool hostile = true,
+      float hp = .6f); // a gangster on foot; hostile: attacks on sight, else
+                       // only when provoked. Returns his person number or -1
+  int gang(int kind, vec3 p, float yaw, int crew,
+           int weapon); // a car full of them that hunts the player. Returns the
+                        // vehicle or -1
+  void enlist(int car, int crew); // a mission car whose Boot Boys come after
+                                  // the player from now on, bare-knuckled
   void rouse(int who, const char *s);
 
-
-
-
-
-
-
-
-
-                // somebody hired by thug() has seen enough
-  void callOff();  // the gangsters of a job go home
+  // somebody hired by thug() has seen enough
+  void callOff(); // the gangsters of a job go home
   bool alive(int who) const;
   void dismiss(int who);
-
 
   void puncture(int car, int wheel);
   bool wanted() const;
@@ -124,7 +143,7 @@ struct Police {
   void dress(int k, const Look &l);
   void drop(int k);
   void hit(int k, vec3 at, vec3 dv, float dmg);
-  void shot(int k);  // stays down for a while
+  void shot(int k); // stays down for a while
   void hear();
   void watch(float dt);
   void spotted();
@@ -151,62 +170,32 @@ struct Police {
   void crooks();
   void answer(vec3 p);
   void stroll(Actor &n, float d, float dt);
-  // Rules of the road, for whoever drives like in real life: what a patrol car sees gets a ticket.
+  // Rules of the road, for whoever drives like in real life: what a patrol car
+  // sees gets a ticket.
   void rules(float dt);
   bool pull(const std::string &why, long fine);
   std::string why;
   long fine = 0;
   int ruleLane = -1;
   float fastT = 0, ruleT = 0, ruleS = 0;
-  void duty();  // officers in the police stations of a city pack
+  void duty(); // officers in the police stations of a city pack
   int dutyAt = -1;
   float dutyT = 0;
   float strollT = 0;
-  bool stroller = false;  // a policeman on foot is about, in a city pack
+  bool stroller = false; // a policeman on foot is about, in a city pack
   void tyres(float dt);
   void fly(float dt);
   int insiders(int i) const;
 
-
-
-
   static vec3 eye(const Actor &n);
 };
-extern  Police police;
-// Somebody you would rather not meet: dark hood or track top, no tourist's camera. gang 0..3 gives a crew its colour.
+extern Police police;
+// Somebody you would rather not meet: dark hood or track top, no tourist's
+// camera. gang 0..3 gives a crew its colour.
 Look thugLook(Rng &r, int gang = 0);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 // Lott's men: helmet, reflective vest, big yellow boots.
 Look bootLook(Rng &r);
-
-
-
-
-
-
-
-
-
-
 
 void lawHit(int i, vec3 at, vec3 dv, float dmg);
 void lawShot(int i);

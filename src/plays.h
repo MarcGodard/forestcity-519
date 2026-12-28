@@ -11,9 +11,9 @@ struct Play {
   float t = 0;
   Input in;
   Rng r{1};
-  int bad = 0, most = 3;  // so many mistakes, and it is over
+  int bad = 0, most = 3; // so many mistakes, and it is over
   bool done = false, gone = false;
-  std::string note;       // a word on the last thing he did, for a moment
+  std::string note; // a word on the last thing he did, for a moment
   float noteT = 0;
   bool fine = true;
   virtual ~Play();
@@ -21,12 +21,14 @@ struct Play {
   virtual const char *why() const;
   virtual void begin();
   virtual void step(float dt) = 0;
-  virtual void draw(float x, float y, float w, float h) = 0;  // the middle of the panel
-  virtual void screen();                                    // or all of it, without a name
+  virtual void draw(float x, float y, float w,
+                    float h) = 0; // the middle of the panel
+  virtual void screen();          // or all of it, without a name
   virtual bool whole() const;
   virtual std::vector<std::pair<const char *, const char *>> keys() const = 0;
   virtual std::string state() const;
-  virtual bool can(Input &);  // plays itself for linux/tales.inc; false: it cannot
+  virtual bool
+  can(Input &); // plays itself for linux/tales.inc; false: it cannot
 
   bool e() const;
   int side() const;
@@ -35,135 +37,61 @@ struct Play {
   void wrong(const std::string &s);
   static vec4 C(unsigned c, float a = 1);
   static inline const unsigned PAPER = Ink::PAPER, GOLD = Ink::CAB;
-  static constexpr unsigned SOFT = 0x9aa4c0, GREEN = 0x7af08a, RED = 0xe0483c, DARK = 0x24222a;
+  static constexpr unsigned SOFT = 0x9aa4c0, GREEN = 0x7af08a, RED = 0xe0483c,
+                            DARK = 0x24222a;
 };
 
 struct Plays {
   Play *now = nullptr;
   float seen = -9;
-  Input *bot = nullptr;  // what linux/tales.inc presses, for so long
+  Input *bot = nullptr; // what linux/tales.inc presses, for so long
   float botT = -9;
   bool on() const;
-  // Before anybody else sees the keys, see Missions::keys. True: they are the game's.
+  // Before anybody else sees the keys, see Missions::keys. True: they are the
+  // game's.
   bool keys(const Input &in);
-
-
-
-
-
-
 
   bool run(Play &p, Run &r, float dt);
 
-
-
-
-
-
-
-
-
-
-
-
-
   bool whole() const;
   void draw(bool help);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 };
-extern  Plays plays;
-template <class P>
-static Step play(P q) {
+extern Plays plays;
+template <class P> static Step play(P q) {
   auto p = std::make_shared<P>(q);
-  return until([p, q](Run &r, float dt) {
-    if (r.t <= dt * 1.5f) *p = q, p->r = Rng((uint32_t)(gTime * 977) * 31u + 7u);
-    return plays.run(*p, r, dt);
-  }, p->name());
+  return until(
+      [p, q](Run &r, float dt) {
+        if (r.t <= dt * 1.5f)
+          *p = q, p->r = Rng((uint32_t)(gTime * 977) * 31u + 7u);
+        return plays.run(*p, r, dt);
+      },
+      p->name());
 }
 
 // ---- the courses of one table, called once ----
 struct Courses : Play {
   static const char *dish(int i);
 
-
-
   std::vector<int> row;
   int table = 0, at = 0, cur = 0;
-  float u = -1;  // while he is told, else below 0
+  float u = -1; // while he is told, else below 0
   Courses() { most = 2; }
   const char *name() const override;
   const char *why() const override;
   void begin() override;
   void call();
 
-
-
-
-
-
-
-
-
   void step(float dt) override;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
   bool can(Input &i) override;
-
-
-
 };
 
-// ---- two coins on a counter: the silver one rings longer and a little higher ----
+// ---- two coins on a counter: the silver one rings longer and a little higher
+// ----
 struct Ring : Play {
   int n = 0, right = 0;
   float u = 0, base = 1;
@@ -174,41 +102,20 @@ struct Ring : Play {
   float up_() const;
   void step(float dt) override;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
   bool can(Input &i) override;
 };
 
-// ---- a stove with three places: pasta that is done when it is done, or eggs the way somebody wants them ----
+// ---- a stove with three places: pasta that is done when it is done, or eggs
+// the way somebody wants them ----
 struct Stove : Play {
   bool eggs;
   struct Pan {
-    float u = 0, need = 6, turned = -1;  // turned: when the egg was
-    int want = 0, dish = 0;              // eggs: 0 sunny side up, 1 over easy, 2 over hard
+    float u = 0, need = 6, turned = -1; // turned: when the egg was
+    int want = 0, dish = 0; // eggs: 0 sunny side up, 1 over easy, 2 over hard
     float rest = 0;
   } pan[3];
   int cur = 0, out = 0, all;
@@ -218,77 +125,17 @@ struct Stove : Play {
   const char *why() const override;
   void begin() override;
 
-
   void fill(Pan &p);
   // how far the thing is: -1 raw, 0 right, 1 too late
   int ripe(const Pan &p) const;
 
-
-
-
-
-
   void step(float dt) override;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
   bool can(Input &i) override;
-
-
-
-
-
-
-
-
 };
 
 // ---- six groups at the door and a room ----
@@ -302,7 +149,8 @@ struct Seats : Play {
     int n;
     const char *wish;
   };
-  std::vector<Table> tab{{2, "window"}, {2, "quiet"}, {4, "window"}, {4, "patio"}, {6, "quiet"}, {8, "patio"}};
+  std::vector<Table> tab{{2, "window"}, {2, "quiet"}, {4, "window"},
+                         {4, "patio"},  {6, "quiet"}, {8, "patio"}};
   std::vector<Group> grp;
   int at = 0, cur = 0;
   Seats() { most = 2; }
@@ -311,64 +159,16 @@ struct Seats : Play {
   void begin() override;
   void fill();
 
-
-
-
   bool fits(const Group &g, const Table &q) const;
   bool solves(int a) const;
 
-
-
-
-
-
-
-
-
   void step(float) override;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
   bool can(Input &i) override;
-
-
-
-
-
-
-
-
 };
 
 // ---- a sole and a machine with a beat ----
@@ -384,33 +184,7 @@ struct Stitch : Play {
   float gap() const;
   void step(float dt) override;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
@@ -421,61 +195,39 @@ struct Stitch : Play {
 struct Quiz : Play {
   struct Q {
     std::string ask;
-    std::vector<std::string> say;  // the first is right
+    std::vector<std::string> say; // the first is right
     std::string sorry;
   };
   const char *title, *lost;
   std::vector<Q> q;
-  float secs;  // for each, 0: as long as he likes
+  float secs; // for each, 0: as long as he likes
   int n = 0, cur = 0;
   float left = 0;
   std::vector<int> order;
-  Quiz(const char *title_, const char *lost_, std::vector<Q> q_, int most_, float secs_ = 0) : title(title_), lost(lost_), q(std::move(q_)), secs(secs_) { most = most_; }
+  Quiz(const char *title_, const char *lost_, std::vector<Q> q_, int most_,
+       float secs_ = 0)
+      : title(title_), lost(lost_), q(std::move(q_)), secs(secs_) {
+    most = most_;
+  }
   const char *name() const override;
   const char *why() const override;
   void begin() override;
 
-
-
   void next();
-
-
 
   void step(float dt) override;
 
-
-
-
-
-
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
   bool can(Input &i) override;
 };
 std::string money2(int cents);
-struct Change : Quiz {  // quick change at a stall
-  Change() : Quiz("THE TILL", "The till is out, and not by a little", {}, 3, 13) {}
+struct Change : Quiz { // quick change at a stall
+  Change()
+      : Quiz("THE TILL", "The till is out, and not by a little", {}, 3, 13) {}
   void begin() override;
-
-
-
-
-
-
-
-
 };
 // Four slips, one line in each is wrong.
 struct Slips : Play {
@@ -491,34 +243,9 @@ struct Slips : Play {
   void begin() override;
   void next();
 
-
-
-
-
-
-
-
-
-
-
-
   void step(float) override;
 
-
-
-
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
@@ -534,39 +261,11 @@ struct Claws : Play {
   const char *why() const override;
   void step(float dt) override;
 
-
-
-
-
-
-
-
-
-
-
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
   bool can(Input &i) override;
-
-
-
-
 };
 
 // ---- a cabinet that wants to be neither dry nor wet ----
@@ -578,42 +277,21 @@ struct Humid : Play {
   static constexpr float LOW = 66, HIGH = 73, LONG = 30;
   void step(float dt) override;
 
-
-
-
-
-
-
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
   bool can(Input &i) override;
-
-
-
 };
 
-// ---- the chair: he does what the one with the scissors says, and nothing else ----
+// ---- the chair: he does what the one with the scissors says, and nothing else
+// ----
 struct Chair : Play {
   struct Ask {
     const char *text;
-    int key;  // held while it is asked, -1: nothing at all
+    int key; // held while it is asked, -1: nothing at all
   };
   static const std::vector<Ask> &all();
-
-
-
-
 
   int n = 0;
   float u = 0, held = 0;
@@ -623,36 +301,11 @@ struct Chair : Play {
   static constexpr int WAY[] = {K_LEFT, K_RIGHT, K_UP, K_DOWN, K_ACT};
   void step(float dt) override;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
   bool can(Input &i) override;
-
-
-
 };
 
 // ---- a light and somebody who does not stand still ----
@@ -665,41 +318,20 @@ struct Follow : Play {
   static constexpr float LONG = 35;
   void step(float dt) override;
 
-
-
-
-
-
-
-
-
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
   bool can(Input &i) override;
-
-
-
-
 };
 
-// ---- laser tag: seven pillars, a dark hall, and other grown people who take it seriously ----
+// ---- laser tag: seven pillars, a dark hall, and other grown people who take
+// it seriously ----
 struct Tag : Play {
   static constexpr int N = 7;
   struct Foe {
     int at = 0;
-    float u = 0, wait = 1, shot = 1.1f;  // u: since he looked round his corner
+    float u = 0, wait = 1, shot = 1.1f; // u: since he looked round his corner
     bool out = false;
   } foe[3];
   int me = 3, hits = 0;
@@ -709,72 +341,13 @@ struct Tag : Play {
   const char *why() const override;
   void begin() override;
 
-
   void step(float dt) override;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
   bool can(Input &i) override;
-
-
-
-
-
-
-
-
-
-
 };
 
 // ---- four ropes and a tent ----
@@ -787,48 +360,11 @@ struct Ropes : Play {
   static constexpr float LOW = .42f, HIGH = .62f;
   void step(float dt) override;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
   bool can(Input &i) override;
-
-
-
-
-
-
-
 };
 
 // ---- a cut to a weight ----
@@ -842,43 +378,11 @@ struct Cut : Play {
   void begin() override;
   void next();
 
-
-
-
-
   float upTo(float x) const;
-
-
-
 
   void step(float dt) override;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
@@ -895,56 +399,14 @@ struct Grill : Play {
   const char *why() const override;
   static float heat(int i);
 
-
-
   void step(float dt) override;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
 
-
-
-
   bool can(Input &i) override;
-
-
-
-
-
-
-
-
-
-
 };
 
 // ---- water that comes slowly and stops late ----
@@ -956,28 +418,11 @@ struct Trays : Play {
   const char *why() const override;
   void begin() override;
 
-
   void step(float dt) override;
-
-
-
-
-
-
 
   void next();
 
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
@@ -988,7 +433,7 @@ struct Trays : Play {
 struct Prints : Play {
   struct Bit {
     float x, y;
-    int kind;  // 0 door, 1 window, 2 wall across, 3 wall down, 4 stairs, 5 bath
+    int kind; // 0 door, 1 window, 2 wall across, 3 wall down, 4 stairs, 5 bath
   };
   static constexpr int NX = 6, NY = 4;
   int a[NX * NY], b[NX * NY], cur = 0, found = 0;
@@ -998,51 +443,15 @@ struct Prints : Play {
   const char *why() const override;
   void begin() override;
 
-
-
-
-
-
-
-
-
   void step(float) override;
-
-
-
-
-
 
   static void bit(int k, float x, float y, float s, vec4 c);
 
-
-
-
-
-
-
-
-
   void draw(float x, float y, float w, float h) override;
-
-
-
-
-
-
-
-
-
-
-
 
   std::vector<std::pair<const char *, const char *>> keys() const override;
   std::string state() const override;
   bool can(Input &i) override;
-
-
-
-
 };
-}  // namespace tale
+} // namespace tale
 bool playKeys(const Input &in);

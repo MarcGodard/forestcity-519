@@ -11,33 +11,12 @@ struct Swings {
     float yaw;
     int bays, bucket;
     unsigned id;
-    int piece;  // of wreck.h
+    int piece; // of wreck.h
   };
   std::vector<Set> all;
   bool read = false;
   void find();
 
-
-
-
-
-
-
-
-
   void draw(MB &b, const Snap &s, const View &v);
-
-
-
-
-
-
-
-
-
-
-
-
-
 };
-extern  Swings swings;
+extern Swings swings;
