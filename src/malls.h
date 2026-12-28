@@ -298,7 +298,9 @@ struct Mall {
       for (int i = std::max(0, (int)((1810 - t.x0) / Town::G)); i < t.gx && t.x0 + i * Town::G < 2270; i++) {
         vec3 d{t.x0 + i * Town::G - 2040, 0, t.z0 + j * Town::G - 5809};
         float x = dot(d, u), z = dot(d, v);
-        float edge = std::max({-151 - x, x - 143, -166 - z, z - 173, std::min(z - 94, x - 34), std::min(z - 130, x - 9), std::min(z - 105, -115 - x)});
+        // Level past the kerb of the forecourt at Wellington, 25 m from the door: on a grid of 16 m the slope began under its paving.
+        float east = x - 143 - 18 * sat((66 - fabsf(z + 19)) / 20);
+        float edge = std::max({-151 - x, east, -166 - z, z - 173, std::min(z - 94, x - 34), std::min(z - 130, x - 9), std::min(z - 105, -115 - x)});
         if (edge > 36) continue;
         // The south drive meets the bottom of the five steps.
         float drop = .67f * sat((36 - len(vec2{x - 18.4f, z - 122})) / 16);

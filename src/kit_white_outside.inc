@@ -480,7 +480,10 @@
       m.quad(a - h, b - h, b, a);
       if (i == 1) m.quad({l.x, y, 0}, {l.x, y - h.y, 0}, a - h, a);
       if (r.x > 17) m.quad(b, b - h, {r.x, y - h.y, 0}, {r.x, y, 0});
-      hold(m, {l.x, -.16f, 0}, {r.x, y, (l.y + r.y) / 2}, SF_CONCRETE, false);
+      for (int k = 0; k < 6; k++) {  // in slices along the curve, or feet sink in on one side and trip over nothing on the other
+        vec2 u = l + (r - l) * (k / 6.f), v = l + (r - l) * ((k + 1) / 6.f);
+        hold(m, {u.x, -.16f, 0}, {v.x, y, (u.y + v.y) / 2}, SF_CONCRETE, false);
+      }
     }
     for (int i = -2; i <= 2; i++) {
       m.st = S(i % 2 ? 0xa59992 : 0x837b78, M_PAVER, .92f);
