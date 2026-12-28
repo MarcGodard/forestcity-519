@@ -368,7 +368,7 @@ struct Game {
     if (!W.arcades.empty()) mallWork.offer();
     if (highScore.on || !W.arcades.empty()) highScore.step();
     work.step();        // in its ring E is for the shift, also with a shop door in reach
-    shopping.step(DT);  // at the door of a shop E is for what it sells
+    shopping.step(DT, estate.idle.kind);  // at the door of a shop E is for what it sells
     garages.step(DT);
     customShop.step();
     deeds.step(DT);

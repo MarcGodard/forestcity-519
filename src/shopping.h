@@ -176,7 +176,7 @@ struct Shopping {
     const MallPaths *a = W.mallAt(hero.p);
     if (a && a->mall->seed == orderSite) MallTray::carry(s, player.look.scale, MallTray::order(order->dish));
   }
-  void step(float dt) {
+  void step(float dt, bool seated) {
     if (order && ((orderT -= dt) <= 0 || hero.dead || hero.busted || hero.hp <= 0 || hero.heat > 0 || hero.mode != PM_FOOT))
       order = nullptr;
     if (!gTown.on || hero.hp <= 0 || denAt(hero.p)) return;  // behind its door already
@@ -202,7 +202,7 @@ struct Shopping {
       const float r = drive ? l - 9 : l;
       if ((r < best ? !at || !at->sells || d.sells : r < 3.4f && at && !at->sells && d.sells) && fabsf(hero.p.y - d.p.y) < 3.5f) best = r, at = &d;  // one that sells nothing only tells its hours: it stands back
     }
-    if (!at || restT > 0 || gDash.owned() || (c && len(c->v) > 1.5f) || hero.heat > 1) return;
+    if (!at || seated || restT > 0 || gDash.owned() || (c && len(c->v) > 1.5f) || hero.heat > 1) return;
     const std::string name = at->title();
     const uint32_t s = at->seed;
     const std::string now = at->week ? at->week->now(gEnv.day, gEnv.hour) : "", label = at->week && now[0] == 'O' ? name + ", o" + now.substr(1) : name;
@@ -236,7 +236,7 @@ struct Shopping {
     const bool hurt = hero.hp < .99f;
     if (at->counter && at->counter->dish) {
       bool snack = at->sells == 'c';
-      if (hero.heat > 0) return;
+      if (hero.heat > 0 || order) return;  // one meal at a time: with a tray in hand E is for a chair
       if (offer(at->counter->dish, snack ? 8 : 12)) {
         heal(snack ? .25f : .6f);
         hero.stamina = 1;
