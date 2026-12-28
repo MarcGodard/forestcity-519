@@ -1043,10 +1043,13 @@ struct Town {
   void settle(TownHouse &h) const {
     if (h.kind == TB_STORE || h.kind == TB_ROW)
       for (auto &p : plazas) if (p.place(h)) return;
-    if (h.kind == TB_CIVIC || h.kind == TB_STATION) return;
+    const TownLook &look = looks[h.look];
+    if (h.kind == TB_STATION || (h.kind == TB_CIVIC && !look.has("seatwall"))) return;
     const int c = (int)h.p.size();
-    const bool own = looks[h.look].has("own");  // cut to the width of its front
-    for (int e = 0; e < c; e++) {
+    const bool own = look.has("own");  // cut to the width of its front
+    // Civic buildings have no shop bays, but can have a hand-placed door.
+    const int walls = h.kind == TB_CIVIC ? 0 : c;
+    for (int e = 0; e < walls; e++) {
       std::vector<int> s;
       for (size_t i = 0; i < h.shop.size(); i++)
         if (h.shop[i].wall == e) s.push_back((int)i);
@@ -1108,7 +1111,6 @@ struct Town {
     }
     // A hand-drawn entrance is measured from the left as seen from the street.
     // Keep one door for a shop mapped on two walls, retaining its index for hours.
-    const TownLook &look = looks[h.look];
     if (!h.shop.empty() && look.has("seatwall") && look.has("seatx")) {
       const int e = (int)look.num("seatwall", -1);
       const float x = look.num("seatx", -1);

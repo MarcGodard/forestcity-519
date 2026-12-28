@@ -1551,6 +1551,8 @@
           (trade == 'o' && !strcmp(gTown.text(s->name), "BANK")) ||
           (trade == 's' && says({"HEARING CLINIC"})))
         room = LOBBY;
+      else if (k && k->has("coinshop")) room = NEUTRAL;  // counter behind the window trays
+      else if (k && k->has("balbonis")) room = COUNTER;
       else if (k && k->has("dining")) room = TABLES;
       else if (k && k->has("books")) room = BOOKS;
       else if (says({"LIQUIDATION"})) room = DISPLAY;

@@ -69,14 +69,21 @@
     for (int in = 0; in < (fine ? 2 : 1); in++) {
       MB m = mb();
       m.X = X;
-      m.st = in ? S(0xeef0ee, M_PLAIN, .5f, .10f) : S(0xf4f6f6, M_PLAIN, .5f, .10f);  // smooth: warm air under it, no snow stays
+      const Finish white = in ? S(0xeef0ee, M_PLAIN, .5f, .10f) : S(0xf4f6f6, M_PLAIN, .5f, .10f);  // smooth: warm air under it, no snow stays
       std::vector<uint32_t> was(N + 1), now(N + 1);
-      for (size_t i = 0; i < sizeof R / sizeof *R; i++) {
+      const auto ring = [&](float r, std::vector<uint32_t> &ids) {
         for (int j = 0; j <= N; j++) {
           const float a = TAU * j / N, t = a + .19f * sinf(4 * a);  // closer together at the corners
-          const vec2 q = rim(t, R[i]);
-          now[j] = m.vert(skin(q, in * .12f), out(q) * (in ? -1.f : 1.f), {t * 20, R[i] * 20});
+          const vec2 q = rim(t, r);
+          ids[j] = m.vert(skin(q, in * .12f), out(q) * (in ? -1.f : 1.f), {t * 20, r * 20});
         }
+      };
+      for (size_t i = 0; i < sizeof R / sizeof *R; i++) {
+        // The blue backdrop stops where the roof curves in. Give the white
+        // cloth its own vertices at the hem so the colour ends cleanly.
+        m.st = in && i <= 2 ? S(0x23265b, M_CLOTH, .85f, .035f) : white;
+        if (in && i == 3) ring(R[i - 1], was);
+        ring(R[i], now);
         if (i)
           for (int j = 0; j < N; j++) {
             const uint32_t a = was[j], b = was[j + 1], c = now[j + 1], e = now[j];
@@ -143,7 +150,7 @@
     {
       MB m = mb();
       m.X = X;
-      m.st = S(0x3f6a52, M_PLAIN, .5f);
+      m.st = S(0x627949, M_PLAIN, .5f);
       for (int j = 0; j < N; j++) {
         const vec2 a = rim(TAU * j / N, .995f), b = rim(TAU * (j + 1) / N, .995f);
         m.quad({0, 0, 0}, {b.x, 0, b.y}, {a.x, 0, a.y}, {0, 0, 0});
@@ -151,7 +158,7 @@
     }
     lumpSolid(X, {-d.A * .88f, dy - 1, -d.B * .93f}, {d.A * .88f, dy, d.B * .93f}, SF_CONCRETE);
     lumpSolid(X, {-d.A * .96f, dy - 1, -d.B * .86f}, {d.A * .96f, dy, d.B * .86f}, SF_CONCRETE);
-    static const TownLook hard("col=2f5f94\n");
+    static const TownLook hard("col=535e89\n");
     const Mark nets = mark();
     for (float x : {-14.f, 0.f, 14.f}) townCourt(X * mTrans({x, 0, 0}) * mYaw(PI * .5f), hard, true);
     for (size_t k = nets.p; k < props.size(); k++) props[k].p.y = CURB + .06f;  // from the ground, not from the house

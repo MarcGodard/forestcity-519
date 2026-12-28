@@ -2409,7 +2409,7 @@
         if (const TownLook *q = gTown.front(s.name)) {
           if (q->has("all")) wrap = q;
           if (q->has("ridge")) gable = q;
-          if (sloping(*q)) pitched = true;
+          if (sloping(*q) || q->has("mandala")) pitched = true;
           l.G = q->num("G", l.G);
           l.wall = q->ink("wall", l.wall);
           l.trim = q->ink("base", l.trim);
@@ -2421,7 +2421,9 @@
     for (int i = 0; i < n; i++) {
       const int e = (2 * n - 2 - i) % n;  // the same wall before the outline was turned round
       const bool f = e < 32 && (h.front >> e & 1);
-      l.face.push_back(f ? e == h.main ? FC_AVENUE : FC_STREET : FC_REAR);
+      // Taverna's patio faces the parking lot to the left of the entrance.
+      const bool patio = wrap && wrap->has("taverna") && e == (h.main + 1) % n;
+      l.face.push_back(patio ? FC_STREET : f ? e == h.main ? FC_AVENUE : FC_STREET : FC_REAR);
     }
     const bool wasFar = farView;
     farView = !fine;
@@ -2449,7 +2451,10 @@
       const vec2 a = l.p[i], b = l.p[(i + 1) % n], d = b - a;
       const float w = len(d);
       if (l.face[i] < FC_STREET || w < 2.6f || h.kind == TB_CIVIC || h.kind == TB_STATION || !shopsOn(h, (2 * n - 2 - i) % n).empty()) return nullptr;
-      if (wrap) return wrap;
+      if (wrap) {
+        if (wrap->has("taverna") && (2 * n - 2 - i) % n != (h.main + 1) % n) return nullptr;
+        return wrap;
+      }
       for (auto &s : h.shop)
         if (const TownLook *q = gTown.front(s.name); q && q->has("all")) {
           const vec2 A = h.p[(s.wall + 1) % n], B = h.p[s.wall % n], c = A + (B - A) * s.x;
@@ -2475,6 +2480,18 @@
       const vec3 rr{(b.x - a.x) / w, 0, (b.y - a.y) / w};
       MB m = facade({a.x, CURB, a.y}, rr, cross(rr, vec3{0, 1, 0}));
       const std::vector<int> own = h.kind == TB_CIVIC || h.kind == TB_STATION ? std::vector<int>() : shopsOn(h, (2 * n - 2 - i) % n);
+      if (wrap && wrap->has("pawncorner")) {
+        edged[i] = true;
+        pawnWall(m, w, l.G, total, *wrap, !own.empty(), fine);
+        if (own.empty()) continue;
+      }
+      if (wrap && wrap->has("mandala")) {
+        // Only the recessed wall has a shop bay. The other walls have house windows.
+        edged[i] = true;
+        const bool entry = !own.empty();
+        mandalaWall(m, *wrap, w, total, h.base, entry, fine);
+        if (!entry) continue;
+      }
       if (row && look.is("entrance", "mill") && w > 18 && rr.x < -.85f && rr.z > .2f) {
         millEntrance(m, w, total, fine);
         continue;
@@ -2559,6 +2576,7 @@
           if (dy < 0) m.st = wallOf(l), flatWall(m, x0, x1, lo.G + dy, lo.G);
           if (whole(i) && lo.G < total) m.st = wallOf(l), flatWall(m, x0, x1, lo.G, total);
         }
+        if (wrap && (wrap->has("mandala") || wrap->has("pawncorner"))) continue;
         std::vector<const TownLook *> known(mods.size());
         for (size_t k = 0; k < mods.size(); k++)
           if (mods[k].art < 0 && !own.empty()) known[k] = gTown.front(h.shop[-1 - mods[k].art].name);
