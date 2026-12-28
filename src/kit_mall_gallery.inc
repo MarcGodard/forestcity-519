@@ -4,20 +4,29 @@
     if (w < .02f) return;
     MB m = mb();
     m.X = mAt(a, atan2f(b.z - a.z, b.x - a.x));
-    m.st = insideMall(0xf8f8f8, .045f);
+    m.st = insideMall(0xeef4ff, .17f);
     m.bbox({0, -thickness, -.12f}, {w, 0, .01f});
-    m.st = insideMall(0x50423c);
+    m.st = insideMall(0x84675a);
     m.box({w / 2, -.088f, .024f}, {w / 2, .084f, .025f});
+    // Recessed light and a silver reveal under the lip of the balcony.
+    m.st = insideMall(0x908b85);
+    m.box({w / 2, .109f - thickness, .016f}, {w / 2, .016f, .014f});
+    m.st = insideMall(0xffedd6, .67f);
+    m.box({w / 2, .077f - thickness, .015f}, {w / 2, .017f, .013f});
+    m.st = insideMall(0xe4deda);
+    m.box({w / 2, -thickness, -.24f}, {w / 2, .045f, .25f});
     m.st = insideMall(0x8e9da2);
     m.box({w / 2, .055f, -.02f}, {w / 2, .063f, .048f});
-    m.st = insideMall(0x405059);
+    m.st = insideMall(0x949ca3);
     m.box({w / 2, 1.067f, -.02f}, {w / 2, .024f, .03f});
     hold(m, {0, -thickness, -.093f}, {w, 1.09f, .016f}, SF_METAL);
     int count = (int)ceilf(w / 1.58f);
     for (int i = 0; i < count; i++) {
       float x = w * i / count;
-      m.st = insideMall(0x93abb1, .023f);
-      m.box({x, .59f, -.02f}, {.009f, .47f, .012f});
+      m.st = insideMall(0x7b959c, .01f);
+      m.box({x, .59f, -.02f}, {.006f, .47f, .012f});
+      m.st = insideMall(0x7d7270);
+      for (float y : {.21f, .96f}) m.box({x, y, -.02f}, {.038f, .029f, .027f});
       m.out = &glass;
       m.st = S(0x98b6c3, M_PANE, .1f, 0, .1f);
       m.quad({x, .1f, -.02f}, {x + w / count, .1f, -.02f}, {x + w / count, 1.06f, -.02f}, {x, 1.06f, -.02f});
@@ -42,13 +51,22 @@
     solid(SOL_WEDGE, o, {w / 2, 0, b}, angle, o.y - .02f, o.y, o.y + h, SF_METAL);
     int n = int(ceilf(h / (moving ? .204f : .17f)));
     float tread = w / n, riser = h / n;
-    Finish face = insideMall(moving ? 0x56585c : 0xd4cec4), edge = insideMall(moving ? 0xefce4a : 0x807669);
-    for (int i = 0; i < n; i++) {
-      float x = i * tread, y = riser * (i + 1);
-      m.st = face;
-      m.bbox({x, y - riser, -b}, {x + tread, y, b});
-      m.st = edge;
-      m.box({x + .02f, y, 0}, {.022f, .006f, b});
+    if (moving) {
+      // A steel comb at either end hides the return.
+      for (int end : {0, 1}) {
+        m.st = insideMall(0x847774, 0, .93f);
+        m.box({end ? w + 1 : -1, end * h + .012f, 0}, {1, .009f, b + .37f});
+        m.st = insideMall(0x858891);
+        m.box({end ? w + .37f : -.37f, end * h + .021f, 0}, {.38f, .01f, b});
+      }
+    } else {
+      for (int i = 0; i < n; i++) {
+        float x = i * tread, y = riser * (i + 1);
+        m.st = insideMall(0xd4cec4);
+        m.bbox({x, y - riser, -b}, {x + tread, y, b});
+        m.st = insideMall(0x807669);
+        m.box({x + .02f, y, 0}, {.022f, .006f, b});
+      }
     }
     for (float z : {-b + .09f, 0.f, b - .09f}) {
       if (!moving && z == 0) continue;
@@ -62,11 +80,29 @@
       }
       if (moving) {
         for (int end : {0, 1}) {
-          vec3 a{end * w, end * h, z}, d{end ? .85f : -.85f, 0, 0};
-          vec3 c = a + d;
-          m.cyl(c + vec3{0, .62f, -.04f}, c + vec3{0, .62f, .04f}, .47f, .47f, 16);
-          strut(m, a + vec3{0, 1.06f, 0}, c + vec3{0, 1.06f, 0}, .08f, .08f);
-          hold(m, {std::min(a.x, c.x), a.y, z - .08f}, {std::max(a.x, c.x), a.y + 1.09f, z + .08f}, SF_METAL);
+          float sign = end ? 1.f : -1.f;
+          vec3 a{end * w, end * h, z}, c = a + vec3{sign * .65f, .62f, 0};
+          m.st = insideMall(0x767886);
+          m.box(a + vec3{.46f * sign, .14f, 0}, {.47f, .14f, .114f});
+          m.st = insideMall(end == (z > 0) ? 0x6bf397 : 0xff3f30, .52f);
+          m.box(a + vec3{.93f * sign, .11f, 0}, {.012f, .035f, .058f});
+          auto edge = [&](int i) {
+            float angle = PI * i / 12;
+            return c + vec3{sign * .44f * sinf(angle), .44f * cosf(angle), 0};
+          };
+          Finish rubber = insideMall(0x22222b);
+          m.st = rubber;
+          strut(m, a + vec3{0, 1.06f, 0}, edge(0), .08f, .063f);
+          for (int i = 0; i < 12; i++) {
+            m.st = rubber;
+            strut(m, edge(i), edge(i + 1), .08f, .063f);
+          }
+          m.out = &glass;
+          m.st = S(0x8caeb8, M_PANE, .09f, 0, .1f);
+          m.quad(a + vec3{0, .18f, 0}, edge(12), edge(0), a + vec3{0, 1.06f, 0});
+          for (int i = 0; i < 12; i++) m.quad(c, edge(i), edge(i + 1), c);
+          m.out = &mesh;
+          hold(m, {std::min(a.x, c.x) - .23f, a.y, z - .08f}, {std::max(a.x, c.x) + .23f, a.y + 1.09f, z + .08f}, SF_METAL);
         }
       }
       m.out = &glass;
@@ -80,4 +116,36 @@
     }
     m.st = insideMall(0xaaa7a2);
     m.bbox({w - .05f, 0, -b}, {w, h, b});
+  }
+  // Same clock in play and on film. The two runs level out as they pass the combs.
+  static void mallTreads(MB m, const Mall &p, float time, vec3 eye) {
+    for (auto &g : p.galleries) {
+      if (g.kind != Mall::Gallery::PAIR || len(p.world(g.a) - eye) > 105) continue;
+      m.X = p.along(g.a, g.b);
+      m.X.m[13] += p.base;
+      float w = len(g.b - g.a) * p.scale;
+      int n = (int)ceilf(p.roof / .204f);
+      float tread = w / n;
+      float phase = p.open(Mall::HALL) ? fmodf(time * Mall::beltSpeed, tread) : 0;
+      for (float s : {-1.f, 1.f}) {
+        float a = s < 0 ? .11f - g.half : .09f, b = s < 0 ? -.09f : g.half - .11f;
+        float low = .032f;
+        for (int i = -3; i <= n + 2; i++) {
+          float left = i * tread - phase * s;
+          float x = std::max(-.54f, left), r = std::min(w + .54f, left + tread);
+          if (r <= x) continue;
+          float y = .032f + p.roof * sat((left + .62f * tread) / w);
+          m.st = insideMall(0x494955);
+          if (y > low) m.quad({x, low, a}, {x, low, b}, {x, y, b}, {x, y, a});
+          float lip = std::min(x + .029f, r);
+          m.st = insideMall(0xe9bd40, .05f);
+          m.quad({x, y, b}, {lip, y, b}, {lip, y, a}, {x, y, a});
+          if (r > lip) {
+            m.st = insideMall(0x8e9096, 0, .87f);
+            m.quad({lip, y, b}, {r, y, b}, {r, y, a}, {lip, y, a});
+          }
+          low = y;
+        }
+      }
+    }
   }

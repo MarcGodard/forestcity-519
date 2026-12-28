@@ -111,6 +111,9 @@ struct World {
   const MallPaths *mallAt(vec3 p) const {
     for (auto a : arcades)
       if (a->inside(p)) return a;
+    // At the last step the upper slab still has a hole. Keep the crowd and pursuit alive.
+    for (auto a : arcades)
+      if (a->mall->above && fabsf(p.y - a->o.y - a->mall->roof) < 1 && a->hops[a->cell(p)] != MallPaths::outside) return a;
     return nullptr;
   }
   bool onMallRoof(vec3 p) const {
@@ -783,18 +786,24 @@ struct World {
     if (t.minute == now) return;
     t.minute = now;
     const Mall *last = nullptr;
-    bool lifted[3]{};
+    bool lifted[Mall::HOURS]{};
     for (int i : t.grilles) {
       Prop &q = props[i];
       const Mall *p = Mall::nearby({q.p.x, q.p.z});
       if (!p) continue;
       if (last != p) {
         last = p;
-        for (int k = 0; k < 3; k++) lifted[k] = p->open(k);
+        for (int k = 0; k < Mall::HOURS; k++) lifted[k] = p->open(k);
       }
       Solid &s = sol[q.sol0];
       if (lifted[q.tag] == (s.yb < -500)) continue;
-      if (!lifted[q.tag] && len(q.p - who) < 30) continue;  // comes down once he has left: food stalls have no other way out
+      if (!lifted[q.tag]) {
+        if (len(q.p - who) < (q.tag == Mall::GAMES_LINK || q.tag == Mall::CINEMA_LINK ? 2.f : 30.f)) continue;
+        if (q.tag == Mall::CINEMA_DOOR && p->cinemaRoom(who)) continue;
+        if (q.tag == Mall::GAMES_DOOR && p->gamesRoom(who)) continue;
+        const Mall *floor = p->above && q.p.y > p->base + p->roof - 1 ? p->above : p;
+        if (q.tag == Mall::SHOP && floor->clearing(q.p, q.yaw, who)) continue;
+      }
       float by = lifted[q.tag] ? -1024.f : 1024.f;
       s.y0 += by, s.ya += by, s.yb += by;
     }
@@ -1576,6 +1585,13 @@ struct World {
     }
     R.concourse = {mallAt(eye) ? 1.f : 0.f, mall && mall->above ? -mall->roof : mall && mall->seed == 62131 && mall->open(Mall::NORTH) ? 1.f : 0.f,
                    mall ? mall->X.m[0] : 0.f, mall ? mall->X.m[2] : 0.f};
+    R.games = R.cinema = {};
+    if (mall && mall->seed == 15344) {
+      vec3 c = mall->at({995, 549});
+      R.cinema = {c.x, c.z, mall->open(Mall::CINEMA) ? .83f : mall->open(Mall::CINEMA_DOOR) ? .36f : .015f, 1};
+      vec3 g = mall->at({411, 776});
+      R.games = {g.x, g.z, mall->open(Mall::GAMES) ? .86f : mall->open(Mall::GAMES_DOOR) ? .35f : .015f, 1};
+    }
     R.arcade = mall ? mall->lighting() : vec4{0, 0, 0, 1};
     if (mall)
       for (auto a : arcades)

@@ -137,7 +137,7 @@
         };
         for (auto &q : p.bays) {
           int t = q.store.trade | 32;
-          m.st = insideMall(t == 'r' || t == 'y' ? 0xd3813f : t == 'c' ? 0x408781 : 0x445777);
+          m.st = insideMall(t == 'r' || t == 'y' || t == 'b' ? 0xd3813f : t == 'c' ? 0x408781 : 0x445777);
           m.quad(mark(q.a, .107f), mark(q.b, .107f), mark(q.right, .107f), mark(q.left, .107f));
         }
         m.st = insideMall(0xb52027);
@@ -249,7 +249,7 @@
   // Slat walls with lit rails, changing-room mirrors and product panels.
   void mallSides(const Mall &p, const Mall::Bay &b, const Fascia &f) {
     char k = b.store.trade | 32;
-    if (k == 'r' || k == 'y' || k == 'v') return;
+    if (k == 'r' || k == 'y' || k == 'b' || k == 'v') return;
     for (bool right : {false, true}) {
       vec2 front = right ? b.b : b.a, back = right ? b.right : b.left;
       float w = len(back - front) * p.scale;

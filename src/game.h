@@ -1104,6 +1104,8 @@ struct Game {
     MB b(&m, true);
     const Snap &s = shown;
     if (!gTown.on) Kit::westLive(b, v.eye);
+    for (auto a : W.arcades)
+      if (a->mall->above && !gWrecks.of(a->house).down) Kit::mallTreads(b, *a->mall, s.t, v.eye);
     laps.to("draw: player");
     if (gBeamThin && mode != REPLAY) {
       static Mesh h;

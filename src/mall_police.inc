@@ -18,7 +18,7 @@ void Police::mallWatch() {
           if (glass)
             for (auto p : W.arcades)
               for (auto &d : p->gates)
-                if (len(d.p - q.p) < 7 && !p->mall->open(Mall::HALL)) contact = true;
+                if (len(d.p - q.p) < 7 && !p->mall->open(d.hours)) contact = true;
           crime(glass ? .48f : .28f, 1, q.p, contact);
         }
       }
@@ -37,6 +37,8 @@ void Police::mallWatch() {
   static int told = -1;
   if (told != gEnv.day && gEnv.hour > 12 && !floor->mall->open() && floor->mall->open(Mall::HALL)) told = gEnv.day, gDash.hint("The shops are closed. The doors stay open a little longer.", 6);
   bool intruder = !life.staffPass && !floor->mall->open(Mall::HALL);
+  if (intruder && floor->mall->cinemaRoom(hero.p) && floor->mall->open(Mall::CINEMA_DOOR)) intruder = false;
+  if (intruder && floor->mall->gamesRoom(hero.p) && floor->mall->open(Mall::GAMES_DOOR)) intruder = false;
   if (intruder && len(hero.p - floor->mall->world(floor->mall->staff.dock)) < 5) intruder = false;
   if (intruder && floor->mall->seed == 62131 && floor->mall->open(Mall::NORTH)) {
     vec3 v = hero.p - floor->mall->world({331, 394});
@@ -99,10 +101,22 @@ void Police::mallDispatch() {
     if (j % 4 == 0) way.push_back(near);
     k = MallPaths::next(k, field);
   }
+  // The arcade stair is also the approach from its own parking lot.
+  bool games = floor->mall->gamesRoom(last);
+  if (games && floor->mall->rise && len(near - floor->mall->world(floor->mall->gamesStair.b)) < 3) {
+    auto &m = *floor->mall;
+    vec3 high = m.world(m.gamesStair.b), low = m.world(m.gamesStair.a) - vec3{0, m.rise, 0};
+    way.push_back(high);
+    way.push_back(low);
+    near = low;
+    for (auto a : W.arcades)
+      if (a->mall->above == &m) floor = a;
+  }
   const Kit::Arcade::Gate *gate = nullptr;
   float best = 230;
   for (auto &d : floor->gates) {
-    if (closed && !d.freight) continue;
+    if (closed && !d.freight && !(games && d.hours == Mall::GAMES_DOOR) &&
+        !(d.hours == Mall::CINEMA_DOOR && floor->mall->cinemaRoom(last))) continue;
     float score = len(d.p - near);
     if (approaches && score < 5) continue;
     for (auto &n : a)
@@ -110,7 +124,7 @@ void Police::mallDispatch() {
     if (score < best) gate = &d, best = score;
   }
   if (!gate) return;
-  if (best > 4) way.clear();
+  if (best > (games ? 10 : 4)) way.clear();
   int count = 0;
   for (int i : {-1, 1}) {
     vec3 p = gate->p + gate->out * (4.f + i) + Life::side(gate->out) * (.71f * i);

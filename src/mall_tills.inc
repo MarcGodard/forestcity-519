@@ -3,7 +3,7 @@
     vec2 u = norm(q.b - q.a), v{u.y, -u.x};
     vec2 l = (q.left - q.a) * scale, r = (q.right - q.b) * scale;
     float d = std::min(dot(l, v), dot(r, v)), c = len(q.b - q.a) * scale / 2;
-    float z = std::min(6.f, d - 1.78f);
+    float z = std::min(6.f, d - ((q.store.trade | 32) == 'b' ? 3.41f : 1.78f));
     if (z > 2 && c + z * dot(r, u) / d > 1.5f && c - z * dot(l, u) / d > 1.5f) return z;
     return 0;
   }
@@ -18,6 +18,18 @@
   };
   static Menu menu(const Tenant &s) {
     auto has = [&](const char *word) { return strstr(s.name, word) != nullptr; };
+    if (has("Thaifoon")) return {WOK, "pad thai", "NOODLES   9", "RICE   4", 0x9a612a};
+    if (has("PASTRY HOUSE")) return {CAFE, "baklava and coffee", "BAKLAVA   6", "COFFEE   4", 0x26625a};
+    if (has("GRILL HOUSE") || has("PIN GRILL")) return {GRILL, "steak and fries", "STEAK   9", "SALAD   3", 0x623433};
+    if (has("Poke")) return {WOK, "poke bowl", "POKE   9", "RICE   4", 0x237072};
+    if (has("SUSHI")) return {WOK, "sushi rolls", "MAKI   9", "MISO   3", 0x253d47};
+    if (has("GREEN WINDOW") || has("Green Window")) return {SUBS, "garden salad", "SALAD   9", "BOWL   8", 0x417345};
+    if (has("SANDWICH")) return {SUBS, "beef sandwich", "BEEF   9", "FRIES   4", 0xa7352b};
+    if (has("BUBBLE TEA")) return {CAFE, "taro bubble tea", "TARO   5", "MANGO   5", 0x713e82};
+    if (has("JUICE")) return {CAFE, "orange smoothie", "ORANGE   5", "BERRY   5", 0xa04b1b};
+    if (has("POPCORN")) return {CANDY, "caramel popcorn", "CARAMEL   5", "SALTED   4", 0x2c5384};
+    if (has("WORTLEY ROLLS")) return {CAFE, "cinnamon roll", "ROLL   5", "COFFEE   4", 0x7a4332};
+    if (has("PRETZELS")) return {CAFE, "warm pretzel", "TWIST   5", "DIP   2", 0x874328};
     if (has("BURGER")) return {BURGERS, "burger and fries", "BURGER   9", "FRIES   4", 0xa83325};
     if (has("GYRO")) return {PITA, "gyro and rice", "GYRO   9", "PITA   6", 0x265885};
     if (has("SUBS")) return {SUBS, "sub and a pop", "SUB   9", "SOUP   5", 0x337547};
@@ -35,6 +47,7 @@
     char sells;
     int hours;
     const char *dish;
+    bool registerLane = false;
   };
   std::vector<Counter> counters;
   struct ATM { vec2 at; float angle; const char *bank; };
@@ -48,10 +61,11 @@
       char k = b.store.trade | 32, sells = 0;
       const char *dish = nullptr;
       switch (k) {
-        case 'r': case 'y':
-          sells = k == 'r' ? 'f' : 'c';
+        case 'r': case 'y': case 'b':
+          sells = k == 'y' ? 'c' : 'f';
           dish = menu(b.store).dish;
           break;
+        case 's': sells = 's'; break;
         case 'c': sells = has("OUTDOORS") ? 's' : 'w'; break;
         case 'h': sells = 'i'; break;
         case 'n': if (salon(name)) sells = 'h'; break;
@@ -66,7 +80,7 @@
       if (!sells) continue;
       vec3 out = xdir(along(b.a, b.b), {0, 0, 1});
       float depth = till(b);
-      vec3 pos = world((b.a + b.b) * .5f) - out * (dish ? 0 : depth > 0 ? depth : 1.6f);
+      vec3 pos = world((b.a + b.b) * .5f) - out * (dish && k != 'b' ? 0 : depth > 0 ? depth : 1.6f);
       counters.push_back({pos, out, name, sells, SHOP, dish});
     }
   }

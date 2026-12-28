@@ -16,11 +16,15 @@
     bool jump = abs(mallTime - minute) > 30;
     mallTime = minute;
     fresh |= jump;
-    if (fresh || (a && a->mall != visiting)) quietUntil = guardUntil = 0;
+    if (fresh || (a && !visiting)) quietUntil = guardUntil = 0;
     bool now = fresh || (a && a->mall != visiting);
     visiting = a ? a->mall : nullptr;
-    int seats = 0, guards = 0, workers = 0, shoppers = 0;
+    int seats = 0, guards = 0, workers = 0, shoppers = 0, other = 0;
     bool open = visiting && visiting->open(), walking = visiting && (open || visiting->open(Mall::HALL));
+    bool games = visiting && visiting->seed == 15344 && visiting->open(Mall::GAMES);
+    bool cinema = visiting && !visiting->screens.empty() && visiting->open(Mall::CINEMA);
+    bool atCinema = cinema && visiting->cinemaRoom(me), atGames = games && visiting->gamesRoom(me);
+    bool late = atGames || atCinema;
     for (Npc &n : folk()) {
       if (!n.on || !n.mall) continue;
       float d = len(n.p - me);
@@ -34,8 +38,9 @@
         continue;
       }
       if (n.mode == M_FLEE || n.dread > 0 || n.mode == M_COWER) quietUntil = gTime + 22;
-      if (n.mall == GUARD) guards++;
-      else if ((!walking || (!open && n.mall != CUSTOMER)) && up(n) && !upset(n)) {
+      bool here = fabsf(n.p.y - a->o.y) < 3.2f;
+      if (n.mall == GUARD) guards += here;
+      else if ((!walking || (!open && n.mall != CUSTOMER)) && !(games && visiting->gamesRoom(n.p)) && !(cinema && visiting->cinemaRoom(n.p)) && up(n) && !upset(n)) {
         if (!seen(n.p)) {
           drop(i);
           continue;
@@ -46,6 +51,9 @@
         n.hold = HD_NONE;
         n.stopT = 0;
         n.depart = true;
+      } else if (!here) {
+        if (other >= 10 && !seen(n.p) && !upset(n)) drop(i);
+        else other++;
       } else if (n.mode == M_SIT) seats++;
       else if (n.mall == CLERK || n.mall == SERVER) workers++;
       else shoppers++;
@@ -55,8 +63,12 @@
     int room = NPC_N - 6 - tally();
     auto add = [&](vec3 pt, float yaw, int role, int mode, int act, int seat = -1) {
       if (room <= 0 || len(pt - me) < 1.25f || len(pt - me) > 44 || crowded(pt, .8f)) return false;
-      if ((role == CUSTOMER && p.privateArea(pt)) || (!now && seen(pt))) return false;
-      if (seat < 0 && (a->hops[a->cell(pt)] < 0 || blocked(pt, .27f))) return false;
+      if (role != GUARD && a->mall->seed == 15344) {
+        bool arcade = a->mall->gamesRoom(pt);
+        if (arcade ? !games : a->mall->cinemaRoom(pt) ? !cinema : !walking || (!open && role != CUSTOMER)) return false;
+      }
+      if ((role == CUSTOMER && a->mall->privateArea(pt)) || (!now && seen(pt))) return false;
+      if (seat == -1 && (a->hops[a->cell(pt)] < 0 || blocked(pt, .27f))) return false;
       int i = settle(pt, yaw, mode, act);
       if (i < 0) return false;
       room--;
@@ -68,13 +80,13 @@
       if (mode == M_ACT) n.fuss = r.r(5, 15);
       n.look.hold = 0;
       if (role == CUSTOMER) {
-        if (open && r.chance(.55f)) {
+        if (open && !p.gamesRoom(pt) && !p.cinemaRoom(pt) && r.chance(.55f)) {
           n.look.bag = 2;
           n.look.bagC = rgb(r.chance(.5f) ? 0xc6643f : 0x2c738d);
         } else if (r.chance(.3f)) n.look.hold = 2;
       } else if (role == DINER) {
         n.look.bag = 0;
-        n.b = -2;
+        n.b = seat == -2 ? 0 : -2;
         n.fuss = r.r(38, 130);
       } else {
         Look &l = n.look;
@@ -99,9 +111,9 @@
         if (add(spot, toYaw(me - spot), GUARD, M_WALK, AC_NONE)) break;
       }
     }
-    if (!walking || quietUntil > gTime || room <= 0) return;
+    if ((!walking && !late) || quietUntil > gTime || room <= 0) return;
     bool lunch = (gEnv.hour > 11.3f && gEnv.hour < 14.4f) || (gEnv.hour > 16 && gEnv.hour < 19);
-    if (open) {
+    if (open || late) {
       if (seats < (lunch ? 33 : 18)) {
         W.near(me.x, me.z, 36, [&](int, const Solid &s) {
           if (s.prop < 0 || W.props[s.prop].kind != PR_DINING) return false;
@@ -118,6 +130,12 @@
       }
       vec3 desk = p.world(p.desk);
       if (add(desk, p.yaw + PI * .75f, CLERK, M_STAND, AC_CHAT)) workers++;
+      for (auto &t : p.counters) {
+        if (!t.registerLane) continue;
+        if (add(t.p - t.out * (t.dish ? 1.46f : .91f), toYaw(t.out), t.dish ? SERVER : CLERK, M_STAND, AC_VEND)) workers++;
+      }
+    }
+    if (open) {
       // Staff nearby counters first, before using up the last few places.
       std::vector<std::pair<float, int>> shops;
       for (int i = 0; i < (int)p.bays.size(); i++) {
@@ -144,17 +162,61 @@
         }
       }
     }
-    int want = open ? (seats > 15 ? 16 : 27) : 7;
+    if (atCinema) {
+      // Keep the visible audience in its seats until the alarm or the last show.
+      for (auto &screen : p.screens) {
+        mat4 f = screen.frame(p.cinemaFrame());
+        vec3 d = me - xform(f, {});
+        float z = dot(d, xdir(f, {0, 0, 1}));
+        if (z > 1 || z < -20 || fabsf(dot(d, xdir(f, {1, 0, 0}))) > (screen.right - screen.left) / 2) continue;
+        float yaw = p.yaw + PI / 4 + (screen.south ? PI / 2 : -PI / 2);
+        for (int j = screen.rows() - 2; j < screen.rows(); j++)
+          for (int i = 0; i < screen.seats(); i++) {
+            if (!r.chance(.64f)) continue;
+            vec3 q = xform(f, screen.chair(i, j) + vec3{0, p.base + .475f, 0});
+            if (add(q, yaw, DINER, M_SIT, AC_NONE, -2)) seats++;
+          }
+        break;
+      }
+    }
+    if (atGames && p.rise) {
+      mat4 f = p.gamesFrame();
+      for (int i = 0; i < 20 && shoppers < 10; i++) {
+        int side = r.chance(.5f) ? 1 : -1;
+        vec3 pt = xform(f, {10 + 2.31f * side, p.base, 14 + 7.f * r.i(4) + 1.31f * (r.i(3) - 1)});
+        if (add(pt, p.yaw + PI / 4 + (side < 0 ? PI : 0), CUSTOMER, M_ACT, AC_SHOP)) shoppers++;
+      }
+    }
+    int want = (open || late) ? (seats > 15 ? 16 : 27) : 7;
     for (int j = 0; room > 0 && shoppers < want && j < (now ? 260 : 34); j++) {
       vec3 pt = vec3{me.x, a->o.y, me.z} + yawDir(r.r(0, TAU)) * r.r(3, 43);
       vec3 along = yawDir(r.r(0, TAU));
-      if (j % 3 && !p.halls.empty()) {
+      if (!late && j % 3 && !p.halls.empty()) {
         auto &line = p.halls[r.i((int)p.halls.size())];
         vec3 start = p.world(line.a), ab = p.world(line.b) - start;
         along = norm(ab) * (r.chance(.5f) ? 1.f : -1.f);
         pt = start + ab * sat(dot(pt - start, ab) / dot(ab, ab)) + side(along) * r.r(-2, 2);
-      } else if (!open) continue;
+      } else if (!open && !late) continue;
       if (add(pt, toYaw(along), CUSTOMER, M_WALK, AC_NONE)) shoppers++;
+    }
+    if (!open || other >= 10) return;
+    // People on the other level are visible through the wells before we arrive.
+    for (auto floor : W.arcades) {
+      if (floor == a || floor->house != a->house) continue;
+      a = floor;
+      for (auto &g : p.galleries) {
+        if (other >= 10) break;
+        if (g.kind == Mall::Gallery::VOID_ROOM) continue;
+        vec3 start = a->mall->world(g.a), d = a->mall->world(g.b) - start;
+        if (len(start + d * .5f - me) > 36) continue;
+        for (int j = 0; j < 12 && other < 10; j++) {
+          vec3 dir = norm(d) * (r.chance(.5f) ? 1.f : -1.f);
+          float offset = a->mall->rise || g.kind != Mall::Gallery::WELL ? g.half + r.r(.8f, 3.3f) : r.r(-4, 4);
+          vec3 pt = start + d * r.f() + side(dir) * offset;
+          if (add(pt, toYaw(dir), CUSTOMER, M_WALK, AC_NONE)) other++;
+        }
+      }
+      break;
     }
   }
 

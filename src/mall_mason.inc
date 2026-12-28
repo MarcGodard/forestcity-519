@@ -1,6 +1,25 @@
 // From pictures: CF plans (Retail Insider 2020, accessibility plan 2025,
 // Maplevia 2026), 2016 renovation gallery, London 2026 aerial. Bay depths
 // estimated. Survey coordinates are pixels on the rotated city aerial.
+// Both the games floor and the street lobby stay public after mall hours.
+bool Mall::gamesRoom(vec3 pt) const {
+  if (seed != 15344) return false;
+  mat4 f = gamesFrame();
+  vec3 d = pt - world({411, 776});
+  float x = dot(d, xdir(f, {1, 0, 0})), z = dot(d, xdir(f, {0, 0, 1}));
+  if (x > 40 && x < 52 && z > 47 && z < 67.5f) return true;
+  if (!rise && d.y < roof - .25f) return false;
+  return (x > -19.5f && x < 51.3f && z > 8 && z < 66.8f) || (x > 1 && x < 18 && z > -1.2f && z <= 8);
+}
+
+bool Mall::cinemaRoom(vec3 pt) const {
+  if (seed != 15344 || rise) return false;
+  vec3 d = pt - world({995, 549});
+  mat4 f = cinemaFrame();
+  float x = dot(d, xdir(f, {1, 0, 0})), z = dot(d, xdir(f, {0, 0, 1}));
+  return z > -69.4f && z < .22f && (z < -30.5f ? x > -49.3f && x < 16.3f : x > -12.7f && x < 11.3f);
+}
+
 const Mall &Mall::masonUpper() {
   static const Mall plan = [] {
     Mall m(15344, "MASONVILLE PLACE", {-2368, -4695}, {625, 470}, .309375f, -66.7f, 9.7f, 6.7f);
@@ -22,36 +41,71 @@ const Mall &Mall::masonUpper() {
     m.gallery({204, 384}, {168, 384}, 1.85f, Gallery::PAIR);
     m.gallery({736, 462}, {762, 436}, 1.85f, Gallery::PAIR);
     m.gallery({587, 692}, {551, 692}, 1.85f, Gallery::PAIR);
+    m.gamesStair = {{384, 1023}, {409, 998}};
+    m.gallery(m.gamesStair.a, m.gamesStair.b, 1.74f, Gallery::STEPS);
     m.gallery({544, 501}, {544, 536}, 2.65f, Gallery::STEPS);
     for (int x : {337, 401, 467, 590, 655}) m.gallery({float(x), 488}, {float(x + 41), 488}, 3.15f);
     m.gallery({538, 557}, {538, 621}, 2.85f);
     m.gallery({625, 703}, {687, 703}, 3.1f);
     m.gallery({753, 532}, {753, 632}, 2.8f);
+    // Keep the auditorium block clear up to the roof.
+    m.gallery({996.71f, 323.28f}, {1145.28f, 471.85f}, 19.25f, Gallery::VOID_ROOM);
 
     // The former Sears wing. The high entrance runs behind the fashion anchor.
-    m.row({204, 360}, {255, 309}, 22, {{'R', "SPRINGBANK GRILL HOUSE"}});
-    m.row({255, 309}, {337, 391}, 39, {{'C', "RICHMOND WOMAN"}});
-    m.row({270, 458}, {337, 391}, 55, {{'C', "RICHMOND WOMAN"}});
-    m.row({263, 463}, {208, 408}, {230, 496}, {208, 452}, {{'C', "CARLING OUTFITTERS"}});
-    m.row({208, 408}, {131, 408}, 44, {{'C', "CARLING OUTFITTERS"}});
+    m.row({148, 348}, {192, 348}, 43, {{'B', "SPRINGBANK GRILL HOUSE"}});
+    m.wall({{131, 408}, {131, 365}, {148, 348}});
+    m.wall({{192, 348}, {204, 360}});
+    m.wall({{337, 391}, {374, 365}});
+    m.row({204, 360}, {286, 442}, {230, 334}, {286, 386}, {{'C', "RICHMOND WOMAN"}});
+    m.row({286, 442}, {337, 391}, {286, 386}, {311, 365}, {{'C', "RICHMOND WOMAN"}});
+    m.row({263, 463}, {208, 408}, {211, 515}, {177, 481}, {{'C', "CARLING OUTFITTERS"}});
+    m.row({208, 408}, {131, 408}, {177, 481}, {74, 445}, {{'C', "CARLING OUTFITTERS"}});
+    m.wall({{263, 463}, {318, 518}});
+    m.wall({{402, 377}, {428, 344}});
     m.row({320, 459}, {453, 459}, {402, 377}, {453, 377}, {{'C', "RICHMOND WOMAN"}});
     m.row({453, 459}, {693, 459}, 40,
           {{'C', "SOUTHWEST OUTFITTERS", 2}, {'C', "OLD NORTH APPAREL"}, {'Y', "RIVER TEA CO."}, {'N', "SPRINGBANK BEAUTY"},
            {'N', "OLD NORTH SKIN CARE"}, {'J', "THAMES TIME"}, {'J', "ARVA GOLD & SILVER"}, {'J', "FORKS JEWELLERS"}});
-    m.row({502, 518}, {285, 518}, 49,
+    m.row({502, 518}, {318, 518}, 49,
           {{'H', "KENSINGTON FOOTWEAR", 2}, {'N', "BLACK SQUIRREL BEAUTY"}, {'Y', "TALBOT SWEETS"},
            {'C', "RIVER DENIM"}, {'O', "WOODFIELD OPTICAL"}, {'C', "NORTH LONDON WOMAN", 2}});
     m.row({726, 518}, {575, 518}, 45,
           {{'C', "RED MAPLE APPAREL"}, {'C', "TALBOT OUTFITTERS"}, {'C', "NORTH BRANCH BOUTIQUE"}, {'H', "OLD COURTHOUSE FOOTWEAR"}});
+    // High side of the dining escalators, past the former Bay to entrance 2.
+    m.row({693, 459}, {814, 338}, {693, 419}, {789, 313},
+          {{'O', "KENSINGTON OPTICAL"}, {'O', "OLD COURTHOUSE OPTICAL"}, {'V', "MASONVILLE PLACE", 3},
+           {'O', "SOUTHWEST OPTICAL", 2}});
+    m.wall({{814, 338}, {796, 320}, {832, 258}});
+    m.row({873, 326}, {791, 408}, {901, 348}, {855, 408},
+          {{'B', "FOREST CITY GRILL HOUSE", 3}, {'C', "WHARNCLIFFE THREADS", 4}});
+    m.row({791, 408}, {791, 480}, {855, 408}, {855, 480}, {{'C', "TALBOT OUTFITTERS"}});
+    m.wall({{858, 284}, {839, 303}, {873, 326}});
     m.row({575, 563}, {575, 606}, 38, {{'C', "TALBOT COLLECTION"}});
     m.row({726, 675}, {726, 563}, 36,
           {{'C', "WHARNCLIFFE THREADS", 3}, {'C', "WOODFIELD CURVE", 2}, {'C', "TALBOT LEATHER", 2}});
-    m.row({575, 674}, {690, 674}, 68, {{'C', "RIVERSIDE WOMAN"}, {'N', "WOODFIELD BEAUTY", 2}});
+    m.row({575, 606}, {575, 674}, 38, {{'N', "RIVER COSMETICS"}});
+    m.row({613, 674}, {690, 674}, 68, {{'C', "RIVERSIDE WOMAN"}, {'N', "WOODFIELD BEAUTY", 2}});
     m.row({791, 480}, {791, 691}, 55,
           {{'C', "WHARNCLIFFE THREADS", 2}, {'C', "WESTERN LEATHER"}, {'O', "WORTLEY EYEWEAR"}, {'C', "RIVERSIDE BASICS"},
            {'N', "BLACK SQUIRREL HAIR CO."}, {'C', "MEDWAY CLOTHING CO.", 3}});
     m.row({794, 733}, {533, 733}, 86, {{'C', "BUFF BRICK THREADS", 3}, {'C', "NORTH BRANCH INTIMATES"}, {'E', "519 COMPUTERS", 2}, {'C', "MEDWAY THREADS", 3}});
+    // Tip Top and the run past the games shop to the former Target.
+    m.wall({{791, 691}, {794, 733}});
+    m.row({502, 685}, {502, 567}, 39,
+          {{'C', "TALBOT TAILORS", 2}, {'C', "WESTERN & GRACE"}, {'N', "WORTLEY SKIN CARE"}});
+    m.row({415, 780}, {502, 693}, {387, 752}, {463, 685},
+          {{'G', "FOREST CITY GIFTS"}, {'O', "RIVERSIDE TRAVEL"}, {'G', "BANDSHELL GAMES", 1.6f}});
+    m.wall({{502, 693}, {502, 685}});
+    m.row({533, 733}, {453, 813}, {533, 819}, {481, 841}, {{'C', "MEDWAY THREADS"}});
+    m.row({453, 813}, {418, 778}, 0, {{'G', "HIGH SCORE", 1, GAMES_LINK}});
+    m.wall({{418, 778}, {415, 780}, {370, 735}});
+    m.wall({{481, 841}, {517, 877}});
+    m.anchors = {{{434, 796}, 47, 72}};
+    m.machines = {{{374, 500}, PI, "RIDOUT STREET BANK"}};
     m.checkouts();
+    mat4 games = m.gamesFrame();
+    for (float x : {26.64f, 34.64f, 42.64f})
+      m.counters.push_back({xform(games, {x, m.base, 13.56f}), xdir(games, {0, 0, 1}), "THE PIN GRILL", 'f', GAMES, "steak and fries", true});
     return m;
   }();
   return plan;
@@ -61,30 +115,115 @@ const Mall &Mall::mason() {
   static const Mall plan = [] {
     Mall m(15344, "MASONVILLE PLACE", {-2368, -4695}, {625, 470}, .309375f, -66.7f, 9.7f, 5.9f);
     m.above = &masonUpper();
+    m.footprints = {{-2368, -4695, 268, 336}, {-2335, -4824, 84, 80}, {-2441, -4725, 72, 116},
+                    {-2460, -4710, 12, 17}, {-2461, -4709, 14, 20}, {-2300, -4836, 10, 23}, {-2289, -4797, 4, 4},
+                    {-2449, -4584, 107, 106}, {-2279, -4576, 90, 98}};
     m.doors = {{{1029, 610}, 8, "MASONVILLE PLACE  3"}, {{846, 803}, 9, "MASONVILLE PLACE  4"},
-               {{530, 864}, 9, "MASONVILLE PLACE  5"}, {{158, 262}, 7, "MASONVILLE PLACE  6"}};
-    m.court = {804, 393}, m.desk = {706, 484}, m.square = {538, 493};
-    m.hall({{158, 262}, {196, 383}, {301, 488}, {708, 488}, {813, 383}});
+               {{530, 864}, 9, "MASONVILLE PLACE  5"}, {{158, 262}, 7, "MASONVILLE PLACE  6"},
+               {{247, 917}, 7.6f, "TALBOT MERCANTILE", false, SHOP}, {{368, 1039}, 8, "HIGH SCORE", false, GAMES_DOOR},
+               {{1064, 529}, 9.1f, "SILVER MAPLE CINEMAS", false, CINEMA_DOOR}};
+    m.court = {788, 407}, m.desk = {706, 484}, m.square = {538, 493};
+    m.hall({{158, 262}, {158, 338}, {196, 383}, {301, 488}, {708, 488}, {813, 383}});
     m.hall({{538, 488}, {538, 703}, {732, 703}, {843, 592}, {742, 491}});
-    m.hall({{540, 703}, {453, 790}});
+    m.hall({{540, 703}, {437, 802}, {293, 946}, {247, 917}});
+    m.hall({{465, 799}, {530, 864}});
     m.hall({{732, 703}, {840, 811}});
     m.hall({{845, 592}, {1029, 610}});
     m.galleries = m.above->galleries;
+    m.gamesStair = m.above->gamesStair;
 
-    m.row({191, 347}, {308, 464}, {217, 321}, {308, 412}, {{'E', "519 AUTO SALES", 2}, {'C', "DORCHESTER CLOTHING CO."},
+    // Entrance 6 beside the former Sears. Clinics between Thaifoon and the showroom.
+    m.row({175, 255}, {175, 291}, {218, 238}, {205, 291}, {{'b', "Thaifoon"}});
+    m.row({175, 291}, {175, 331}, {205, 291}, {205, 317}, {{'O', "NORTH BRANCH HEARING"}, {'O', "MEDWAY DENTAL"}});
+    m.row({138, 338}, {138, 302}, {106, 338}, {109, 316}, {{'B', "RIVER PASTRY HOUSE"}});
+    m.wall({{138, 302}, {142, 274}});
+    m.wall({{175, 255}, {172, 248}});
+    m.wall({{175, 331}, {191, 347}});
+    m.row({191, 347}, {230, 386}, 44, {{'A', "519 AUTO SALES"}});
+    m.row({230, 386}, {308, 464}, {261, 355}, {308, 412}, {{'C', "DORCHESTER CLOTHING CO."},
           {'C', "TALBOT UNDERGROUND"}, {'H', "BLACK SQUIRREL SHOES"}, {'H', "RED MAPLE FOOTWEAR"}});
     m.row({308, 464}, {690, 464}, 47, {{'C', "THAMES SPORT", 2.6f}, {'C', "BYRON CLOTHING CO.", 2},
           {'E', "TALBOT MOBILE"}, {'N', "TWO RIVERS SKIN & NAILS", 1.8f}, {'C', "BYRON THREADS", 1.4f},
           {'H', "GIBBONS FOOTWEAR"}, {'C', "OLD COURTHOUSE APPAREL", 2}, {'C', "GREENWAY ATHLETICS", 2}});
     m.row({512, 511}, {280, 511}, 50, {{'C', "FANSHAWE BASICS", 3}, {'N', "BUFF BRICK HAIR CO."},
           {'G', "NORTH ARCADE"}, {'C', "ARVA OUTFITTERS", 2}, {'E', "519 PHONE CO."}});
-    m.row({274, 500}, {204, 430}, 57, {{'N', "BUFF BRICK TATTOO"}, {'C', "THE FORKS OUTDOORS", 3}});
+    m.wall({{280, 511}, {274, 500}});
+    m.row({274, 500}, {244, 470}, 48, {{'N', "BUFF BRICK TATTOO"}});
+    m.row({244, 470}, {180, 406}, 110, {{'S', "THE FORKS OUTDOORS"}});
+    m.wall({{138, 338}, {124, 352}, {124, 391}, {139, 406}, {180, 406}});
     m.row({512, 677}, {512, 561}, 45, {{'C', "THAMES CLASSICS"}, {'C', "KENSINGTON APPAREL"}, {'N', "SPRINGBANK SKIN & NAILS"}});
     m.row({735, 511}, {565, 511}, 46, {{'C', "MAITLAND INTIMATES"}, {'Y', "ARVA BEAN CO."}, {'G', "FORKS FINDS"}, {'C', "KILWORTH APPAREL", 2}, {'J', "BYRON JEWELLERS"}});
-    m.row({565, 557}, {565, 675}, 43, {{'n', "Hair Effects"}, {'C', "DORCHESTER THREADS", 2}, {'J', "SPRINGBANK GOLD & SILVER"}});
+    m.row({565, 557}, {565, 632}, 43, {{'n', "Hair Effects"}, {'C', "DORCHESTER THREADS", 2}, {'J', "SPRINGBANK GOLD & SILVER"}});
+    m.row({565, 632}, {608, 675}, {608, 632}, {608, 653}, {{'N', "MAITLAND BEAUTY"}});
+    m.wall({{608, 675}, {608, 677}});
     m.row({608, 677}, {726, 677}, 61, {{'H', "BANDSHELL SHOES"}, {'C', "HURON SPORTING GOODS", 2}, {'G', "OLD COURTHOUSE HOBBIES"}});
     m.row({734, 729}, {535, 729}, 85, {{'X', "COVENT PHARMACY", 3}, {'U', "MEDWAY LINEN"}, {'H', "CARLING FOOTWEAR"}, {'C', "MEDWAY THREADS", 2}});
+    // The opposite bank of counters backs onto the cinema wing.
+    m.row({690, 464}, {745, 409}, {690, 417}, {724, 388},
+          {{'J', "THAMES JEWELLERS"}, {'N', "FOREST CITY BOTANICALS"}, {'C', "TWO RIVERS APPAREL"}, {'R', "RICHMOND SUSHI"}, {'E', "SOUTHWEST PHONE CO."}});
+    m.wall({{745, 409}, {740, 404}});
+    m.row({740, 404}, {819, 325}, 21,
+          {{'Y', "FOREST CITY COFFEE", 1.2f}, {'R', "KENSINGTON SANDWICH CO."}, {'R', "BLACKFRIARS WOK"},
+           {'R', "NORTH BRANCH GRILL HOUSE"}, {'R', "THAMES BURGER BAR"}, {'R', "TALBOT WOK"}, {'R', "RIVERSIDE RICE"}});
+    m.wall({{819, 325}, {844, 350}});
+    m.row({844, 350}, {844, 401}, 20,
+          {{'r', "Caribe Poke"}, {'R', "FORKS GYRO"}, {'G', "MASONVILLE VARIETY"}, {'R', "BUFF BRICK KITCHEN"}});
+    m.row({844, 401}, {790, 455}, {858, 415}, {804, 469},
+          {{'R', "BANDSHELL EATERY"}, {'R', "SPRINGBANK CHICKEN"}, {'R', "RIO TALBOT"}, {'R', "BUFF BRICK BURGERS"}, {'Y', "SUNRISE JUICE"}});
+
+    // From the lower escalator down to SilverCity and the bus entrance.
+    m.row({804, 469}, {908, 573}, {829, 444}, {933, 548},
+          {{'G', "WORTLEY BOOKS", 2}, {'G', "KILWORTH MUSIC", 2}, {'H', "TALBOT STREET SHOES", 2},
+           {'E', "WORTLEY PHONE CO."}, {'C', "FOREST CITY CAPS"}, {'N', "RIVERSIDE BATH"}, {'Y', "THAMES SWEETS"},
+           {'Y', "HURON DINER"}, {'G', "TALBOT NUTRITION"}});
+    m.row({908, 573}, {966, 573}, {933, 548}, {966, 548},
+          {{'Y', "RICHMOND BUBBLE TEA"}, {'Y', "BLACK SQUIRREL COFFEE"}});
+    m.row({840, 575}, {745, 480}, {808, 575}, {737, 504},
+          {{'O', "SOUTHWEST LOANS"}, {'E', "WOODFIELD PHONE CO."}, {'E', "RIVERSIDE WIRELESS"}, {'E', "HURON ELECTRONICS"},
+           {'E', "OLD COURTHOUSE MOBILE"}, {'J', "FORKS TIMEPIECES"}});
+    m.wall({{745, 480}, {735, 511}});
+    m.row({744, 676}, {840, 580}, {737, 632}, {808, 575},
+          {{'N', "THAMES SKIN & NAILS"}, {'G', "SOHO GIFTS"}, {'C', "THAMES APPAREL", 2}, {'G', "RIDOUT GIFTS"}, {'N', "BLACKFRIARS SKIN & NAILS"}});
+    m.wall({{840, 580}, {840, 575}});
+    m.wall({{735, 511}, {737, 632}, {744, 676}, {726, 677}});
+    m.row({960, 616}, {860, 616}, {960, 646}, {876, 652},
+          {{'h', "London Shoe Renew"}, {'r', "The Green Window"}, {'C', "GIBBONS OUTFITTERS"},
+           {'Y', "RICHMOND POPCORN"}, {'n', "The Gentleman's Barber"}, {'Y', "OLD COURTHOUSE SWEETS"}});
+    m.wall({{980, 614}, {960, 616}});
+    m.wall({{966, 573}, {966, 520}});
+    m.row({966, 520}, {1024, 578}, 0, {{'G', "SILVER MAPLE CINEMAS", 1, CINEMA_LINK}});
+    m.wall({{1024, 578}, {1040, 600}});
+    m.row({860, 616}, {768, 708}, {863, 664}, {810, 708},
+          {{'C', "SPRINGBANK APPAREL"}, {'Y', "WORTLEY PRETZELS"}, {'E', "NORTH BRANCH MOBILE"}, {'Y', "GIBBONS COFFEE"}});
+    m.row({768, 708}, {835, 775}, {810, 708}, {858, 752},
+          {{'C', "MEDWAY CLOTHING CO.", 2}, {'E', "ORCHARD PHONES"}, {'Y', "BLACK SQUIRREL COFFEE", 2}});
+    m.wall({{835, 775}, {855, 792}});
+    m.wall({{734, 729}, {820, 815}, {826, 819}});
+    // Entrance 5. The community office across from the shoe shop is being fitted out.
+    m.wall({{512, 677}, {511, 694}});
+    m.row({420, 785}, {511, 694}, {393, 758}, {473, 677},
+          {{'H', "RIVER FOOTWEAR", 2}, {'E', "COVENT ELECTRONICS", 1.6f}, {'Y', "WORTLEY ROLLS"}});
+    m.row({535, 729}, {498, 766}, {535, 814}, {522, 790}, {{'C', "MEDWAY THREADS"}});
+    m.wall({{535, 814}, {559, 835}});
+    m.row({462, 804}, {518, 860}, {450, 815}, {506, 872}, {{'V', "COMMUNITY OFFICE   /   COMING SOON"}});
+    m.wall({{518, 860}, {523, 870}});
+    m.row({450, 815}, {420, 785}, 0, {{'D', "TALBOT MERCANTILE   +   TALBOT HOME CO."}});
+    m.wall({{393, 758}, {367, 732}});
+    m.wall({{506, 872}, {506, 888}});
+    // The corner lobby belongs to the entertainment floor.
+    m.wall({{312, 983}, {356, 939}, {421, 1004}});
+    m.anchors = {{{435, 800}, 42, 68}, {{212, 438}, 22, 36}, {{995, 549}, 51, 92}};
+    m.machines = {{{499, 474}, 0, "RIDOUT STREET BANK"}};
     m.checkouts();
+    // Twelve screens including one large format. Aisles inside the wing are estimated.
+    m.screens = {{-49, -39, false}, {-39, -29, false}, {-29, -19, false}, {-19, -9, false}, {-9, 0, false}, {0, 16, false},
+                 {-49, -38, true}, {-38, -27, true}, {-27, -16, true}, {-16, -6, true}, {-1, 7.5f, true}, {7.5f, 16, true}};
+    mat4 movies = m.cinemaFrame();
+    for (float z : {-12.f, -16.f, -20.f, -24.f})
+      m.counters.push_back({xform(movies, {-8, m.base, z}), xdir(movies, {1, 0, 0}), "SILVER MAPLE CINEMAS", 'c', CINEMA, "popcorn and a pop", true});
+    mat4 store = m.along({411, 776}, {463, 828});
+    for (float x : {-13.f, -9.5f, -.5f, 3.f})
+      m.counters.push_back({xform(store, {x, m.base, 58}), xdir(store, {0, 0, -1}), "TALBOT MERCANTILE", 'w', SHOP, nullptr, true});
     return m;
   }();
   return plan;
@@ -103,11 +242,15 @@ void Mall::masonGrade(Town &t) {
                              std::max({205 - x, x - 880, 540 - z, z - 1048, x + z - 1715}),
                              std::max({880 - x, x - 1180, 273 - z, z - 660})});
       if (edge > 122) continue;
-      float high = x > 305 && x < 915 && z < 362 && q.x <= -2432 ? 1.f :
-                   x > 735 && x < 930 && q.x <= -2384 && q.z <= -4784 ? 1.f : 0.f;
+      float high = x > 305 && x < 915 && z < 362 && q.x <= -2432 ? 1.f : 0.f;
       int k = j * t.gx + i;
-      float change = (m.base + high * m.roof) * 100 - t.hill[k];
-      int amount = (int)roundf(change * sat((122 - edge) / 65));
+      float change = ((m.base + high * m.roof) * 100 - t.hill[k]) * sat((122 - edge) / 65);
+      // Ease the north lot down to Fanshawe, leaving the street at survey grade.
+      if ((q.z <= -4800 || (q.z == -4784 && q.x <= -2400)) && q.x >= -2432 && q.x < -2352) {
+        float height = m.base + m.roof * sat((-2352 - q.x) / 32) * sat((q.z + 4856) / 52);
+        change = (height * 100 - t.hill[k]) * sat((q.z + 4848) / 28);
+      }
+      int amount = (int)roundf(change);
       t.hill[k] += amount, t.deep[k] += amount;
     }
 }

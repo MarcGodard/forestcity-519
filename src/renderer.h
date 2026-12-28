@@ -312,11 +312,32 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
 
 // Shared by every stage that needs light, sky or weather. The Frame block is filled once per frame by Renderer::environment().
 static const char *GLSL_COMMON = R"GLSL(
-layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uEdge,uEdgeK,uHor[8],uIce,uYear,uDome,uOpenK,uOut,uArcade,uCourts,uConcourse; };
+layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uEdge,uEdgeK,uHor[8],uIce,uYear,uDome,uOpenK,uOut,uArcade,uCourts,uConcourse,uGames,uCinema; };
 #define PACK (uRainP.y>.5)      // a city pack: heights above the sea say nothing there
       // uYear.x: day of the year, for the trees of a city pack; y: which part of the pattern the clouds of that day are; z: how much more or less of them than usual. w: 1 when FS_SSR lays the sky and the banks on open water, which then must not have the sky already. uSeas: snow on the ground, then 1 in summer, in spring, in winter; nothing of these in autumn
       // uDome, at night: light over the city low in the sky, xz towards it, y all round, w towards it
 #define uSun uSunT.xyz
+// High Score and its stair have their own lights after the mall closes.
+bool gamesRoom(vec3 at, out vec2 p){
+  vec2 d=at.xz-uGames.xy;
+  vec2 u=.70710678*vec2(uConcourse.z-uConcourse.w,uConcourse.z+uConcourse.w);
+  p=vec2(dot(d,u),dot(d,vec2(-u.y,u.x)));
+  if(p.x>40.&&p.x<52.&&p.y>47.&&p.y<67.5) return true;
+  if(at.y<uArcade.z-uConcourse.y-.01) return false;
+  return (p.x> -19.5&&p.x<51.3&&p.y>8.&&p.y<66.8)||(p.x>1.&&p.x<18.&&p.y> -1.2&&p.y<=8.);
+}
+bool cinemaRoom(vec3 at, out vec2 p){
+  vec2 d=at.xz-uCinema.xy;
+  vec2 u=.70710678*vec2(uConcourse.z-uConcourse.w,uConcourse.z+uConcourse.w);
+  p=vec2(dot(d,u),dot(d,vec2(-u.y,u.x)));
+  return p.y> -69.4&&p.y<.22&&(p.y< -30.5?p.x> -49.3&&p.x<16.3:p.x> -12.7&&p.x<11.3&&at.y<uArcade.z+5.1);
+}
+float indoorLight(vec3 at){
+  vec2 p;
+  if(uGames.w>0.&&gamesRoom(at,p)) return uGames.z;
+  if(uCinema.w>0.&&cinemaRoom(at,p)) return uCinema.z*(p.y< -30.5&&(p.y< -50.||p.y> -45.)?.24:1.);
+  return uArcade.w;
+}
 #define uTime uSunT.w
 #define uSunCol uSunC.rgb
 #define uExp uSunC.a
@@ -1297,6 +1318,15 @@ void main(){
       alb*=1.-.33*seam+.055*(h21(floor(grid))-.5)*(1.-smoothstep(.1,.45,fw));
       vec2 g=fract(grid/7.)-.5;
       light*=par<.3 ? .74+.27*exp(-7.*dot(g,g)) : .62+.75*exp(-9.*dot(g,g));
+      if(uConcourse.y<0.&&((par>.205&&par<.215)||(par>.37&&par<.39))){
+        // Cool daylight below the lanterns, warm pools along the shops.
+        vec2 panel=abs(uv-vec2(-29.7,5.4));
+        float bay=fract((panel.x+5.)/20.)-.5;
+        float skylight=exp(-14.*bay*bay-.021*panel.y*panel.y)*(1.-smoothstep(42.,55.,panel.x));
+        float day=max(skylight*uPal[16].w,glow);
+        light*=mix(vec3(1.01,.87,.75),vec3(.84,.99,1.28),day);
+        light+=vec3(.09,.18,.34)*day*up;
+      }
       if(par<.3){
         if(par>.18&&par<.23&&up>.95){
           // The polished concourse picks up long streaks of light. Shops have matte tile or carpet.
@@ -1311,6 +1341,8 @@ void main(){
       } else {
         float d=length(g); light+=vec3(.25,.22,.19)*exp(-34.*d*d)+vec3(4.)*(1.-smoothstep(.024,.031+fw*.2,d));
       }
+    } else if(par>.86&&par<.88){
+      alb*=1.-.44*pline(uv.y*68.,.24,f2.y*68.);
     } else if(par>.9){
       if(par<.97){
         float row=floor(uv.y/.182);
@@ -1326,6 +1358,24 @@ void main(){
       float printed=step(.19,f.x)*step(f.x,.81)*step(.2,f.y)*step(f.y,.52);
       alb=mix(alb,vec3(.84,.82,.74),printed*.62*close);
     }
+    vec2 room;
+    if(uGames.w>0.&&gamesRoom(vP,room)){
+      lit=power(vP.xz)*uGames.z;
+      if(room.x<24.&&room.y<40.){
+        // The banks of cabinets throw alternating blue and violet onto the carpet.
+        float row=abs(fract((room.y-14.)/6.55+.5)-.5);
+        float pool=exp(-26.*(row-.18)*(row-.18));
+        light*=vec3(.32,.39,.68);
+        light+=mix(vec3(.12,.22,1.25),vec3(1.05,.06,.56),.5+.5*sin(room.x*1.13+room.y*.47))*pool*(.16+up*.55);
+      }
+    }
+    if(uCinema.w>0.&&cinemaRoom(vP,room)){
+      lit=power(vP.xz)*uCinema.z;
+      if(room.y< -50.||room.y> -45.&&room.y< -30.5){
+        light*=vec3(.23,.29,.49)*(.85+.15*sin(uTime*.53));
+        shine=0.;
+      }
+    }
     if(par>.61&&par<.65) lit=max(lit,.51*power(vP.xz));   // service lights
     vec3 c=alb*(light+em_*6.)+shine;
     c=c*(vec3(.005,.012,.028)+lit)+alb*vec3(.51,.62,.73)*glow*(.52+.74*up);
@@ -1333,7 +1383,38 @@ void main(){
       vec2 aisle=fract(vP.xz/14.)-.5;
       c+=vec3(.065,.079,.082)*alb*exp(-30.*dot(aisle,aisle))*(.32+up);
     }
-    if(par>.65&&par<.85){
+    if(par>.885&&par<.895){
+      // Original silent projection. Pan across a lake at sunset.
+      vec2 p=vec2(uv.x*1.95+.26*sin(uTime*.16),uv.y);
+      vec2 sun=p-vec2(1.36,.57);
+      vec3 sky=mix(vec3(2.,.61,.18),vec3(.023,.085,.31),smoothstep(.39,1.02,p.y));
+      sky+=vec3(4.,2.4,1.3)*exp(-340.*dot(sun,sun));
+      float clouds=ns(p*vec2(3.,18.)+uTime*.045);
+      sky*=.65+.59*clouds;
+      for(int i=0;i<3;i++){
+        float k=float(i),x=p.x*(3.+k)+k*12.+uTime*(.023+.01*k);
+        float ridge=.39-k*.078+.22*ns(vec2(x,k))+.064*ns(vec2(7.*x,k));
+        if(p.y<ridge) sky=vec3(.14,.105,.18)*(1.55-k*.69);
+      }
+      if(p.y<.29){
+        float wake=ns(p*vec2(13.,210.)+uTime*.44);
+        float stripe=sun.x+.36*(wake-.5);
+        sky=(vec3(.076,.15,.29)+vec3(2.4,1.06,.22)*exp(-58.*stripe*stripe))*wake;
+      }
+      c=uCinema.z>.5?sky*lit:vec3(.004);
+    } else if(par>.845&&par<.865){   // Moving lane markings, distant lamps and the tail lights ahead
+      float h=max(.01,.58-uv.y), s=(uv.x-.5)/h+.2*sin(uTime*.8+h*4.);
+      float run=.95/h+uTime*4.;
+      vec3 picture=uv.y>.58?vec3(.055,.18,.53):vec3(.021,.012,.079);
+      if(h>.01&&abs(s)<.96){
+        picture=vec3(.046,.056,.089);
+        if(abs(s)>.85) picture=mix(vec3(.1,.8,.95),vec3(.93,.09,.21),step(.5,fract(run)));
+        if(abs(abs(s)-.31)<.027&&fract(run*1.4)<.54) picture=vec3(.99,.79,.31);
+      }
+      vec2 car=abs(vec2(s-.34*sin(uTime*.91),h-.24));
+      if(car.x<.29&&car.y<.046) picture=car.y<.013&&car.x>.115?vec3(2.,.03,.01):vec3(.028,.008,.045);
+      c=lit*picture;
+    } else if(par>.65&&par<.845){
       float sky=.82+.26*ns(vP.xz*.056+uTime*.002);
       c=alb*(.017+2.8*uPal[16].w*sky);
     }
@@ -1394,7 +1475,16 @@ void main(){
   }
   if(lid){ float g=texture(uNoise,vP.xz*.9).b,l=ns(vP.xz*.031); alb=mix(vec3(.17,.155,.14),vec3(.26,.245,.22),h21(floor(vP.xz/30.)))*(.6+.5*l)*(.8+.4*g); rough=.95; }      // the flat top of a box whose walls are one of these
   float drip=id==1||id==14?1.-vC.a:0.;      // water stains, see Kit::stained()
-  if(pane<.996&&brick){                            // running bond, each brick with a fire and an age of its own. par over .9: split stone; .7 to .8: painted over
+  if(id==1&&abs(par-.86)<.003){      // clean commercial brick, larger face and flush joints
+    vec2 sz=vec2(.30,.10), b=uv/sz, f=f2/sz;
+    b.x+=.5*mod(floor(b.y),2.);
+    float mortar=max(pline(b.y,.059,f.y),pline(b.x,.019,f.x));
+    float v=(h21(floor(b))-.5)*(1.-smoothstep(.32,1.,f.y));
+    float grit=texture(uNoise,uv*2.2).b-.5;
+    alb=mix(alb*(1.+.23*v+.14*grit*close),mix(alb,vec3(.40,.37,.34),.62),mortar);
+    if(hi) N=bump(N,(.14*grit-mortar)*.003*(1.-smoothstep(.12,.5,f.y)),1.);
+    rough=.88;
+  } else if(pane<.996&&brick){                            // running bond, each brick with a fire and an age of its own. par over .9: split stone; .7 to .8: painted over
     vec2 sz=par>.9?vec2(.47,.15):vec2(.215,.075), b=uv/sz, fb=f2/sz; float rowf=floor(b.y); b.x+=.5*mod(rowf,2.); vec2 c=vec2(floor(b.x),rowf); float far=smoothstep(.30,.85,fb.y);
     float m=max(pline(b.y,.075,fb.y),pline(b.x,.028,fb.x))*(1.-.6*far); float v=mix(h21(c),.5,far),v2=mix(h21(c+9.),.5,far),v3=mix(h21(c+23.),.5,far),grit=texture(uNoise,uv*2.3).b;
     float buff=smoothstep(.20,.34,(alb.g-alb.b)/max(alb.r,.01))*(fac||par<.65?1.:0.),paint=!fac&&par>.69&&par<.81||par<.9&&(alb.r-alb.b)/max(alb.r,.01)<.30?1.:0.; vec2 pq=uv+vec2(ns(uv*.11),ns(uv*.13+.4))*.9; float fix_=smoothstep(.70,.715,h21(floor(pq/vec2(2.7,1.9))+3.))*smoothstep(.52,.56,ns(pq*.043+.17))*(1.-paint);      // fix_: pointed again
@@ -1600,7 +1690,7 @@ void main(){
       emi=.23*(textureLod(uRear,uv+x*.12+y*.38,0.).rgb+textureLod(uRear,uv-x*.38+y*.12,0.).rgb+textureLod(uRear,uv-x*.12-y*.38,0.).rgb+textureLod(uRear,uv+x*.38-y*.12,0.).rgb); }
     else { alb=vec3(.02); emi=ENV(reflect(-V,N),.05)*.8; rough=.5; }
   } else if(id==6){                                // printed signage
-    vec4 t=texture(uAtlas,vec3(fract(uv.x),uv.y,floor(uv.x))); alpha=t.a; if(alpha<.35) GONE; alb=desat(t.rgb,.90)*vC.rgb*.90; emi=alb*em; if(abs(par-.239)<.002) emi*=uArcade.w; alb*=.80+.3*ns(vP.xz*.4+vP.y*.3); if(par>.5) alpha=1.; if(rough<.68&&dot(vN.xyz,V)<0.){ alb=vec3(.115,.118,.122)*(.7+.6*ns(vP.xz*.9+vP.y*1.7)); emi=vec3(0.); } rough=.55;      // from behind: plain sheet metal; cloth (rough) shows through
+    vec4 t=texture(uAtlas,vec3(fract(uv.x),uv.y,floor(uv.x))); alpha=t.a; if(alpha<.35) GONE; alb=desat(t.rgb,.90)*vC.rgb*.90; emi=alb*em; if(abs(par-.239)<.002) emi*=indoorLight(vP); alb*=.80+.3*ns(vP.xz*.4+vP.y*.3); if(par>.5) alpha=1.; if(rough<.68&&dot(vN.xyz,V)<0.){ alb=vec3(.115,.118,.122)*(.7+.6*ns(vP.xz*.9+vP.y*1.7)); emi=vec3(0.); } rough=.55;      // from behind: plain sheet metal; cloth (rough) shows through
   } else if(id==12){                               // foliage: cards cut out by a picture of twigs, lit as one soft crown
     vec2 dx=dFdx(uv),dy=dFdy(uv); bool leafy=par<.75&&alb.b<alb.g*.95;
 #ifdef TOWN
@@ -1822,7 +1912,7 @@ void main(){
 #if defined(P_BODY)&&defined(TOWN)
   if(uConcourse.x>0.&&vP.y>uArcade.z-.4&&vP.y<uArcade.z+5.-min(0.,uConcourse.y)){
     vec3 lamps_=vec3(1.,.94,.87)*max(.10,.36+.29*N.y-.11*N.x+.075*N.z);
-    c+=dcol*lamps_*power(vP.xz)*uGain*uArcade.w*smoothstep(0.,.44,vP.y-uArcade.z)*smoothstep(55.,24.,dist);
+    c+=dcol*lamps_*power(vP.xz)*uGain*indoorLight(vP)*smoothstep(0.,.44,vP.y-uArcade.z)*smoothstep(55.,24.,dist);
   }
 #endif
   if(uRainP.x>0.){ float L=distance(vP,uCam); c+=dcol*vec3(1.,.93,.82)*uRainP.x*max(dot(N,V),0.)/(1.+.07*L*L); }      // the lamp on the video camera, in replays of tricks after dark
@@ -2510,7 +2600,10 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true, const std::vecto
       const vec3 b = m.v[m.i[t * 3 + 1]].p - a.p, c = m.v[m.i[t * 3 + 2]].p - a.p;
       if (dot(b, b) < 16 && dot(c, c) < 16) {
         auto small = [](float v) { return (uint32_t)(int)floorf(v / 5) & 1023; };
-        area = (1u << 24) | (small(a.p.x) << 10) | small(a.p.z);
+        // Separate the stock downstairs, the signs above it and the next floor.
+        vec3 centre = a.p + (b + c) / 3;
+        uint32_t band = (uint32_t)(int)floorf(centre.y / 3) & 127;
+        area = (band << 25) | (1u << 24) | (small(centre.x) << 10) | small(centre.z);
       }
     }
     key.push_back((uint64_t)((uint32_t)famOf(a.m[0]) << 20 | area) << 32 | (a.lod == 2 ? COARSE : 0) | (uint32_t)t);
@@ -3172,7 +3265,7 @@ struct FrameU {
   vec4 pal[18], pud[16], rip[8];
   vec4 sunT, sunC, sky, moon, envA, envB, grid, fog, rainP;
   mat4 rainM;
-  vec4 seas, edge, edgeK, hor[8], ice, year, dome, openK, out, arcade, courts, concourse;
+  vec4 seas, edge, edgeK, hor[8], ice, year, dome, openK, out, arcade, courts, concourse, games, cinema;
 };  // the shaders' Frame block, std140
 
 // Everything as large as the picture but the samples, which are two thirds of it, see Renderer::samples. One set for each step of the sharpness; what has been made is kept.
@@ -3374,7 +3467,7 @@ struct Renderer : Targets {
   // quarter of the way out). r: reach in metres. d, cone: spot direction and cosine of its half angle; leave out for a point light.
   void light(vec3 p, vec3 col, float r, vec3 d = {0, 0, 0}, float cone = 0) { lights.push_back({p, col, r, d, cone}); }
 
-  vec4 courts{}, concourse{};
+  vec4 courts{}, concourse{}, games{}, cinema{};
   std::function<float(vec3, float, vec3)> roofShade;
   vec4 arcade{0, 0, 0, 1};
   vec4 outage;  // x, z, radius: no lamp and no window burns there; w: 1, or how far it has gone out
@@ -4195,7 +4288,7 @@ struct Renderer : Targets {
     const float w = gEnv.day * 24.f + gEnv.hour;
     fr.year = {gEnv.leafDay(), (float)((gEnv.day * 7919) % 512) / 512, .022f * sinf(w * .37f) + .018f * sinf(w * .11f + 1) - .014f - .12f * smooth(0, -12, e) * (1 - smooth(.10f, .55f, std::max(gEnv.cloud, rain))), 0};  // the heaps of a fair day sink away after sunset, and a clear night is clear
     fr.edge = edge.box;
-    fr.arcade = arcade, fr.courts = courts, fr.concourse = concourse;
+    fr.arcade = arcade, fr.courts = courts, fr.concourse = concourse, fr.games = games, fr.cinema = cinema;
     fr.out = outage;
     fr.edgeK = {edge.k.x, edge.k.y, .34f / ex, edge.k.w};
     if (edge.k.x <= 0) fr.edgeK.z = 0;
@@ -4338,6 +4431,7 @@ struct Renderer : Targets {
     GLuint vao;
     uint32_t first, n;
     float d;  // metres from the eye
+    bool fitting = false;
   };
   std::vector<Run> runs[FM_N];
   // Collects the index ranges of whatever a view can see, one list per family, neighbours joined. Detail finer than fine metres, or than small times its
@@ -4359,10 +4453,11 @@ struct Renderer : Targets {
         auto &r = runs[q.fam];
         if (sun && q.fam == FM_CUT)
           r.push_back({m->vao, at, n, -dot(q.c, *sun)});
-        else if (!r.empty() && r.back().vao == m->vao && r.back().first + r.back().n == at)
+        else if (!r.empty() && r.back().vao == m->vao && r.back().first + r.back().n == at) {
           r.back().n += n;
-        else
-          r.push_back({m->vao, at, n, gap(q.c, q.h)});
+          r.back().fitting &= q.fitting;
+        } else
+          r.push_back({m->vao, at, n, gap(q.c, q.h), q.fitting});
       }
     }
     if (veil || sun) std::stable_sort(runs[FM_CUT].begin(), runs[FM_CUT].end(), [](const Run &a, const Run &b) { return a.d < b.d; });  // near trees first: they hide much of the others
@@ -4386,10 +4481,12 @@ struct Renderer : Targets {
     glVertexAttrib4f(8, 1, 1, 1, 0);
     glVertexAttrib1f(9, 0);
   }  // identity placement for meshes that are not instances
-  void play(int f) const {
+  void play(int f, bool depthOnly = false) const {
     GLuint v = 0;
     still();
     for (auto &r : runs[f]) {
+      // Stock behind the glass covers too little of a hall view to draw it twice.
+      if (depthOnly && r.fitting && r.d > 8) continue;
       if (r.vao != v) {
         glBindVertexArray(v = r.vao);
         glVertexAttrib4f(8, 1, 1, 1, v == dyn.vao ? 0.f : -1.f);  // people are not snowed on
@@ -4439,9 +4536,11 @@ struct Renderer : Targets {
         if (k > .003f) w.push_back({k, p});
       }
     }
-    if (w.size() > 400) {
-      std::nth_element(w.begin(), w.begin() + 400, w.end(), [](const Q &a, const Q &b) { return a.k > b.k; });
-      w.resize(400);
+    // The openings along a gallery cut the ceiling into many little triangles.
+    const size_t limit = concourse.x > 0 ? 1200 : 400;
+    if (w.size() > limit) {
+      std::nth_element(w.begin(), w.begin() + limit, w.end(), [](const Q &a, const Q &b) { return a.k > b.k; });
+      w.resize(limit);
     }
     for (auto &q : w) veil.wall(q.p);
     veil.finish();
@@ -4458,7 +4557,17 @@ struct Renderer : Targets {
         const vec4 &s = sph[i];
         vec3 c{s.x, s.y, s.z};
         float d = std::max(0.f, len(c - eye) - s.w), sz = std::max(fine, small * d);
-        if (s.w * 2 < sz || d > maxD || cu.out(c, s.w) || (veil && veil->hides(c, {s.w, s.w, s.w}))) continue;
+        if (s.w * 2 < sz || d > maxD || cu.out(c, s.w)) continue;
+        if (veil) {
+          vec3 h{s.w, s.w, s.w};
+          if (concourse.x > 0 && insts[i].def < 0 && m->posed < 0) {
+            // The sphere around a rack can reach past a doorway or through the floor.
+            const float *a = insts[i].x.m;
+            auto extent = [&](int k) { return fabsf(a[k]) * m->h.x + fabsf(a[k+4]) * m->h.y + fabsf(a[k+8]) * m->h.z + .04f; };
+            h = {extent(0), extent(1), extent(2)};
+          }
+          if (veil->hides(c, h)) continue;
+        }
         if (fine > 0 && roofShade && roofShade(c, s.w, shSun)) continue;
         if (m->posed >= 0) {
           o.push_back({m, 0, 1, 0});
@@ -4663,15 +4772,6 @@ struct Renderer : Targets {
     clockStart();
     stamp("start");
     const bool packed = concourse.x > 0 && skin.used >= 10;
-    if (skin.used) {
-      laps.to("render: pose people");
-      skin.run();
-      for (size_t i = 0; i < skin.used; i++)
-        insts.push_back({&skin.job[i].mesh, mat4(), {1, 1, 1, 0}, -1, skin.job[i].thin});
-      skin.used = 0;
-      stamp("pose people");
-      laps.to("render: lights and setup");
-    }
     mat4 P = mPersp(v.fov, (float)W / H, nearZ, farZ);
     vec3 fwd = norm(v.at - v.eye), upv = v.up;
     if (v.roll != 0) upv = qrot(qaxis(fwd, v.roll), upv);
@@ -4683,7 +4783,6 @@ struct Renderer : Targets {
     airLights(v.eye, fwd);
     gridLights(v.eye);
     lights.clear();
-    sortInsts();
     // which shadow maps need work: the sun moves in steps of a thirtieth of a degree, the big maps take turns
     static const float R[CASC] = {12, 48, 175, 760}, SNAP[CASC] = {0, 8, 24, 110};
     static const int WAIT[CASC] = {0, 0, 14, 45};
@@ -4741,7 +4840,25 @@ struct Renderer : Targets {
     const Cull view(VP, true);
     laps.to("render: hang (veil of walls)");
     hang(view, VP, v.eye);
+    if (skin.used) {
+      stamp("lights and visibility");
+      laps.to("render: pose people");
+      // Skip the pose too if the walls hide it from every view and it casts no shadow.
+      if (packed && !mirror && !rear.on && roofShade)
+        for (size_t i = 0; i < skin.used; i++) {
+          auto &j = skin.job[i];
+          vec3 c = j.mesh.c;
+          float r = len(j.mesh.h);
+          if (!j.thin && (!lit || roofShade(c, r, shSun)) && (view.out(c, r) || veil.hides(c, {r, r, r}))) j.model.reset();
+        }
+      skin.run();
+      for (size_t i = 0; i < skin.used; i++)
+        if (skin.job[i].mesh.posed >= 0) insts.push_back({&skin.job[i].mesh, mat4(), {1, 1, 1, 0}, -1, skin.job[i].thin});
+      skin.used = 0;
+      stamp("pose people");
+    }
     laps.to("render: pick (instances per view)");
+    sortInsts();
     std::vector<Batch> inMain = pick(view, v.eye, px, 0, 1e9f, &veil, 0), inMirror, inSh[3], inThin[3];
     bool any = false;
     for (auto &q : insts) any |= q.thin > 0;
@@ -4921,7 +5038,7 @@ struct Renderer : Targets {
       depth.v3("uFrom", eye);
       depth.f("uGust", gTime);
       depth.f("uHour", gEnv.hour);
-      for (int f : {(int)FM_WALL, (int)FM_GROUND, (int)FM_RICH, (int)FM_BASE}) solidSides(f, mirrored), play(f);  // not people: their hair ends strand by strand, its depth alone would leave holes
+      for (int f : {(int)FM_WALL, (int)FM_GROUND, (int)FM_RICH, (int)FM_BASE}) solidSides(f, mirrored), play(f, true);  // not people: their hair ends strand by strand, its depth alone would leave holes
       glDisable(GL_POLYGON_OFFSET_FILL);
     };
     bool covered = false, crowd = false;

@@ -821,6 +821,21 @@ inline void Traffic::init() {
   for (auto &o : spot)
     if (o.kind >= 0) o.col = o.medic ? MEDIC : cars.paintFor(o.kind);
   cars.r = keep;
+  // A real vehicle on the showroom floor. Keep earlier parking numbers stable.
+  if (gTown.on && gTown.file == "london-on") {
+    const Mall &m = Mall::mason();
+    for (auto &bay : m.bays) {
+      if (bay.store.trade != 'A') continue;
+      Spot o;
+      mat4 frame = m.along(bay.a, bay.b);
+      o.p = m.world((bay.a + bay.b) * .5f) + xdir(frame, {-2.2f, 0, -3.96f});
+      o.yaw = atan2f(frame.m[2], frame.m[0]) + .66f;
+      o.kind = VK_SALOON;
+      o.col = rgb(0xc12528);
+      o.locked = true;
+      spot.push_back(o);
+    }
+  }
   spotBin.assign(64 * 64, {});
   for (int i = 0; i < (int)spot.size(); i++)
     if (spot[i].id = PARKED + i; spot[i].kind >= 0) bin(i);

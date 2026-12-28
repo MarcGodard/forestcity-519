@@ -33,7 +33,8 @@
         fill({a, b, at(shop.right), at(shop.left)}, k == 'v' ? 0x394449 : food ? 0xad7357 : 0x517482);
       float w = len(b - a);
       if (len(c - e.mid) > r + w * .5f) continue;
-      if (closed || k == 'v' || food) line(a, b, 1.6f, closed && k != 'v' ? 0xc45239 : 0x23373c);
+      bool shut = shop.store.hours == Mall::SHOP ? closed : !m.open(shop.store.hours);
+      if (shut || k == 'v' || food) line(a, b, 1.6f, shut && k != 'v' ? 0xc45239 : 0x23373c);
       else {
         vec2 opening = norm(b - a) * (Mall::opening(w / e.k) * e.k);
         line(a, c - opening, 1.6f, 0x23373c);
@@ -42,6 +43,7 @@
     }
     for (auto &wall : floor.partitions) line(e.to(wall.a), e.to(wall.b), 1.4f, 0x23373c);
     for (auto &g : m.galleries) {
+      if (g.kind == Mall::Gallery::VOID_ROOM) continue;
       vec2 a = at(g.a), b = at(g.b);
       if (g.kind == Mall::Gallery::WELL) {
         if (m.rise) line(a, b, g.half * 2 * e.k, 0x667476);

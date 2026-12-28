@@ -1,7 +1,7 @@
 // Plans are in the units and orientation of the survey. Everything standing in
 // the city, including the furniture, uses ordinary world metres.
 struct Mall {
-  enum Hours { SHOP, HALL, NORTH };
+  enum Hours { SHOP, HALL, NORTH, GAMES, GAMES_DOOR, GAMES_LINK, CINEMA, CINEMA_DOOR, CINEMA_LINK, HOURS };
   struct Door {
     vec2 at;
     float width;
@@ -10,9 +10,10 @@ struct Mall {
     Hours hours = HALL;
   };
   struct Tenant {
-    char trade;  // shopLook trades, U home, D department, V vacant
+    char trade;  // shopLook trades, U home, D department, V vacant, A car, B restaurant, S sports
     const char *name;
     float share = 1;
+    Hours hours = SHOP;
   };
   struct Bay {
     vec2 a, b, left, right;  // front seen from the hall, then the two back corners
@@ -25,13 +26,27 @@ struct Mall {
     float angle;
     char trade;
   };
-  int seed;
+  int seed;  // stable decoration seed, independent of the pack
+  struct Footprint { float x, z, w, d; };
+  std::vector<Footprint> footprints;  // main slab first, then the separate anchor roofs
   const char *name;
   vec2 origin;
   float scale, yaw, base, roof;
   mat4 X;
   std::vector<Door> doors;
   std::vector<Bay> bays;
+  struct Anchor { vec2 gate; float half, depth; };
+  std::vector<Anchor> anchors;  // large stores extend beyond sight of the grille
+  bool clearing(vec3 gate, float yaw, vec3 who) const {
+    for (auto &a : anchors) {
+      vec3 centre = world(a.gate), d = who - centre;
+      if (len(gate - centre) > 5.4f || d.y < -1 || d.y > roof) continue;
+      vec3 side = yawDir(yaw);
+      float back = dot(d, vec3{side.z, 0, -side.x});
+      if (fabsf(dot(d, side)) < a.half && back > 0 && back < a.depth) return true;
+    }
+    return false;
+  }
   std::vector<Line> walls, halls, stairs, staffRooms;
   std::vector<Stock> racks;
   struct Sky { vec2 at; float a, b, rise; int type = 0; float turn = 0; };
@@ -41,12 +56,13 @@ struct Mall {
   struct Gallery {
     vec2 a, b;  // open stair runs from low to high
     float half;
-    enum Kind { WELL, STEPS, PAIR } kind;
+    enum Kind { WELL, STEPS, PAIR, VOID_ROOM } kind;
   };
   std::vector<Gallery> galleries;
   void gallery(vec2 a, vec2 b, float half, Gallery::Kind kind = Gallery::WELL) {
     galleries.push_back({a, b, half, kind});
   }
+  static constexpr float beltSpeed = .52f;
   vec3 belt(vec3 atFoot) const {
     if (!above) return {};
     for (auto &g : galleries) {
@@ -55,7 +71,7 @@ struct Mall {
       float x = dot(q, u), z = dot(q, vec3{-u.z, 0, u.x});
       if (x < -.65f || x > len(d) + .65f || fabsf(z) > g.half ||
           fabsf(q.y - roof * sat(x / len(d))) > .32f) continue;
-      return open(HALL) ? u * (z < 0 ? .52f : -.52f) : vec3{};
+      return open(HALL) ? u * (z < 0 ? beltSpeed : -beltSpeed) : vec3{};
     }
     return {};
   }
@@ -70,6 +86,11 @@ struct Mall {
   vec3 at(vec2 pt) const { return xform(X, {(pt.x - origin.x) * scale, 0, (pt.y - origin.y) * scale}); }
   vec3 world(vec2 pt) const { return at(pt) + vec3{0, base, 0}; }
   bool privateArea(vec3 p) const {
+    // Shoppers use the lobby. Only the seated audience belongs by a screen.
+    if (!screens.empty() && cinemaRoom(p)) {
+      float z = dot(p - world({995, 549}), xdir(cinemaFrame(), {0, 0, 1}));
+      if (z < -50 || (z < -30.5f && z > -45)) return true;
+    }
     vec3 d = p - world(origin);
     float x = origin.x + dot(d, xdir(X, {1, 0, 0})) / scale;
     float z = origin.y + dot(d, xdir(X, {0, 0, 1})) / scale;
@@ -123,6 +144,31 @@ struct Mall {
       if (y == 2026 && ((m == 11 && d >= 27) || (m == 12 && d <= 24)))
         return now >= (m == 11 && d == 27 ? 480 : day ? 570 : 600) - before && now < (d == 24 ? 1020 : day ? 1260 : 1140) + after;
     }
+    if (seed == 15344) {
+      int y, m, d;
+      Env::dateOf(date, y, m, d);
+      int day = Env::weekday(date);
+      auto trading = [&](int a, int b) { return now >= a - before && now < b + after; };
+      // Matinees through the last late show. Leave time to clear the screens.
+      if (which == CINEMA_LINK) return open(HALL, later) && open(CINEMA, later);
+      if (which == CINEMA || which == CINEMA_DOOR) return now >= 660 || now < (which == CINEMA ? 45 : 75);
+      if (which == GAMES_LINK) return open(HALL, later) && open(GAMES, later);
+      if (which == GAMES || which == GAMES_DOOR) {
+        // The corner exit outlasts the kitchen. After midnight it is still last night's shift.
+        int grace = which == GAMES_DOOR ? 30 : 0;
+        if (now < 120) return (day == 6 || day == 0) && now < 60 + grace;
+        return now >= (day == 6 || !day ? 660 : 690) && now < (day >= 5 ? 1500 : 1380) + grace;
+      }
+      if (m == 12 && d == 26) return trading(540, 1290);
+      if ((m == 5 && day == 1 && d >= 18 && d <= 24) || (m == 8 && day == 1 && d <= 7)) return trading(600, 1020);
+      if (Week::holiday(date) || (!day && (m == 3 || m == 4) && Week::holiday(date - 2))) return false;
+      if (y == 2026 && m == 11 && d == 27) return trading(540, 1290);
+      if (y == 2026 && m == 12) {
+        if (d == 24 || d == 31) return trading(570, 1020);
+        if (d >= 21) return trading(day ? 570 : 600, day ? 1260 : 1140);
+        return trading(600, day ? 1260 : 1080);
+      }
+    }
     for (auto &s : hours.on(date))
       if (now >= s[0] - before && now < s[1] + after) return true;
     return false;
@@ -130,17 +176,33 @@ struct Mall {
   static const Mall &white();
   static const Mall &mason();
   static const Mall &masonUpper();
+  mat4 gamesFrame() const { return along({411, 776}, {463, 828}); }
+  bool gamesRoom(vec3 pt) const;
+  Line gamesStair{};
+  mat4 cinemaFrame() const { return along({995, 549}, {1024, 578}); }
+  bool cinemaRoom(vec3 pt) const;
+  struct Screen {
+    float left, right;
+    bool south;
+    int rows() const { return south ? 6 : 8; }
+    int seats() const { return int((right - left - 3.15f) / .99f); }
+    mat4 frame(mat4 f) const { return f * mAt({(left + right) / 2, 0, south ? -45.f : -50.f}, south ? PI : 0); }
+    vec3 chair(int i, int j) const {
+      return {.99f * (i - (seats() - 1) * .5f), .30f * std::max(0, rows() - 2 - j), -1.41f - 1.76f * j};
+    }
+  };
+  std::vector<Screen> screens;
   static void masonGrade(Town &t);
   static const Mall *nearby(vec2 pt) {
     if (fabsf(pt.x - 2040) < 245 && fabsf(pt.y - 5809) < 245 && gTown.file == "london-on") return &white();
-    // Masonville: mason() has halls only so far, its solid building stays until the shops are in
+    if (fabsf(pt.x + 2368) < 240 && fabsf(pt.y + 4695) < 240 && gTown.file == "london-on") return &mason();
     return nullptr;
   }
   static bool approach(vec2 pt) {
     for (auto p = nearby(pt); p; p = p->above)
       for (auto &d : p->doors) {
         vec3 o = p->at(d.at);
-        if (len(pt - vec2{o.x, o.z}) < d.width * .5f + 4) return true;
+        if (len(pt - vec2{o.x, o.z}) < d.width * .5f + (p->rise ? 9 : 4)) return true;
       }
     return false;
   }
@@ -148,13 +210,28 @@ struct Mall {
     vec3 light = world(court);
     return {light.x, light.z, light.y, open() ? 1.f : open(HALL) ? .46f : .015f};
   }
-  static const Mall *building(const TownHouse &h) {
-    if ((h.seed == 62131 || h.seed == 15344) && !h.p.empty())
-      if (auto m = nearby(h.p[0]); m && m->seed == h.seed) return m;
+  static const Mall *building(const TownHouse &h, bool *mainSlab = nullptr) {
+    if (h.p.empty()) return nullptr;
+    auto m = nearby(h.p.front());
+    if (!m) return nullptr;
+    vec2 lo = h.p.front(), hi = lo;
+    for (auto q : h.p) {
+      lo.x = std::min(lo.x, q.x), lo.y = std::min(lo.y, q.y);
+      hi.x = std::max(hi.x, q.x), hi.y = std::max(hi.y, q.y);
+    }
+    for (auto &f : m->footprints) {
+      bool main = &f == &m->footprints.front();
+      float tolerance = main ? 9.f : 4.f;
+      if (len((hi + lo) * .5f - vec2{f.x, f.z}) < tolerance && len(hi - lo - vec2{f.w, f.d}) < tolerance * 2) {
+        if (mainSlab) *mainSlab = main;
+        return m;
+      }
+    }
     return nullptr;
   }
   static void level(Town &t) {
     if (t.file != "london-on") return;
+    masonGrade(t);
     // Contours run through White Oaks. Carry the slab to the pavement at its doors.
     const Mall &m = white();
     vec3 u = xdir(m.X, {1, 0, 0}), v = xdir(m.X, {0, 0, 1});

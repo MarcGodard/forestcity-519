@@ -207,8 +207,10 @@
     const Wreck w = gWrecks.of(id);
     const Mark m = mark();
     const size_t beds = bed.size(), ways = homeWay.size();
-    if (const Mall *mall = Mall::building(h)) {
-      if (h.p.size() < 60) return;  // the anchor roofs are part of this building
+    bool mainSlab = false;
+    const Mall *mall = Mall::building(h, &mainSlab);
+    if (mall) {
+      if (!mainSlab) return;  // the anchor roofs are part of this building
       size_t floors = malls.size();
       for (auto level = mall; level; level = level->above) {
         if (fine) malls.push_back({level, id, {}});
@@ -216,7 +218,7 @@
       }
       if (fine && w.down) malls.resize(floors), props.resize(m.p);
       // townTile adds the height of the lot. Keep racks on their own slab.
-      for (size_t j = m.p; j < props.size(); j++) props[j].p.y += h.base - gTown.lift(props[j].p);
+      for (size_t j = m.p; j < props.size(); j++) props[j].p.y += mall->base - gTown.lift(props[j].p);
     } else townBuilding(h, fine);
     if (w.down) {
       bed.resize(beds), homeWay.erase(homeWay.begin() + ways, homeWay.end());  // nothing is planted along rubble, and no path leads to it
@@ -240,7 +242,7 @@
     } else
       for (auto &o : w.hole)
         if (!airDome(h)) townHole(h, o, m, fine);
-    raise(m, h.base);
+    raise(m, mall && !w.down ? mall->base : h.base);
     if (w.down)
       dropped.clear();
     else if (!airDome(h))

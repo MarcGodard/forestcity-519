@@ -201,9 +201,14 @@ struct Skinning {
     }), resident.end());
     size_t n = 0;
     for (size_t i = 0; i < used; i++) {
+      if (!job[i].model) {
+        job[i].mesh.posed = -1;
+        continue;
+      }
       job[i].mesh.posed = (int)n;
       n += job[i].model->vertices;
     }
+    if (!n) return;
     size_t size = n * sizeof(GVtx);
     glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, buffer);
     if (size > capacity) {
@@ -219,6 +224,7 @@ struct Skinning {
     glBeginTransformFeedback(GL_POINTS);
     for (size_t i = 0; i < used; i++) {
       Job &j = job[i];
+      if (!j.model) continue;
       glBindTexture(GL_TEXTURE_2D, j.model->texture);
       glBindVertexArray(j.model->input);
       glUniform4fv(pose, j.rows, &j.data[0].x);

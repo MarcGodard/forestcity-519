@@ -7211,7 +7211,10 @@ struct Ears {
       for (const NpcS &person : s.npc)
         if (person.id >= 0 && person.pose == PK_SIT && person.b == -2) diners += smooth(32, 5, len(person.p - p));
       o.dishes = sat(diners / 13) * cold;
-      o.crowd = std::min(.58f, o.crowd * (a->mall->open() ? 1.f : .13f) + .19f * o.dishes);
+      bool cinema = a->mall->cinemaRoom(p);
+      bool trading = a->mall->open(cinema ? Mall::CINEMA : a->mall->gamesRoom(p) ? Mall::GAMES : Mall::SHOP);
+      o.crowd = std::min(.58f, o.crowd * (trading ? 1.f : .13f) + .19f * o.dishes);
+      if (cinema) o.crowd *= .36f;
       o.street = 1.1f + .28f * o.dishes;
       o.pane *= .12f;
       o.birds = o.gulls = 0;

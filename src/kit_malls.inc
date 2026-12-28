@@ -153,6 +153,7 @@
   static int mallGoods(char c, int i) {
     switch (c | 32) {
       case 'c': return i % 3 == 0 ? PR_FOLDED : i % 2 ? PR_RACK : PR_DENIM;
+      case 's': return i % 3 ? PR_SHOES : PR_RACK;
       case 'h': return PR_SHOES;
       case 'x': case 'n': return PR_CARE;
       case 'g': return i % 3 ? PR_BOOKS : PR_STOCK;
@@ -361,6 +362,7 @@
     m.box({c + .57f, 1.076f, z + .375f}, {.065f, .043f, .004f});
     shopName(m, f.name, f.font, c, .59f, z + .43f, 1.89f, .22f, f.fg, .083f);
   }
+#include "kit_mall_special.inc"
   void mallBay(const Mall &p, const Mall::Bay &q) {
     MB m = mb();
     m.X = p.along(q.a, q.b);
@@ -390,7 +392,7 @@
     m.bbox({0, 4.01f, -1.8f}, {w, 4.27f, .62f}, 8);
     if (d > 1.8f) {
       float a = dot(l, u) * p.scale, b = w + dot(r, u) * p.scale;
-      int look = food ? 3 : k == 'e' || k == 'x' ? 2 : k == 'j' ? 1 : f.font;
+      int look = k == 'a' ? 2 : k == 'b' ? 0 : k == 's' ? 1 : food ? 3 : k == 'e' || k == 'x' ? 2 : k == 'j' ? 1 : f.font;
       m.st = insideMall(look == 0 ? 0xffe9cc : look == 1 ? 0xffe2b1 : look == 2 ? 0xf6faff : 0xdbdad7, .027f, .44f + look * .03f);
       m.quad({0, 4.014f, 0}, {a, 4.014f, -dot(l, v) * p.scale}, {b, 4.014f, -dot(r, v) * p.scale}, {w, 4.014f, 0});
       m.st = look == 0 ? insideMall(0xac7953, 0, .94f) : look == 1 ? insideMall(0x5a4b48, 0, .16f)
@@ -412,12 +414,12 @@
         shopName(back, f.name, f.font, span / 2, 2.87f, .206f, std::min(6.8f, span * .77f), .4f, f.fg, .095f);
         back.st = insideMall(look == 2 ? 0xdef4ff : 0xffe2b3, .58f);
         back.box({span / 2, 2.52f, .22f}, {span * .45f, .022f, .065f});
-        if (d > 10 || (d < 4.2f && k == 'g'))
+        if ((d > 10 && k != 'a' && k != 'b') || (d < 4.2f && k == 'g'))
           for (float x = 1.42f; x < span - 1.13f; x += 2.05f)
             prop(strstr(f.name, "MOVIES") ? PR_BOOKS : mallGoods(k == 'u' ? 'p' : k, (int)x), xform(back.X, {x, 0, .62f}), atan2f(back.X.m[2], back.X.m[0]));
       }
     }
-    if (d > 4) mallSides(p, q, f);
+    if (d > 4 && k != 'a') mallSides(p, q, f);
     m.st = dark;
     m.box({c, 3.9f, .06f}, {c, .036f, .04f});
     bool panel = food || f.font % 2 == 0;
@@ -442,7 +444,7 @@
     }
     if (food) {
       mallGrille(m, c, w - .28f, Mall::SHOP);
-      float a = w > 4.6f ? 1.35f : 1.08f;
+      float a = w > 4.6f ? 1.35f : p.seed == 15344 ? 1.27f : 1.08f;
       m.st = oak;
       m.bbox({a, 0, -.8f}, {w - .2f, .98f, 0});
       hold(m, {a, 0, -.8f}, {w - .2f, 1, 0}, SF_WOOD);
@@ -483,7 +485,7 @@
     for (int j = 0; j < panels; j++)
       for (float x : {.89f + j * 1.42f, w - .89f - j * 1.42f}) prop(PR_DISPLAY, xform(m.X, {x, 0, 0}), yaw);
     float opening = c - .18f - panels * 1.42f;
-    mallGrille(m, c, Mall::opening(w) * 2, Mall::SHOP);
+    mallGrille(m, c, Mall::opening(w) * 2, q.store.hours);
     if (opening > 4.7f) {
       float edge = opening - 4.7f;
       for (float x : {c - opening, c + 4.7f}) {
@@ -493,14 +495,21 @@
       }
     }
     if (d < 1.8f) return;
+    if (k == 'a') {
+      mallCounter(m, f, c, -p.till(q));
+      return mallShowroom(m, w);
+    }
     if (d > 3.2f) mallWindow(m, f, k, w, panels);
     if (float depth = p.till(q)) mallCounter(m, f, c, -depth);
+    if (k == 'b') return mallRestaurant(m, q, f, w, p.till(q), dot(l, u) / dot(l, v), dot(r, u) / dot(r, v));
+    if (k == 's') mallSports(m, w);
+    if (k == 'e' && w > 15 && strstr(f.name, "COMPUTERS")) return mallComputers(m, w, d);
     if (k == 'n' && Mall::salon(q.store.name)) return;
     int no = f.font;
     for (float z = 1.65f; z < d - (d > 10 ? 2.37f : 1.04f); z += (d > 22 ? 4.5f : 3.2f)) {
       float a = 1.05f + z * dot(l, u) / dot(l, v), b = w - 1.05f + z * dot(r, u) / dot(r, v);
       for (float x = a; x <= b; x += d > 22 ? 3.8f : 2.95f) {
-        if ((z < 2 && (x < 2.f || x > w - 2.f)) || fabsf(x - c) < 2.14f || (k == 'o' && z > 3)) continue;
+        if ((k == 's' && z < 5) || (z < 2 && (x < 2.f || x > w - 2.f)) || fabsf(x - c) < 2.14f || (k == 'o' && z > 3)) continue;
         no++; prop(mallGoods(k == 'u' ? 'p' : k, no), xform(m.X, {x, 0, -z}), yaw + (z > 2 && no % 3 ? PI * .5f : 0));
       }
     }
@@ -553,34 +562,39 @@
         for (float x = a + 1; x < b - .7f; x += 7.25f) m.box({x, 3.94f, .05f}, {.22f, 3.27f, .18f}, 28);
     }
   }
-  void mallDoor(MB m, float w, const Mall::Door &d, bool fine, bool low) {
+#include "kit_mason_outside.inc"
+
+  void mallDoor(MB m, float w, const Mall::Door &d, bool fine, bool low, int porch) {
     float a = w * .5f, top = d.freight ? 4.5f : low ? 6.53f : 8.85f, h = d.freight ? 3.7f : 2.76f;
     const Finish steel = S(0x33363c, M_METAL, .35f, 0, .83f), cap = S(0xdededa, M_METAL, .44f);
-    m.st = steel;
-    for (float s : {-1.f, 1.f}) m.box({s * (a + .26f), top * .5f, .18f}, {.29f, top * .5f, .51f});
-    m.box({0, top - .78f, .18f}, {a + .55f, .78f, .51f});
-    m.st = cap;
-    m.box({0, top, .24f}, {a + .63f, .054f, .56f});
-    m.box({0, h + .12f, .63f}, {a + .16f, .125f, 1.33f});
-    shopName(m, d.sign, 3, 0, top - .73f, .71f, w * .85f, d.freight ? .39f : .82f, 0xf7f9fb, .12f);
-    if (fine) {
-      // The planters and posts leave the full centre opening clear.
-      m.st = S(0xd4d0c7, M_SIDEWALK, .86f);
-      m.box({0, .007f, 2.74f}, {a + 1.04f, .007f, 2.76f}, 55);
+    if (porch) masonPorch(m, a, porch, fine);
+    else if (d.hours == Mall::HALL || d.hours == Mall::NORTH) {
       m.st = steel;
-      for (float s : {-1.f, 1.f}) {
-        float x = (a + .28f) * s;
-        m.cyl({x, 0, 2.66f}, {x, .9f, 2.66f}, .098f, .085f, 10);
-        hold(m, {x - .095f, 0, 2.566f}, {x + .095f, .9f, 2.755f}, SF_METAL);
-      }
-      if (!d.freight) {
-        m.st = S(0x444448, M_METAL, .42f, 0, .79f);
+      for (float s : {-1.f, 1.f}) m.box({s * (a + .26f), top * .5f, .18f}, {.29f, top * .5f, .51f});
+      m.box({0, top - .78f, .18f}, {a + .55f, .78f, .51f});
+      m.st = cap;
+      m.box({0, top, .24f}, {a + .63f, .054f, .56f});
+      m.box({0, h + .12f, .63f}, {a + .16f, .125f, 1.33f});
+      shopName(m, d.sign, 3, 0, top - .73f, .71f, w * .85f, d.freight ? .39f : .82f, 0xf7f9fb, .12f);
+      if (fine) {
+        // The planters and posts leave the full centre opening clear.
+        m.st = S(0xd4d0c7, M_SIDEWALK, .86f);
+        m.box({0, .007f, 2.74f}, {a + 1.04f, .007f, 2.76f}, 55);
+        m.st = steel;
         for (float s : {-1.f, 1.f}) {
-          float x = s * (a + .261f);
-          m.box({x, 1.73f, .704f}, {.24f, .41f, .035f});
-          shopName(m, "MALL", 0, x, 1.91f, .748f, .37f, .101f, 0xffffec, .09f);
-          shopName(m, "ENTRY", 0, x, 1.69f, .748f, .37f, .091f, 0xffe8ba, .09f);
-          m.st = steel;
+          float x = (a + .28f) * s;
+          m.cyl({x, 0, 2.66f}, {x, .9f, 2.66f}, .098f, .085f, 10);
+          hold(m, {x - .095f, 0, 2.566f}, {x + .095f, .9f, 2.755f}, SF_METAL);
+        }
+        if (!d.freight) {
+          m.st = S(0x444448, M_METAL, .42f, 0, .79f);
+          for (float s : {-1.f, 1.f}) {
+            float x = s * (a + .261f);
+            m.box({x, 1.73f, .704f}, {.24f, .41f, .035f});
+            shopName(m, "MALL", 0, x, 1.91f, .748f, .37f, .101f, 0xffffec, .09f);
+            shopName(m, "ENTRY", 0, x, 1.69f, .748f, .37f, .091f, 0xffe8ba, .09f);
+            m.st = steel;
+          }
         }
       }
     }
@@ -618,6 +632,7 @@
   }
 
 #include "kit_mall_gallery.inc"
+#include "kit_mason.inc"
 #include "kit_mall_roof.inc"
   void mallHall(const Mall &p) {
     MB m = mb();
@@ -636,11 +651,6 @@
       }
     }
     m.X = mAt(p.at(p.court), p.yaw);
-    m.st = insideMall(0xb6b3ab, 0, .2f);
-    for (int i = 0; i < 42; i++) {
-      auto rim = [](int j) { return vec3{13.2f * cosf(j * TAU / 42), .009f, 5.48f * sinf(j * TAU / 42)}; };
-      m.quad({0, .009f, 0}, rim(i + 1), rim(i), {0, .009f, 0});
-    }
     // Keep both ends and the middle aisle clear.
     for (float x : {-9.3f, -6.9f, -4.5f, -2.1f, 2.1f, 4.5f, 6.9f, 9.3f})
       for (float z : {-4.35f, -1.85f, 1.85f, 4.35f}) prop(PR_DINING, xform(m.X, {x, 0, z}), p.yaw);
@@ -776,7 +786,7 @@
     if (!p.above) mallAir(p, fine);
     // Project the doors onto the mapped walls. Minor changes to the outline
     // should not put a concrete wall through an entrance.
-    std::vector<int> doors(h.p.size(), -1);
+    std::vector<std::vector<int>> doors(h.p.size());
     for (size_t j = 0; j < p.doors.size(); j++) {
       vec3 c = p.at(p.doors[j].at);
       int best = -1;
@@ -787,14 +797,14 @@
         float gap = len(q - d * sat(dot(q, d) / dot(d, d)));
         if (gap < cost) cost = gap, best = (int)i;
       }
-      if (best >= 0) doors[best] = (int)j;
+      if (best >= 0) doors[best].push_back((int)j);
     }
     townWalls(h, [&](MB &m, float w, int i, vec3 o, vec3 u) {
       m.X.m[13] += p.rise;
       float top = p.roof + (p.above ? 0 : .32f);
       auto wall = [&](float a, float b, float foot) {
         if (b - a < .01f) return;
-        m.st = S(0xafa99c, M_STONE, .85f, 0, .53f);
+        m.st = p.seed == 15344 ? masonBrick(i) : S(0xafa99c, M_STONE, .85f, 0, .53f);
         m.bbox({a, foot, -.28f}, {b, top, 0}, 20);
         if (p.seed == 62131 && foot < .1f) whiteOutside(m, i, a, b, fine);
         if (!fine) return;
@@ -802,31 +812,38 @@
         m.st = insideMall(0xdedbd5);
         m.quad({b, foot, -.28f}, {a, foot, -.28f}, {a, p.roof, -.28f}, {b, p.roof, -.28f});
         m.st = S(0x807b72, M_STONE, .86f);
-        if (foot < .1f) m.bbox({a, 0, -.05f}, {b, .87f, .058f}, 20);
+        if (foot < .1f && (!p.rise || (i >= 3 && i <= 12) || i >= 93)) m.bbox({a, 0, -.05f}, {b, .87f, .058f}, 20);
       };
-      int j = doors[i];
-      if (j < 0) wall(0, w, 0);
-      else {
+      if (p.seed == 15344 && p.above) masonOutside(m, i, w, fine);
+      auto centre = [&](int j) { return dot(p.at(p.doors[j].at) - o, u); };
+      std::sort(doors[i].begin(), doors[i].end(), [&](int j, int k) { return centre(j) < centre(k); });
+      float left = 0;
+      if (p.above && i == 66 && fine) wall(0, 8, 5.39f), left = 8;
+      for (int j : doors[i]) {
         auto &d = p.doors[j];
         float half = std::min(w * .5f, d.width * .5f);
-        float x = clampf(dot(p.at(d.at) - o, u), half, w - half);
-        wall(0, x - half, 0), wall(x + half, w, 0);
+        float x = clampf(centre(j), half, w - half);
+        wall(left, x - half, 0);
+        left = x + half;
         float gap = d.freight ? 3.7f : p.above ? 4.96f : 7.26f;
         wall(x - half, x + half, gap);
-        m.X = m.X * mTrans({x, 0, 0});
-        if (fine) malls.back().gates.push_back({xform(m.X, {0, p.base + CURB + .055f, 0}), xdir(m.X, {0, 0, 1}), d.freight, d.hours});
-        if (p.rise && fine) hold(m, {-half - 1, -.95f, -.16f}, {half + 1, .01f, 5.5f}, SF_CONCRETE, false);
-        mallDoor(m, 2 * half, d, fine, p.above != nullptr);
+        MB frame = m;
+        frame.X = m.X * mTrans({x, 0, 0});
+        if (fine) malls.back().gates.push_back({xform(frame.X, {0, p.base + CURB + .055f, 0}), xdir(frame.X, {0, 0, 1}), d.freight, d.hours});
+        if (p.rise && fine) hold(frame, {-half - 1, -.95f, -.16f}, {half + 1, .01f, 5.5f}, SF_CONCRETE, false);
+        mallDoor(frame, 2 * half, d, fine, p.above != nullptr, p.seed == 15344 && !d.freight && d.hours == Mall::HALL ? (p.above ? j + 3 : j + 1) : 0);
       }
+      wall(left, w, 0);
       m.st = S(0x504e49, M_METAL, .4f);
-      if (!p.above) m.box({w * .5f - dot(xform(m.X, {}) - o, u), p.roof + .31f, -.13f}, {w * .5f, .083f, .21f});
+      if (!p.above) m.box({w * .5f, p.roof + .31f, -.13f}, {w * .5f, .083f, .21f});
     });
     if (!fine) return;
     for (auto &q : p.walls) mallWall(p, q.a, q.b, insideMall(0xeae7dc));
     size_t signs = mesh.v.size();
     for (auto &q : p.bays) mallBay(p, q);
-    if (p.seed == 62131) mallHall(p);
+    if (p.seed == 15344) masonHall(p);
     if (p.seed == 62131) {
+      mallHall(p);
       whiteAnchors(p);
       mallPoster(p, {98, 358}, {155, 301}, 0);
       mallPoster(p, {551, 436}, {478, 436}, 3);
