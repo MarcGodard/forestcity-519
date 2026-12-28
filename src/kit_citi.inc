@@ -475,7 +475,7 @@
       m.box({x, 1.36f, -3.32f}, {.65f, 1.13f, .028f});
     }
     shopName(m, "LONDON PUBLIC LIBRARY", 0, 2.23f, 3.44f, -3.21f, 8.17f, .529f, 0xfef7ec, .12f);
-    shopName(m, "HUDSON BAY PASSAGEWAY", 0, 2.23f, 2.81f, -3.21f, 4.65f, .211f, 0xeaf3ee);
+    shopName(m, "LIBRARY PASSAGEWAY", 0, 2.23f, 2.81f, -3.21f, 4.65f, .211f, 0xeaf3ee);
     for (float z : {-3.43f, 8.94f}) {
       m.st = insideMall(0x596566);
       m.box({2, 7.79f, z}, {10.93f, 2.36f, .073f});
