@@ -59,8 +59,21 @@ def cut(x, at, d):
     return w
 
 
-def steps(x, n, d):
-    """The n clearest single steps, each from just before its heel."""
+def alike(w, n):
+    """The n cuts whose balance of low and high is nearest to what most have: one hollow step among six is heard every time."""
+    f = np.fft.rfftfreq(16384, 1 / SR)
+    b = []
+    for x in w:
+        s = np.abs(np.fft.rfft(x * np.hanning(len(x)), 16384)) ** 2
+        b.append([s[(f >= lo) & (f < hi)].sum() / s.sum() for lo, hi in ((0, 150), (150, 400), (400, 1000), (1000, 3000), (3000, SR))])
+    off = np.abs(np.array(b) - np.median(b, axis=0)).sum(1)
+    return [w[i] for i in sorted(np.argsort(off)[:n])]
+
+
+def steps(x, n, d, among=0):
+    """The n clearest single steps, each from just before its heel; the most alike of so many when among is given."""
+    if among:
+        return alike(steps(x, among, d), n)
     q = SR // 200
     e = np.sqrt((x[: len(x) // q * q].reshape(-1, q) ** 2).mean(1))
     left, at, gap = e.copy(), [], int(0.3 * 200)
