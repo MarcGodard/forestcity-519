@@ -2519,7 +2519,7 @@ inline void Traffic::think(int i) {
   }
   if (a.bus >= 0)
     if (const float d = busHold(a); d < 90) want = std::min(want, halt(std::max(d, 0.f), v));
-  if (g.into >= 0 && a.panic <= 0) {  // his lane ends: he waits until he is let in, see ponder()
+  if (g.into >= 0 && a.panic <= 0 && (a.bus < 0 || l.over < 0)) {  // his lane ends: he waits until he is let in, see ponder()
     if (a.wait > 20) a.wait = std::max(a.wait, 30.f);
     const float d = g.ends + 5 - a.s - nose;
     const int by = beside(a, a.lat + (g.into == l.left ? -1.7f : 1.7f), -.4f);
@@ -2974,7 +2974,7 @@ inline void Traffic::ponder(int i, float dt) {
   const Geo &g = geo[a.plan[0]];
   if (a.bus < 0 && l.right >= 0 && gMap.lane[l.right].red && !gMap.lane[l.right].next.empty() && end < 45 && end > 23 && a.s > 6 &&
       a.halt == H_NONE && a.v > 2 && a.v < 14 && a.way <= 0 && r.chance(.09f * dt) && change(i, l.right, -99)) return;
-  if (g.into >= 0 && a.halt == H_NONE && a.way <= 0 && a.s > 6 && g.ends - a.s < 45 + a.v * 4) {  // his own ends: over as soon as somebody leaves room
+  if (g.into >= 0 && (a.bus < 0 || l.over < 0) && a.halt == H_NONE && a.way <= 0 && a.s > 6 && g.ends - a.s < 45 + a.v * 4) {  // his own ends: over as soon as somebody leaves room
     if (change(i, g.into, -99)) return;
     a.sig = g.into == l.right ? VL_RIGHT : VL_LEFT, a.sigT = 1;
     if (a.wait > 1 || g.ends - a.s < 25) a.askLane = g.into;

@@ -1488,6 +1488,15 @@ struct RoadMap {
       return -1;
     };
     const auto right = [&](int a, int k) { return !lane[a].counter && lane[a].right < 0 && lane[k].turn == 1; };
+    // No room to merge on a short piece before a bus lane: it belongs to it, and cars choose their lane in the crossing before.
+    for (int pass = 0; pass < 4; pass++)
+      for (int i = 0; i < (int)lane.size(); i++) {
+        Lane &l = lane[i];
+        if (l.link || l.bay || l.red || l.len > 45 || l.n1 < 0 || node[l.n1].rx >= 1 || l.next.size() != 1 || lane[l.next[0]].turn) continue;
+        const Lane &to = lane[lane[l.next[0]].next[0]];
+        const auto open = [&](int k) { return k >= 0 && !lane[k].red && !lane[k].bay; };
+        if (to.red && (open(l.left) || open(l.right))) l.red = true, l.counter = to.counter;
+      }
     // Only enter from the previous block for a short approach to the turn.
     std::vector<bool> approach(lane.size());
     const int count = (int)lane.size();
