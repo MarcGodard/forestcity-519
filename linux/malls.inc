@@ -75,7 +75,36 @@ static void mallFloor(const Mall *m) {
   }
 }
 
+// Net::fell and ClipTape::fell identify a fixture without its floor.
+static void mallFixtures() {
+  std::set<uint32_t> keys;
+  int count = 0, bad = 0;
+  for (auto &t : ::W.tile) if (t->state == Tile::LIVE)
+    for (int i = t->prop0; i < t->prop0 + t->nprop; i++) {
+      const Prop &q = ::W.props[i];
+      if (q.kind < PR_DISPLAY || q.kind >= PR_GRILLE) continue;
+      count++;
+      const vec3 p = q.p;
+      uint32_t key = uint32_t(lrintf(p.x * 10)) * 73856093u ^ uint32_t(lrintf(p.z * 10)) * 19349663u ^ uint32_t(q.kind) * 83492791u;
+      bool found = false, clash = !keys.insert(key).second;
+      ::W.near(p.x, p.z, .5f, [&](int, const Solid &s) {
+        if (s.prop == i) found = true;
+        if (s.prop < 0 || s.prop == i) return false;
+        const Prop &r = ::W.props[s.prop];
+        // Allow half a centimetre for rounding on the wire.
+        if (r.kind == q.kind && fabsf(r.p.x - p.x) < .035f && fabsf(r.p.z - p.z) < .035f) clash = true;
+        return false;
+      });
+      if (!found || clash) {
+        fprintf(stderr, "mall %s %s at %.2f %.2f %.2f\n", found ? "ambiguous" : "missing", PROPS[q.kind].name, p.x, p.y, p.z);
+        bad++;
+      }
+    }
+  fprintf(stderr, "mall %d of %d fixtures uniquely located\n", count - bad, count);
+}
+
 static void mallWalk(vec3 eye) {
+  mallFixtures();
   for (auto m = Mall::nearby({eye.x, eye.z}); m; m = m->above) mallFloor(m);
 }
 

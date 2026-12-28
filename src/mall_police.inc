@@ -110,9 +110,10 @@ void Police::mallDispatch() {
   };
   vec3 near = trace(last);
   bool games = floor->mall->gamesRoom(last), cinema = floor->mall->cinemaRoom(last);
-  if (floor->mall->rise && floor->mall->hasDescent() && len(near - floor->mall->world(floor->mall->descent.b)) < 3) {
-    auto &m = *floor->mall;
-    vec3 high = m.world(m.descent.b), low = m.world(m.descent.a) - vec3{0, m.rise, 0};
+  auto &m = *floor->mall;
+  if (m.rise) for (auto &flight : m.descents) {
+    vec3 high = m.world(flight.b), low = m.world(flight.a) - vec3{0, m.rise, 0};
+    if (len(near - high) >= 3) continue;
     // Take the rising belt and clear the ends of the rails before turning.
     for (auto &g : m.galleries) {
       if (g.kind != Mall::Gallery::PAIR || len(m.world(g.b) - high) > g.half) continue;
@@ -128,8 +129,10 @@ void Police::mallDispatch() {
     for (auto a : W.arcades)
       if (a->mall->above == &m) floor = a;
     if (floor->mall == &m) return;
-    games = m.seed == 15344;
+    // The arcade has its own street door. Receiving leads back to the dock.
+    games = m.gamesRoom(high);
     near = games ? low : trace(low + norm(flat(low - high)) * 1.5f);
+    break;
   }
   const Kit::Arcade::Gate *gate = nullptr;
   float best = 230;

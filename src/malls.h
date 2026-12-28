@@ -222,8 +222,8 @@ struct Mall {
   static const Mall &masonUpper();
   mat4 gamesFrame() const { return along({411, 776}, {463, 828}); }
   bool gamesRoom(vec3 pt) const;
-  Line descent{};  // route from an upper hall to the exit below
-  bool hasDescent() const { return descent.a.x != descent.b.x || descent.a.y != descent.b.y; }
+  std::vector<Line> descents;  // routes from an upper floor to exits below
+  bool hasDescent() const { return !descents.empty(); }
   mat4 cinemaFrame() const { return along({995, 549}, {1024, 578}); }
   bool cinemaRoom(vec3 pt) const;
   struct Screen {

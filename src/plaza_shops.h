@@ -8,7 +8,7 @@ struct Plaza {
     unsigned panel, ink;
     int week = -1, number = 0;
   };
-  enum Site { SHERWOOD, NORTHLAND, NORTH_STORE, NORTH_MARKET, OXBURY, OX_PANEL, OAKRIDGE, OAK_BANK, OAK_DRUGS, OAK_MARKET, GIBRALTAR, SOUTHDALE } site;
+  enum Site { SHERWOOD, NORTHLAND, NORTH_STORE, NORTH_MARKET, OXBURY, OX_PANEL, OAKRIDGE, OAK_BANK, OAK_DRUGS, OAK_MARKET, GIBRALTAR, SOUTHDALE, ADELAIDE } site;
   vec2 corner;
   size_t sides;
   std::vector<Front> front;
@@ -38,6 +38,7 @@ struct Plaza {
   static constexpr vec2 highbury{2858.59f, -3802.95f};
   static Plaza sherwood();
   static Plaza southdale();
+  static Plaza adelaide();
   static constexpr vec2 southBoard{2971.42f, 4351.73f};
   static Plaza gibraltar(std::vector<Week> &weeks);
   static void oakridge(std::vector<Plaza> &rows);
@@ -47,18 +48,24 @@ struct Plaza {
   static bool oakridgeLot(float x, float z);
   static constexpr vec2 oxCorner{3153, -2595}, oakCorner{-5922, 690};
   static bool near(const TownTile &t, vec2 p) { return fabsf(t.x0 + 128 - p.x) < 310 && fabsf(t.z0 + 128 - p.y) < 310; }
-  enum Lot { NONE, OX_LOT, OAK_LOT, WHITE_LOT };
+  enum Lot { NONE, OX_LOT, OAK_LOT, WHITE_LOT, ADELAIDE_LOT };
   static Lot lotAt(const TownTile &t) {
     if (near(t, oxCorner)) return OX_LOT;
     if (near(t, oakCorner)) return OAK_LOT;
     if (near(t, {2008, 5634}) || near(t, {2176, 5850})) return WHITE_LOT;
+    if (near(t, {2816, 4458})) return ADELAIDE_LOT;
     return NONE;
   }
   static bool inLot(vec2 p, Lot site) {
+    // Gaps between parking rows and the lane round the two end restaurants.
+    if (site == ADELAIDE_LOT)
+      return (p.x > 2761 && p.x < 2855 && p.y > 4440 && p.y < 4471) ||
+             (p.x > 2852 && p.x < 2861 && p.y > 4465 && p.y < 4502);
     if (site == WHITE_LOT) {
       // The 2026 aerial shows continuous parking and loading aprons on the north face.
       vec2 d = p - vec2{2040, 5809};
       float x = dot(d, vec2{.98404f, -.17794f}), z = dot(d, vec2{.17794f, .98404f});
+      if (x > -149 && x < -137 && z > -74 && z < -63) return true;
       if (x > -118 && x < 114 && z > -210 && z < -120) return true;
       if (x > 137 && x < 147 && z >= 18 && z < 98) return true;
       if (x > 11 && x < 22 && z > 125 && z < 138) return true;
@@ -126,6 +133,7 @@ struct Plaza {
     oakridge(rows);
     rows.push_back(gibraltar(weeks));
     rows.push_back(southdale());
+    rows.push_back(adelaide());
     // Finish the name table before any workers take references into it.
     for (auto &row : rows)
       for (auto &f : row.front) {
@@ -142,3 +150,4 @@ struct Plaza {
 #include "plaza_oakridge.inc"
 #include "plaza_gibraltar.inc"
 #include "plaza_southdale.inc"
+#include "plaza_adelaide.inc"

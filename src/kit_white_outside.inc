@@ -403,7 +403,7 @@
     m.box({0, .035f, kerb / 2}, {2.22f, .005f, kerb / 2}, 55);
     if (garage) {
       whiteBed(m, 4.63f, 1.53f, 1.43f, .86f, fine);
-      whiteBed(m, -3.31f, 7.94f, .89f, 1.77f, fine);
+      whiteBed(m, 5.27f, 5.34f, .89f, 1.77f, fine);
     } else {
       whiteBed(m, -6.64f, 1.38f, 2.55f, 1.09f, fine);
       whiteBed(m, -5.73f, 7.19f, 2.19f, .89f, fine);

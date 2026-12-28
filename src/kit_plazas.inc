@@ -29,7 +29,10 @@
       glassWall(m, l, r, y, 3.6f, .24f, 3, y, 3.6f, 5);
     } else {
       float q = windowRoom(s, int(x) & 3);
-      float u = (q < 0 ? 9 * 25.2f : q) + 3;
+      // The bar and salon have their own rooms in the shop window shader.
+      if (s && s->sells == 'b' && s->trade == 'b') q = (3 * 14 + 8) * 25.2f;
+      if (s && s->sells == 'h' && s->trade == 'n') q = 12 * 25.2f;
+      float u = (q < 0 ? 56 * 25.2f : q) + 3;
       m.st = shopGlass(s, s ? s->trade : 'S', unsigned(x * 71));
       // The shop shader's ceiling is three metres above the sill.
       m.quadUV({l, y, .24f}, {r, y, .24f}, {r, 3.6f, .24f}, {l, 3.6f, .24f}, {u, 0, u + 2 * a, 2.96f});
@@ -58,7 +61,7 @@
       return vec3{d, gTown.lift(xform(m.X, {d, 0, z})) - h.base + .041f, z};
     };
     m.quad(mat(x-1.48f, 1.83f), mat(x+1.48f, 1.83f), mat(x+1.48f, .41f), mat(x-1.48f, .41f));
-    if (s && !vacant && a > 4.5f && s->sells != 'h' && s->sells != 'c') {
+    if (s && !vacant && a > 4.5f && (s->sells == 'w' || s->sells == 'g' || s->sells == 'f')) {
       bool sale = s->sells == 'w';
       m.st = S(sale ? 0xb43031 : 0xd8572b, M_PLAIN, .79f);
       m.box({l + 1.07f, y + 1.42f, .336f}, {.62f, .43f, .01f});
@@ -87,6 +90,7 @@
 #include "kit_oakridge.inc"
 #include "kit_gibraltar.inc"
 #include "kit_southdale.inc"
+#include "kit_adelaide.inc"
   bool townPlaza(const TownHouse &h, bool fine) {
     if (h.kind == TB_PLANT && h.p.size() == 4 && !h.y0 && gTown.file == "london-on" &&
         len(h.p[0] - vec2{5194.13f, -2122.64f}) < 1) {
@@ -105,6 +109,7 @@
         townNorthland(h, p, fine);
       else if (p.site == Plaza::GIBRALTAR) townGibraltar(h, p, fine);
       else if (p.site == Plaza::SOUTHDALE) townSouthdale(h, p, fine);
+      else if (p.site == Plaza::ADELAIDE) townAdelaide(h, p, fine);
       else townOakridge(h, p, fine);
       return true;
     }
