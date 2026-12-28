@@ -9,7 +9,7 @@ struct MallWork {
   }
   static void init() {
     if (!gTown.on || gTown.file != "london-on") return;
-    for (auto m : {&Mall::white(), &Mall::west()}) {
+    for (auto m : {&Mall::white(), &Mall::west(), &Mall::mason()}) {
       const char *names[] = {"FOOD COURT JOB", "RECEIVING AND NIGHT SHIFT", "MALL SECURITY"};
       for (int k : {KITCHEN, RECEIVING, SECURITY}) {
         if (k != SECURITY && !m->staff.dock.x) continue;
@@ -31,7 +31,7 @@ struct MallWork {
   // The four corner tables, west to east in each row.
   static vec3 place(const Mall &p, int i, bool tray) {
     if (!tray && p.staff.security.x) return p.world(p.staff.bags[i]) + vec3{0, .02f, 0};
-    return p.world(p.court) + xdir(p.X, {(i & 1 ? 1 : -1) * (tray ? 9.3f : 10.15f), tray ? .78f : .02f, (i & 2 ? 1 : -1) * 4.35f});
+    return p.world(p.court) + p.courtOffset({(i & 1 ? 1 : -1) * (tray ? 9.3f : 10.15f), tray ? .78f : .02f, (i & 2 ? 1 : -1) * 4.35f});
   }
   void offer() {
     if (missions.cur == Missions::MALL) {
@@ -132,7 +132,7 @@ struct MallWork {
     }
     if (job == RECEIVING || !left) {
       vec3 to = start(p, job);
-      if (job == RECEIVING) to = p.world(p.staff.grill) + xdir(p.X, {2, 0, 2.6f});
+      if (job == RECEIVING) to = p.world(p.staff.grill) + p.courtOffset({2, 0, 2.6f});
       if (night && stage < 4) {
         vec3 back = p.world(stage == 2 ? p.staff.corridor : p.staff.turn);
         missions.goal(back, "Take the garbage down the service hall", 1);

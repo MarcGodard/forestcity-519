@@ -27,8 +27,8 @@ Plaza Plaza::gibraltar(std::vector<Week> &weeks) {
     {14, 12.4f, 3, "CELLCARE MOBILES & ELECTRONICS", 'e', 0, 0xdddddf, 0x202636, market},
     {14, 16, 4, "TOTO'S ELECTRONICS", 'e', 0, 0x2d384e, 0xfed44f},
     {14, 31, 6, "BEAR'S DEN NATIVE CRAFTS", 's', 0, 0x6d3927, 0xffedbf, store},
-    {15, 6.2f, 3, "MR. BURRITO", 'r', 'f', 0x81261e, 0xfbe393, market},
-    {15, 9.6f, 3, "THAT DAVE GUY", 'r', 'f', 0xe8e4cf, 0x202327, market},
+    {15, 6.2f, 2, "MR. BURRITO", 'r', 'f', 0x81261e, 0xfbe393, market},
+    {15, 8.33f, 2, "THAT DAVE GUY", 'r', 'f', 0xe8e4cf, 0x202327, market},
     {15, 20.7f, 5, "ED'S POUTINE", 'r', 'f', 0xce3930, 0xfef3cc}
   }};
 }

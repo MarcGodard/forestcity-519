@@ -1,16 +1,19 @@
-  // Use the roadside prop so the directory can come down in a crash.
-  void southdaleBoard(const Plaza &p) {
+  // The post and the projecting panels need separate collision boxes.
+  void southdaleBoard(const Plaza &p, vec3 foot, float yaw) {
     MB m = mb();
+    m.X = mAt(foot, yaw);
     const Finish frame = S(0x443634, M_METAL, .61f);
     m.st = frame;
     m.box({0, 2.92f, 0}, {.24f, 3.31f, .21f});
+    hold(m, {-.24f, -.39f, -.21f}, {.24f, 6.23f, .21f}, SF_METAL, false);
     for (float side : {-1.f, 1.f}) {
       const vec3 r{side, 0, 0};
-      MB b = facade({}, r, {0, 0, side});
+      MB b = facade(foot, xdir(m.X, r), xdir(m.X, {0, 0, side}));
       auto sign = [&](float x, float y, float a, const char *name, unsigned bg, unsigned ink) {
         if (side > 0) {
           b.st = frame;
           b.box({x, y, 0}, {a, .51f, .189f});
+          hold(b, {x-a, y-.51f, -.22f}, {x+a, y+.51f, .22f}, SF_METAL, false);
         }
         b.st = S(bg, M_PLAIN, .72f);
         b.box({x, y, .19f}, {a-.049f, .463f, .029f});

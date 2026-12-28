@@ -75,7 +75,8 @@ struct MallPaths {
     for (const Solid &s : k.sol)
       if (s.y0 < o.y + 1.75f && s.yb > o.y + .25f && (s.prop < 0 || k.props[s.prop].kind != PR_GRILLE)) paint(s, false);
     shelter();
-    bool dock = std::any_of(gates.begin(), gates.end(), [](auto d) { return d.freight; });
+    // White Oaks funnels night traffic to receiving. Masonville keeps its hall exits too.
+    bool dock = mall->seed == 62131;
     auto flood = [&](std::vector<int16_t> &dist, bool service) {
       std::vector<int> queue;
       auto start = [&](vec3 p) {

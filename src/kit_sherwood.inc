@@ -13,8 +13,8 @@
       for (int j = -3; j <= 3; j++) m.box({x + a * .26f * j, 3.826f, z - .44f}, {.076f, .019f, .113f});
     }
     if (south) {
-      shopName(m, "MIDDLESEX FOODS", 0, x - 2.97f, 4.35f, z + .11f, 4.38f, .63f, 0xffe026, .53f);
-      shopName(m, "LOONIE LANE", 0, x + 2.81f, 4.35f, z + .11f, 4.38f, .63f, 0xa7d3ea, .45f);
+      shopName(m, "MIDDLESEX FOODS", 0, x - 2.42f, 4.35f, z + .11f, 5.62f, .63f, 0xffe026, .53f);
+      shopName(m, "LOONIE LANE", 0, x + 3.26f, 4.45f, z + .11f, 4.38f, .65f, 0x74c5ee, .39f);
     } else {
       shopName(m, "SHERWOOD", 3, x - .47f, 6.9f, z + .11f, 7.21f, 1.25f, 0xfef9f1, .4f);
       shopName(m, "FOREST MALL", 3, x + 1.89f, 5.96f, z + .11f, 4.11f, .52f, 0xfef9f1, .34f);

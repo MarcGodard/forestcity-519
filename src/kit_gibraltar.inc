@@ -148,7 +148,7 @@
         if ((e == 15 && x < 12) || (e == 10 && x < 16)) {
           if (e == 15 ? x < 7 : x > 5 && x < 8) gibraltarEntry(m, h, h.shop[i], e == 15 ? 6.2f : 8.4f, e == 15, fine);
           if (!fine) continue;
-          float u = e == 15 ? (x < 7 ? 4.07f : 8.33f) : x;
+          float u = e == 15 && x < 7 ? 4.07f : x;
           m.st = S(f.panel, M_PLAIN, .84f);
           m.box({u, 1.73f, .38f}, {.79f, .49f, .027f});
           shopName(m, f.name, 0, u, 1.73f, .43f, 1.39f, .76f, f.ink);

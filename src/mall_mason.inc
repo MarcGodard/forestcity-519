@@ -121,7 +121,8 @@ const Mall &Mall::mason() {
     m.doors = {{{1029, 610}, 8, "MASONVILLE PLACE  3"}, {{846, 803}, 9, "MASONVILLE PLACE  4"},
                {{530, 864}, 9, "MASONVILLE PLACE  5"}, {{158, 262}, 7, "MASONVILLE PLACE  6"},
                {{247, 917}, 7.6f, "TALBOT MERCANTILE", false, SHOP}, {{368, 1039}, 8, "HIGH SCORE", false, GAMES_DOOR},
-               {{1064, 529}, 9.1f, "SILVER MAPLE CINEMAS", false, CINEMA_DOOR}};
+               {{1064, 529}, 9.1f, "SILVER MAPLE CINEMAS", false, CINEMA_DOOR},
+               {{412, 579}, 4.2f, "RECEIVING", true}};
     m.court = {788, 407}, m.desk = {706, 484}, m.square = {538, 493};
     m.hall({{158, 262}, {158, 338}, {196, 383}, {301, 488}, {708, 488}, {813, 383}});
     m.hall({{538, 488}, {538, 703}, {732, 703}, {843, 592}, {742, 491}});
@@ -145,7 +146,13 @@ const Mall &Mall::mason() {
     m.row({308, 464}, {690, 464}, 47, {{'C', "THAMES SPORT", 2.6f}, {'C', "BYRON CLOTHING CO.", 2},
           {'E', "TALBOT MOBILE"}, {'N', "TWO RIVERS SKIN & NAILS", 1.8f}, {'C', "BYRON THREADS", 1.4f},
           {'H', "GIBBONS FOOTWEAR"}, {'C', "OLD COURTHOUSE APPAREL", 2}, {'C', "GREENWAY ATHLETICS", 2}});
-    m.row({512, 511}, {280, 511}, 50, {{'C', "FANSHAWE BASICS", 3}, {'N', "BUFF BRICK HAIR CO."},
+    // The dock faces the service court. Staff partitions are estimated.
+    m.staff = {{773.05f, 363.63f}, {412, 555.5f}, {504.5f, 555.5f}, {504.5f, 506}};
+    m.staff.turnAngle = -PI / 4;
+    m.staffRooms = {{{399, 550}, {513, 580}}, {{497, 511}, {512, 550}}};
+    m.wall({{400, 579}, {400, 550}});
+    m.wall({{512, 511}, {512, 561}});
+    m.row({497, 511}, {280, 511}, 39, {{'C', "FANSHAWE BASICS", 3}, {'N', "BUFF BRICK HAIR CO."},
           {'G', "NORTH ARCADE"}, {'C', "ARVA OUTFITTERS", 2}, {'E', "519 PHONE CO."}});
     m.wall({{280, 511}, {274, 500}});
     m.row({274, 500}, {244, 470}, 48, {{'N', "BUFF BRICK TATTOO"}});

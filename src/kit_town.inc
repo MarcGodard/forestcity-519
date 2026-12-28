@@ -2856,13 +2856,15 @@
     const uint32_t tile = (uint32_t)(gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1));
     for (size_t i = 0; i < t.fixed.size() && i < 4096; i++)
       if (const auto &q = t.fixed[i]; (q.kind == TownTile::FX_BOARD || q.kind == TownTile::FX_BOARD2) &&
-          !(gTown.file == "london-on" && len(q.p - Plaza::highbury) < 4))
-        prop(q.kind == TownTile::FX_BOARD ? PR_BOARD : PR_BOARD_S, {q.p.x, gTown.lift(q.p.x, q.p.y) + CURB, q.p.y}, q.yaw, (tile << 12 | (uint32_t)i) + 1);
+          !(gTown.file == "london-on" && len(q.p - Plaza::highbury) < 4)) {
+        vec3 foot{q.p.x, gTown.lift(q.p.x, q.p.y) + CURB, q.p.y};
+        if (gTown.file == "london-on" && len(q.p - Plaza::southBoard) < 2) {
+          for (const auto &p : gTown.plazas) if (p.site == Plaza::SOUTHDALE) southdaleBoard(p, foot, q.yaw);
+        } else prop(q.kind == TownTile::FX_BOARD ? PR_BOARD : PR_BOARD_S, foot, q.yaw, (tile << 12 | (uint32_t)i) + 1);
+      }
   }
   void townBoard1(const TownTile::Fixed &q) {  // one of them, where it stands at the origin
     {
-      if (gTown.file == "london-on" && len(q.p - vec2{2971.42f, 4351.73f}) < 2)
-        for (const auto &p : gTown.plazas) if (p.site == Plaza::SOUTHDALE) return southdaleBoard(p);
       const bool big = q.kind == TownTile::FX_BOARD;
       const TownHouse *who = nullptr;
       float best = 60;
