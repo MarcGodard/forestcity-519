@@ -548,6 +548,7 @@ struct Lane {
   int road = -1, idx = 0, n0 = -1, n1 = -1, phase = 0, left = -1, right = -1, turn = 0;
   bool link = false, bay = false, arrow = false;  // arrow: goes left on an arrow of its own only, see Traffic::arrows()
   bool against = false;  // runs against the points of its road
+  int over = -1;  // the lane cars move to because this one becomes a bus lane at its end
   bool red = false, counter = false;  // reserved lane or link, and the far left one for buses coming the other way
   std::vector<int> next;
   std::vector<int> bus;  // paths only the buses of a line take: nobody else knows of them, see busLinks()
@@ -1490,6 +1491,7 @@ struct RoadMap {
     // Only enter from the previous block for a short approach to the turn.
     std::vector<bool> approach(lane.size());
     const int count = (int)lane.size();
+    std::vector<std::array<int, 4>> plain;  // a, b, the reserved link, whether a itself runs into the bus lane
     for (int i = 0; i < count; i++)
       if (lane[i].red && lane[i].len <= 45)
         for (int k : lane[i].next)
@@ -1511,9 +1513,30 @@ struct RoadMap {
         }
         const int a = corner ? i : ordinary(i), b = ordinary(to);
         if (a < 0 || b < 0 || (i == a && to == b)) continue;
+        if (node[lane[a].n1].rx < 1 && !lane[k].turn) {
+          plain.push_back({a, b, k, i == a});
+          continue;
+        }
         bool have = false;
         for (int q : lane[a].next) have |= lane[q].next[0] == b;
         if (!have) link(a, b, lane[a].n1, lane[k].turn);
+      }
+    }
+    // A street cut in two has no room to swerve in. Cars stay in lane, or merge before it ends; the link is for who found no gap.
+    for (auto [a, b, k, ends] : plain) {
+      if (!lane[a].next.empty()) continue;
+      link(a, b, lane[a].n1, 0);
+      if (!ends) continue;
+      const int to = lane[k].next[0];
+      for (int i = a, n = 0; i >= 0 && n < 4; n++) {
+        const int side = lane[to].left == b ? lane[i].left : lane[i].right;
+        if (side < 0 || lane[side].red || lane[side].bay) break;
+        lane[i].over = side;
+        if (lane[i].len > 60) break;
+        int from = -1;
+        for (int e : node[lane[i].n0].in)
+          if (node[lane[i].n0].rx < 1 && !lane[e].red && lane[e].next.size() == 1 && lane[lane[e].next[0]].next[0] == i) from = e;
+        i = from;
       }
     }
   }

@@ -239,6 +239,10 @@ inline void Traffic::survey() {
     for (int i = 0; i < n; i++) {
       const Lane &l = gMap.lane[i];
       if (l.link || l.road < 0 || l.road >= (int)gTown.road.size() || !gTown.road[l.road].line) continue;
+      if (l.over >= 0) {
+        geo[i].ends = l.len, geo[i].into = l.over;
+        continue;
+      }
       for (int o : {l.left, l.right}) {
         if (o < 0) continue;
         const Lane &q = gMap.lane[o];

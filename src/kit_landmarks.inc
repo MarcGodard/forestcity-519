@@ -970,7 +970,7 @@
     m.bbox({-.12f, top, .362f}, {w + .12f, H, .415f});
     if (bays) {
       const float pitch = (w - 1.3f) / 8;
-      shopName(m, "Firestone", 10, w * .214f, H - .69f, .45f, w * .23f, .94f, 0xac161d);
+      shopName(m, "HANFORD'S", 2, w * .214f, H - .69f, .45f, w * .23f, .8f, 0xac161d);
       shopName(m, "Tire & Automotive Centre", 8, w * .575f, H - .69f, .45f, w * .45f, .8f, 0xac161d, .03f, false);
       m.st = black;
       flatWall(m, .52f, w - .23f, -.79f, top, .033f);
@@ -995,12 +995,12 @@
     if (corner) {
       m.st = white;
       flatWall(m, .11f * w, .9f * w, top + .06f, H - .06f, .43f);
-      shopName(m, "BRIDGESTONE", 0, w * .5f, H - .71f, .45f, w * .7f, .75f, 0x201f24);
+      shopName(m, "TIRES & BRAKES", 0, w * .5f, H - .71f, .45f, w * .7f, .75f, 0x201f24);
       m.st = white;
       m.bbox({.18f, 2.83f, .04f}, {left - .19f, 3.93f, .19f});
       shopName(m, "HANFORD'S", 2, left * .5f, 3.49f, .218f, left - .61f, .49f, 0x211e20);
       shopName(m, "TIRE & SERVICE", 0, left * .5f, 3.05f, .218f, left - .77f, .2f, 0x211e20, .04f, false);
-    } else shopName(m, "Firestone", 10, w * .5f, H - .7f, .45f, w * .72f, 1.07f, 0xa4101a);
+    } else shopName(m, "HANFORD'S TIRE", 2, w * .5f, H - .7f, .45f, w * .72f, .9f, 0xa4101a);
     const int n = corner ? 3 : 6;
     for (int i = 0; i < n; ++i) {
       const float x = lerp(left, w, (float)i / n), r = lerp(left, w, (i + 1.f) / n);
@@ -2064,30 +2064,12 @@
       m.quad(point(-dx, -.77f), point(dx, -.77f), point(dx, -.46f), point(-dx, -.46f));
     }
   }
-  // London station. The same yellow letters and red leaf over the entrance and on the tower.
+  // London station: the name of the city over the entrance and on the tower. No railway's mark.
   static void railSign(MB &m, float x, float y, float z, float w) {
-    const auto at = [&](float u, float v) { return vec3{x + u * w, y + v * w, z + .025f}; };
     m.st = S(0x25242b, M_PLAIN, .65f);
     m.box({x, y, z - .045f}, {w * .5f, w * .215f, .05f});
-    m.st = S(0xffbb16, M_PLAIN, .6f, .24f);
-    // Three parallel strokes with upright ends on the V and the A.
-    for (int j = 0; j < 3; j++) {
-      const float u = -.285f + j * .13f;
-      m.quad(at(u - .06f, -.029f), at(u + .047f, -.029f), at(u + .15f, .16f), at(u + .043f, .16f));
-    }
-    m.quad(at(-.345f, -.029f), at(-.286f, -.029f), at(-.286f, .16f), at(-.345f, .16f));
-    m.quad(at(.10f, -.029f), at(.185f, -.029f), at(.185f, .16f), at(.10f, .16f));
-    m.st = S(0xd62818, M_PLAIN, .75f, .15f);
-    for (float side : {-1.f, 1.f}) {
-      const vec3 c = at(.33f, .048f);
-      const vec2 leaf[] = {{0, .158f}, {.021f, .121f}, {.042f, .13f}, {.035f, .074f}, {.071f, .099f}, {.084f, .052f}, {.049f, .022f}, {.051f, .005f}, {.006f, .014f}, {.006f, -.036f}, {0, -.036f}};
-      for (int i = 0; i < 10; ++i) {
-        const vec3 a = at(.33f + side * leaf[i].x, leaf[i].y), b = at(.33f + side * leaf[i + 1].x, leaf[i + 1].y);
-        if (side > 0) m.quad(c, b, a, a);
-        else m.quad(c, a, b, b);
-      }
-    }
-    shopName(m, "VIA Rail Canada", 10, x, y - .114f * w, z + .034f, .75f * w, .082f * w, 0xf5f4ed, .13f, false);
+    shopName(m, "LONDON", 0, x, y + .045f * w, z + .034f, .84f * w, .2f * w, 0xf5f4ed);
+    shopName(m, "STATION", 0, x, y - .115f * w, z + .034f, .6f * w, .1f * w, 0xffbb16, .13f, false);
   }
   // station: one long low roof, a dark entrance, a square tower with a wide pyramid roof. th ts, tz (how far right of the middle the tower is)
   void townStation(const TownHouse &h, const TownLook &k, bool fine) {
