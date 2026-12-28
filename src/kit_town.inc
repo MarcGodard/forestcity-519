@@ -3796,6 +3796,8 @@
             return len(w.p[0] - c) < 7 && len(w.p[1] - c) < 7;
           })) continue;
       const vec2 e = w.p[0];
+      // The terraces replace the surveyed garden walls, up to the restaurant.
+      if (gTown.terrace.on && MasonBank::garden(e) && MasonBank::garden(w.p.back())) continue;
       // The planters at the south steps replace both surveyed ledges.
       if (auto p = Mall::nearby(e); p && p->seed == 62131) {
         vec3 a = p->at(p->doors[5].at);

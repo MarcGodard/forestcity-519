@@ -3,13 +3,20 @@
 struct MasonBank {
   float x, crest, toe, high, low;
   explicit MasonBank(float X) : x(X) {
-    float k = smooth(-2558, -2510, x);
+    // Ease into the bend and finish the drop well before the stair.
+    float u = sat((x + 2558) / 39);
+    float k = lerp(u, smooth(0, 1, u), .45f);
     high = 12.3f + 2.2f * k;
     low = 12.3f - 3.7f * k;
     crest = -4611 + .42f * std::min(0.f, x + 2509) + .68f * std::min(0.f, x + 2548);
     crest = std::max(-4638.38f, crest);
     toe = crest + lerp(1.8f, 8.5f, sat((x + 2558) / 10)) + 1.5f * sat((x + 2516) / 7);
     if (x > -2505) toe += .414f * (x + 2505);
+  }
+  static bool garden(vec2 p) {
+    if (p.x <= -2559 || p.x >= -2497) return false;
+    MasonBank b(p.x);
+    return p.y >= b.crest - 5 && p.y <= b.toe + 1;
   }
   static void grade(Town &t) {
     FineLand &g = t.terrace;

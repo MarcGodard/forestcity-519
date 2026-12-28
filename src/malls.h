@@ -251,10 +251,7 @@ struct Mall {
   }
   static bool approach(vec2 pt) {
     auto site = nearby(pt);
-    if (site && site->seed == 15344 && pt.x > -2559 && pt.x < -2497) {
-      MasonBank b(pt.x);
-      if (pt.y >= b.crest - 5 && pt.y <= b.toe + 1) return true;
-    }
+    if (site && site->seed == 15344 && MasonBank::garden(pt)) return true;
     if (site && site->seed == 62131) {
       // The east plaza is paved right up to the bank and the patio.
       vec3 d = vec3{pt.x, 0, pt.y} - site->at(site->doors[2].at);
