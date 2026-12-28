@@ -190,6 +190,99 @@
       shopName(o, bs.c_str(), font, x, bh * .5f, round ? .072f : .038f, width, bh * .56f, k.ink("bfg", fg), std::max(.06f, k.num("blit", 0) * 1.6f));
     }
   }
+  // Small velvet stands and hinged cases on the jeweller's counter.
+  static void jewelleryWindow(MB &m, float c, float r, float f, float z, bool left) {
+    const Finish velvet = S(0x23232d, M_PLAIN, .95f), linen = S(0xc6bba8, M_PLAIN, .82f);
+    const Finish gold = S(0xc99a50, M_METAL, .27f), silver = S(0xc8c9cc, M_METAL, .26f);
+    const float top = f + .52f, d = z + .081f;
+    m.st = S(0x44352c, M_PLAIN, .58f);
+    m.box({c, f + .26f, d}, {r - .05f, .26f, .073f});
+    m.st = linen;
+    m.box({c, top, d}, {r - .046f, .018f, .078f});
+    for (int i = 0; i < 5; ++i) {
+      const int j = left ? i : 4 - i;
+      const float x = c + (i - 2) * r * .375f;
+      const float y = top + .018f + (j == 2 ? .18f : j == 4 ? .074f : 0);
+      m.st = j == 0 || j == 4 ? velvet : linen;
+      if (y > top + .02f)
+        m.bbox({x - .157f, top, d - .065f}, {x + .157f, y, d + .065f});
+      if (j % 2) {
+        for (float dx : {-.081f, .081f}) {
+          m.st = velvet;
+          m.box({x + dx, y + .026f, d}, {.064f, .026f, .058f});
+          m.box({x + dx, y + .074f, d - .046f}, {.064f, .068f, .012f});
+          m.st = dx > 0 ? gold : silver;
+          m.ball({x + dx, y + .067f, d}, {.023f, .019f, .023f}, 7, 4);
+        }
+        continue;
+      }
+      const float h = j == 2 ? .42f : .32f;
+      m.box({x, y + .044f, d}, {.072f, .044f, .047f});
+      m.box({x, y + h * .65f, d}, {.064f, h * .35f, .042f});
+      m.ball({x, y + h * .46f, d}, {.144f, h * .35f, .056f}, 10, 6);
+      m.st = (j == 2) == left ? gold : silver;
+      for (float dir : {-1.f, 1.f}) {
+        const vec3 neck{x + dir * .068f, y + h * .86f, d + .044f};
+        const vec3 mid{x + dir * .047f, y + h * .55f, d + .059f};
+        strut(m, neck, mid, .005f, .005f);
+        strut(m, mid, {x, y + h * .36f, d + .06f}, .005f, .005f);
+      }
+      m.ball({x, y + h * .33f, d + .061f}, {.017f, .024f, .009f}, 7, 4);
+    }
+  }
+  // K-Laba on Dundas. Wigs on small display stands, with a narrow
+  // grille along the glass. The opaque room starts behind the shelves.
+  static void wigDisplay(MB &m, float a, float b, float f, float H, float z, bool left) {
+    const float c = (a + b) * .5f, r = (b - a) * .5f;
+    const Finish steel = S(0x605958, M_METAL, .48f), wood = S(0x967058, M_PLAIN, .55f);
+    const unsigned shades[] = {0x24191a, 0x603224, 0xb48756, 0x342025, 0x98204b, 0x18161c};
+    for (int row = 0; row < 3; ++row) {
+      const float y = f + .084f + row * .67f;
+      m.st = steel;
+      m.box({c, y, z + .078f}, {r - .03f, .016f, .074f});
+      for (int i = 0; i < 3; ++i) {
+        // Bottles and packages of hair care products between the stands.
+        const int slot = i + 3 * row + (left ? 9 : 0);
+        const float x = c + (i - 1) * r * .59f, d = z + .08f;
+        if (slot == 2 || slot == 5 || slot == 9 || slot == 10 || slot == 13 || slot == 16) {
+          const unsigned colours[] = {0x4e696c, 0x724239, 0xb38054, 0x393443, 0x826446, 0x385563};
+          for (int j = 0; j < 4; ++j) {
+            const float u = x + (j - 1.5f) * .085f, a = .11f + .019f * ((slot + j / 2) % 4);
+            m.st = S(colours[(slot + j / 2) % 6], M_PLAIN, .48f);
+            if (slot % 2) m.box({u, y + .016f + a, d}, {.04f, a, .052f});
+            else m.cyl({u, y, d}, {u, y + a * 2, d}, .04f, .04f, 8);
+            m.st = S(0xcac0ab, M_PLAIN, .54f);
+            if (!(slot % 2)) m.cyl({u, y + a * 2, d}, {u, y + a * 2 + .049f, d}, .024f, .024f, 8);
+            m.box({u, y + a, d + (slot % 2 ? .052f : .04f)}, {.032f, a * .36f, .003f});
+          }
+          continue;
+        }
+        const int styles[] = {5, 1, 0, 2, 0, 0, 4, 5, 3, 0, 0, 2, 3, 0, 5, 0, 0, 1};
+        const int style = styles[slot];
+        const float h = y + .32f + .016f * (slot % 4);
+        m.st = wood;
+        m.cyl({x, y, d}, {x, y + .19f, d}, .066f, .026f, 8);
+        m.ball({x, y + .14f, d}, {.124f, .046f, .049f}, 8, 4);
+        m.box({x, y + .208f, d}, {.038f, .085f, .038f});
+        m.ball({x, h, d}, {.083f, .116f, .062f}, 9, 6);
+        const float length = style % 3 == 0 ? .025f : style % 3 == 1 ? .095f : .145f;
+        m.st = S(shades[style], M_PLAIN, .54f);
+        m.ball({x, h + .088f, d}, {.116f, .079f, .073f}, 10, 5);
+        for (float sign : {-1.f, 1.f}) {
+          const float l = length * (sign < 0 ? .85f : 1);
+          m.ball({x + sign * .09f, h + .034f - l * .55f, d}, {.044f, .099f + l * .55f, .062f}, 7, 5);
+          for (int j = 0; j < 3; ++j)
+            m.ball({x + sign * (.065f + .023f * j), h + .036f - l * .65f, d + .048f},
+                   {.023f, .065f + l * .66f + .011f * j, .018f}, 5, 4);
+        }
+      }
+    }
+    m.st = S(0x28262a, M_METAL, .48f);
+    for (int j = 0; j < 6; ++j)
+      m.box({c + (j - 2.5f) * r * .305f, (H + f) * .5f, z + .167f}, {.006f, (H - f) * .5f, .006f});
+    for (float y : {f + .075f, H - .09f})
+      m.box({c, y, z + .17f}, {r, .012f, .012f});
+  }
   void groundFloor(MB &m, float x0, float w, float G, const Fascia &s, bool blank, unsigned trim, int seed, float u, int neon, const Dress &k, bool side) {
     Rng r(seed * 31 + 7);
     std::string sign = blank ? k.part("sign", "none") || k.part("sign", "letters") ? "none" : "board" : side && !k.has("sidesign") ? "none" : side ? k.part("sign", "letters") ? "letters" : "board" : k.get("sign", "board");
@@ -400,22 +493,58 @@
         left(q.a, z, bottom, up), right(q.b, z, bottom, up);
         if (rise <= 0) m.quad({q.a, H, z}, {q.b, H, z}, {q.b, H, 0}, {q.a, H, 0});
         glass(q.a, q.b, f, H, showcase ? .32f : z, true);
+        if (!side && !blank && k.has("groomer") && W_ > 1.2f) {
+          // Hairy Barkers, Dundas Street. The name is on the shade in
+          // the right window. The left one has horizontal slats.
+          const float shade = z + .026f;
+          m.st = S(0xcac8bf, M_PLAIN, .82f);
+          flatWall(m, q.a + .05f, q.b - .05f, f + .065f, H - .05f, shade);
+          if (openNo == 1) {
+            m.st = S(0xa5a39e, M_PLAIN, .84f);
+            for (float y = f + .17f; y < H - .08f; y += .094f)
+              flatWall(m, q.a + .06f, q.b - .06f, y, y + .012f, shade + .008f);
+          } else {
+            shopName(m, "HAIRY", 1, c, H - .56f, shade + .022f, W_ * .66f, .29f, 0x242435, 0, false);
+            shopName(m, "BARKERS", 1, c, H - .94f, shade + .022f, W_ * .84f, .29f, 0x242435, 0, false);
+            m.st = S(0x304571, M_PLAIN, .66f);
+            flatWall(m, q.a + .06f, q.b - .06f, f + .32f, f + .64f, shade + .01f);
+          }
+          m.st = frame;
+          for (float x : {q.a - .046f, q.b + .046f})
+            m.box({x, H * .5f, .025f}, {.072f, H * .5f, .079f});
+          m.box({c, f - .03f, .04f}, {R + .05f, .096f, .096f});
+        }
+        if (!side && !blank && k.has("jewellery") && W_ > 1.96f && H - f > 1.3f)
+          jewelleryWindow(m, c, R, f, z, openNo == 1);
+        if (!side && !blank && k.has("wigs") && W_ > 1.24f && H - f > 2.04f)
+          wigDisplay(m, q.a, q.b, f, H, z, openNo == 1);
         if (!side && !blank && k.has("newsstand") && W_ > 1.3f) {
           // News Depot. Wire display rack inside the lower half of the glass.
           m.st = S(0xc2bfb6, M_METAL, .53f);
           for (int i = 1; i < 10; i++)
-            m.box({lerp(q.a, q.b, i * .1f), f + .48f, z - .104f}, {.009f, .48f, .009f});
+            m.box({lerp(q.a, q.b, i * .1f), f + .48f, z + .019f}, {.009f, .48f, .009f});
           for (float y : {.11f, .47f, .89f})
-            m.box({c, f + y, z - .091f}, {R, .012f, .014f});
+            m.box({c, f + y, z + .036f}, {R, .012f, .014f});
           const unsigned cover[] = {0x40545d, 0xb05446, 0xb3aa91, 0x44675a, 0x49465d};
           for (int i = 0; i < 7; i++) {
             if (i == 1 || i == 4) continue;
             const float x = lerp(q.a, q.b, .14f + i * .12f), y = f + (i & 1 ? .48f : .12f);
             m.st = S(cover[(i + n) % 5], M_PLAIN, .76f);
-            m.box({x, y + .165f, z - .056f}, {.115f, .165f, .016f});
+            m.box({x, y + .165f, z + .068f}, {.115f, .165f, .016f});
             m.st = S(0xe4d8bd);
-            flatWall(m, x - .095f, x + .095f, y + .25f, y + .30f, z - .036f);
+            flatWall(m, x - .095f, x + .095f, y + .25f, y + .30f, z + .089f);
+            flatWall(m, x - .078f, x + .01f, y + .047f, y + .06f, z + .089f);
+            m.st = S(0x28252a);
+            flatWall(m, x - .095f, x + .095f, y + .086f, y + .218f, z + .089f);
           }
+        }
+        if (!side && !blank && k.has("cobbler") && openNo == 1 && W_ > 3.f) {
+          // Three panes to the left of the door on York Street.
+          m.st = S(s.bg, M_PLAIN, .63f);
+          flatWall(m, q.a, q.b, H - .34f, H, z + .018f);
+          const char *line[] = {"WE SELL", "COWBOY", "BOOTS"};
+          for (int i = 0; i < 3; i++)
+            shopName(m, line[i], 10, lerp(q.a, q.b, (i + .5f) / 3), H - .18f, z + .038f, W_ / 3 - .2f, .24f, 0xe3e2d6, .04f, false);
         }
         if (produce) {
           // Dundas Street. A pale strip and panels of fruit and vegetables below the glass.
@@ -830,7 +959,21 @@
         t.m[0] = c, t.m[1] = n, t.m[4] = -n, t.m[5] = c, t.m[12] = tx - tx * c + cy * n, t.m[13] = cy - tx * n - cy * c;
         o.X = m.X * t;
       }
-      if (!side && board && k.has("newsstand")) {
+      if (!side && board && k.has("cobbler")) {
+        // The green board has the shop name on the left and a list of repairs on the right.
+        const float split = l + sw * .55f, x = (l + split) * .5f;
+        shopName(o, s.name, s.font, x, sy + sh * .62f, z, sw * .50f, .77f * sh, s.fg, em, false);
+        shopName(o, "YOUR ONE STOP SERVICE SHOP", 8, x, sy + sh * .181f, z + .012f, .47f * sw, .142f * sh, 0xe3e2d6, em, false);
+        m.st = S(s.fg);
+        flatWall(m, split - .018f, split + .018f, sy + .07f, sy + sh - .05f, proud + .021f);
+        const char *service[] = {"SHOE & LEATHER REPAIR", "DRY CLEANING & KEY CUTTING", "WATCH BATTERIES & MORE"};
+        for (int i = 0; i < 3; i++) {
+          const float y = sy + sh * (.774f - .267f * i);
+          m.st = S(s.fg);
+          flatWall(m, split + .13f, split + .24f, y - .055f, y + .055f, proud + .021f);
+          shopName(o, service[i], 10, (split + e) * .5f + .09f, y, z, sw * .39f, .163f * sh, 0xe3e2d6, em, false);
+        }
+      } else if (!side && board && k.has("newsstand")) {
         m.st = S(0x1c1b20, M_PLAIN, .68f);
         flatWall(m, l + .082f, e - .082f, sy + .055f, sy + sh * .245f, proud + .013f);
         shopName(o, s.name, s.font, tx + .03f, cy - .036f, z - .018f, tw, hi, 0x201d22, 0, false);

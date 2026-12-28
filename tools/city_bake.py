@@ -1702,6 +1702,7 @@ def fixtures(c, name, roads, nodes, B):
         for i, q in enumerate(got[k]):
             if i not in gone: gone |= {int(j) for j in t.query(Point(q[:2]), predicate="dwithin", distance=d) if j > i}
         got[k] = [q for i, q in enumerate(got[k]) if i not in gone]
+    got["pole"] = [q for q in got["pole"] if all(math.dist(q[:2], n) > 2 for n in c.cfg.get("nopole", []))]  # lights of a plaza among them, that the newest aerial shows without a wire
     c.known = {(int((x - c.x0) // T) + a, int((z - c.z0) // T) + b) for k in got for x, z, _ in got[k] for a in (-1, 0, 1) for b in (-1, 0, 1)}
     o = []; wires = []; bt = STRtree([b[0] for b in B])
     def stands(x, z):

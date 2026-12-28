@@ -3769,8 +3769,31 @@
   // Low walls and ledges, as the city has mapped them. Their tops follow the ground and can be ground. They stand in stretches of some 2.5 m, each a PR_LEDGE.
   void townLedges(const TownTile &t) {
     static const char *name[] = {"Granite Ledge", "Garden Wall", "Limestone Ledge", "Old Stone Wall", "Brick Wall"};
+    if (t.wall.empty()) return;
+    // The museum forecourt is level here. The short retaining wall
+    // mapped along the stairs would run diagonally across both doors.
+    std::vector<vec2> entries;
+    for (const auto &h : t.house)
+      if (h.p.size() == 4 && gTown.looks[h.look].is("archaeology", "doors"))
+        entries.push_back((h.p[0] + h.p[2]) * .5f);
+    // At Storybook Gardens two short returns of the planting beds
+    // span the gate. Leave the walk open between their long sides.
+    std::vector<vec2> gates;
+    for (const auto &h : t.house)
+      if (gTown.looks[h.look].has("castle"))
+        for (size_t i = 0; i < h.p.size(); ++i) {
+          const vec2 a = h.p[(i + 1) % h.p.size()], d = h.p[i] - a;
+          if (len(d) > 11 && len(d) < 13 && facesBearing(norm(vec3{d.x, 0, d.y}), 277))
+            gates.push_back(a + norm(d) * 6.8f);
+        }
     for (auto &w : openWalls(t.wall, bowsAt(t))) {
       if (w.p.size() < 2) continue;
+      if (w.kind == 4 && w.p.size() == 2 && std::any_of(gates.begin(), gates.end(), [&](vec2 c) {
+            return len(w.p[0] - c) < 4.1f && len(w.p[1] - c) < 4.1f;
+          })) continue;
+      if (w.kind == 3 && w.p.size() == 2 && std::any_of(entries.begin(), entries.end(), [&](vec2 c) {
+            return len(w.p[0] - c) < 7 && len(w.p[1] - c) < 7;
+          })) continue;
       const vec2 e = w.p[0];
       // The planters at the south steps replace both surveyed ledges.
       if (auto p = Mall::nearby(e); p && p->seed == 62131) {

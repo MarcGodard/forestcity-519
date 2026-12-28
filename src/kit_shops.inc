@@ -480,6 +480,9 @@
       }
       for (int i : shopsOn(h, e)) {
         const Town::Shop &s = h.shop[i];
+        // A tenant with a hand-placed board still shares the wall with
+        // neighbours who need their generated signs.
+        if (k->has("boardname") && k->is("boardname", gTown.text(s.name))) continue;
         const Fascia f = shopLook(s);
         if (s.trade == 'm' && y > 2.6f) {  // doors of the engines
           const int n = std::min(4, (int)((w - .8f) / 4.2f));
