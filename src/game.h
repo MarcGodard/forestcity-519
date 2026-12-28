@@ -342,6 +342,7 @@ struct Game {
     cars.step(DT);
     wires.spark(DT);
     laps.to("tick: people");
+    life.karma = karma.v * .01f;
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {
       sk8.bump(flat(life.npc[h].p - sk8.pos));

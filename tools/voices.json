@@ -13,7 +13,7 @@
     "lucia": {"fem": true, "age": [0, 0.6], "skin": [0, 0.65], "about": "A woman in her early thirties, Colombian Canadian, in Ontario for eight years. Lively, warm, medium voice with a light Colombian Spanish accent. Natural everyday conversation on a street, not an announcer. Clean close recording.", "try": "Ay, careful! You almost hit me, what is wrong with you? Oh, sorry, sorry, I was not looking. No, it's okay. Have a nice day, bye!"},
     "grace": {"fem": true, "age": [0.2, 0.7], "skin": [0, 0.7], "about": "A woman in her early forties, Black Canadian nurse born in Ontario. Rich, calm, warm voice, quick to laugh, natural Ontario accent. Natural everyday conversation on a street, not an announcer. Clean close recording.", "try": "Excuse me! Slow that thing down before somebody gets hurt! Oh, sorry, love, go ahead. No, I'm fine, really. You take care now, okay?"}
   },
-  "how": {
+  "how": {"GRUFF": "[annoyed, curt]", "PLAIN": "[polite, matter of fact]", "KIND": "[warm, glad]", 
     "L_NEAR": "[startled]", "L_BUMP": "[apologetic]", "L_GASP": "[worried]", "L_CHEER": "[excited, loud]", "L_STUNT": "[amazed]", "L_WATCH": "[friendly]", "L_DODGE": "[shouting, startled]",
     "L_HORN": "[flustered]", "L_CRASH": "[worried]", "L_LOOK": "[concerned]", "L_GUN": "[screaming in panic]", "L_BOOM": "[shouting in fear]", "L_FIGHT": "[shouting]", "L_ANGRY": "[angry]",
     "L_HURT": "[in pain, shouting]", "L_RISE": "[groaning]", "L_JACKED": "[shouting]", "L_JACKBIKE": "[shouting]", "L_JACKBUS": "[shouting]", "L_JACKTRUCK": "[shouting]", "L_JACKAMBU": "[shouting]",

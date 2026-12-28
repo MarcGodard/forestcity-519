@@ -4526,6 +4526,15 @@ struct Take {
           if (c.n[1] == 0) want[K_UP] = dot(q.v, f) < c.n[0], want[K_DOWN] = dot(q.v, f) > c.n[0] + 1.5f;
         } else if (c.what == "held") {
           gEnv.hour = c.n[0] + (t - c.a) / 3600;
+        } else if (c.what == "saylog") {  // what people near him say, with their mood: saylog=karma keeps his karma there
+          static const char *last[NPC_N];
+          if (i == (int)(c.a * 60)) std::fill(last, last + NPC_N, nullptr);
+          karma.set(c.n[0]);
+          for (int k = 0; k < NPC_N; k++) {
+            const auto &q = life.npc[k];
+            if (q.on && q.sayT > 0 && q.say != last[k] && len(q.p - hero.p) < 9) fprintf(stderr, "saylog %.0f: %+d %s %s\n", c.n[0], q.feel, q.aloud ? "aloud" : "text ", q.say);
+            last[k] = q.on && q.sayT > 0 ? q.say : nullptr;
+          }
         } else if (c.what == "runover") {  // the car of "put" drives on at n[0] m/s whatever it meets: how far it takes him along
           static vec3 from;
           static float most = 0, pushed = 0;

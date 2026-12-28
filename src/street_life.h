@@ -12,6 +12,15 @@ struct Lines {
   int n;
   const char *const *here = nullptr;  // in a city pack, see street_talk.inc
   int nHere = 0;
+  const char *const *GRUFF = nullptr, *const *PLAIN = nullptr, *const *KIND = nullptr;  // to him, by his karma
+  int nGRUFF = 0, nPLAIN = 0, nKIND = 0;
+  bool felt(const char *s) const {  // kept for one of those moods
+    for (int i = 0; i < nGRUFF; i++)
+      if (!strcmp(GRUFF[i], s)) return true;
+    for (int i = 0; i < nKIND; i++)
+      if (!strcmp(KIND[i], s)) return true;
+    return false;
+  }
 };
 #define SAY(name, ...)                                 \
   static const char *const name##_v[] = {__VA_ARGS__}; \
@@ -1739,6 +1748,7 @@ struct Life {
     int voice = -1;     // of voices.h
     uint32_t tone = 0;  // and how high he has it
     bool aloud = false;  // what he says can be heard
+    int8_t feel = 0;     // Life::mood of his last words
     int pal = -1, mode = M_WALK, act = AC_NONE, lk = -1, link = -1, next = -1, mate = -1, site = -1, post = -1, car = -1, hold = HD_NONE, kit = 0, by = 0,
         pose = PK_NONE;
     int mall = 0, seatProp = -1;
@@ -2655,7 +2665,13 @@ struct Life {
     return n.mode == M_FLEE || n.mode == M_COWER || n.mode == M_FIGHT || n.mode == M_CHASE || n.mode == M_HANDS || n.mode == M_DIVE;
   }
   // One voice at a time in a huddle, and nothing that was heard a moment ago. loud: he speaks over whatever is being said.
-  void speak(Npc &n, const Lines &l, bool loud = false) {
+  float karma = 0;  // his, -1..1: people feel it
+  // -1 short with him, 1 sorry and glad to see him. At either end all of them, about none of them in the middle.
+  int mood() {
+    const float k = gTown.on ? clampf(karma * 1.12f, -1, 1) : 0;
+    return r.chance(fabsf(k)) ? (k < 0 ? -1 : 1) : 0;
+  }
+  void speak(Npc &n, const Lines &l, bool loud = false, bool him = true) {  // him: it is said to the player
     if ((n.sayT > 0 && !loud) || len(n.p - me) > 24) return;
     int near = 0;
     for (auto &m : folk())
@@ -2669,8 +2685,16 @@ struct Life {
     const Kit::Past *past = &l == &L_CHAT || &l == &L_WALK || &l == &L_NIGHT || &l == &L_PARK ? Kit::pastNear({n.p.x, n.p.z}, 90) : nullptr;  // what stood here, for those who knew it
     const Voices &vo = voices_();
     voiced(n);
+    const int feel = l.KIND && him ? mood() : 0;
+    n.feel = (int8_t)feel;
+    const char *const *own = feel < 0 ? l.GRUFF : feel > 0 ? l.KIND : l.PLAIN;
+    const int nOwn = feel < 0 ? l.nGRUFF : feel > 0 ? l.nKIND : l.nPLAIN;
     for (int k = 0; k < 14; k++) {
-      const char *q = past && k < 3 && r.chance(.4f) ? past->say[r.i((int)past->say.size())] : gTown.on && l.here ? l.here[r.i(l.nHere)] : here(l.v[r.i(l.n)]);
+      const char *q = own && gTown.on && (feel || r.i(l.nHere + nOwn) < nOwn * 2) ? own[r.i(nOwn)]
+                      : past && k < 3 && r.chance(.4f)                             ? past->say[r.i((int)past->say.size())]
+                      : gTown.on && l.here                                         ? l.here[r.i(l.nHere)]
+                                                                                   : here(l.v[r.i(l.n)]);
+      if (!feel && l.KIND && gTown.on && l.felt(q)) continue;
       if ((*q == '*' && !cold) || (*q == '+' && !fair)) continue;
       q += *q == '*' || *q == '+';
       if (vo.on() && k < 10 && !(past && k < 3) && vo.find(n.voice, q) < 0) continue;  // rather something he can say aloud
@@ -2704,7 +2728,7 @@ struct Life {
   }
   static void aloud(const Npc &n, int clip, float vol) { snd.voice(clip, n.p + vec3{0, 1.6f, 0}, vol, .95f + .1f * (n.tone % 101) / 100.f, (uint32_t)n.id + 1); }
   void shout(Npc &n, float vol) {
-    if (n.aloud && n.sayT > 0) return;  // he is saying something
+    if (n.sayT > 0 && (n.aloud || n.feel > 0)) return;  // he is saying something, or has nothing against him
     voiced(n);
     if (const int c = voices_().on() ? voices_().find(n.voice, r.chance(.5f) ? "Hey! Watch it!" : "Whoa, whoa, whoa!") : -1; c >= 0)
       aloud(n, c, std::min(1.f, vol * 2));
@@ -3090,7 +3114,7 @@ struct Life {
       n.slide = out * (1.2f + e.mag * .5f);
       n.stun = .5f;
       n.react = 1;
-      speak(n, L_DODGE);
+      speak(n, L_DODGE, false, e.by == 0);
       shout(n, .3f);
       if (!upset(n)) {
         n.dread = .4f;
@@ -3434,7 +3458,7 @@ struct Life {
           n.kit &= KT_LEFT | KT_DOG;
           n.act = AC_NONE;
           n.slide = n.dir * 1.2f;
-          speak(n, L_DODGE, true);
+          speak(n, L_DODGE, true, by == DR_PLAYER);
           shout(n, .4f);
           if (by == DR_PLAYER) gEvents.push(EV_PED_SCARED, n.p, v, i, 0);
         } else if (wild && t < 1.5f && n.cool <= 0 && len(c.v) > 4) {
@@ -3445,7 +3469,7 @@ struct Life {
           if (n.mode == M_SIT) continue;
           if (W.ray(n.p + vec3{0, .8f, 0}, out, 1.6f, true) > 1.3f && W.ground(n.p.x + out.x, n.p.z + out.z, n.p.y + .4f).y > n.p.y - .4f)
             n.slide = out * clampf((w + .9f - fabsf(o)) * 3.4f, 1.f, 5.5f);
-          if (r.chance(.5f)) speak(n, L_DODGE);
+          if (r.chance(.5f)) speak(n, L_DODGE, false, by == DR_PLAYER);
           if (r.chance(.4f)) shout(n, .3f);
           if (c.p.y > n.p.y - .05f && r.chance(.6f)) {
             n.dread = .5f;
@@ -3472,6 +3496,11 @@ struct Life {
         return;
       }
       if (d < 1.8f && spd > .5f && n.sp > .5f && hero.mode == PM_FOOT) {
+        speak(n, L_THANKS);
+        return;
+      }
+      if (d < 5 && hero.mode == PM_FOOT && gTown.on && r.chance(fabsf(karma) * .5f)) {  // his name goes before him
+        look(n, me, 2);
         speak(n, L_THANKS);
         return;
       }
