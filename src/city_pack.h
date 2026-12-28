@@ -1034,14 +1034,6 @@ struct Town {
       for (auto &p : plazas) if (p.place(h)) return;
     if (h.kind == TB_CIVIC || h.kind == TB_STATION) return;
     const int c = (int)h.p.size();
-    if (const TownLook &k = looks[h.look]; k.has("seatwall") && !h.shop.empty()) {  // its door was drawn by hand: the shop is used there, seatx metres along that wall
-      const int e = (int)k.num("seatwall", 0);
-      if (e < c) {
-        for (size_t i = 1; i < h.shop.size(); i++) h.shop[i].wall = 255;
-        h.shop[0].wall = e, h.shop[0].x = sat(k.num("seatx", 2) / len(h.p[(e + 1) % c] - h.p[e]));
-        return;
-      }
-    }
     const bool own = looks[h.look].has("own");  // cut to the width of its front
     for (int e = 0; e < c; e++) {
       std::vector<int> s;
@@ -1102,6 +1094,27 @@ struct Town {
           o.bay = (int)std::max(0.f, std::min((float)(k - n), roundf(q.at))) + i;
           o.x = (o.bay + .5f) / k;
         }
+    }
+    // A hand-drawn entrance is measured from the left as seen from the street.
+    // Keep one door for a shop mapped on two walls, retaining its index for hours.
+    const TownLook &look = looks[h.look];
+    if (!h.shop.empty() && look.has("seatwall") && look.has("seatx")) {
+      const int e = (int)look.num("seatwall", -1);
+      const float x = look.num("seatx", -1);
+      if (e >= 0 && e < c) {
+        const float w = len(h.p[e] - h.p[(e + 1) % c]);
+        if (w > 0 && x >= 0 && x <= w) {
+          bool placed = false;
+          for (auto &s : h.shop) {
+            if (look.has("seatname") ? !look.is("seatname", text(s.name)) : s.name != h.shop.front().name) continue;
+            if (placed) s.wall = 255;
+            else {
+              s.wall = e, s.x = x / w, s.bay = s.bays = 0, s.share = 0;
+              placed = true;
+            }
+          }
+        }
+      }
     }
     h.shop.erase(std::remove_if(h.shop.begin(), h.shop.end(), [&](const TownHouse::Shop &q) { return q.wall == 255; }), h.shop.end());
   }
