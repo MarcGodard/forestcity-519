@@ -1408,9 +1408,9 @@ struct Town {
       const bool sign = f.kind >= TownTile::FX_SIGN && f.kind <= TownTile::FX_SIGN_END;
       if (f.kind > TownTile::FX_YIELD && f.kind != TownTile::FX_LAMP2 && !sign) continue;
       if (f.p.x >= t.x0 + T || f.p.y >= t.z0 + T) continue;
-      // A widened corner can put the pole of a stop sign in the road.
-      const TownClass ground = f.kind == TownTile::FX_STOP ? t.at(f.p.x, f.p.y) : TC_N;
-      const bool inRoad = ground == TC_ROAD || ground == TC_SETT || ground == TC_DECK;
+      // A widened corner can put a pole or a sign in the road. Lamps do stand on the deck of a bridge.
+      const TownClass ground = t.at(f.p.x, f.p.y);
+      const bool inRoad = ground == TC_ROAD || ground == TC_SETT || (ground == TC_DECK && f.kind == TownTile::FX_STOP);
       if (!inRoad && !onCrossing(f.p, 2, true)) continue;
       const auto fits = [&](vec2 p) {
         if (p.x < t.x0 + .3f || p.y < t.z0 + .3f || p.x > t.x0 + T - .3f || p.y > t.z0 + T - .3f) return false;
@@ -1421,10 +1421,13 @@ struct Town {
         if (onCrossing(p, 2, false)) return false;
         if (sign) {  // Keep the sign on its corner.
           const vec2 d = p - f.p;
+          bool off = !inRoad;
           for (float s = .5f; s < len(d); s += .5f) {
             const vec2 q = f.p + norm(d) * s;
             const TownClass k = t.at(q.x, q.y);
-            if (k == TC_ROAD || k == TC_SETT || k == TC_DECK) return false;
+            const bool road = k == TC_ROAD || k == TC_SETT || k == TC_DECK;
+            if (road && off) return false;
+            off |= !road;
           }
         }
         for (auto &q : t.fixed)

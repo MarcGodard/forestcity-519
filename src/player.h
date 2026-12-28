@@ -466,7 +466,7 @@ struct Player {
           hero.hurt(std::max(0.f, close - 4) * (two ? .018f : .030f));
           gEvents.push(EV_PED_HIT, at, close, -2, cars.culprit(c));
           shake = std::max(shake, sat(close / 12));
-          vec3 v = f * (own * 1.05f) + flat(cv) * .25f + vec3{0, 1.2f + own * .16f, 0};
+          vec3 v = f * (own * .75f) + flat(cv) * .2f + vec3{0, 1.2f + own * .16f, 0};
           vec3 sp = cross(f, vec3{0, 1, 0}) * -(.8f + own * .22f);
           thrown(v, sp);
           snd.play(SX_CRASH, .4f, 0, 1.2f);
@@ -2402,7 +2402,7 @@ struct Player {
           hero.hurt(std::max(0.f, close - 5) * .03f);
           gEvents.push(EV_PED_HIT, at, close, -2, cars.culprit(c));
           snd.play(SX_CRASH, .4f, 0, 1.2f);
-          thrown(f * (own * 1.05f) + vec3{0, 1.4f + own * .15f, 0}, cross(f, vec3{0, 1, 0}) * -(1 + own * .2f));
+          thrown(f * (own * .95f) + vec3{0, 1.4f + own * .15f, 0}, cross(f, vec3{0, 1, 0}) * -(1 + own * .2f));
           return;
         }
         sk8.pos += f * std::min(d, .15f);

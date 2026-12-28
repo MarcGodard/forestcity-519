@@ -4525,6 +4525,17 @@ struct Take {
           if (c.n[1] == 0) want[K_UP] = dot(q.v, f) < c.n[0], want[K_DOWN] = dot(q.v, f) > c.n[0] + 1.5f;
         } else if (c.what == "held") {
           gEnv.hour = c.n[0] + (t - c.a) / 3600;
+        } else if (c.what == "runover") {  // the car of "put" drives on at n[0] m/s whatever it meets: how far it takes him along
+          static vec3 from;
+          static float most = 0, pushed = 0;
+          if (i == (int)(c.a * 60)) from = hero.p, most = pushed = 0;
+          if (put < 0) continue;
+          Vehicle &v = cars.v[put];
+          const vec3 f = norm(flat(v.fwd()));
+          v.v = f * c.n[0] + vec3{0, v.v.y, 0};
+          if (hero.mode == PM_RAGDOLL) pushed = len(flat(player.rag.p[0] - from));
+          most = std::max(most, player.rag.drag);
+          if (i % 30 == 0) fprintf(stderr, "runover %.1f: he is %.1f m from there, car %.1f m past him, mode %d hp %.2f drag %.1f past %d\n", t, pushed, dot(v.p - player.rag.p[0], f), hero.mode, hero.hp, player.rag.drag, player.rag.past);
         } else if (c.what == "gate") {
           struct Gate {
             int n = 0, bus = 0;

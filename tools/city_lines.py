@@ -130,7 +130,7 @@ class Lines:
                 extra = self.infill(u, v)
                 if extra is None: return
                 full.extend(extra)
-            elif why in ("feed", "facing", "tie", "branch") and v not in self.adj.get(u, ()) and not self.free(u, v):
+            elif why in ("feed", "facing", "tie", "branch", "short") and v not in self.adj.get(u, ()) and not self.free(u, v):
                 if LAMP in (self.kinds[u], self.kinds[v]): return
                 if why != "feed" and (u not in self.known or v not in self.known): return
                 q = self.around(u, v)
@@ -456,6 +456,37 @@ class Lines:
                 if not self.free(a, b, rail=trace.get("rail")): self.narrow.update((a, b))
                 self.link(a, b, "trace")
 
+    def border(self, row, margin=65):
+        c = self.street.c
+        return any(min(x - c.x0, z - c.z0, c.x0 + c.nx * 256 - x, c.z0 + c.nz * 256 - z) < margin for x, z in row)
+
+    def short(self, most=5, reach=130):
+        """No row of a few poles by itself: tie it to the next line along the street, else take it down."""
+        def small(): return [r for r in components(self.adj) if len(r) <= most and not self.border(r)]
+        before = len(small())
+        for _ in range(3):
+            joined = False
+            for row in small():
+                if any(q not in row for p in row for q in self.adj[p]): continue  # tied by the one before
+                choices = []
+                for p in row:
+                    if self.kinds[p] == LAMP: continue
+                    for q in self.street.posts.near(p, reach):
+                        if q in row or not self.power.get(q) or self.kinds.get(q, LAMP) == LAMP: continue
+                        d = math.dist(p, q)
+                        if d < 6 or not self.street.beside(p, q) and d > 48: continue
+                        if not self.room(p, q) or not self.room(q, p) or self.buried(p, q): continue
+                        choices.append((d - 25 * (len(self.power[p]) == 1), p, q))
+                for _, p, q in sorted(choices):
+                    self.join(p, q, "short")
+                    if self.adj[p] - set(row): joined = True; break
+            if not joined: break
+        rest = small()
+        for row in rest:
+            for p in row:
+                self.adj.pop(p); self.power.pop(p, None)
+        print(before, "short rows,", len(rest), "taken down")
+
     def finish(self):
         for row in components(self.adj):
             if len(row) >= 3 and not self.known.isdisjoint(row): continue
@@ -471,6 +502,7 @@ class Lines:
             if self.adj.get(p) or self.kinds[p] != POLE: self.street.posts.add(p)
         for p in self.keep: self.street.posts.add(p)
         self.ties(130)
+        self.short()
         for p, k in list(self.kinds.items()):
             if not self.adj.get(p):
                 if k == POLE: del self.kinds[p]

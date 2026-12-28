@@ -277,6 +277,52 @@ static void knees() {
 }
 
 // A front drive may lead to a space instead of a garage. Count those that actually touch a wall.
+// Whatever stands on the asphalt: poles, lamps, signs, signals, hydrants. in: metres from there to the nearest kerb.
+static void postsOnRoad() {
+  static const char *const N[] = {"lamp", "posttop", "hydrant", "pole", "polelamp", "stop", "yield", "mail", "rack", "bench", "trash", "phone", "lamp2", "board", "board2", "lotlight"};
+  std::map<std::string, std::array<int, 3>> sum;
+  const auto look = [&](const std::string &what, vec2 p) {
+    auto &k = sum[what];
+    k[0]++;
+    const auto road = [](vec2 q) { const TownClass c = gTown.at(q.x, q.y); return c == TC_ROAD || c == TC_SETT; };
+    if (!road(p)) return;
+    float in = 4;
+    for (float r = .15f; r < 4 && in > 3.9f; r += .15f)
+      for (int i = 0; i < 16; i++)
+        if (!road(p + vec2{cosf(i * TAU / 16), sinf(i * TAU / 16)} * r)) {
+          in = r;
+          break;
+        }
+    k[1]++, k[2] += in > .4f;
+    std::string name, cross;
+    float best = 1e9f, next = 1e9f;
+    for (int id : gTown.roadsIn[(size_t)gTown.iz(p.y) * gTown.nx + gTown.ix(p.x)]) {
+      const TownRoad &r = gTown.road[id];
+      const float d = Kit::offRoad(r, p);
+      const std::string n = gTown.text(r.name);
+      if (d < best) {
+        if (n != name) next = best, cross = name;
+        best = d, name = n;
+      } else if (d < next && n != name) next = d, cross = n;
+    }
+    fprintf(stderr, "onroad: %s %.1f %.1f in %.2f %s, %.1f off its middle, %s at %.1f\n", what.c_str(), p.x, p.y, in, name.c_str(), best, cross.c_str(), next);
+  };
+  Kit kit;
+  for (int j = 0; j < gTown.nz; j++)
+    for (int i = 0; i < gTown.nx; i++) {
+      Town::Glance glance;
+      const TownTile &t = gTown.get(i, j);
+      for (auto &q : t.fixed)
+        if (q.kind < TownTile::FX_N && q.kind != TownTile::FX_LOTLIGHT) look(N[q.kind], q.p);
+        else if (q.kind >= TownTile::FX_SIGN && q.kind <= TownTile::FX_SIGN_END) look("sign", q.p);
+      Kit posts;
+      posts.townSignposts(t, gTown.roadsIn[(size_t)j * gTown.nx + i]);
+      for (auto &q : posts.props) look("signpost", {q.p.x, q.p.z});
+    }
+  for (int n = 0; n < (int)gTown.node.size(); n++)
+    for (auto &c : Kit::townPosts(n)) look("signal", {c.p.x, c.p.z});
+  for (auto &q : sum) fprintf(stderr, "onroad SUM %-9s %6d, %4d on the asphalt, %4d of them over .4 m from the kerb\n", q.first.c_str(), q.second[0], q.second[1], q.second[2]);
+}
 static void driveEnds() {
   int plans = 0, drives = 0, gates = 0, steep = 0, wall = 0, small = 0, shortGate = 0, lawn = 0;
   int units = 0, turf = 0, paved = 0, sunk[10] = {}, shown[5] = {};  // sunk: doors by the ground before them, -.5 to .5 m against the floor of the house
@@ -357,6 +403,7 @@ static void driveEnds() {
 static void streets(int what) {
   if (!gTown.on) return;
   if (what == 2) return driveEnds();
+  if (what == 3) return postsOnRoad();
   BusTake::check();
   Town::Glance glance;
   int landings = 0, signs = 0, approaches = 0, bars = 0, late = 0, short_ = 0, red = 0, through = 0;

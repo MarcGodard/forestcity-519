@@ -455,6 +455,14 @@
     for (float k : {.1f, .5f, .9f}) low = std::min(low, homeLand(m, h, x0 + w * k, .12f));
     return low;
   }
+  // Concrete before the door: the asphalt of the map can end a foot short of the wall.
+  void homeApron(const MB &w_, float x0, float w) {
+    MB m = mb();
+    m.st = S(0x9a968c, M_SIDEWALK, .88f);
+    const auto at = [&](float x, float z) { const vec3 p = xform(w_.X, {x, 0, z}); return vec2{p.x, p.z}; };
+    const float lie = gTown.lotRise(at(x0 + w * .5f, 1.4f)) + .022f;
+    groundQuad(m, at(x0, .01f), at(x0 + w, .01f), at(x0 + w, .8f), at(x0, .8f), lie, lie);
+  }
   void homeGate(MB m, const HomeStyle &q, float x0, float w, bool fine, bool panes, float foot = 0) {
     if (foot < 0) {
       const vec3 a = xform(m.X, {x0, 0, 0}), b = xform(m.X, {x0 + w, 0, 0});
@@ -610,7 +618,7 @@
             homeLeaf(m, q, dx, b0, fine, homeInk(homePick(k, "paint", c.f(), "33271f")));
             const float D = homeEntry(m, q, entry, dx, U, b0, F, x0 + .1f, x0 + U - .1f, floors > 1, fine);
             if (g)
-              homeGate(m, q, gateX, 2.6f, fine, panes, gateFoot(m, h, gateX, 2.6f));
+              homeApron(m, gateX, 2.6f), homeGate(m, q, gateX, 2.6f, fine, panes, gateFoot(m, h, gateX, 2.6f));
             else
               homeWindow(m, q, x0 + U * (s > 0 ? .66f : .34f), b0 + .85f, 1.9f, 1.35f, .85f, cell + i * 3, fine, brick, false);
             if (fine && !g) bed.push_back({&h, a, b, out, x0 + .1f, x0 + U - .1f, {{dx - 1.1f, dx + 1.1f}}});
@@ -629,6 +637,7 @@
       if (gate) {
         const bool twin = P.gw > 4 && P.year > 1994 && split < .35f;
         const float sunk = gateFoot(m, h, P.gx, P.gw);
+        homeApron(m, P.gx, P.gw);
         if (twin)
           homeGate(m, q, P.gx, P.gw * .5f - .18f, fine, panes, sunk), homeGate(m, q, P.gx + P.gw * .5f + .18f, P.gw * .5f - .18f, fine, panes, sunk);
         else
