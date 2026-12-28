@@ -6,9 +6,9 @@ struct Plaza {
     const char *name;
     char trade, sells;
     unsigned panel, ink;
-    int number = 0;
+    int week = -1, number = 0;
   };
-  enum Site { SHERWOOD, NORTHLAND, NORTH_STORE, NORTH_MARKET, OXBURY, OX_PANEL, OAKRIDGE, OAK_BANK, OAK_DRUGS, OAK_MARKET } site;
+  enum Site { SHERWOOD, NORTHLAND, NORTH_STORE, NORTH_MARKET, OXBURY, OX_PANEL, OAKRIDGE, OAK_BANK, OAK_DRUGS, OAK_MARKET, GIBRALTAR, SOUTHDALE } site;
   vec2 corner;
   size_t sides;
   std::vector<Front> front;
@@ -25,7 +25,8 @@ struct Plaza {
       if (w < f.x + f.width / 2) return false;
       TownHouse::Shop s{f.number, f.edge, f.x / w, f.trade, f.sells};
       s.share = f.width / w;
-      for (auto &old : h.shop)
+      if (f.week >= 0) s.week = f.week;
+      else for (auto &old : h.shop)
         if (old.name == s.name) s.nth = old.nth;
       doors.push_back(s);
     }
@@ -36,18 +37,44 @@ struct Plaza {
   }
   static constexpr vec2 highbury{2858.59f, -3802.95f};
   static Plaza sherwood();
+  static Plaza southdale();
+  static Plaza gibraltar(std::vector<Week> &weeks);
   static void oakridge(std::vector<Plaza> &rows);
   static void northland(std::vector<Plaza> &rows, std::vector<TownLook> &looks, std::vector<TownThing> &things);
   static void oxbury(std::vector<Plaza> &rows);
   static bool oxburyLot(float x, float z);
   static bool oakridgeLot(float x, float z);
+  static constexpr vec2 oxCorner{3153, -2595}, oakCorner{-5922, 690};
+  static bool near(const TownTile &t, vec2 p) { return fabsf(t.x0 + 128 - p.x) < 310 && fabsf(t.z0 + 128 - p.y) < 310; }
+  static bool inLot(vec2 p, bool ox) {
+    vec2 d = p - (ox ? oxCorner : oakCorner);
+    float x = dot(d, vec2{.938f, -.346f}), z = dot(d, vec2{.346f, .938f});
+    return ox ? oxburyLot(x, z) : oakridgeLot(x, z);
+  }
+  // The trees of that grass go with it: the real lots have none, and one in bare asphalt is only hit.
+  static void fell(TownTile &t) {
+    bool ox = near(t, oxCorner);
+    if (!ox && !near(t, oakCorner)) return;
+    auto paved = [&](vec2 p) {
+      for (auto &l : t.layer)
+        for (size_t i = 0; l.k == TC_LOT && i + 2 < l.i.size(); i += 3) {
+          bool neg = false, pos = false;
+          for (int j = 0; j < 3; j++) {
+            vec2 a = l.v[l.i[i+j]], b = l.v[l.i[i+(j+1)%3]];
+            float c = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+            neg |= c < 0, pos |= c > 0;
+          }
+          if (!(neg && pos)) return true;
+        }
+      return false;
+    };
+    t.tree.erase(std::remove_if(t.tree.begin(), t.tree.end(), [&](const TownTile::Tree &q) { return inLot(q.p, ox) && paved(q.p); }), t.tree.end());
+  }
   // Aerials show pavement in gaps between the mapped parking rows.
   // Move those triangles before indexing so tyres feel the same surface.
   static void pave(TownTile &t) {
-    auto near = [&](vec2 p) { return fabsf(t.x0 + 128 - p.x) < 310 && fabsf(t.z0 + 128 - p.y) < 310; };
-    const vec2 oxCorner{3153, -2595}, oakCorner{-5922, 690};
-    bool ox = near(oxCorner);
-    if (!ox && !near(oakCorner)) return;
+    bool ox = near(t, oxCorner);
+    if (!ox && !near(t, oakCorner)) return;
     TownLayer lot;
     lot.k = TC_LOT;
     for (auto &l : t.layer) {
@@ -55,9 +82,7 @@ struct Plaza {
       size_t keep = 0;
       for (size_t i = 0; i + 2 < l.i.size(); i += 3) {
         vec2 p = (l.v[l.i[i]] + l.v[l.i[i+1]] + l.v[l.i[i+2]]) * (1.f / 3);
-        vec2 d = p - (ox ? oxCorner : oakCorner);
-        float x = dot(d, vec2{.938f, -.346f}), z = dot(d, vec2{.346f, .938f});
-        if (ox ? oxburyLot(x, z) : oakridgeLot(x, z)) {
+        if (inLot(p, ox)) {
           for (int j = 0; j < 3; j++) {
             lot.i.push_back((uint32_t)lot.v.size());
             lot.v.push_back(l.v[l.i[i+j]]);
@@ -73,12 +98,14 @@ struct Plaza {
     t.layer.push_back(std::move(lot));
   }
   static std::vector<Plaza> survey(const std::string &city, std::vector<std::string> &names,
-                                   std::vector<TownLook> &looks, std::vector<TownThing> &things) {
+                                   std::vector<TownLook> &looks, std::vector<TownThing> &things, std::vector<Week> &weeks) {
     if (city != "london-on") return {};
     std::vector<Plaza> rows = {sherwood()};
     northland(rows, looks, things);
     oxbury(rows);
     oakridge(rows);
+    rows.push_back(gibraltar(weeks));
+    rows.push_back(southdale());
     // Finish the name table before any workers take references into it.
     for (auto &row : rows)
       for (auto &f : row.front) {
@@ -93,3 +120,5 @@ struct Plaza {
 #include "plaza_northland.inc"
 #include "plaza_oxbury.inc"
 #include "plaza_oakridge.inc"
+#include "plaza_gibraltar.inc"
+#include "plaza_southdale.inc"

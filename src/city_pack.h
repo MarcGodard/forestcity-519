@@ -536,7 +536,6 @@ struct Town {
     spawn.z = in.g<float>();
     str.resize(in.g<uint32_t>());
     for (auto &s : str) s = in.s();
-    plazas = Plaza::survey(file, str, looks, thing);
     fronts.clear();
     styles.clear();
     for (size_t a = 0; (a = look.find("\nstyle=", a)) != std::string::npos; a++) {  // style=name|key=value;key=value;
@@ -548,6 +547,7 @@ struct Town {
     }
     weeks.clear();
     for (size_t a = 0; (a = look.find("\nweek=", a)) != std::string::npos; a++) weeks.emplace_back(look.substr(a + 6, look.find('\n', a + 1) - a - 6));
+    plazas = Plaza::survey(file, str, looks, thing, weeks);
     barred.clear();
     if (const size_t a = look.find("\nnoturn="); a != std::string::npos) {
       const char *q = look.c_str() + a + 8;
@@ -1206,6 +1206,7 @@ struct Town {
       q.kind = in.g<uint8_t>();
       q.size = in.g<uint8_t>();
     }
+    if (!plazas.empty()) Plaza::fell(*t);
     const uint8_t surveys = in.g<uint8_t>();
     t->known = surveys & 1;
     t->hydro = surveys & 2;

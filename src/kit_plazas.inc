@@ -85,8 +85,17 @@
 #include "kit_northland.inc"
 #include "kit_oxbury.inc"
 #include "kit_oakridge.inc"
+#include "kit_gibraltar.inc"
+#include "kit_southdale.inc"
   bool townPlaza(const TownHouse &h, bool fine) {
+    if (h.kind == TB_PLANT && h.p.size() == 4 && !h.y0 && gTown.file == "london-on" &&
+        len(h.p[0] - vec2{5194.13f, -2122.64f}) < 1) {
+      gibraltarHoops(h, fine);
+      return true;
+    }
     if (h.kind != TB_STORE && h.kind != TB_ROW) return false;
+    if (h.kind == TB_ROW && h.p.size() == 6 && !h.y0 && gTown.file == "london-on" &&
+        len(h.p[0] - vec2{5204.41f, -2067.03f}) < 1) gibraltarSurplus(h, fine);
     for (auto &p : gTown.plazas) {
       if (!p.fits(h) || h.shop.size() != p.front.size()) continue;
       if (p.site == Plaza::SHERWOOD) townSherwood(h, p, fine);
@@ -94,6 +103,8 @@
       else if (p.site == Plaza::OXBURY) townOxbury(h, p, fine);
       else if (p.site == Plaza::NORTHLAND || p.site == Plaza::NORTH_STORE || p.site == Plaza::NORTH_MARKET)
         townNorthland(h, p, fine);
+      else if (p.site == Plaza::GIBRALTAR) townGibraltar(h, p, fine);
+      else if (p.site == Plaza::SOUTHDALE) townSouthdale(h, p, fine);
       else townOakridge(h, p, fine);
       return true;
     }
