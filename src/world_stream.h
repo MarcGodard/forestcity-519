@@ -1731,6 +1731,15 @@ struct World {
   }
 };
 static World W;
+// A room: a lid overhead and something solid on three sides. An awning, a bridge or a parkade by the street is none.
+static bool indoorsAt(vec3 p) {
+  if (!gTown.on) return false;
+  if (Grounds::domeAt(p) || W.mallAt(p)) return true;  // too wide for that
+  if (W.ray(p, {0, 1, 0}, 30) > 29.9f) return false;  // the nave of a cathedral
+  int shut = 0;
+  for (vec3 d : {vec3{1, 0, 0}, vec3{-1, 0, 0}, vec3{0, 0, 1}, vec3{0, 0, -1}}) shut += W.ray(p, d, 30) < 29.9f;
+  return shut > 2;
+}
 // ---- what just happened ------------------------------------------------------
 // Systems tell each other things through this list. Events raised during one tick can be read by everyone until the end of the next.
 enum EvType {

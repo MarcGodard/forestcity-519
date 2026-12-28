@@ -949,6 +949,34 @@ struct Take {
         }
       }
       fprintf(stderr, "churches: %d, %d built as such, %d to walk into by %d doors, %d of them no good\n", n_, built, open, doors, bad);
+    } else if (c.what == "rooms") {  // where indoorsAt() is wrong: churches and homes inside and before the door, and along the streets
+      int in_ = 0, of = 0, out = 0, before = 0, street = 0, roads = 0;
+      const auto miss = [](const char *w, vec3 p) { fprintf(stderr, "rooms: %s at %.1f %.1f %.1f\n", w, p.x, p.y, p.z); };
+      for (auto &q : gTown.poi) {
+        if (q.kind != 12) continue;
+        deeds.find(&q);
+        const auto &A = deeds.at;
+        if (!A.built || !A.c.open) continue;
+        ::W.stream(A.spot({0, 0}), {0, 0, 0}, true);
+        vec3 p = A.spot({(A.c.x0 + A.c.x1) * .5f, 0});
+        p.y = A.base + CURB + Kit::Church::FL + 1.6f;
+        of++, indoorsAt(p) ? in_++ : (miss("church not a room", p), 0);
+        p = A.spot(A.c.door[0].p + A.c.door[0].n * 3.5f), p.y = ::W.ground(p.x, p.z, p.y + 1).y + 1.6f;
+        before++, indoorsAt(p) ? (miss("before a church", p), out++) : 0;
+      }
+      for (auto &h : Kit::homes()) {
+        const float y = h.up + CURB + 1.6f;
+        const vec2 a = h.door + h.in * 3.f, b = h.door - h.in * 3.f;
+        ::W.stream({a.x, y, a.y}, {0, 0, 0}, true);
+        of++, indoorsAt({a.x, y, a.y}) ? in_++ : (miss("home not a room", {a.x, y, a.y}), 0);
+        before++, indoorsAt({b.x, y, b.y}) ? (miss("before a home", {b.x, y, b.y}), out++) : 0;
+      }
+      for (int l = 0; l < (int)gMap.lane.size(); l += std::max(1, (int)gMap.lane.size() / 300)) {
+        const vec3 p = gMap.at(l, gMap.lane[l].len * .5f) + vec3{0, 1.6f, 0};
+        ::W.stream(p, {0, 0, 0}, true);
+        roads++, indoorsAt(p) ? (miss("a street", p), street++) : 0;
+      }
+      fprintf(stderr, "rooms: %d of %d inside, %d of %d wrong before the door, %d of %d wrong on a street\n", in_, of, out, before, street, roads);
     } else if (c.what == "trackside") {
       trackside(n);
     } else if (c.what == "army") {

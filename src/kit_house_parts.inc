@@ -15,6 +15,7 @@
   std::vector<HomeSkin> homeSkin;  // of the wall being built
   std::vector<vec4> homeHole;      // x from, to, y from, to
   bool homeCut = false;            // windows drawn now go into that wall
+  float homeSunk = 0;              // the garage door drawn now stands so much lower than the wall
   void homeSkins(MB m, float soot) {  // soot: under sills and eaves, see stained()
     std::vector<float> X, Y;
     for (auto &h : homeHole) X.push_back(h.x), X.push_back(h.y), Y.push_back(h.z), Y.push_back(h.w);
@@ -205,7 +206,7 @@
   }
   void homeGateDoor(MB m, const HomeStyle &q, float x0, float w, bool panes) {
     const float D = .13f, y1 = 2.16f;
-    homeHole.push_back({x0, x0 + w, .02f, y1});
+    homeHole.push_back({x0, x0 + w, homeSunk + .02f, homeSunk + y1});
     m.lod = 1;
     m.st = S(q.trim, M_PLAIN, .6f);
     homeReveal(m, x0, x0 + w, .02f, y1, D);

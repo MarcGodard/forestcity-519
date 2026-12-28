@@ -449,14 +449,26 @@
     m.st = S(0xb8a878, M_METAL, .3f);
     m.bbox({x + .36f, b0 + .98f, .2f}, {x + .42f, b0 + 1.06f, .25f}, 16);
   }
-  void homeGate(MB &m, const HomeStyle &q, float x0, float w, bool fine, bool panes) {
+  // How far below the floor of the house the drive meets this door. A garage has its own slab, as low as the drive.
+  float gateFoot(const MB &m, const TownHouse &h, float x0, float w) const {
+    float low = 0;
+    for (float k : {.1f, .5f, .9f}) low = std::min(low, homeLand(m, h, x0 + w * k, .12f));
+    return low;
+  }
+  void homeGate(MB m, const HomeStyle &q, float x0, float w, bool fine, bool panes, float foot = 0) {
+    if (foot < 0) {
+      const vec3 a = xform(m.X, {x0, 0, 0}), b = xform(m.X, {x0 + w, 0, 0});
+      dropped.push_back({a.x, a.z, b.x, b.z});  // no foundation wall before it
+      homeSunk = foot;
+      m.X = m.X * mTrans({0, foot, 0});
+    }
     if (fine && homeCut) {
       homeGateDoor(m, q, x0, w, panes);
-      m.lod = 2;
+      homeSunk = 0, m.lod = 2;
       homeGate(m, q, x0, w, false, panes);
-      m.lod = 0;
       return;
     }
+    homeSunk = 0;
     const Finish frame = S(q.trim, M_PLAIN, .6f);
     m.st = frame;
     m.bbox({x0 - .12f, .02f, 0}, {x0 + w + .12f, 2.3f, .1f}, 20);
@@ -470,6 +482,12 @@
     if (!panes) return;
     m.st = S(0x20282e, M_PLAIN, .15f);
     for (int i = 0; i < n; i++) m.quad({x0 + w * i / n + .14f, 1.72f, .183f}, {x0 + w * (i + 1) / n - .14f, 1.72f, .183f}, {x0 + w * (i + 1) / n - .14f, 2.04f, .183f}, {x0 + w * i / n + .14f, 2.04f, .183f});
+  }
+  // Where the garage door of the i-th unit of a row begins, -1 for none. The downhill end of a row can be a storey above the yard.
+  float homeUnitGate(const MB &m, const TownHouse &h, const TownLook &k, vec2 a, vec2 d, vec2 out, float U, float T, int i) const {
+    const float x = i * U + (i & 1 ? .35f : U - 2.95f);
+    const bool g = k.num("unit_garage", 0) > 0 && U > 5.4f && T > 4 && fabsf(homeLand(m, h, x + 1.3f, .3f)) < .45f && homeUnitDrive(a + d * (x + 1.3f), out);
+    return g ? x : -1;
   }
   void townStyled(const TownHouse &h, bool fine) {
     const TownHouse::Plan &P = h.plan;
@@ -554,7 +572,18 @@
       const Finish hi = dressed ? up : q.back == q.wall ? up : back;
       const float foot = std::min(b0, .55f);
       m.st = b0 > .8f ? lo : S(0x8e8a82, M_STONE, .9f, 0, .5f);
-      if (fine || b0 > .8f) flatWall(m, 0, w, 0, foot, .03f);
+      if (fine || b0 > .8f) {
+        float from = 0;
+        const auto past = [&](float g0, float g1) {  // a garage door goes down through it
+          if (g0 > from) flatWall(m, from, g0, 0, foot, .03f);
+          from = std::max(from, g1);
+        };
+        if (gate) past(P.gx - .1f, P.gx + P.gw + .1f);
+        const int row = rowed && front ? homeUnits(h, w) : 0;
+        for (int i = 0; i < row; i++)
+          if (const float g0 = homeUnitGate(m, h, k, a, d, out, w / row, T, i); g0 >= 0) past(g0 - .1f, g0 + 2.7f);
+        if (from < w) flatWall(m, from, w, 0, foot, .03f);
+      }
       if (b0 > .8f) flatWall(m, 0, w, foot, b0);
       if (floors > 1 && (hi.mat != lo.mat || len(hi.col - lo.col) > .001f)) {
         m.st = lo;
@@ -576,14 +605,12 @@
           const float x0 = i * U, dx = homeUnitDoor(w, units, i), s = i & 1 ? -1.f : 1.f;
           Rng c((uint32_t)(h.seed * 31 + i * 7 + e));
           if (front) {
-            // The downhill end of a row can be a storey above the yard.
-            const float gateX = s > 0 ? x0 + U - 2.95f : x0 + .35f;
-            const bool g = k.num("unit_garage", 0) > 0 && U > 5.4f && T > 4 && fabsf(homeLand(m, h, gateX + 1.3f, .3f)) < .45f &&
-                           homeUnitDrive(a + d * (gateX + 1.3f), out);
+            const float gateX = homeUnitGate(m, h, k, a, d, out, U, T, i);
+            const bool g = gateX >= 0;
             homeLeaf(m, q, dx, b0, fine, homeInk(homePick(k, "paint", c.f(), "33271f")));
             const float D = homeEntry(m, q, entry, dx, U, b0, F, x0 + .1f, x0 + U - .1f, floors > 1, fine);
             if (g)
-              homeGate(m, q, gateX, 2.6f, fine, panes);
+              homeGate(m, q, gateX, 2.6f, fine, panes, gateFoot(m, h, gateX, 2.6f));
             else
               homeWindow(m, q, x0 + U * (s > 0 ? .66f : .34f), b0 + .85f, 1.9f, 1.35f, .85f, cell + i * 3, fine, brick, false);
             if (fine && !g) bed.push_back({&h, a, b, out, x0 + .1f, x0 + U - .1f, {{dx - 1.1f, dx + 1.1f}}});
@@ -601,10 +628,11 @@
       std::vector<vec2> shut_;  // nothing else fits there on the ground floor
       if (gate) {
         const bool twin = P.gw > 4 && P.year > 1994 && split < .35f;
+        const float sunk = gateFoot(m, h, P.gx, P.gw);
         if (twin)
-          homeGate(m, q, P.gx, P.gw * .5f - .18f, fine, panes), homeGate(m, q, P.gx + P.gw * .5f + .18f, P.gw * .5f - .18f, fine, panes);
+          homeGate(m, q, P.gx, P.gw * .5f - .18f, fine, panes, sunk), homeGate(m, q, P.gx + P.gw * .5f + .18f, P.gw * .5f - .18f, fine, panes, sunk);
         else
-          homeGate(m, q, P.gx, P.gw, fine, panes);
+          homeGate(m, q, P.gx, P.gw, fine, panes, sunk);
         shut_.push_back({P.gx - .3f, P.gx + P.gw + .3f});
       }
       if (door) {

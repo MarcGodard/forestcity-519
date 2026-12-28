@@ -198,6 +198,7 @@ struct Options {
   int clip = 15;         // how many seconds of them
   int vol[3] = {10, 10, 10};  // see Mixer::vol
   bool seen = false;  // others see him near his home
+  bool full = false;  // the whole screen
   template <class V>
   void each(V &v) {
     v.num("music", music, 0, 1);
@@ -209,6 +210,7 @@ struct Options {
     v.num("arcade", arcade, 0, 1);
     v.num("stick", stick, 0, 1);
     v.num("sharp", sharp, 0, 2);
+    v.num("full_screen", full, 0, 1);
     v.num("map_off", hide, 0, 2147483647);
     v.num("map_quiet", quiet, 0, 2147483647);
     v.num("updates", updates, 0, 1);

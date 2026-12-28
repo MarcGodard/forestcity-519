@@ -366,7 +366,7 @@ struct Figures {
       pal[C_HAT] = S(L.hat, M_PLAIN, .35f), pal[C_HAT2] = S(0x17181a, M_PLAIN, .4f), pal[C_TRIM] = pal[C_HAT];
       stamp(m, hatMesh(11, q == 0 ? 2 : q < 3 ? 1 : 0), headFrame(s, f.grown), pal);
     }
-    if (L.glasses && q < 3) glasses(m, headFrame(s, f.grown), L, .003f * f.mix[BodyKit::S_EYEGAP] - (L.fem ? .0015f : 0), q == 0);
+    if (L.glasses && q < 3 && !(L.glasses > 3 && indoorsAt(s.j[J_HEAD]))) glasses(m, headFrame(s, f.grown), L, .003f * f.mix[BodyKit::S_EYEGAP] - (L.fem ? .0015f : 0), q == 0);
     if (L.phones && q < 3) phones(m, headFrame(s, f.grown), L);
     if ((L.hold || L.bag == 2 || L.bag == 3) && q < 3) carried(m, s, L, q == 0);
   }

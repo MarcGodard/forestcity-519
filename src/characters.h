@@ -2050,7 +2050,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   }
   if (Q) {
     m.X = X;
-    if (L.glasses) {
+    if (L.glasses && !(L.glasses > 3 && indoorsAt(s.j[J_HEAD]))) {  // nobody wears dark ones in a room
       const bool rose = L.glasses == 6, dark = L.glasses > 3, wire = L.glasses == 1 || L.glasses > 4;  // 6: gear.h
       const vec3 rim = rose ? vec3{.62f, .44f, .16f} : wire ? vec3{.42f, .40f, .38f} : L.glasses == 3 ? vec3{.20f, .11f, .06f} : vec3{.07f, .07f, .08f};
       const float w = wire ? (dark ? .0013f : .0009f) : .0019f, veil = L.hatT == 9 ? .0085f : 0;

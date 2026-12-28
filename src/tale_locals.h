@@ -5,6 +5,14 @@ namespace locals {
 enum { A, B, C_, D };  // people of a task, in the order of its list
 template <unsigned SEED, int FEM, int AGE, unsigned TOP, unsigned LEGS = 0x2a2b30>
 static Look one() { return folk(SEED, FEM, AGE / 100.f, 1 + SEED % 3, TOP, LEGS); }
+// Chosen by hand: an older man, grey hair, clear glasses.
+static Look shopkeeper() {
+  Look l;
+  uint32_t s = 710;
+  do l = folk(++s, false, .7f, 0, 0x5c6672, 0x3a3430);
+  while (l.skin.y < .64f);
+  return l.glasses = 1, l.longS = true, l.hair = rgb(0xb4b0a8), l;
+}
 static bool forced() {  // for the scripted runs only
   static const bool f = getenv("GRIDLOCK_SHOTS") && getenv("GRIDLOCK_LOCALS");
   return f;
@@ -246,7 +254,7 @@ static const Task ALL[] = {
      130, 1, "A steady hand", "It will hold for eighty years"},
 
     {ON, "baracoa", "SEVENTY PERCENT", "Baracoa on Wharncliffe Road South. A cabinet full of dry wood does not like the weather.",
-     {{"LEN", one<710, 0, 60, 0x5a4a3a>, at(-1001.3f, 1347.8f, 0), open(10, 18)}},
+     {{"LEN", shopkeeper, at(-1004.4f, 1347.1f, 0), open(10, 18)}},
      open(10, 18),
      {talk({{A, "It is all cedar in there, and cedar breathes. Seventy percent. Not sixty-nine because you are bored."}, {A, "A little water, a little air. Then you wait. The waiting is the job."}}), play(Humid())},
      80, 1, "Kept an eye on the weather in a box", "The needle has gone to sleep"},

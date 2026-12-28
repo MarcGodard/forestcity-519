@@ -87,6 +87,7 @@ struct Front {
   Tally tally;  // asked: QUIT in the middle of a game wants a second press. direct: the map was opened from the game and closes back into it
   bool shake = true, invert = false;
   int sharp = 0;  // the option "Picture": 0 smooth, 1 sharp, 2 fast
+  bool whole = false, turn = false;  // the window fills the screen, without a frame; it is to change that
   int gain = 2, sky = 0, startDay = 0;
   float startHour = 17.1f;  // options
   bool hourHis = false, dayHis = false;  // he has set those himself on the title: they hold for whatever he starts
@@ -252,7 +253,7 @@ struct Front {
   }
   bool sound = false;  // the page OPTIONS shows those of the sound
   const std::vector<int> &optRows() const {  // which options, from above
-    static const std::vector<int> all{19, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15}, loud{16, 17, 18, 0};
+    static const std::vector<int> all{19, 1, 2, 3, 4, 5, 6, 7, 8, 9, 20, 10, 11, 12, 13, 14, 15}, loud{16, 17, 18, 0};
     return sound ? loud : all;
   }
   void option(int i, int d) {
@@ -324,9 +325,12 @@ struct Front {
       case 19:
         sound = true, opt = 0;
         break;
+      case 20:
+        turn = true;
+        break;
     }
   }
-  static const int OPT_N = 20;
+  static const int OPT_N = 21;
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *Y[] = {"SPRING", "SUMMER", "AUTUMN", "WINTER"}, *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"};
@@ -341,6 +345,7 @@ struct Front {
            : i == 11 ? rims.shake ? "ON" : "OFF"
            : i == 15 ? "SHOW ME"
            : i == 19 ? "SET IT UP"
+           : i == 20 ? whole ? "ON" : "OFF"
            : i >= 16 ? snd.vol[i - 16] ? fmt("%d %%", snd.vol[i - 16] * 10) : "OFF"
            : i == 14 ? !report.able() ? "NOT IN THIS BUILD" : report.telling() ? "ON" : "OFF"
            : i == 13 ? Gps::on ? "ON" : "OFF"
@@ -1343,8 +1348,14 @@ struct Front {
   }
   float optRow = 43;  // closer together where the plate is cut short by the picture
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music in the menu and on the board", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel", "Turn by turn", "Send speed and crashes", "What is sent", "Everything", "Radio and music", "Street, engines and all the rest", "Sound"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW, IC_WRENCH, IC_CHEV, IC_RADIO, IC_RADIO, IC_CAR, IC_RADIO};
+    static const char *N[OPT_N] = {"Music in the menu and on the board", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Season", "Driving", "Gearbox", "Picture", "Look for updates", "Vibration", "Steering wheel", "Turn by turn", "Send speed and crashes", "What is sent", "Everything", "Radio and music", "Street, engines and all the rest", "Sound",
+#ifdef __APPLE__
+                                    "Full screen"
+#else
+                                    "Full screen (F11)"
+#endif
+    };
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_TREE, IC_CAR, IC_WRENCH, IC_TAPE, IC_ARROW, IC_TAPE, IC_CAR, IC_ARROW, IC_WRENCH, IC_CHEV, IC_RADIO, IC_RADIO, IC_CAR, IC_RADIO, IC_TAPE};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), sound ? "SOUND" : "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
@@ -1674,6 +1685,7 @@ Options Saves::wishes() {
   d.shake = front.shake;
   d.invert = front.invert;
   d.sharp = front.sharp;
+  d.full = front.whole != front.turn;
   d.hide = chart.off, d.quiet = chart.quiet;
   d.updates = update.ask;
   d.turns = Gps::on;
@@ -1694,6 +1706,7 @@ void Saves::options(const Options &d) {
   front.shake = d.shake;
   front.invert = d.invert;
   front.sharp = d.sharp;
+  front.turn = d.full != front.whole;
   chart.off = d.hide & Chart::CAN, chart.quiet = d.quiet & chart.off;
   update.ask = d.updates;
   Gps::on = d.turns;

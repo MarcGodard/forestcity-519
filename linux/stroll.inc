@@ -279,7 +279,7 @@ static void knees() {
 // A front drive may lead to a space instead of a garage. Count those that actually touch a wall.
 static void driveEnds() {
   int plans = 0, drives = 0, gates = 0, steep = 0, wall = 0, small = 0, shortGate = 0, lawn = 0;
-  int units = 0, turf = 0, paved = 0;
+  int units = 0, turf = 0, paved = 0, sunk[10] = {}, shown[5] = {};  // sunk: doors by the ground before them, -.5 to .5 m against the floor of the house
   for (int j = 0; j < gTown.nz; j++)
     for (int i = 0; i < gTown.nx; i++) {
       Town::Glance glance;
@@ -320,6 +320,7 @@ static void driveEnds() {
           const vec2 p = a + f * (b.gx + .5f * b.gw) + vec2{-f.y, f.x} * .3f;
           level = fabsf(gTown.lift(p.x, p.y) - h.base) < .5f;
           gates++, steep += !level;
+          if (const float up = gTown.lift(p.x, p.y) - h.base; level) sunk[std::min(9, std::max(0, (int)((up + .5f) * 10)))]++, shown[std::min(4, std::max(0, (int)((up + .5f) * 5)))]++ < 3 ? fprintf(stderr, "gatefoot: %.1f %.1f out %.3f %.3f ground %.2f base %.2f\n", p.x, p.y, -f.y, f.x, up, h.base) : 0;
           const vec2 out{-f.y, f.x};
           for (float t : {.3f, 1.f, 2.f, 3.f}) {
             const vec2 q = p + out * t;
@@ -347,6 +348,9 @@ static void driveEnds() {
     }
   fprintf(stderr, "rowgate: %d of %d townhouse garage approaches over grass, %d with driveways\n", turf, units, paved);
   fprintf(stderr, "gate: %d of %d garage approaches over grass\n", lawn, gates);
+  fprintf(stderr, "gatefoot: doors by the ground from -.5 to .5 m:");
+  for (int k : sunk) fprintf(stderr, " %d", k);
+  fprintf(stderr, "\n");
   fprintf(stderr, "drive: %d planned, %d found, %d garages (%d steep, %d drive not found), %d against a wall, %d of those under 5 by 2.4 m\n", plans, drives, gates, steep, shortGate, wall, small);
 }
 

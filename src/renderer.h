@@ -3401,6 +3401,7 @@ struct Targets {
 
 #include "night.inc"
 
+static bool indoorsAt(vec3 p);  // world_stream.h
 struct Renderer : Targets {
   Night night;
   static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 160, KITS = 40 /* customized cars in one picture */, KITROWS = 5;
@@ -5511,7 +5512,7 @@ struct Renderer : Targets {
     tex(TU_D, GL_TEXTURE_2D, bloom[0].tex);
     tex(TU_E, GL_TEXTURE_2D, aoB.tex);
     post.v3("uSunS", ss);
-    post.v3("uBal", gEnv.rose ? bal * vec3{1.06f, .97f, 1.01f} : bal);
+    post.v3("uBal", gEnv.rose && !indoorsAt(v.eye) ? bal * vec3{1.06f, .97f, 1.01f} : bal);
     post.f("uVhs", v.vhs);
     post.f("uDof", v.dof);
     post.f("uFocus", v.focus);
