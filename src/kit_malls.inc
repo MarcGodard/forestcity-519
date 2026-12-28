@@ -396,6 +396,7 @@
     Fascia f = shopLook(q.store.name, q.store.trade);
     bool library = q.store.hours == Mall::LIBRARY;
     if (library) f.bg = 0xf5f4ec, f.fg = 0x285477, f.font = 0;
+    if (p.seed == 37261 && k == 'g' && q.store.hours == Mall::SHOP) f.bg = 0x284c36, f.fg = 0xffd33e, f.font = 0;
     if (strstr(q.store.name, "The Real Thrift")) f.bg = 0x15151b, f.fg = 0xffdd6d, f.font = 0;
     if (strstr(q.store.name, "Hubbard")) f.bg = 0xf5cc75, f.fg = 0x39261a, f.font = 3, f.trim = 0x453323;
     Finish cream = insideMall(0xf4f1ed), oak = insideMall(0xb27a4a, 0, 1), dark = insideMall(0x313337);
@@ -408,6 +409,7 @@
     }
     if (let) {
       mallWall(p, q.a, q.b, cream);
+      if (p.seed == 37261) return citiVacant(m, w);
       m.st = dark;
       m.box({c, 1.8f, .096f}, {std::min(4.f, c * .74f), .58f, .02f});
       shopName(m, f.name, 0, c, 1.8f, .13f, std::min(7.f, w * .65f), .54f, 0xf6f3ec);
@@ -590,7 +592,9 @@
       float a = 1.05f + z * dot(l, u) / dot(l, v), b = w - 1.05f + z * dot(r, u) / dot(r, v);
       for (float x = a; x <= b; x += d > 22 ? 3.8f : 2.95f) {
         if ((k == 's' && z < 5) || (z < 2 && (x < 2.f || x > w - 2.f)) || fabsf(x - c) < 2.14f || (k == 'o' && z > 3)) continue;
-        no++; prop(mallGoods(k == 'u' ? 'p' : k, no), xform(m.X, {x, 0, -z}), yaw + (z > 2 && no % 3 ? PI * .5f : 0));
+        no++;
+        int goods = q.store.hours == Mall::BOOKS ? PR_BOOKS : mallGoods(k == 'u' ? 'p' : k, no);
+        prop(goods, xform(m.X, {x, 0, -z}), yaw + (z > 2 && no % 3 ? PI * .5f : 0));
       }
     }
   }
@@ -645,11 +649,13 @@
 #include "kit_mason_outside.inc"
 #include "kit_west.inc"
 #include "kit_cherry.inc"
+#include "kit_citi.inc"
 
   void mallDoor(MB m, float w, const Mall::Door &d, bool fine, bool low, int porch) {
     float a = w * .5f, top = d.freight ? 4.5f : low ? 6.53f : 8.85f, h = d.freight ? 3.7f : 2.76f;
     const Finish steel = S(0x33363c, M_METAL, .35f, 0, .83f), cap = S(0xdededa, M_METAL, .44f);
-    if (porch == -2) cherryPorch(m, a, fine);
+    if (porch == -3) citiPorch(m, a, fine, !strcmp(d.sign, "CLARENCE"));
+    else if (porch == -2) cherryPorch(m, a, fine);
     else if (porch < 0) westPorch(m, a, fine);
     else if (porch) masonPorch(m, a, porch, fine);
     else if (d.hours == Mall::HALL || d.hours == Mall::NORTH) {
@@ -886,9 +892,14 @@
     townWalls(h, [&](MB &m, float w, int i, vec3 o, vec3 u) {
       m.X.m[13] += p.rise;
       float top = p.roof + (p.above ? 0 : .32f);
+      bool low = p.above || p.seed == 50885 || p.seed == 37261;
       auto wall = [&](float a, float b, float foot) {
         if (b - a < .01f) return;
         m.st = p.seed == 50885 ? S(0xe9d7b7, M_PLAIN, .84f) : p.seed == 15344 ? masonBrick(i) : p.seed == 37655 ? westBrick(i, p.rise > 0) : S(0xafa99c, M_STONE, .85f, 0, .53f);
+        if (p.seed == 37261) {
+          m.st = S(i == 1 || i == 2 ? 0x914f37 : 0xd2a071, M_BRICK, .99f, 0, .86f);
+          if (!foot) foot = -1.13f;
+        }
         m.bbox({a, foot, -.28f}, {b, top, 0}, 20);
         if (p.seed == 62131 && foot < .1f) whiteOutside(m, i, a, b, fine);
         if (!fine) return;
@@ -898,6 +909,7 @@
         m.st = S(0x807b72, M_STONE, .86f);
         if (foot < .1f && (!p.rise || (i >= 3 && i <= 12) || i >= 93)) m.bbox({a, 0, -.05f}, {b, .87f, .058f}, 20);
       };
+      if (p.seed == 37261) citiOutside(m, i, w, fine);
       if (p.seed == 50885) cherryOutside(m, i, w, fine);
       if (p.seed == 37655 && p.above) westOutside(m, i, w, fine);
       if (p.seed == 15344 && p.above) masonOutside(m, i, w, fine);
@@ -911,13 +923,15 @@
         float x = clampf(centre(j), half, w - half);
         wall(left, x - half, 0);
         left = x + half;
-        float gap = d.freight ? 3.7f : (p.above || p.seed == 50885) ? 4.96f : 7.26f;
+        float gap = d.freight ? 3.7f : low ? 4.96f : 7.26f;
         wall(x - half, x + half, gap);
         MB frame = m;
         frame.X = m.X * mTrans({x, 0, 0});
         if (fine) malls.back().gates.push_back({xform(frame.X, {0, p.base + CURB + .055f, 0}), xdir(frame.X, {0, 0, 1}), d.freight, d.hours});
         if (p.rise && fine) hold(frame, {-half - 1, -.95f, -.16f}, {half + 1, .01f, 5.5f}, SF_CONCRETE, false);
-        mallDoor(frame, 2 * half, d, fine, p.above || p.seed == 50885, p.seed == 50885 ? -2 : p.seed == 37655 ? -1 : p.seed == 15344 && !d.freight && d.hours == Mall::HALL ? (p.above ? j + 3 : j + 1) : 0);
+        int porch = p.seed == 37261 ? -3 : p.seed == 50885 ? -2 : p.seed == 37655 ? -1 : 0;
+        if (p.seed == 15344 && !d.freight && d.hours == Mall::HALL) porch = p.above ? j + 3 : j + 1;
+        mallDoor(frame, 2 * half, d, fine, low, porch);
       }
       wall(left, w, 0);
       m.st = S(0x504e49, M_METAL, .4f);
@@ -930,6 +944,7 @@
     if (p.seed == 15344) masonHall(p);
     if (p.seed == 37655) westHall(p);
     if (p.seed == 50885) cherryHall(p);
+    if (p.seed == 37261) citiHall(p);
     if (p.seed == 62131) {
       mallHall(p);
       whiteAnchors(p);
