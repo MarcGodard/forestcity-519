@@ -56,7 +56,9 @@ struct JobMap {
       for (size_t i = 1; i < road.p.size(); i++) {
         vec2 q = point(road.p[i]);
         if (i + 1 < road.p.size() && len(q - p) < .07f) continue;
-        if (len(q - p) > .01f) streets.push_back({p, q, road.rank < 3});
+        if (len(q - p) > .01f && std::min(p.x, q.x) < .85f && std::max(p.x, q.x) > -.85f &&
+            std::min(p.y, q.y) < .85f && std::max(p.y, q.y) > -.85f)
+          streets.push_back({p, q, road.rank < 3});
         p = q;
       }
     }

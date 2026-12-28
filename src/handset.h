@@ -25,6 +25,10 @@ struct Handset {
       if (p.y < 264 || p.y > 519) return -1;
       return (int)((p.y - 264) / 85) * 3 + (int)((p.x - 18) / 88);
     }
+    if (gigs.browsing()) {
+      if (p.y >= 471 && p.y < 518) return gigs.placesOnPage() + (p.x > 150);
+      return p.y < 134 || p.y >= 134 + gigs.placesOnPage() * 110 ? -1 : (int)((p.y - 134) / 110);
+    }
     if (timetable()) return p.y < 103 || p.y >= 516 ? -1 : first() + (int)((p.y - 103) / 59);
     if (chapter()) return p.y < 318 || p.y >= 510 ? -1 : (int)((p.y - 318) / 48);
     if (shelf()) return p.y < 107 || p.y >= 299 ? -1 : fromStory() + (int)((p.y - 107) / 48);
@@ -84,6 +88,8 @@ struct Handset {
     }
   }
   void step(float dt) {
+    post(dt);
+    if (gigs.inBook() && mail.town && !mail.at && fold > .97f) mail.unread = false;
     const bool ridingNotice = riding.on && riding.noticeT > 0 && riding.door < 0;
     if (friends.live && !gigs.inBook()) friends.close();
     const int who = caller();
@@ -301,16 +307,20 @@ struct Handset {
       Ink::Turn tap(ink, x, y, 0, on ? 1.04f - press * .13f : 1.f);
       icon(i, x, y);
       ink.fit(FN_BODY, 15.5f, x, y + 36, c(snow), gigs.row[i].s, 74, 0);
-      if (gigs.row[i].does == Gigs::GO_OFF) ink.disc(x + 22, y - 22, 6, c(mint), 1.5f, c(night));
+      if (gigs.row[i].does == Gigs::BIDS) {
+        if (!gigs.choices.empty()) badge(x + 22, y - 22, (int)gigs.choices.size());
+        else ink.disc(x + 22, y - 22, 6, c(mint), 1.5f, c(night));
+      }
       if (i == 3 && callingStory() >= 0) badge(x + 22, y - 22, 1);
-      if (i == 5 && friends.on()) badge(x + 22, y - 22, friends.fresh() + !friends.asks.empty());
+      if (i == 5) badge(x + 22, y - 22, mail.unread + (friends.on() ? friends.fresh() + !friends.asks.empty() : 0));
       if (i == 7) badge(x + 22, y - 22, stamps.bright + cards.bright);
       if (i == 2 && busPage.follows) badge(x + 22, y - 22, 1);
     }
     const auto &r = gigs.row[gigs.at];
-    footer(r.no ? r.no : r.does == Gigs::GO_DRIVE ? "Drive with CANOE" : r.does == Gigs::GO_BRING ? "Deliver food" : r.does == Gigs::GO_OFF ? "Go offline" : "Open " + r.s);
+    footer(r.no ? r.no : r.does == Gigs::GO_DRIVE ? "Drive with CANOE" : r.does == Gigs::GO_BRING ? "Deliver food" : r.does == Gigs::BIDS ? "View offers" : "Open " + r.s);
   }
 #include "handset_bus.inc"
+#include "handset_local.inc"
 #include "handset_contacts.inc"
 #include "handset_stories.inc"
   static void list() {
@@ -413,6 +423,7 @@ struct Handset {
         if (ridingList()) stops();
         else if (gigs.inBook()) contacts();
         else if (home()) desktop();
+        else if (gigs.browsing()) offers();
         else if (onJob()) trip();
         else if (timetable()) buses();
         else if (chapter() || shelf()) library();
@@ -434,7 +445,7 @@ void Missions::gigIdle(float dt) { gigs.idle(dt, riding.open); }
 
 void Gigs::open(bool trip) {
   row.clear(), title.clear();
-  const bool news = friends.on() && (friends.fresh() || !friends.asks.empty());
+  const bool news = Handset::playersWaiting() || handset.mail.unread;
   const bool story = missions.cur == Missions::STORY;
   trip = trip && missions.cur == Missions::GIG && !job.empty();
   if (story) {
@@ -444,8 +455,8 @@ void Gigs::open(bool trip) {
     title = app(as);
     row = {{AWAY, "Keep going", nullptr}, {DROP, !aboard ? "Cancel this trip" : as == DRIVER ? "Let " + job[0].who + " out here" : "Give up the order", nullptr}};
   } else {
-    row = {{as == DRIVER ? GO_OFF : GO_DRIVE, "CANOE", as == DRIVER ? nullptr : bar(DRIVER)},
-           {as == COURIER ? GO_OFF : GO_BRING, "CHIPMUNK", as == COURIER ? nullptr : bar(COURIER)},
+    row = {{as == DRIVER ? BIDS : GO_DRIVE, "CANOE", as == DRIVER ? nullptr : bar(DRIVER)},
+           {as == COURIER ? BIDS : GO_BRING, "CHIPMUNK", as == COURIER ? nullptr : bar(COURIER)},
            {BUSES, "Buses", transit.on ? nullptr : "No service"},
            {TALES, "Stories", Stories::here() ? nullptr : "No stories"},
            {PLAN, "Map", nullptr}, {BOOK, "Contacts", nullptr},
@@ -461,12 +472,26 @@ void Gigs::open(bool trip) {
 void Gigs::page(float dt) {
   if (!title.empty() && row[0].does >= TRADE && (pageT += dt) > 9) return row.clear();
   if (no) {
-    riding.noticeT = friends.newsT = 0;
+    if (browsing()) {
+      rest();
+      if (requested) requested = false, clearChoices();
+    }
+    riding.noticeT = friends.newsT = handset.mail.cover = 0;
     if (Handset::caller() >= 0) gDash.line.front().caller = -1;
     return row.clear();
   }
-  if (!yes || inBook()) return;
+  if (!yes) return;
+  if (inBook()) {
+    if (handset.mail.town) handset.reply();
+    return;
+  }
   const int does = row[at].does;
+  if (does == TAKE) {
+    if (at >= choices.size() || hero.heat > 0 || bar(as) || missions.restT > 0) return snd.play(SX_TAP, .4f, 0, .7f);
+    selectBid(at);
+    return accept();
+  }
+  if (requested && browsing()) requested = false, clearChoices();
   if (does == CHAPTER) return Handset::pickStory();
   if (does == BUSMAP) {
     busPage.wants = true;
@@ -477,12 +502,13 @@ void Gigs::page(float dt) {
   snd.play(SX_TAP, .6f, 0, 1.2f);
   if (does >= TRADE) return tradeTake(does - TRADE);
   if (does == HOME) return open(missions.cur >= 0);
-  if (does == GO_OFF) as = OFF, offer.clear(), find = Find(), gDash.say("OFFLINE", "The phone goes back in the pocket", 0xe8e4da, 2);
+  if (does == BIDS) return showBids();
+  if (does == GO_OFF) as = OFF, offer.clear(), clearChoices(), gDash.say("OFFLINE", "The phone goes back in the pocket", 0xe8e4da, 2);
   if (does == GO_DRIVE || does == GO_BRING) {
     if (const char *q = bar(does == GO_DRIVE ? DRIVER : COURIER)) return gDash.hint(std::string("Not now: ") + q, 2.5f);
     as = does == GO_DRIVE ? DRIVER : COURIER;
-    offer.clear(), find = Find(), nextT = 3;
-    gDash.say(app(as), as == DRIVER ? "Online. Keep the jokes short" : "Online. Hands off the fries", colour(as), 2.6f);
+    offer.clear(), clearChoices(), nextT = 3;
+    return showBids();
   }
   if (does == DROP && !job.empty()) {
     row = {{AWAY, "Keep going", nullptr}, {CONFIRM, "Yes, cancel trip", nullptr}};
@@ -503,8 +529,7 @@ void Gigs::page(float dt) {
   }
   if (does == BOOK) {
     title = "Contacts", at = 0, row = {{BOOK, "Contacts", nullptr}};
-    handset.bookCount = handset.scroll = 0;
-    friends.open();
+    handset.openBook();
   }
   if (does == WALLET) title = "Wallet", at = 0, row = {{HOME, "Home", nullptr}};
   if (does == PLAN || does == ALBUM || does == FILMS) handset.launch = does;

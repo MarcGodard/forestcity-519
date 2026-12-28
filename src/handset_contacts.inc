@@ -2,7 +2,7 @@
   int bookFrom = 0, bookCount = 0, scroll = 0;
   float bookTop = 0;
   static bool request() { return !friends.asks.empty() && friends.free(); }
-  static bool message() { return request() || (friends.newsT > 0 && friends.on()); }
+  bool message() const { return mail.cover > 0 || request() || (friends.newsT > 0 && friends.on()); }
   static void portrait(float x, float y, const std::string &name, unsigned dot) {
     const unsigned palette[] = {0xffbc83, 0x8de3ff, 0x9bedcb, 0xfca3bf, 0xbfafff};
     const unsigned i = name.empty() ? 0 : (unsigned char)name[0];
@@ -10,12 +10,13 @@
     ink.text(FN_CAPS, 20, x, y, c(night), name.substr(0, i >= 192 ? 2 : 1), 0);
     if (dot) ink.disc(x + 13, y + 11, 5, c(dot), 1.4f, c(night));
   }
-  static void preview() {
+  void preview() const {
     const bool ask = request();
-    const auto &name = ask ? friends.asks : friends.newsOf;
+    const bool local = mail.cover > 0 && !ask;
+    const auto &name = local ? mail.texts.front().from : ask ? friends.asks : friends.newsOf;
     portrait(45, 400, name, 0);
     ink.fit(FN_CAPS, 21, 74, 401, c(mint), name, 198);
-    const auto lines = ink.fold(FN_BODY, 17, ask ? "Wants to trade numbers with you." : friends.news, 223);
+    const auto lines = ink.fold(FN_BODY, 17, local ? mail.texts.front().words : ask ? "Wants to trade numbers with you." : friends.news, 223);
     const int n = std::min(3, (int)lines.size());
     ink.box(25, 429, 250, n * 22 + 17, 16, c(0x1e4154));
     for (int i = 0; i < n; i++)
@@ -25,7 +26,7 @@
       ink.text(FN_BODY, 17, u, 550, c(snow), s);
     };
     if (!ask) {
-      if (missions.cur < 0 || missions.cur == Missions::GIG || missions.cur == Missions::STORY) key(35, "T", "Phone");
+      if (missions.cur < 0 || missions.cur == Missions::GIG || missions.cur == Missions::STORY) key(35, "T", local ? "Read in Contacts" : "Phone");
     } else {
       if (friends.mine() && Friends::still(hero.v)) key(35, "E", "Yes"), key(136, "T", "No");
       else ink.fit(FN_BODY, 16, 35, 550, c(mint), Friends::still(hero.v) ? "Answer in Contacts" : "Stop to answer", 190);
@@ -63,6 +64,20 @@
     in.wheel = 0;
     in.hit[K_ACT] = in.hit[K_PAUSE] = false;
     for (int i = K_NAVU; i <= K_BACK; i++) in.hit[i] = false;
+    if (tabs() && (dx || (touch && point.y >= 92 && point.y < 124))) {
+      mail.town = dx ? !mail.town : point.x >= 150;
+      bookCount = 0;
+      return snd.play(SX_TAP, .4f);
+    }
+    if (mail.town) {
+      const int n = (int)mail.texts.size(), old = mail.at;
+      if (dy) mail.at = (mail.at + n + std::clamp(dy, -1, 1)) % n;
+      if (hover >= 0 && hover < n) mail.at = hover;
+      if (old != mail.at) snd.play(SX_TAP, .36f);
+      if (back) in.hit[K_T] = true;
+      else if (ok || (touch && hover >= 0 && old == hover)) in.hit[K_ACT] = true;
+      return;
+    }
     if ((!friends.on() && ok) || friends.steer(dx, std::clamp(dy, -1, 1), ok, back, touch ? hover : -1, hover)) in.hit[K_T] = true;
   }
   // Scroll by lines so even an unbroken message fits.
@@ -107,7 +122,9 @@
     const auto pale = c(0xadd6ee);
     if (main) {
       ink.text(FN_CAPS, 26, 28, 74, c(snow), "Contacts");
-      ink.fit(FN_BODY, 14, 273, 76, pale, f.on() ? f.brief() : "Offline", 109, 1);
+      ink.fit(FN_BODY, 14, 273, 76, pale, mail.town ? fmt("%d of %zu", mail.at + 1, mail.texts.size()) : f.on() ? f.brief() : "Offline", 109, 1);
+      if (tabs()) directory();
+      if (mail.town) return localTexts();
     } else {
       ink.icon(IC_CHEV, 37, 78, 16, c(mint), Ink::Fx(), -PI * .5f);
       portrait(76, 78, f.who, 0);
@@ -118,13 +135,13 @@
     r = f.rows();
     const int n = (int)r.size();
     std::string text;
-    if (!f.on()) text = "Meet other players in Multiplayer. Stand together to trade numbers, then send texts here.";
+    if (!f.on()) text = "Londoners can text after a job or a story. In Multiplayer, stand together to trade numbers.";
     else if (f.sure >= 0) text = f.question();
     else if (main && f.card.empty()) text = "Stand near another player to trade numbers in the game.";
     else if (F::in(f.gone, f.ref)) text = "Removed. You can still block or report this person for a week.";
     else if (!main && f.ref.empty() && !f.shut(f.who))
       for (auto &h : f.heard) if (h.name == f.who) text = h.text;
-    float y = 115;
+    float y = tabs() ? 134 : 115;
     const auto paragraph = [&](const std::string &s, vec4 col, int maxLines) {
       if (s.empty()) return;
       float size = 16;

@@ -152,9 +152,11 @@
 //   handset=seed  put away the phone and start a new sequence of offers (takes in a list share one game)
 //   storycall=key  play the call of the next chapter    phonecheck=s,1  also time drawing, 2 also round trip a clip tape
 //   navup navdown navleft navright touch back  phone arrows and mouse buttons    busseat=1  seat him on a passing bus    buspole=code  stand at a stop
+//   gigstars=n  set the saved rating before opening the phone
+//   mail=-1  fresh London contacts and stories    mail=0  advance the wait for a text    mail=1  log the inbox, job and pay
 //   gig=as,how  goes online as 1 driver, 2 courier and lets the next offer come at once; how 1: with an order of two, 2: with a rating of 3    gigtwin=1  a second order to the one on offer    gigto=m,k  his vehicle m metres before the stop of the job on its lane, k 1: on foot before its door
 //   gigrun=v,k  takes his vehicle to the stop of the job (of the phone, a cab or a bus) at v m/s; k 1: with the keys, as a person would (give a span)    giglog=s  what the job is doing, every s seconds (give a span)
-//   gigtry=n  n offers all over the city, by car: is there a way, can one stand there, is the door open to the street    gigrow=h  the hour's offers: 40 of them at h o'clock, by kind and pay
+//   gigtry=n  n offers all over the city, by car: is there a way, can one stand there, is the door open to the street    gigrow=h,slot  40 offers at h o'clock from one slot (0, 1 or 2), by kind and pay
 //   bench, bench=hz  measures the span it is given, without or with an end to how many pictures a second; bench=hz,1 keeps the last picture beside the saves, bench=hz,0,1 lets sharpness and beat follow the card as the window does (2: with the setting SHARP): frame times as the window would have them, passes on the card, parts of the processor, hitches; see bench.inc and tools/tour.py
 //   rig=bend  hangs a trailer behind the tractor he sits in, or with rig=bend,1 the last one put; rig=0,2: he sits in the nearest of traffic; rig=m,3: a passer-by m behind his trailer; rig=0,4: would those of traffic move over into him; rigs=1 counts tractors with trailers and tells how they stand (0: the sums only)
 //   slide=t  the sliding door of the minivan he sits in opens and closes, t: as in Vehicle::slid
@@ -2287,6 +2289,7 @@ struct Take {
       gigs.r = Rng((uint32_t)n[0]);
       missions.failT = missions.restT = 0;
       handset = Handset();
+      handset.loadMail();
       gDash.line.clear(), gDash.lineT = 0, missions.call.clear();
       hud.phoneRoom = 0, hud.phoneKeys = hud.phoneBack = hud.phoneWrite = hud.phoneOffer = false;
     } else if (c.what == "phonecheck" && recd.count - recd.low > 2) {
@@ -2376,12 +2379,28 @@ struct Take {
         }
         fprintf(stderr, "busseat: aboard %d at %.0f %.0f\n", riding.on, hero.p.x, hero.p.z);
       }
+    } else if (c.what == "mail") {
+      if (n[0] < 0) {
+        stories.load({}), work.shifts = 0, work.last = 0;
+        handset.loadMail();
+      } else if (!n[0]) handset.mail.delay = 0;
+      const auto &m = handset.mail;
+      const auto &r = gigs.regular;
+      fprintf(stderr, "mail: %zu texts, new %d cover %.1f wait %.1f town %d at %d, job %d story %d heat %.1f stamps %zu line %zu big %zu, cash $%ld earned $%ld rating %.2f shifts %d, pin %d at %.1f %.1f, regular %s %u taken %d trip %u\n",
+              m.texts.size(), m.unread, m.cover, m.delay, m.town, m.at, missions.cur, !!stories.run_, hero.heat, stamps.pending.size(), gDash.line.size(), gDash.big.size(),
+              hero.cash, gigs.earned, gigs.rating, work.shifts, gDash.pinOn, gDash.pin.x, gDash.pin.z, r.name.c_str(), r.seed, r.taken, gigs.job.empty() ? 0u : gigs.job.front().seed);
+      for (auto &a : m.texts) fprintf(stderr, "mail: %s [%s] %s | %s\n", a.from.c_str(), a.when.c_str(), a.words.c_str(), a.reply.c_str());
+    } else if (c.what == "gigstars") {
+      gigs.rating = n[0];
+      gigs.clearChoices();
     } else if (c.what == "gig") {
+      gigs.clearChoices();
       gigs.as = (int)n[0], gigs.nextT = 0, missions.restT = 0;
       if (n[1] == 1) gigs.rating = 4.9f, gigs.drops = 20;
       if (n[1] == 2) gigs.rating = 3;
     } else if (c.what == "gigtwin") {
       for (int k = 0; k < 9 && gigs.offer.size() == 1; k++) gigs.second();
+      if (gigs.offer.size() == 2) gigs.offer.front().kind = Gigs::STACK;
     } else if (c.what == "gigto" && gDash.goalOn && !gigs.job.empty()) {
       const auto &o = gigs.job[gigs.job.size() > 1 && gigs.job[0].done];
       const auto &q = gigs.aboard ? o.to : o.from;
@@ -2403,21 +2422,28 @@ struct Take {
     } else if (c.what == "gigtry") tryGigs((int)n[0]);
     else if (c.what == "gigrow") {
       std::map<std::string, int> k;
-      float pay = 0, way = 0, secs = 0;
+      const int slot = std::clamp((int)n[1], 0, gigs.placesOnPage() - 1);
+      int count = 0;
+      float pay = 0, tips = 0, way = 0, secs = 0;
+      Rng rng{17};
       gEnv.hour = n[0];
       for (int i = 0; i < 40; i++) {
-        gigs.find = Gigs::Find();
-        for (int q = 0; q < 4000 && !gigs.seek(); q++)
+        gigs.offer.clear(), gigs.find = Gigs::Find();
+        for (int q = 0; q < 4000 && !gigs.seek(slot); q++)
           if (gigs.job_.valid()) gigs.job_.wait();
         if (gigs.offer.empty()) continue;
-        const auto &o = gigs.offer[0];
-        k[std::to_string(o.from.kind) + ">" + std::to_string(o.to.kind)]++, pay += o.pay, way += o.way, secs += 12 + gigs.eta(gigs.near_) + gigs.eta(o.way) + (gigs.as == Gigs::DRIVER ? 18 : 50);
-        if (i < 6) fprintf(stderr, "  %s, %s: %s > %s, %.1f km, $%ld, fetch %.0f m\n", o.who.c_str(), o.what.c_str(), o.from.name.c_str(), o.to.name.c_str(), o.way / 1000, o.pay, gigs.near_);
+        const auto &b = gigs.offer;
+        const auto &o = b.front();
+        k[Gigs::special(o)]++, count++, pay += Gigs::total(b), way += Gigs::metres(b), secs += Gigs::seconds(b);
+        for (auto &order : b)
+          for (int j = 0; j < 100; j++) tips += gigs.tipFor(order, 5, rng) * .01f;
+        if (i < 6) fprintf(stderr, "  %s, %s: %s > %s, %s, $%ld, fetch %.0f m\n", o.who.c_str(), Gigs::special(o), o.from.name.c_str(), b.back().to.name.c_str(), Gigs::estimate(b).c_str(), Gigs::total(b), o.pickup);
       }
       gigs.offer.clear();
       std::string s;
       for (auto &q : k) s += " " + q.first + ":" + std::to_string(q.second);
-      fprintf(stderr, "gigrow as %d by %d at %.1f: $%.0f, %.2f km each, $%.1f a minute, $%.1f with tips at 5 stars;%s\n", gigs.as, gigs.means(), n[0], pay / 40, way / 40000, pay / secs * 60, pay * 1.238f / secs * 60, s.c_str());
+      if (count) fprintf(stderr, "gigrow as %d by %d at %.1f, %d quotes: $%.0f, %.2f km, %.1f min each, $%.1f a minute, $%.1f with tips at 5 stars, $%.0f per four min |%s\n",
+                         gigs.as, gigs.means(), n[0], count, pay / count, way / count / 1000, secs / count / 60, pay / secs * 60, (pay + tips) / secs * 60, (pay + tips) / secs * 240, s.c_str());
     } else if (c.what == "gpsread") {  // the turns to x, z as the dash would say them, and how many of 200 ways to anywhere say something odd
       for (auto &q : Gps::plan(hero.p, {n[0], gTown.lift(n[0], n[1]), n[1]}, Chart::facing()).turn) fprintf(stderr, "  at %.0f m: %s %s (%.0f degrees)\n", q.at, (const char *[]){"on", "keep left", "keep right", "left", "right", "roundabout", "turn round"}[q.way], Gps::call(q.onto).c_str(), q.ang * 57.3f);
       Rng q{9};
@@ -3047,7 +3073,8 @@ struct Take {
           if (i % std::max(1, (int)(c.n[0] * 60)) == 0) {
             fprintf(stderr, "gig t %.1f at %.0f %.0f hp %.3f/%.3f soft %.1f as %d job %d phone %d offer %zu find %d/%d job %zu aboard %d clock %.0f stars %.2f rating %.2f trips %d+%d $%ld cash %ld act %d heat %.1f karma %.1f task %s", t, hero.p.x, hero.p.z, hero.veh >= 0 ? cars.v[hero.veh].health : 0, gigs.hp, gigs.soft, gigs.as, missions.cur == Missions::GIG, (int)gigs.row.size(), gigs.offer.size(), gigs.find.step, gigs.find.tries, gigs.job.size(), gigs.aboard, gigs.clock,
                     gigs.stars, gigs.rating, gigs.rides, gigs.drops, gigs.earned, hero.cash, missions.act[0].on, hero.heat, karma.v, gDash.task.c_str());
-            for (auto &o : gigs.job) fprintf(stderr, " [%s $%ld heat %.2f shape %.2f done %d]", o.what.c_str(), o.pay, o.heat, o.shape, o.done);
+            for (auto &b : gigs.choices) fprintf(stderr, " {%s %s $%ld %s %s}", Gigs::special(b.front()), b.front().who.c_str(), Gigs::total(b), gigs.estimate(b).c_str(), b.back().to.name.c_str());
+            for (auto &o : gigs.job) fprintf(stderr, " [%s %s %s $%ld heat %.2f shape %.2f done %d]", Gigs::special(o), o.who.c_str(), o.what.c_str(), o.pay, o.heat, o.shape, o.done);
             for (auto &o : gigs.offer) fprintf(stderr, " (%s: %s > %s $%ld %.0f m)", o.who.c_str(), o.from.name.c_str(), o.to.name.c_str(), o.pay, o.way);
             fprintf(stderr, " gps %s at %zu of %zu tip %s big %s line %s\n", [] {
               std::string s;
