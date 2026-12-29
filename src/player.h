@@ -2912,7 +2912,14 @@ struct Player {
     }
     if (s.mode == PM_CAR && s.veh >= 0 && noCabin(s.veh_[s.veh].kind)) return;  // inside
     const vec3 over = v.eye - s.sk.j[J_HEAD];
-    if (sim.vr) return;  // his own eyes
+    if (sim.vr) {  // out of his own eyes: himself without a head, and what he holds
+      if (s.mode != PM_FOOT) return;
+      gHeadless = true;
+      drawPerson(b, s.sk, look, 0);
+      gHeadless = false;
+      drawItem(s.sk, s.item, s.aim);
+      return fx.feet(s.sk, len(s.pos - v.eye));
+    }
     if (hide || denAt(s.pos) || len(over) < .42f || (s.mode == PM_FOOT && over.y > 0 && over.y < .9f && len(flat(v.eye - s.pos)) < .25f)) return;  // the last: he crouches in a room and sees out of his own eyes
     drawPerson(b, s.sk, look, 0);
     drawItem(s.sk, s.item, s.aim);

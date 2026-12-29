@@ -4318,6 +4318,7 @@ struct Renderer : Targets {
   std::vector<Facet> lenses;  // none: one picture through the camera of View. The first is the one that counts for light and exposure
   int outX = 0;              // where in the window the picture begins that a View makes
   bool more = false;         // another lens comes after this one
+  bool head = false;         // the lenses are his own eyes: shoulders and walls come nearer to them than to any camera
   float narrow = 0;          // how much less he sees at the rim, against the sickness of a headset
   int most = 1;              // lenses there may be from now on
   bool roam = false;         // a headset goes to and fro between two sizes: what has been made is kept
@@ -5486,7 +5487,7 @@ struct Renderer : Targets {
     glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
     glEnable(GL_MULTISAMPLE);
     if (back) tex(TU_REAR, GL_TEXTURE_2D, rearT.tex);
-    if (rear.on && rear.seat) glEnable(GL_DEPTH_CLAMP);  // roof and pillar beside his head are nearer than the near plane where the picture is wide
+    if ((rear.on && rear.seat) || head) glEnable(GL_DEPTH_CLAMP);  // roof and pillar beside his head are nearer than the near plane where the picture is wide
     see(view, all, v.eye, px, 0, 1e9f, &veil);
     if (lensed && lenses[turn].maskN) {
       const Facet &q = lenses[turn];

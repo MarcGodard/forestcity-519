@@ -1045,7 +1045,7 @@ struct Game {
     const int w = Headset::SW, h = Headset::SH;
     const bool menu = mode == PAUSE && !front.staged();
     const bool eyes = visor.place(shown, v, filmed || (mode != PLAY && !menu), mode == PAUSE || mode == TITLE, dt);
-    R.narrow = visor.narrow, R.roam = true, R.most = 2, sim.vr = eyes, views.now = false;
+    R.narrow = visor.narrow, R.head = eyes, R.roam = true, R.most = 2, sim.vr = eyes, views.now = false;
     if (eyes) {
       v.fade *= 1 - places.dark();
       for (int i = 0; i < 2; i++) R.lenses[i].fb = visor.set.take(i);
@@ -1066,7 +1066,7 @@ struct Game {
       ink.flush();
     }
     visor.finish(pw, ph);
-    sim.vr = false, R.narrow = 0;
+    sim.vr = R.head = false, R.narrow = 0;
   }
   // Three screens side by side in one window. Pages with a stage stay on the middle one.
   void three(const View &v_, float dt, GLuint fb, int pw, int ph, float scale, bool bare) {
