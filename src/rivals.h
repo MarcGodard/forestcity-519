@@ -113,6 +113,7 @@ struct Rivals {
   std::vector<Best> best;
   GhostLap ghost, mine;  // the one he races; the lap he is driving
   bool ghostAsked = false;
+  std::set<int> rung;  // races his phone has told him of: one that is open again after a race does not ring again
   std::string note;
 
   static void ask(const char *what, const std::string &more = "") { net.say(std::string("{\"t\":\"race\",\"do\":\"") + what + "\"" + (more.empty() ? "" : "," + more) + "}"); }
@@ -127,14 +128,12 @@ struct Rivals {
     if (t == "welcome") return there = m["race"].n, forget(), tries.clear(), open.clear(), best.clear(), false;
     if (t != "race") return false;
     if (d == "open") {
-      std::set<int> had;
-      for (auto &q : open) had.insert(q.id);
       open.clear();
       for (auto &q : m["l"].kids) {
         const Js &o = q.second;
         if (open.size() >= 20) continue;
         open.push_back({o["id"].i(1, 0x7fffffff), o["n"].i(1, 8), o["laps"].i(1, 50), Net::plain(o["name"].s, 40), o["kind"].s == "street"});
-        if (!had.count(open.back().id) && !room.id && !friends.live) friends.newsOf = open.back().name, friends.news = open.back().street ? "Racing through town. Are you in?" : fmt("Racing at the speedway, %d laps. Are you in?", open.back().laps), friends.newsT = 14, snd.play(SX_BUZZ, .55f);
+        if (rung.insert(open.back().id).second && !room.id && !friends.live) friends.newsOf = open.back().name, friends.news = open.back().street ? "Racing through town. Are you in?" : fmt("Racing at the speedway, %d laps. Are you in?", open.back().laps), friends.newsT = 14, snd.play(SX_BUZZ, .55f);
       }
     } else if (d == "laps") {
       best.clear();
