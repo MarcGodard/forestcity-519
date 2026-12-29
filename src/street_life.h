@@ -4443,7 +4443,7 @@ struct Life {
         b.st = -1;
         continue;
       }
-      vec3 c = h[i < 10 ? 0 : i < 15 ? std::min(1, n - 1) : n - 1];
+      vec3 c = h[i < 5 ? 0 : i < 8 ? std::min(1, n - 1) : n - 1];
       if (b.st == 0 && len(b.p - me) < 30 && len(b.home - c) < 60) continue;
       b = Bird();
       b.home = b.p = b.tgt = roost(c);
@@ -5283,6 +5283,7 @@ struct Traffic {
   uint32_t tickets = 0;
   vec3 last{1e6f, 0, 0}, mid{1e6f, 0, 0}, spotMid{1e6f, 0, 0};
   vec3 onCross{0, 0, 0};  // somebody on the arm of the player is getting over the road here, see deeds.h; 0 nobody
+  vec3 crossTo{0, 0, 0};  // and where to
   float actT = 0, jam = 0, hum = 0, hornAt = 0, clock_ = 0, ease = 1;
   bool ready = false;
   int kerb = 0;  // ease: share of the usual traffic, set by a running job every tick. clock_: the time the drivers live in; behind gTime while the streets are

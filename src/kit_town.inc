@@ -1231,6 +1231,9 @@
       for (float s : {-1.f, 0.f, 1.f})
         if (const TownClass k = t.at(q.p.x + n.x * s * hw, q.p.z + n.z * s * hw); up ? Town::low(k) : k != TC_DECK) return;
       if (y1 - y0 < (up ? 3 : 8.4f)) return;  // hardly above the water
+      for (float o = -hw; o <= hw; o += .5f)
+        for (float w : {-1.2f, 0.f, 1.2f})
+          if (float at, off; up && gTies.at({q.p.x + n.x * o + q.d.x * w, g, q.p.z + n.z * o + q.d.z * w}, at, off)) return;  // the span reaches over the tracks
       MB m = mb();
       m.X = mAt({q.p.x, 0, q.p.z}, yaw);
       m.st = S(0xa8a49a, M_STONE, .85f, 0, .5f);
@@ -3829,9 +3832,10 @@
     return out;
   }
   static unsigned ledgeColour(int look) {
-    static const unsigned col[] = {0x9d978e, 0x8a8680, 0xa9a296, 0x7d7468, 0x8e6a58};
+    static const unsigned col[] = {0x9d978e, 0x8a8680, 0xa9a296, 0x7d7468, 0x8e6a58, 0x74493a, 0xaa9c84, 0x7e837a, 0x58443a};  // from 5 on the noise walls, see townNoise
     return col[look];
   }
+  static Mat ledgeMat(int look) { return look == 4 || look == 5 || look == 8 ? M_BRICK : M_STONE; }
   // Low walls and ledges, as the city has mapped them. Their tops follow the ground and can be ground. They stand in stretches of some 2.5 m, each a PR_LEDGE.
   void townLedges(const TownTile &t) {
     static const char *name[] = {"Granite Ledge", "Garden Wall", "Limestone Ledge", "Old Stone Wall", "Brick Wall"};
@@ -3951,7 +3955,7 @@
     Mesh o;
     MB m(&o);
     Rng r(seed * 97 + look * 13 + 5);
-    const Mat mat = look == 4 ? M_BRICK : M_STONE;
+    const Mat mat = ledgeMat(look);
     const vec3 col = rgb(ledgeColour(look));
     vec3 p[9][5];
     for (int i = 0; i < 9; i++)
@@ -3969,6 +3973,26 @@
       m.st = S(col * r.r(.82f, 1.1f), mat, .9f, 0, .5f);
       m.X = mTrans({r.r(-1.2f, 1.2f), .02f + .07f * (1 - fabsf(z)), z * fabsf(z) * (big ? .4f : .75f)}) * mQuat(qmul(qaxis({0, 1, 0}, r.r(0, 6.28f)), qaxis(norm(vec3{r.r(-1, 1), .1f, r.r(-1, 1)}), r.r(-.45f, .45f))));
       m.box({0, 0, 0}, h);
+    }
+    return o;
+  }
+  // A panel of a noise wall that has had one blow: a bite out of its top and the core laid bare, one long, high and wide as World::block.
+  static Mesh ledgeTorn(int look) {
+    Mesh o;
+    MB m(&o);
+    static const float h[] = {1, 1, .93f, .80f, .84f, .62f, .47f, .52f, .41f, .58f, .55f, .74f, .71f, .90f, .97f, 1};
+    const vec3 col = rgb(ledgeColour(look));
+    const int n = sizeof h / sizeof *h;
+    for (int i = 0; i < n; i++) {
+      const float a = (float)i / n - .5f, b = (i + 1.f) / n - .5f;
+      m.st = S(col, ledgeMat(look), .9f, 0, .6f);
+      m.bbox({a, -.15f, -.5f}, {b, h[i], .5f}, 1 | 2 | 4 | 8);
+      m.st = S(col * .55f, M_STONE, .95f, 0, .3f);  // broken faces
+      m.quad({a, h[i], .5f}, {b, h[i], .5f}, {b, h[i], -.5f}, {a, h[i], -.5f});
+      if (i && h[i] != h[i - 1]) {
+        const float lo = std::min(h[i], h[i - 1]), hi = std::max(h[i], h[i - 1]);
+        m.quad({a, lo, .5f}, {a, lo, -.5f}, {a, hi, -.5f}, {a, hi, .5f}), m.quad({a, lo, -.5f}, {a, lo, .5f}, {a, hi, .5f}, {a, hi, -.5f});
+      }
     }
     return o;
   }

@@ -143,6 +143,26 @@
     std::vector<float> cut{c.l0, c.l1};
     for (float a = 0; a < end; a += 4)
       if (fabsf(a - c.l0) > .5f && fabsf(a - c.l1) > .5f) cut.push_back(a);
+    std::vector<vec2> gap[2];  // from, to: where tracks on their own bridge leave over the wall, by side
+    for (auto &r : gTown.rail) {
+      if (!r.bridge) continue;
+      const vec2 q{r.mid().x, r.mid().z};
+      if (q.x < c.lo.x - 40 || q.y < c.lo.y - 40 || q.x > c.hi.x + 40 || q.y > c.hi.y + 40) continue;
+      vec2 g[2] = {{1e9f, -1e9f}, {1e9f, -1e9f}};
+      for (size_t i = 1; i < r.p.size(); i++) {
+        const vec3 e = r.p[i] - r.p[i - 1], u = norm(flat(e)), n{-u.z, 0, u.x};
+        for (float l = len(flat(e)), x = 0; x < l; x += .1f)
+          for (float z : {-2.35f, 2.35f}) {
+            const vec3 p = r.p[i - 1] + u * x + n * z;
+            float a, o;
+            if (!c.find(p.x, p.z, a, o) || fabsf(fabsf(o) - W - .15f) > .15f) continue;
+            vec2 &k = g[o > 0];
+            k = {std::min(k.x, a), std::max(k.y, a)};
+          }
+      }
+      for (int s : {0, 1})
+        if (g[s].x < g[s].y) gap[s].push_back(g[s]), cut.push_back(g[s].x), cut.push_back(g[s].y);
+    }
     cut.push_back(end);
     std::sort(cut.begin(), cut.end());
     for (size_t i = 1; i < cut.size(); i++) {
@@ -155,7 +175,9 @@
         const vec2 rt = c.n[std::min(c.n.size() - 1, (size_t)(mid / end * c.n.size()))];
         const vec3 out = vec3{rt.x, 0, rt.y} * s, up{0, 1, 0};
         // the wall
-        const float ga = land(a, s * W), gb = land(b, s * W), fa = ga - da * P, fb = gb - db * P, ta = in ? low(a) + .05f : ga + CURB + .3f, tb = in ? low(b) + .05f : gb + CURB + .3f;
+        const bool under = std::any_of(gap[s > 0].begin(), gap[s > 0].end(), [&](vec2 g) { return mid > g.x && mid < g.y; });  // ends below the floor of the bridge, with no railing across the tracks
+        const float rim = under ? -.6f : CURB + .3f;
+        const float ga = land(a, s * W), gb = land(b, s * W), fa = ga - da * P, fb = gb - db * P, ta = in ? low(a) + .05f : ga + rim, tb = in ? low(b) + .05f : gb + rim;
         m.st = in ? DARK : WALL;
         if (in) {
           face(pt(a, s * W, fa - .2f), pt(b, s * W, fb - .2f), pt(b, s * W, fb + 1.5f), pt(a, s * W, fa + 1.5f), out * -1.f);
@@ -165,9 +187,9 @@
           face(pt(a, s * W, fa - .2f), pt(b, s * W, fb - .2f), pt(b, s * W, tb), pt(a, s * W, ta), out * -1.f);
           face(pt(a, s * X, ga - .2f), pt(b, s * X, gb - .2f), pt(b, s * X, tb), pt(a, s * X, ta), out);
           face(pt(a, s * W, ta), pt(b, s * W, tb), pt(b, s * X, tb), pt(a, s * X, ta), up);
-          railing(pt(a, s * (W + .15f), ta), pt(b, s * (W + .15f), tb), .85f, BAR, false);
+          if (!under) railing(pt(a, s * (W + .15f), ta), pt(b, s * (W + .15f), tb), .85f, BAR, false);
         }
-        block(a, b, s * (W + .15f), .15f, std::min(fa, fb) - .5f, std::max(ta, tb) + (in ? 0 : .85f));
+        block(a, b, s * (W + .15f), .15f, std::min(fa, fb) - .5f, std::max(ta, tb) + (in || under ? 0 : .85f));
         // the edge of the pavement, a kerb at first and then a wall
         const float ra = land(a, s * R) - da, rb = land(b, s * R) - db, ha = da * (1 - P), hb = db * (1 - P), ua = land(a, s * B) - da * P + CURB + .2f * sat(ha / .4f), ub = land(b, s * B) - db * P + CURB + .2f * sat(hb / .4f);
         m.st = in ? DARK : WALL;

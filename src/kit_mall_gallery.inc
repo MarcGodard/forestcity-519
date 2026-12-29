@@ -20,6 +20,7 @@
     m.st = insideMall(0x949ca3);
     m.box({w / 2, 1.067f, -.02f}, {w / 2, .024f, .03f});
     hold(m, {0, -thickness, -.093f}, {w, 1.09f, .016f}, SF_METAL);
+    edgeRail(m, {0, 1.091f, -.02f}, {w, 1.091f, -.02f}, SF_METAL, "Mall Railing");
     int count = (int)ceilf(w / 1.58f);
     for (int i = 0; i < count; i++) {
       float x = w * i / count;

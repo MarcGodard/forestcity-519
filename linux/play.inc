@@ -52,7 +52,7 @@
 //   told=w,m  what the server says of the roads: dry sky, three below, wet w. m -1: an older server that does not say, 1: said while he is there already
 //   dries  how long wet roads stay wet    wetlog  hour, sky, wet and ice every five seconds (give a span)
 //   sky=k  the sky as in the game, k: the option Weather, k,1 without a jump; without it all is dry    air=fall,white,fog,cloud,lies,degrees,wet  this sky (wet: else as it rains)    grips  how snow holds as it begins to lie    months  what the months are like alone    rose=1  gives him the pink glasses and puts them on or off
-//   escort  keeps him at the side of the lady (give a span)    real  plays in real time from here on    token  takes the key of $GRIDLOCK_TOKEN; lobby then calls the server    cut  the line breaks; cut=1 until mended
+//   escort  keeps him at the side of the lady (give a span)    ladycar=v  a car gets in her way (give a span)    real  plays in real time from here on    token  takes the key of $GRIDLOCK_TOKEN; lobby then calls the server    cut  the line breaks; cut=1 until mended
 //   tour  tries every way through every house for sale
 //   drives  every car at every house of the city: how many, and how many of them touch a wall or each other
 //   cruise=v  takes the vehicle he sits in along the lanes at v m/s, straight on where it can (give a span)
@@ -176,7 +176,8 @@
 //   book=n  n stamps in the book, -1 logs the book and save check, -2 walks up to the last line, -3 loads a game before stamps, -4 reloads it, -5 clears old talk and notices, -6 checks the older and online formats, -7 times the checks here
 //   first=k  sets up for stamp k (number in the save). No stamp until it happens in play. first=1,m rides the 2 for m minutes.
 //   feel=1  speed, breath, health, ice, the nearest car and what else gear changes, twice a second (give a span)
-//   spans=1  what hangs low over the tracks, by line and metre
+//   spans=1  what hangs low over the tracks, by line and metre    railwalk=r  what stands across them within r m    railride=kind,across,v,back  on the nearest track, along it or across, at v m/s
+//   sprayin=kind,army  in the spray shop with it    sprayout=m  before it, and what colour it has
 //   newest=k,on  a part of parts.h on or off, by its place there
 //   swim=1  into the nearest water    bridge=n,side,k  into the water before the n-th bridge of a street, facing it, side 1 from the other bank, k 1 with an officer on the bridge; -1 swims under every bridge both ways    swims  where he is, once a second (give a span)
 //   knees=1  sudden changes of speed at every phase of a walk
@@ -203,6 +204,8 @@
 //   date=y,m,d,h  that day, at that hour (0: the same)    heaven=k,m  k: 1 a satellite, 2 meteors, 4 northern lights, whatever the night; m: the faintest magnitude he sees    stands  how dark it is for the eye, stands=1 and where sun, moon and planets are (give a span)
 //   tales=-1  checks every story    tale=key,n  before the person of chapter n    talenote=key,note,value    talelog=1  what the chapter does, every second (give a span)    taleshops=a  every door that sells that    talelot=x,z,r  the nearest open lot    taleplay=k  goes through whatever chapter by itself: E, jumps to the goals, takes option k (give a span)    talecars=kind  every car of that kind about    talebook=1  which stories are on    talewait=key  the days until its next chapter go by    taledent=.3  dents his car, or the nearest    talego=1  to where the step wants him: see llm-wiki/stories.md
 //   ledges=r  the low walls within r m
+//   tallwall=m,kind,side  the tank (or that kind) m metres from the nearest noise wall, facing it    tallshot  a shell on that panel    talllog  what became of it (give a span)
+//   mallrail=k,v,a  beside the longest railing on this floor of the mall, k 1 on the board along it at v m/s and a degrees towards it, 0 on foot facing it
 //   linewalk=1  check the supports of all the city after settling, including across tile boundaries
 //   linecheck=r  count cables and look for missing supports within r metres of the player
 //   pole=r,v  the nearest pole within r m is knocked over at v m/s; v 0 tells where they stand
@@ -212,6 +215,7 @@
 #include "buses.inc"
 #include "speedway.inc"
 #include "letters.inc"
+static vec3 gTallAt;  // see tallwall
 struct Take {
   static inline int woundOf = -1;
   static inline int clean = 0;  // from the line "clean k": nothing written over the picture; k: so many times the points in either direction, averaged down
@@ -295,7 +299,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "behind" && c.what != "padtest" && c.what != "mallbag" && c.what != "mallpeople" && c.what != "mallalarm" && c.what != "malls" && c.what != "walknet" && c.what != "watchman" && c.what != "heeds" && c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "gas" && c.what != "signs" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes" && c.what != "swims")
+      } else if (c.what != "behind" && c.what != "padtest" && c.what != "mallbag" && c.what != "mallpeople" && c.what != "mallalarm" && c.what != "malls" && c.what != "walknet" && c.what != "watchman" && c.what != "heeds" && c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "ladycar" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "gas" && c.what != "signs" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes" && c.what != "swims")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -562,6 +566,14 @@ struct Take {
       Bench::textures();
     } else if (c.what == "roll") {
       sk8.vel = yawDir(sk8.yaw) * n[0];
+    } else if (c.what == "sprayin") {  // he sits in one of kind n[0] in the spray shop; n[1]: the army's
+      const vec3 q = onLand(SPRAY[0].p + vec3{0, .5f, 0});
+      const int i = cars.spawn((int)n[0], q, SPRAY[0].yaw, VM_SIM, n[1] > 0 ? ARMY_TANK : vec3{-1, 0, 0});
+      if (i >= 0) hero.cash = 500, player.enter(i);
+    } else if (c.what == "sprayout" && hero.veh >= 0) {  // and n[0] m before it
+      Vehicle &v = cars.v[hero.veh];
+      v.p = onLand(SPRAY[0].p + yawDir(SPRAY[0].yaw) * n[0] + vec3{0, .6f, 0}), v.v = {0, 0, 0};
+      fprintf(stderr, "sprayed: kind %d colour %.2f %.2f %.2f painted %d heat %.1f, $%ld\n", v.kind, v.col.x, v.col.y, v.col.z, sprayed(v.kind, v.col), hero.heat, hero.cash);
     } else if (c.what == "put") {
       const float y = hero.veh >= 0 ? cars.v[hero.veh].yaw() : hero.yaw;
       const vec3 f = yawDir(y), p = hero.p + f * n[1] + vec3{-f.z, 0, f.x} * n[2];
@@ -1308,6 +1320,46 @@ struct Take {
         if (const vec2 b = q - d * (n[0] + 500); n[2] > 0) gDash.pin = {b.x, gTown.lift(b.x, b.y), b.y}, gDash.pinOn = true;
         fprintf(stderr, "border: %.0f m past it at %.0f %.0f, of %zu roads\n", gTown.outside(q.x, q.y), q.x, q.y, gTown.ways.size());
       }
+    } else if (c.what == "railride") {  // in a vehicle of kind n[0] on the nearest track, along it, or across it with n[1] 1, at n[2] m/s
+      float best = 1e9f;
+      vec3 a, d;
+      for (auto &t : gTown.rail)
+        for (size_t i = 1; i < t.p.size(); i++)
+          if (const float l = len(flat(t.p[i - 1] - hero.p)); l < best && !t.bridge) best = l, a = t.p[i - 1], d = norm(flat(t.p[i] - a));
+      if (n[1] > 0) d = {-d.z, 0, d.x}, a = a - d * 12.f;
+      if (n[3] > 0) d = d * -1.f;
+      vec3 p = gTown.onLand(a);
+      ::W.stream(p, {0, 0, 0}, true);
+      p.y = std::max(p.y, ::W.ground(p.x, p.z, p.y + 1).y) + .8f;
+      fprintf(stderr, "railride: %.0f m off at %.1f %.1f %.1f\n", best, p.x, p.y, p.z);
+      const int i = cars.spawn((int)n[0], p, atan2f(d.z, d.x), VM_SIM);
+      if (i >= 0) player.enter(i), cars.v[i].v = d * n[2], gBikes[i].s = n[2];
+    } else if (c.what == "railwalk") {  // what stands across the tracks within n[0] m of him, and the height of a driver
+      int found = 0;
+      float metres = 0;
+      std::set<std::pair<int, int>> told;
+      for (auto &t : gTown.rail)
+        for (size_t i = 1; i < t.p.size(); i++) {
+          const vec3 a = t.p[i - 1], e = t.p[i] - a, d = norm(flat(e)), n_{-d.z, 0, d.x};
+          if (len(flat(a - hero.p)) > n[0]) continue;
+          metres += len(flat(e));
+          const vec3 on = gTown.onLand(a);
+          ::W.stream(on, {0, 0, 0}, true);
+          for (float s = 0; s < len(flat(e)); s += .25f)
+            for (float w : {-.9f, -.45f, 0.f, .45f, .9f}) {
+              const vec3 q = gTown.onLand(a + e * (s / len(flat(e)))) + n_ * w;
+              ::W.near(q.x, q.z, .1f, [&](int, const Solid &k) {
+                float u, v;
+                if (!k.local(q.x, q.z, u, v, .05f) || k.top(clampf(u, -k.hx, k.hx)) < q.y + .55f || k.y0 > q.y + 2.2f) return false;
+                if (!told.insert({(int)floorf(q.x / 4), (int)floorf(q.z / 4)}).second) return false;
+                found++;
+                fprintf(stderr, "railwalk: at %.1f %.1f %.1f, %.2f to %.2f over the rails, solid %d half %.1f %.1f, prop %s house %d%s\n", q.x, q.y, q.z, k.y0 - q.y, k.top(clampf(u, -k.hx, k.hx)) - q.y, (int)k.t, k.hx, k.hz,
+                        k.prop >= 0 ? PROPS[::W.props[k.prop].kind].name : "none", k.house, t.bridge ? ", on a bridge" : "");
+                return false;
+              });
+            }
+        }
+      fprintf(stderr, "railwalk: %d places in %.0f m\n", found, metres);
     } else if (c.what == "spans") {
       for (size_t w = 0; w < trains.line.size(); w++) {
         const auto &L = trains.line[w];
@@ -1608,6 +1660,42 @@ struct Take {
       hero.busted = true, hero.deadT = 0;
     } else if (c.what == "mend") {
       for (int id : gWrecks.hurt()) Net::mend(id);
+    } else if (c.what == "tallwall") {  // the tank (or that kind), n[0] m from the middle of the nearest noise wall panel, facing it; n[1] the kind, n[2] m to its side
+      vec2 at{0, 0}, to{1, 0};
+      float best = 1e9f;
+      for (auto &t : Kit::noiseWalls().in)
+        for (auto &q : t) {
+          const vec2 d = q.b - q.a, m = (q.a + q.b) * .5f;
+          const float l = len(m - vec2{hero.p.x, hero.p.z});
+          if (len(d) > 30 && l < best) best = l, at = m, to = norm(vec2{-d.y, d.x});
+        }
+      ::W.stream({at.x, 0, at.y}, {0, 0, 0}, true);
+      float near_ = 1e9f;
+      for (auto &q : ::W.props)
+        if (q.tall() && !q.broken && len(vec2{q.p.x, q.p.z} - at) < near_) near_ = len(vec2{q.p.x, q.p.z} - at), gTallAt = q.p;
+      const vec2 p = vec2{gTallAt.x, gTallAt.z} - to * n[0] + vec2{-to.y, to.x} * n[2];
+      fprintf(stderr, "tallwall: panel %.1f m off the middle at %.0f %.0f\n", near_, gTallAt.x, gTallAt.z);
+      const int i = cars.spawn(n[1] > 0 ? (int)n[1] : VK_TANK, onLand({p.x, terrainY(p.x, p.y) + 1, p.y}), atan2f(to.y, to.x));
+      if (i >= 0) player.enter(i);
+    } else if (c.what == "tallshot") {  // a shell there
+      cars.blast(gTallAt + vec3{0, 1.2f, 0}, DR_PLAYER, hero.veh);
+    } else if (c.what == "mallrail") {  // beside the longest rail of the nearest mall: n[0] 1 on the board along it at n[1] m/s, 0 on foot facing it
+      const Rail *q = nullptr;
+      for (int i : ::W.railList(hero.p, 60))
+        if (const Rail &r = ::W.rails[i]; r.name && !strcmp(r.name, "Mall Railing") && fabsf(r.p[0].y - hero.p.y) < 2 && (!q || r.total > q->total)) q = &r;
+      fprintf(stderr, "mallrail: %.1f m long\n", q ? q->total : 0.f);
+      if (q) {
+        const vec3 d = norm(flat(q->p[1] - q->p[0]));
+        vec3 o{-d.z, 0, d.x};
+        const vec3 mid = q->p[0] + d * (n[0] > 0 ? 1.f : q->total * .5f);
+        if (::W.ground(mid.x + o.x, mid.z + o.z, mid.y).y < mid.y - 2) o = o * -1.f;  // the side with a floor
+        hero.p = mid + o * (n[0] > 0 ? .75f : 1.f);
+        hero.p.y = ::W.ground(hero.p.x, hero.p.z, mid.y).y;
+        hero.yaw = n[0] > 0 ? atan2f(d.z, d.x) : atan2f(-o.z, -o.x);
+        hero.look = yawDir(hero.yaw);
+        player.hv = {};
+        if (n[0] > 0) player.toBoard(), sk8.pos = hero.p, sk8.yaw = hero.yaw, sk8.vel = norm(d - o * tanf(n[2] * PI / 180)) * n[1], sk8.yaw = atan2f(sk8.vel.z, sk8.vel.x);
+      }
     } else if (c.what == "wall") {  // the tank, 9 m from the n-th wall about: n[1] 0 a low one, 1 one too high for it, 2 a low one end on
       std::vector<std::pair<float, int>> w;
       for (int i = 0; i < (int)::W.sol.size(); i++) {
@@ -3478,6 +3566,10 @@ struct Take {
             const float f = dot(o.v, o.fwd()), z = dot(o.v, cross(o.fwd(), vec3{0, 1, 0}));
             fprintf(stderr, "me y %.2f pitch %.0f t %.1f v %.1f slip %.0f surf %d turn %.2f at %.0f %.0f stars %d %s\n", o.p.y - terrainY(o.p.x, o.p.z, o.p.y), asinf(clampf(o.fwd().y, -1, 1)) * 57.3f, t, len(o.v), len(o.v) > 2 ? atan2f(z, f) * 57.3f : 0.f, W.ground(o.p.x, o.p.z, o.p.y + .5f).surf, o.w.y, o.p.x, o.p.z, hero.stars(), police.why.c_str());
           }
+        } else if (c.what == "talllog") {
+          int hurt = 0, down = 0;
+          for (auto &q : ::W.props) hurt += q.tall() && q.hurt && !q.broken, down += q.tall() && q.broken;
+          if (i % 15 == 0 && hero.veh >= 0) fprintf(stderr, "tall t %.1f v %.1f past %.1f, %d torn %d down\n", t, len(cars.v[hero.veh].v), dot(cars.v[hero.veh].p - gTallAt, cars.v[hero.veh].fwd()), hurt, down);
         } else if (c.what == "board") {
           static const char *const st[] = {"roll", "air", "grind", "bail"};
           const Ground g = ::W.ground(sk8.pos.x, sk8.pos.z, sk8.pos.y + .1f);
@@ -4464,6 +4556,15 @@ struct Take {
           int k = 0;
           for (auto &r : friends.rows()) o += fmt("  %c %s%s | %s\n", k++ == friends.at ? '>' : ' ', r.head.empty() ? "" : (r.head + ": ").c_str(), r.a.c_str(), r.b.c_str());
           if (o != was) fprintf(stderr, "friends t %.1f ", t), fputs(o.c_str(), stderr), was = o;
+        } else if (c.what == "ladycar") {  // once she is 3 m out a car crosses before her at n[0] m/s, 0: it stands in her way; tells whether she is ever inside of one
+          static int car = -1, in = 0;
+          if (!c.done) car = -1, in = 0, c.done = true;
+          const vec3 u = norm(flat(deeds.b - deeds.a)), rt{-u.z, 0, u.x};
+          const float v = c.n[0];
+          if (car < 0 && deeds.ladySt == 2 && len(flat(deeds.lady.p - deeds.a)) > 3) car = cars.spawn(VK_SEDAN, onLand(deeds.lady.p + u * 2.4f - rt * (v > 0 ? 7.f : .6f) + vec3{0, .5f, 0}), atan2f(rt.z, rt.x), v > 0 ? VM_SIM : VM_PARKED);
+          if (car >= 0 && v > 0 && cars.v[car].on) cars.v[car].v = rt * v;
+          in += deeds.lady.on && life.carAt(deeds.lady.p, -.05f) >= 0;
+          if (i % 30 == 0) fprintf(stderr, "ladycar t %.1f st %d at %.1f %.1f to go %.1f pace %.1f held %.1f, ticks inside a car %d, car %d\n", t, deeds.ladySt, deeds.lady.p.x, deeds.lady.p.z, len(flat(deeds.lady.p - deeds.b)), deeds.lady.sp, deeds.lady.held, in, car);
         } else if (c.what == "escort") {
           if (deeds.ladySt == 2 && len(flat(hero.p - deeds.lady.p)) > 1.5f) hero.p = deeds.lady.p + norm(flat(deeds.a - deeds.b)) * 1.2f;
         } else if (c.what == "net") {

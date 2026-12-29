@@ -85,8 +85,21 @@ static inline bool ofPolice(int kind, vec3 col) { return kind == VK_POLICE || ((
 static inline bool medic(int kind, vec3 col) { return kind == VK_VAN && len(col - MEDIC) < .004f; }
 static const vec3 HAUL_AXIS{-3.02f, 2.42f, 0};  // where the blade of a garbage truck hangs
 static const vec3 ARMY_TANK{.301f, .312f, .237f};
-static inline bool nameless(int kind, vec3 col) { return kind == VK_TANK && len(col - ARMY_TANK) < .004f; }  // the army's, not the memorial from the park
 static inline bool armoured(int kind) { return kind == VK_TANK || kind == VK_LAV; }
+// What the spray shop has in its drums.
+static const struct {
+  const char *n;
+  unsigned c;
+} BOOTH_PAINT[] = {{"SALMON REGRET", 0xf08a80},    {"MUSTARD ALIBI", 0xd8a21a},  {"MINT CONDITION", 0x7ad8b0}, {"PLAUSIBLE BLUE", 0x3a6ad0}, {"GETAWAY GRAY", 0x8a9096},
+                   {"PURPLE TESTIMONY", 0x7a4ab8}, {"HEARING ORANGE", 0xe8641a}, {"BACHELOR BEIGE", 0xc8b48a}, {"ROOT BEER", 0x5a2e1c},      {"LAWYER GREEN", 0x1f6a48}};
+// Armour is olive whatever its colour says, until it has been to the spray shop.
+static inline bool sprayed(int kind, vec3 col) {
+  if (armoured(kind))
+    for (auto &q : BOOTH_PAINT)
+      if (len(col - rgb(q.c)) < .004f) return true;
+  return false;
+}
+static inline bool nameless(int kind, vec3 col) { return kind == VK_TANK && (len(col - ARMY_TANK) < .004f || sprayed(kind, col)); }  // the army's, or one painted over: not the memorial from the park
 static inline bool shelled(int kind) { return kind < VK_SPORTBIKE || kind >= VK_LAV; }  // made of the meshes of CarArt, not of BikeArt
 static inline bool noCabin(int kind) { return (kind >= VK_TANK && kind <= VK_PLANE) || kind == VK_LAV || kind == VK_TRAILER; }  // nobody is seen inside, and nothing of the usual car is drawn
 enum VehClass { VC_CAR, VC_MOTO, VC_BICYCLE };
@@ -5616,7 +5629,7 @@ static Garage cars;
 // Everything that moves is written into a Snap each tick. The live view and the replay both draw from interpolated Snaps, so a replay shows exactly what
 // happened.
 
-static const int NPC_N = 72, NPC_ALL = NPC_N + 26, PIGEONS = 20, BIRD_N = PIGEONS + 38,
+static const int NPC_N = 72, NPC_ALL = NPC_N + 26, PIGEONS = 10, BIRD_N = PIGEONS + 38,
                  FAR_N = 320;  // people from NPC_N to NPC_ALL belong to the police module: officers and gangsters
 enum SnapFlag {
   SNF_GROUND = 1,

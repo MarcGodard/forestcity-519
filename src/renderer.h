@@ -312,7 +312,7 @@ struct MB {  // mesh builder: writes into a Mesh through a transform
 
 // Shared by every stage that needs light, sky or weather. The Frame block is filled once per frame by Renderer::environment().
 static const char *GLSL_COMMON = R"GLSL(
-layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uEdge,uEdgeK,uHor[8],uIce,uYear,uDome,uOpenK,uOut,uArcade,uCourts,uConcourse,uGames,uCinema; };
+layout(std140) uniform Frame{ mat4 uSh[4]; vec4 uPal[18],uPud[16],uRip[8]; vec4 uSunT,uSunC,uSky,uMoon,uEnvA,uEnvB,uGridP,uFog,uRainP; mat4 uRainM; vec4 uSeas,uEdge,uEdgeK,uHor[8],uIce,uYear,uDome,uOpenK,uOut,uArcade,uCourts,uConcourse,uGames,uCinema,uGate; };
 #define PACK (uRainP.y>.5)      // a city pack: heights above the sea say nothing there
       // uYear.x: day of the year, for the trees of a city pack; y: which part of the pattern the clouds of that day are; z: how much more or less of them than usual. w: 1 when FS_SSR lays the sky and the banks on open water, which then must not have the sky already. uSeas: snow on the ground, then 1 in summer, in spring, in winter; nothing of these in autumn
       // uDome, at night: light over the city low in the sky, xz towards it, y all round, w towards it
@@ -331,6 +331,12 @@ bool cinemaRoom(vec3 at, out vec2 p){
   vec2 u=.70710678*vec2(uConcourse.z-uConcourse.w,uConcourse.z+uConcourse.w);
   p=vec2(dot(d,u),dot(d,vec2(-u.y,u.x)));
   return p.y> -69.4&&p.y<.22&&(p.y< -30.5?p.x> -49.3&&p.x<16.3:p.x> -12.7&&p.x<11.3&&at.y<uArcade.z+5.1);
+}
+// Of the lamps in a mall: 0 before its door, 1 behind it. Far along the hall the line of the door means nothing.
+float behindDoor(vec2 p){
+  float l=length(uGate.zw); if(l<.5) return 1.;
+  float k=smoothstep(1.5,-1.5,dot(p-uGate.xy,uGate.zw)/l);
+  return l>1.5?max(k,smoothstep(14.,20.,distance(p,uGate.xy))):k;
 }
 float indoorLight(vec3 at){
   vec2 p;
@@ -499,7 +505,7 @@ void main(){ vec3 p=aP,n=aN.xyz,sq=vec3(0.); float amt=0.; int m=int(aM.x*255.+.
 #endif
   gl_Position=uVP*vec4(vec3(dot(aI0.xyz,p),dot(aI1.xyz,p),dot(aI2.xyz,p))+(vec3(aI0.w,aI1.w,aI2.w)-uFrom)+sway,1.);
 #ifdef COLOUR
-  vN=vec4(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n),amt); vec3 c=aC.rgb; if(m==17&&aTint.w>0.) c*=aTint.rgb; c=pow(c,vec3(2.2)); c*=.94-.30*pow(dot(c,vec3(.33)),1.5); vC=vec4(c,m==12||m==1||m==14?aC.a:aM.y);      // brick and stone: how clean, see Kit::stained()
+  vN=vec4(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n),amt); vec3 c=aC.rgb; if(m==17&&aTint.w>0.) c*=aTint.rgb; if(m==0&&aTint.w>.7&&aTint.w<.8&&c.g>c.r*1.02&&c.b<c.g*.82) c=aTint.rgb*min(c.g*4.65,1.15); c=pow(c,vec3(2.2)); c*=.94-.30*pow(dot(c,vec3(.33)),1.5); vC=vec4(c,m==12||m==1||m==14?aC.a:aM.y);      // brick and stone: how clean, see Kit::stained()
 #ifdef P_BODY
   vU=aC.a;
 #elif defined(P_RICH)
@@ -2103,7 +2109,7 @@ void main(){
 #if defined(P_BODY)&&defined(TOWN)
   if(uConcourse.x>0.&&vP.y>uArcade.z-.4&&vP.y<uArcade.z+5.-min(0.,uConcourse.y)){
     vec3 lamps_=vec3(1.,.94,.87)*max(.10,.36+.29*N.y-.11*N.x+.075*N.z);
-    c+=dcol*lamps_*power(vP.xz)*uGain*indoorLight(vP)*smoothstep(0.,.44,vP.y-uArcade.z)*smoothstep(55.,24.,dist);
+    c+=dcol*lamps_*smoothstep(0.,1.,uConcourse.x)*behindDoor(vP.xz)*power(vP.xz)*uGain*indoorLight(vP)*smoothstep(0.,.44,vP.y-uArcade.z)*smoothstep(55.,24.,dist);
   }
 #endif
   if(uRainP.x>0.){ float L=distance(vP,uCam); c+=dcol*vec3(1.,.93,.82)*uRainP.x*max(dot(N,V),0.)/(1.+.07*L*L); }      // the lamp on the video camera, in replays of tricks after dark
@@ -3476,7 +3482,7 @@ struct FrameU {
   vec4 pal[18], pud[16], rip[8];
   vec4 sunT, sunC, sky, moon, envA, envB, grid, fog, rainP;
   mat4 rainM;
-  vec4 seas, edge, edgeK, hor[8], ice, year, dome, openK, out, arcade, courts, concourse, games, cinema;
+  vec4 seas, edge, edgeK, hor[8], ice, year, dome, openK, out, arcade, courts, concourse, games, cinema, gate;
 };  // the shaders' Frame block, std140
 
 // Everything as large as the picture but the samples, which are two thirds of it, see Renderer::samples. One set for each step of the sharpness; what has been made is kept.
@@ -3680,7 +3686,7 @@ struct Renderer : Targets {
   // quarter of the way out). r: reach in metres. d, cone: spot direction and cosine of its half angle; leave out for a point light.
   void light(vec3 p, vec3 col, float r, vec3 d = {0, 0, 0}, float cone = 0) { lights.push_back({p, col, r, d, cone}); }
 
-  vec4 courts{}, concourse{}, games{}, cinema{};
+  vec4 courts{}, concourse{}, games{}, cinema{}, gate{};  // gate: the nearest door of a mall, x, z and the way out of it, twice as long while the camera is inside
   std::function<float(vec3, float, vec3)> roofShade;
   vec4 arcade{0, 0, 0, 1};
   vec4 outage;  // x, z, radius: no lamp and no window burns there; w: 1, or how far it has gone out
@@ -4503,7 +4509,7 @@ struct Renderer : Targets {
     const float w = gEnv.day * 24.f + gEnv.hour;
     fr.year = {gEnv.leafDay(), (float)((gEnv.day * 7919) % 512) / 512, .022f * sinf(w * .37f) + .018f * sinf(w * .11f + 1) - .014f - .12f * smooth(0, -12, e) * (1 - smooth(.10f, .55f, std::max(gEnv.cloud, rain))), 0};  // the heaps of a fair day sink away after sunset, and a clear night is clear
     fr.edge = edge.box;
-    fr.arcade = arcade, fr.courts = courts, fr.concourse = concourse, fr.games = games, fr.cinema = cinema;
+    fr.arcade = arcade, fr.courts = courts, fr.concourse = concourse, fr.games = games, fr.cinema = cinema, fr.gate = gate;
     fr.out = outage;
     fr.edgeK = {edge.k.x, edge.k.y, .34f / ex, edge.k.w};
     if (edge.k.x <= 0) fr.edgeK.z = 0;

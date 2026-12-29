@@ -310,7 +310,7 @@ struct Player {
     if (o.over) {
       o.land = o.edge - o.n * (thick + .40f);
       gy = floorAt(o.land, top + .1f);
-      if (gy < hero.p.y - 5 && waterY(o.land.x, o.land.z) < gy) return false;
+      if (gy < hero.p.y - (W.mallAt(hero.p) ? 7 : 5) && waterY(o.land.x, o.land.z) < gy) return false;  // from the upper floor of a mall he may
       o.land.y = gy;
       if (!roomAt({o.land.x, std::max(gy, top - .9f), o.land.z}) || (car >= 0 && !roomAt(o.land))) {
         if (thick < .5f) return false;
@@ -433,13 +433,14 @@ struct Player {
     shake = std::max(shake, sat((imp - 5) / 10) * .4f);
     float sp = len(hv);
     if (imp > 3) snd.play(SX_LAND, .25f + .05f * imp, 0, .8f);
-    if (imp > 10.2f) {
-      hero.hurt((imp - 9.2f) * .085f);
+    const bool rolls = W.mallAt(hero.p) && sp > 1.2f && imp > 10.2f && imp < 12.9f;  // one floor of a mall, moving: he rolls out of it
+    if (imp > 10.2f) hero.hurt((imp - 9.2f) * (rolls ? .03f : .085f));
+    if (imp > 10.2f && !rolls) {
       snd.play(SX_BAIL, .8f);
       thrown(hv * .6f + vec3{0, -1.5f, 0});
       return;
     }
-    if (imp > 6.4f && sp > 2.2f) {
+    if (rolls || (imp > 6.4f && sp > 2.2f)) {
       go(A_ROLL, CL_ROLL.len(), .10f);
       return;
     }

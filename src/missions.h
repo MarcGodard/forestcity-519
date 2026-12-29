@@ -162,7 +162,8 @@ struct CastMember {
     vec3 p;
     float yaw, sp, ph;
   };
-  bool on = false, vanish = false;
+  bool on = false, vanish = false, heeds = false;  // heeds: waits for cars and goes round those that stand. Not for who walks up to one to get in
+  float held = 0;  // how long one has stood in the way
   int who = 0, pose = 0;  // pose: PoseKind he holds while he stands
   int hold = 0;           // what his hands do then, see Hold: HD_HAIL waves, HD_DANCE dances
   Look look;
@@ -205,12 +206,42 @@ struct CastMember {
           if (tick % 90 == 0) snd.play(SX_SHOUT, .5f, 0, look.fem ? 1.6f : 1);
         }
       }  // out of the way of cars
+    if (heeds && want > 0 && want < 4) {
+      const vec3 u = norm(w);
+      const Vehicle *stands = nullptr;
+      bool comes = false;
+      for (auto &c : cars.v) {
+        if (!c.on || c.s().cls == VC_BICYCLE || fabsf(c.p.y - p.y) > 2.5f || len2(flat(c.p - p)) > 400) continue;
+        const vec3 h = c.s().half;
+        const float v = c.speed(), reach = fabsf(v) > .3f ? fabsf(v) * 1.2f : 0;  // where it will be by the time she is there
+        const auto in = [&](vec3 at) {
+          const vec3 q = c.local(at);
+          return fabsf(q.z) < h.z + .4f && q.x < h.x + .4f + (v > 0 ? reach : 0) && q.x > -h.x - .4f - (v < 0 ? reach : 0);
+        };
+        if (in(p)) continue;  // before its nose already: standing still is no help
+        for (float k : {.4f, .9f, 1.4f})
+          if (k < d + .5f && in(p + u * k)) (reach > 0 ? comes = true : (stands = &c, true));
+      }
+      if (comes || stands) stuck = 0;  // that is for walls and benches
+      if (comes) want = 0;
+      else if (stands && (held += dt) < 1.5f) want = 0;
+      else if (stands) w = flat(stands->fwd()) * (stands->local(p).x >= 0 ? 1.f : -1.f), d = 9;
+      else held = std::max(0.f, held - dt * .5f);
+    }
     sp = damp(sp, want, 8, dt);
     if (d > .35f) {
       vec3 dir = norm(w), was = p, n;
       face = atan2f(dir.z, dir.x);
       p += dir * (std::min(sp, d * 4) * dt);
       W.collide(p, .27f, .42f, 1.6f, n);
+      if (heeds) {
+        for (auto &c : cars.v)  // and never through one
+          if (c.on && c.s().cls != VC_BICYCLE && fabsf(c.p.y - p.y) < 2.5f && len2(flat(c.p - p)) < 100) {
+            const vec3 h = c.s().half, q = c.local(p);
+            const float x = h.x + .3f - fabsf(q.x), z = h.z + .3f - fabsf(q.z);
+            if (x > 0 && z > 0) stuck = 0, p += x < z ? norm(flat(c.fwd())) * (q.x >= 0 ? x : -x) : norm(flat(c.right())) * (q.z >= 0 ? z : -z);
+          }
+      }
       p.y = W.ground(p.x, p.z, p.y + .45f).y;
       if (len(p - was) < sp * dt * .3f) {
         if ((stuck += dt) > 1.2f) {

@@ -62,7 +62,7 @@ Trust the files over this table when they disagree.
 | `src/json.h` | - | a small JSON reader, for `net.h` and `ads.h` |
 | `src/map.h` | 4 | Midtown's real grid, 34th to 60th Street, 12th Avenue to 1st. Also the lane graph for both maps. In a town `RoadMap::reserveLanes` keeps car links off the red lanes except for right turns |
 | `src/ads.h` | 4b | ads: reads `ads/ads.json` and its PNGs into the atlas, decides by date and place who hangs where (outside businesses only online), changes signs out of sight, counts views of business ads for `net.h` to send |
-| `src/crossings.h` | — | where streets meet rails: tracks laid flat, how rough each crossing is (wheels, sounds) |
+| `src/crossings.h` | — | where streets meet rails: tracks laid flat, how rough each crossing is (wheels, sounds); `Ties` is the same for open track |
 | `src/wreck.h` | — | which buildings and playground pieces of a city pack are broken into or have come down |
 | `src/world_kit.h` | 5 | tiles built on worker threads; `struct Kit`, assembled from the `kit_*.inc` files |
 | `src/world_stream.h` | — | the loaded city: streaming tiles, lawn trees and fences per 64 m square. `InWay::sizeTree` keeps trunks below wires, `beside` and `clips` trim branches in `woodMesh` along spans and service drops |

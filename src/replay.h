@@ -1230,7 +1230,7 @@ struct ChaseCam {
     for (int ti : W.list(e, 1.2f)) {
       const Solid &t = W.sol[ti];
       float r = std::max(t.hx, t.hz) + .30f;
-      if (!t.thin || r > .8f || t.yb < e.y || t.y0 > e.y) continue;
+      if (!t.thin || r > .8f || t.yb < e.y || t.y0 > e.y || std::min(t.hx, t.hz) < .5f * std::max(t.hx, t.hz)) continue;  // a flat piece belongs to a rail: past a handrail the view would jump at every one
       vec3 c = flat(vec3{t.cx - e.x, 0, t.cz - e.z});
       float al = dot(c, b), la = dot(c, rt), half = sqrtf(std::max(0.f, r * r - al * al));
       if (fabsf(la) < half) e += rt * ((la > 0 ? -1.f : 1.f) * (half - fabsf(la)));

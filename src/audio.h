@@ -7243,7 +7243,7 @@ struct Ears {
     o.wet = gEnv.wet;
     int pg = 0;
     for (int i = 0; i < PIGEONS; i++) pg += dot(s.bird[i].p - p, s.bird[i].p - p) < 30 * 30 && s.bird[i].p.y > -50 && len(s.bird[i].p) > .1f;
-    o.pigeons = sat(pg / 7.f) * day * cold;
+    o.pigeons = sat(pg / 4.f) * day * cold;
     if (gTown.on && !rp_) bells(s);
     if (gTown.on) mowers(o, s, cold);
     o.hydrant = near_[0].g;

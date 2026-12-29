@@ -341,10 +341,11 @@ struct Holes {
     for (auto &h : all)
       if (h.prop && len(h.post - post) < .01f) h.gone = std::min(h.gone, gTime);
   }
-  void crumbled(const Prop &q) {  // a stretch of a low wall
+  void crumbled(const Prop &q) {  // a stretch of a low wall or a panel of a noise wall
     const vec3 u = yawDir(q.yaw);
+    const float high = q.tall() ? 3.2f : 1.2f, wide = q.tall() ? 2.f : 1.4f;
     for (auto &h : all)
-      if (const vec3 d = h.p - q.p; !h.car && !h.prop && h.house < 0 && fabsf(d.y) < 1.2f && fabsf(dot(d, u)) < 1.4f && len(flat(d - u * dot(d, u))) < .35f) h.gone = std::min(h.gone, gTime);
+      if (const vec3 d = h.p - q.p; !h.car && !h.prop && h.house < 0 && fabsf(d.y) < high && fabsf(dot(d, u)) < wide && len(flat(d - u * dot(d, u))) < .35f) h.gone = std::min(h.gone, gTime);
   }
   void struck(int house) {
     for (auto &h : all)

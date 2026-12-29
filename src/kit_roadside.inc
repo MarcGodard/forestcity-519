@@ -630,7 +630,7 @@
   static bool walled(const TownTile::Fence &q) { return !noiseWalls().has.empty() && noiseWalls().has.count(NoiseWalls::key(q.a, q.b)); }
   void townNoise(const TownTile &t, bool fine) {
     const int tile = gTown.iz(t.z0 + 1) * gTown.nx + gTown.ix(t.x0 + 1);
-    static const unsigned face[] = {0x74493a, 0xaa9c84, 0x7e837a, 0x58443a}, trim[] = {0xb8ab98, 0xc4b8a0, 0x989c94, 0x74594a};
+    static const unsigned trim[] = {0xb8ab98, 0xc4b8a0, 0x989c94, 0x74594a};
     static const float high[] = {2.25f, 2.2f, 2.6f, 2.35f};
     for (auto &q : noiseWalls().in[tile]) {
       const vec2 d = q.b - q.a;
@@ -648,20 +648,21 @@
         if (way) continue;
         const float ya = gTown.lift(a.x, a.y), yb = gTown.lift(b.x, b.y), base = std::min(ya, yb), foot = -.4f, top = (ya + yb) * .5f - base + CURB + H, hl = L * .5f / n;
         const mat4 X = mAt({c.x, base, c.y}, yaw);
+        const Mark from = mark();
         {  // bricks counted on along the whole wall: from afar the corners of two pieces become one point, and their texture has to agree there
           const float turn = roundf(yaw / (PI / 8)) * (PI / 8), sg = cosf(turn) < -.01f || sinf(turn) < -.99f ? -1.f : 1.f;
           const vec2 k = vec2{cosf(turn), sinf(turn)} * sg, o{t.x0, t.z0};
           const float u0 = dot(a - o, k), u1 = dot(b - o, k), v = base - gTown.lift(t.x0, t.z0);
           MB m = mb();
           m.X = X;
-          m.st = S(face[q.kind], mat, .92f, 0, .6f);
+          m.st = S(ledgeColour(5 + q.kind), mat, .92f, 0, .6f);
           m.quadUV({-hl, foot, .1f}, {hl, foot, .1f}, {hl, top, .1f}, {-hl, top, .1f}, {u0, v + foot, u1, v + top});
           m.quadUV({hl, foot, -.1f}, {-hl, foot, -.1f}, {-hl, top, -.1f}, {hl, top, -.1f}, {u1, v + foot, u0, v + top});
           if (!fine) m.quad({-hl, top, .1f}, {hl, top, .1f}, {hl, top, -.1f}, {-hl, top, -.1f});
         }
         if (!fine) continue;
         lump(X, {-hl, top, -.16f}, {hl, top + .09f, .16f}, S(trim[q.kind], M_STONE, .85f, 0, .4f), 0);
-        if (hl > .5f) lump(X, {-hl - .2f, foot, -.2f}, {-hl + .2f, top + .2f, .2f}, S(rgb(q.kind == 0 ? face[0] : trim[q.kind]) * .94f, mat, .9f, 0, .6f));
+        if (hl > .5f) lump(X, {-hl - .2f, foot, -.2f}, {-hl + .2f, top + .2f, .2f}, S(rgb(q.kind == 0 ? ledgeColour(5) : trim[q.kind]) * .94f, mat, .9f, 0, .6f));
         if (q.kind == 2) {  // boards of concrete between posts
           MB m = mb();
           m.X = X;
@@ -670,6 +671,17 @@
             for (float s : {-1.f, 1.f}) m.bbox({-hl, y - .025f, s > 0 ? .1f : -.115f}, {hl, y + .025f, s > 0 ? .115f : -.1f}, s > 0 ? 16 | 3 : 32 | 3);
         }
         solid(SOL_BOX, {c.x, 0, c.y}, {hl + .02f, 0, .12f}, yaw, base + foot, base + top + .09f, base + top + .09f, mat == M_BRICK ? SF_BRICK : SF_CONCRETE);
+        Ledge g{};  // each panel falls by itself
+        g.h = H + .09f, g.look = 5 + q.kind, g.sol = (int)from.s, g.nsol = 1, g.v0 = (uint32_t)walls.v.size();
+        g.a = {a.x, base + top - H, a.y}, g.b = {b.x, base + top - H, b.y};
+        for (size_t k = from.i; k < mesh.i.size(); k++) walls.i.push_back(mesh.i[k] - (uint32_t)from.v + g.v0);
+        walls.v.insert(walls.v.end(), mesh.v.begin() + from.v, mesh.v.end());
+        mesh.v.resize(from.v), mesh.i.resize(from.i);
+        g.nv = (uint32_t)walls.v.size() - g.v0;
+        const size_t had = props.size();
+        prop(PR_LEDGE, {c.x, CURB, c.y}, yaw);
+        if (props.size() > had) props.back().ledge = (int)ledges.size(), props.back().size = {1, g.h};
+        ledges.push_back(g);
       }
     }
   }

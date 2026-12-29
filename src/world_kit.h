@@ -293,6 +293,7 @@ enum PropKind {
 static inline bool isFence(int k) {
   return (k >= PR_FENCE && k <= PR_FENCE_END) || k == PR_FENCE3 || (k >= PR_VINYL && k <= PR_LASTPOST);
 }
+static inline bool stretches(int k) { return isFence(k) || k == PR_BEAVER; }  // along x to fit its place, and slopes with the ground
 static inline bool isPole(int k) { return k == PR_POLE || k == PR_POLELAMP || (k >= PR_POLE_NEW && k <= PR_POLELAMP_MAIN); }
 static inline bool isSignal(int k) { return k == PR_SIGNAL || k == PR_SIGNAL_B || k == PR_SIGPOLE; }
 static inline bool isPoleLamp(int k) { return k == PR_POLELAMP || k == PR_POLELAMP_NEW || k == PR_POLELAMP_MAIN; }
@@ -307,9 +308,12 @@ struct Prop {
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0;
   uint32_t tag = 0;  // what is written on this one, see Kit::tagged(); it falls with it
   int ledge = -1;    // PR_LEDGE: its place in Kit::ledges
+  int hurt = 0;      // a noise wall: heavy blows so far, the second fells it
+  float hurtAt = -9;
   int own = -1;      // mesh of that, in World::own
   vec2 size{1, 1};   // fences stretch along x, trees across and up, see Kit::stand()
   vec2 lean{0, 0};   // tree lean per metre up, or rise to the right end of a fence in x, paired leaf in y
+  bool tall() const { return kind == PR_LEDGE && size.y > 1.5f; }  // a panel of a noise wall
   bool down() const { return broken && gTime >= brokenAt; }  // in the picture: a replay shows it standing until it is hit
 };
 struct PropDef {
@@ -502,7 +506,7 @@ struct Kit {
   void settle() {
     std::vector<Prop> keep;
     for (Prop &q : props) {
-      if (q.kind == PR_LEDGE || isFence(q.kind)) {  // thousands, and put where nothing stands
+      if (q.kind == PR_LEDGE || stretches(q.kind)) {  // thousands, and put where nothing stands
         keep.push_back(q);
         continue;
       }

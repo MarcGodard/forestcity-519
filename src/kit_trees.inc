@@ -49,7 +49,7 @@
   }
   static mat4 stand(const Prop &q) {
     mat4 X = mAt(q.p, q.yaw);
-    if (isFence(q.kind)) {
+    if (stretches(q.kind)) {
       X.m[0] *= q.size.x;
       X.m[2] *= q.size.x;
       X.m[1] = q.lean.x / PROPS[q.kind].r;

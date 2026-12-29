@@ -1097,6 +1097,8 @@ struct Game {
     sim.over = sim.glass && !R.lite && !sim.seat;  // from the seat he sees the mirrors on the car
     gBehind = sim.glass && shown.mode == PM_CAR && !R.lite;
     ads.frame(v, (float)pw / std::max(1, ph), net.on(), gEnv.day);
+    for (float y : {0.f, -1.6f, 1.6f})
+      if (W.mallAt(v.at + vec3{0, y, 0})) W.hallAt = gTime;
     W.draw(v.eye, norm(v.at - v.eye));
     edge.draw(v.eye, norm(v.at - v.eye));
     Snow::chart(v.eye);

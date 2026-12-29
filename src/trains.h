@@ -626,6 +626,30 @@ struct Trains {
     if (was == 60 && beneath == 59 && hero.veh >= 0) through(cars.v[hero.veh]);  // out from under it just now
     tick++;
   }
+  // Along open track, tie by tie. The springs of a car do the rest, see underWheel(); two wheels get a knock from here, never one that throws the rider.
+  void ties(Vehicle &c, vec3 f, float v) {
+    const VehSpec &s = c.s();
+    const bool two = s.cls == VC_MOTO || s.cls == VC_BICYCLE, mine = c.driver == DR_PLAYER;
+    const float low = c.p.y - s.half.y * (two ? 0.f : .5f);
+    for (int k : {0, 1}) {
+      vec3 q = c.p + f * (k ? s.axF : s.axR);
+      q.y = low;
+      float a, w, a0, w0;
+      if (!gTies.at(q, a, w) || !gTies.at(q - c.v * dt_, a0, w0) || fabsf(a - a0) > 2) continue;
+      const bool rail = (fabsf(w) < .72f) != (fabsf(w0) < .72f), tie = floorf(a / Ties::STEP) != floorf(a0 / Ties::STEP);
+      if (!rail && !tie) continue;
+      const float hard = rail ? 1.f : .55f, go = sat(v / 11);
+      noiseAt(SX_CURB, q, (.05f + .22f * go) * hard * (mine ? 1 : .6f), (two ? 1.1f : .75f) + .05f * k);
+      if (mine) c.jolt = std::max(c.jolt, (.05f + .075f * go) * hard);
+      if (!two || c.mode != VM_SIM || !c.contact[k ? 0 : 2]) continue;
+      Bike &b = gBikes[c.id];
+      const int n = (int)floorf(a / Ties::STEP);
+      const float odd = .6f + .8f * Crossings::hash(n * 2 + k);  // no two alike
+      b.vy = std::max(b.vy, (.16f + .30f * go) * hard * odd);
+      b.thV += (k ? 1.f : -1.f) * (.10f + .22f * go) * hard * odd;
+      b.s -= b.s * (rail ? .02f : .007f);
+    }
+  }
   // Over the rails: a clunk and a small kick for every axle, by speed and by the state of the crossing. The rest is the springs' work, see underWheel(). For two wheels it is noise and a
   // shake: they follow the ground stiffly, and a bump of 3 cm would throw them.
   void rattle(vec3 me) {
@@ -633,6 +657,7 @@ struct Trains {
       if (!c.on || fabsf(c.p.x - me.x) > 60 || fabsf(c.p.z - me.z) > 60) continue;
       const vec3 f = c.fwd();
       const float v = fabsf(dot(c.v, f));
+      if (v > .8f) ties(c, f, v);
       if (v < .5f || !gCross.near(c.p.x, c.p.z) || c.p.y > terrainY(c.p.x, c.p.z) + 1.5f) continue;
       const VehSpec &s = c.s();
       for (float ax : {s.axF, s.axR}) {

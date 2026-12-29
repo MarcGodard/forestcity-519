@@ -1369,7 +1369,14 @@ inline void Traffic::obstacles() {
       ob.push_back({n.p, f, f * n.speed, .3f, .3f, 2000 + i, -1});
     }
   }
-  if (dot(onCross, onCross) > 0) ob.push_back({onCross, {1, 0, 0}, {0, 0, 0}, .5f, .5f, 3000, -1});
+  if (dot(onCross, onCross) > 0) {  // and the next steps with it: nobody cuts in before her. Not where a car stands already, it is to drive on
+    const vec3 w = flat(crossTo - onCross), u = norm(w);
+    for (float k : {0.f, 1.5f, 3.f}) {
+      const vec3 p = onCross + u * k;
+      if (k > len(w) || (k > 0 && life.carAt(p, .4f) >= 0)) break;
+      ob.push_back({p, {1, 0, 0}, {0, 0, 0}, .5f, .5f, 3001, -1});
+    }
+  }
   if (!hero.riding() && hero.mode != PM_SWIM && hero.mode != PM_RIDE) {
     const float r = gear.on(Gear::SHINE) && gEnv.lamps() ? 1.2f : .32f;  // seen from further off, and passed with more room
     ob.push_back({hero.p, yawDir(hero.yaw), hero.v, r, r, 3000, -1});
@@ -2455,7 +2462,7 @@ inline void Traffic::think(int i) {
       return rd.hw - (a.home != 0 ? .25f : w > 0 ? w : rd.kind == RK_BRIDGE || l.spd > 16 ? .5f : 2.35f);
     };
     const float mid_ = gMap.aside(a.plan[0], a.s), curb = edge(l.against), wide = std::max(1.75f, sp.half.z + .9f),
-                round = gTown.on && l.link && h.who == 3000 && a.slow > 3 ? wide + .1f : 0,  // he stands there on foot: round him, or nobody gets over this crossing any more
+                round = gTown.on && l.link && h.who == 3000 && a.slow > 3 && dot(onCross, onCross) == 0 ? wide + .1f : 0,  // he stands there on foot: round him, or nobody gets over this crossing any more
                 right = l.right >= 0 ? 2.1f : std::max(round, curb - mid_ - sp.half.z),
                 left = l.left >= 0       ? 2.1f
                        : rd.back.empty() ? std::max(round, edge(1) + mid_ - sp.half.z)

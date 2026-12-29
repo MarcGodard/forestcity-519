@@ -116,6 +116,19 @@ struct World {
       if (a->mall->above && fabsf(p.y - a->o.y - a->mall->roof) < 1 && a->hops[a->cell(p)] != MallPaths::outside) return a;
     return nullptr;
   }
+  // The camera over a stairwell or against a wall is on neither floor. Its light stays that of the hall as long as there is one beside it.
+  float hallK = 0, hallT = 0;  // how far its light has come up on people, and when that was
+  vec3 hallEye;
+  float hallAt = -9;  // when the one it looks at was last in a mall
+  bool mallAround(vec3 p) const {
+    if (arcades.empty() || mallAt(p) || gTime < hallAt || gTime - hallAt > 1.5f) return !arcades.empty() && mallAt(p);
+    for (int i = 0; i < 16; i++) {
+      const vec3 q = p + yawDir(i * PI / 4) * (i < 8 ? 2.5f : 6.f);
+      for (float y : {0.f, -2.f, 2.f})
+        if (mallAt(q + vec3{0, y, 0})) return true;
+    }
+    return false;
+  }
   bool onMallRoof(vec3 p) const {
     for (auto a : arcades) {
       float y = a->o.y + a->mall->roof;
@@ -371,6 +384,7 @@ struct World {
     for (int k = 0; k < q.nrail; k++)
       for (auto &p : rails[q.rail0 + k].p) p.y = -1e6f;
   }
+  void tear(int i) { props[i].hurt = 1, props[i].hurtAt = gTime, felled.push_back(i); }  // its own corners go, drawLedge draws it from now on
   static constexpr float HEAP = .13f;  // how high a low wall still is when it has been run down
   void crumble(int i) {
     const Prop &q = props[i];
@@ -383,22 +397,26 @@ struct World {
         return;
       }
   }
-  GpuMesh rubble[5][3], block[5];  // of low walls, by colour: what is left, and a whole stretch a metre long, high and wide
+  GpuMesh rubble[9][3], block[9], torn[9];  // of low walls and noise walls, by colour: what is left, and a whole stretch a metre long, high and wide; torn: after the first blow
   void drawLedge(const Tile &t, const Prop &q) {
     const Kit::Ledge &g = t.ledges[q.ledge];
-    const bool down = q.down();
-    GpuMesh &m = down ? rubble[g.look][abs((int)(q.p.x * 3) + (int)(q.p.z * 5)) % 3] : block[g.look];
+    const bool down = q.down(), hit = q.hurt && gTime >= q.hurtAt && !down;
+    GpuMesh &m = hit ? torn[g.look] : down ? rubble[g.look][abs((int)(q.p.x * 3) + (int)(q.p.z * 5)) % 3] : block[g.look];
     if (!m.n) {
       Mesh o;
       if (down) o = Kit::ledgeRubble(g.look, (int)(&m - rubble[g.look]));
+      else if (hit) {
+        o = Kit::ledgeTorn(g.look);
+        for (auto &v : o.v) v.uv = {v.uv.x * len(g.b - g.a), v.uv.y * g.h};  // drawn stretched: bricks keep their size
+      }
       else {
         MB b(&o);
-        b.st = S(Kit::ledgeColour(g.look), g.look == 4 ? M_BRICK : M_STONE, .85f, 0, .6f);
+        b.st = S(Kit::ledgeColour(g.look), Kit::ledgeMat(g.look), .85f, 0, .6f);
         b.bbox({-.5f, -.5f, -.5f}, {.5f, 1, .5f});
       }
       m.upload(o);
     }
-    const vec3 x = down ? (g.b - g.a) / 2.4f : g.b - g.a, z = norm(cross(x, vec3{0, 1, 0})), y{0, down ? 1.f : g.h, 0}, s = z * (down ? 1.f : .34f);
+    const vec3 x = down ? (g.b - g.a) / 2.4f : g.b - g.a, z = norm(cross(x, vec3{0, 1, 0})), y{0, down ? 1.f : g.h, 0}, s = z * (down ? (q.tall() ? 1.7f : 1.f) : q.tall() ? .2f : .34f);
     mat4 X;
     for (int k = 0; k < 3; k++) X.m[k] = (&x.x)[k], X.m[4 + k] = (&y.x)[k], X.m[8 + k] = (&s.x)[k], X.m[12 + k] = (&q.p.x)[k];
     R.inst(&m, X);
@@ -607,7 +625,7 @@ struct World {
       o.y0 += q.p.y;
       o.ya += q.p.y;
       o.yb += q.p.y;
-      if (isFence(q.kind)) {
+      if (stretches(q.kind)) {
         o.hx *= q.size.x;
         if (q.lean.x) {
           o.t = SOL_WEDGE;
@@ -1267,7 +1285,7 @@ struct World {
   }
 
   void init(const std::function<void(float)> &show) {  // show: told now and then how far it has come
-    gCross.build();  // before anything is made of the rails
+    gCross.build(), gTies.build();  // before anything is made of the rails
     gMap.build();
     loadWords();
     gAtlas.begin();
@@ -1577,7 +1595,7 @@ struct World {
     for (int i = t.prop0; i < t.prop0 + t.nprop; i++) {
       Prop &q = props[i];
       if (q.kind == PR_LEDGE) {
-        if (q.broken && len(q.p - eye) < 160) drawLedge(t, q);
+        if ((q.broken || q.hurt) && len(q.p - eye) < (q.tall() ? 500 : 160)) drawLedge(t, q);
         continue;
       }
       if (q.down() && isSignal(q.kind)) noSignal.push_back(q.p);
@@ -1676,7 +1694,19 @@ struct World {
       vec3 a = mall->at(mall->square), b = mall->at(mall->desk);
       R.courts = {a.x, a.z, b.x, b.z};
     }
-    R.concourse = {mallAt(eye) ? 1.f : 0.f, mall && mall->above ? -mall->roof : mall && mall->seed == 62131 && mall->open(Mall::NORTH) ? 1.f : 0.f,
+    {  // not from one step to the next at the door: it is up by the time he gets there, for who looks in sees people in the light
+      float in = mallAround(eye) && !onMallRoof(eye) ? 1.f : 0.f, near_ = 0;
+      R.gate = {};
+      const float w = mallAt(eye) ? 2.f : 1.f;
+      for (auto a : arcades)  // who stands before the door has none of it
+        for (auto &g : a->gates)
+          if (const float k = 1 - smooth(5, 16, len(flat(eye - g.p))); !g.freight && fabsf(eye.y - g.p.y) < 5 && k > near_) near_ = k, R.gate = {g.p.x, g.p.z, g.out.x * w, g.out.z * w};
+      in = std::max(in, near_);
+      const float k = clampf(gTime - hallT, 0, .1f);
+      hallK = len(eye - hallEye) > 12 ? in : clampf(in, hallK - k, hallK + k);
+      hallT = gTime, hallEye = eye;
+    }
+    R.concourse = {hallK, mall && mall->above ? -mall->roof : mall && mall->seed == 62131 && mall->open(Mall::NORTH) ? 1.f : 0.f,
                    mall ? mall->X.m[0] : 0.f, mall ? mall->X.m[2] : 0.f};
     R.games = R.cinema = {};
     if (mall && mall->seed == 15344) {

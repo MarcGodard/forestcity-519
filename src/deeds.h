@@ -264,6 +264,7 @@ struct Deeds {
     a = l.p, b = l.p + l.d * l.len, nd = l.nd, ph = l.ph;
     lady.put(C_FARE, a, atan2f(l.d.z, l.d.x));
     lady.look = ladyLook(r);
+    lady.heeds = true;
     ladySt = 1;
     if (!gear.has(Gear::ROSE) && !hinted) hinted = true, gDash.hint("Somebody at the crosswalk could use a hand: walk up to the green light", 7);
   }
@@ -349,7 +350,7 @@ struct Deeds {
       shopping.dress(0, shopping.me.made() ? shopping.hair : 0);  // his hair is his own once he has made himself
       gDash.say(Karma::title(s), up ? "People have noticed. So has your mirror" : "Word gets around, and you look the part", up ? GOOD : 0xff5a4a, 4);
     }
-    if (ladySt == 2 && len(flat(lady.p - a)) > 1.2f && len(flat(lady.p - b)) > .8f) traffic.onCross = lady.p;
+    if (ladySt == 2 && len(flat(lady.p - a)) > 1.2f && len(flat(lady.p - b)) > .8f) traffic.onCross = lady.p, traffic.crossTo = b;
     if (missions.cur >= 0 && !way.empty()) stop();
     if (missions.cur >= 0) {  // he has a job now: she gets over by herself
       if (ladySt == 2) ladySt = 3, lady.walk(b, 1.25f, true);
