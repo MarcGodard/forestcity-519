@@ -119,7 +119,7 @@ struct Figures {
     const bool shorts = L.wear & WR_SHORTS && !L.skirt, tie = L.wear & WR_TIE, shirt = L.topT == 0 && (L.shirt || tie), longS = !scrubs && (L.topT || L.longS || shirt);
     // the skin that shows
     const int ages = (int)(sat(L.age) * 3 + .5f), beard = L.beard == 3 ? 1 : L.beard == 1 ? 2 : L.beard == 2 ? 3 : L.beard;
-    const bool open = !vest && (scrubs || shirt || (L.topT == 2 && L.pat != 4 && !cook) || L.topT == 4) && !(L.hatT == 9 || L.wear & WR_SCARF);  // a collar that shows some chest
+    const bool open = (scrubs || shirt || (!vest && L.topT == 2 && L.pat != 4 && !cook) || L.topT == 4) && !(L.hatT == 9 || L.wear & WR_SCARF);  // a collar that shows some chest
     const int row = (town ? town : L.face) % 3;
     const int brows = L.sculpt.brows ? L.sculpt.brows - 1 : row == 1 && L.fem ? 2 : row;
     f.wear.push_back({HEAD, L.skin, (uint8_t)(brows | (beard & 3) << 2 | ages << 4 | L.freckles << 6 | L.fem << 7), hairByte(L.hair, L.fem ? L.makeup & 3 : beard >> 2), 0, 0, L.hatT == 9 ? 0 : 1});
@@ -160,15 +160,20 @@ struct Figures {
       leg.boot=pairType==2 || pairType>=4;
     }
     if (L.skirt || shorts) {
-      const bool bare = !L.skirt || (L.trim.x == L.skin.x && L.trim.y == L.skin.y);
-      if (bare) f.wear.push_back({LEGS, L.skin, 0, 0, 1, 0, 1});
-      else f.wear.push_back({LEGS, cloth(L.trim), 0, 0, 1, 0, 1, .001f});
+      const vec3 legs = L.skirt ? legColour(L) : L.skin;
+      if (legs.x == L.skin.x && legs.y == L.skin.y) f.wear.push_back({LEGS, L.skin, 0, 0, 1, 0, 1});
+      else f.wear.push_back({LEGS, cloth(legs), 0, 0, 1, 0, 1, .001f});
       f.wear.back().lo = .095f;
     }
     // above
     if (vest) {
-      add(L.topT==2 ? "parka" : longS ? "sweater" : "tee",L.top,7,old);
-      f.wear.back().k=(uint8_t)bodyKit.layer("plain");
+      // Lay the vest on the outer garment. Tuck ties inside the closed front.
+      const char *cut = L.topT == 2 ? "parka" : L.topT == 3 ? "coat" : L.topT == 4 ? "suit" :
+                        L.topT == 5 ? "puffer" : shirt ? "shirt" : longS ? "sweater" : "tee";
+      add(cut, L.top, 7, old);
+      Figure::Wear &shell = f.wear.back();
+      shell.k = (uint8_t)bodyKit.layer("plain");
+      if (L.topT == 4) shell.under = true, shell.col2 = shell.col3 = vec3{.60f, .60f, .585f};
     } else if (scrubs) add("scrub",L.top,8,old);
     else if (cook) {
       add("sweater",L.top,15,old);
@@ -226,9 +231,9 @@ struct Figures {
       if (L.hatT == 9 && !f.wear.empty()) f.wear.back().puff = L.topT == 5 ? .032f : L.topT == 2 || L.topT == 3 ? .021f : .011f;
       if (L.hatT == 6 && !f.wear.empty()) f.wear.back().under = true, f.wear.back().col2 = {.016f, .016f, .019f}, f.wear.back().col3 = rgb(0xc9a24a);
     }
-    if (L.topT == 3 && L.hatT != 9) on("turn", L.top * .92f, 2, 0);
+    if (L.topT == 3 && !vest && L.hatT != 9) on("turn", L.top * .92f, 2, 0);
     if (cook && L.hatT != 9) on("chef",L.top,6,0);
-    else if (L.hatT != 9 && ((vest && L.topT==2) || L.topT == 5 || (L.topT == 2 && L.pat == 4) || L.wear & WR_BUNKER)) on("stand", L.top, 3, 0);
+    else if (L.hatT != 9 && ((vest && (L.topT == 2 || L.topT == 3)) || L.topT == 5 || (L.topT == 2 && L.pat == 4) || L.wear & WR_BUNKER)) on("stand", L.top, 3, 0);
     if (L.wear & WR_SCARF) on("scarf", lerp(L.top2,vec3{.23f,.20f,.18f},.18f), 11, id >> 5 & 1), f.wear.back().puff = L.topT == 5 ? .012f : 0;
     if ((L.topT == 1 || L.wear & WR_HOOD) && L.hatT != 5) {
       const vec3 fleece = f.wear[outer].col;
@@ -253,7 +258,7 @@ struct Figures {
     }
     if (L.wear & WR_BELT) more("duty", {.030f, .029f, .032f}, 5, metal);
     else if (L.wear & WR_POUCH) more("belt", L.bagC, 5, metal);
-    if (tie && L.topT == 0) {
+    if (tie && !vest && L.topT == 0) {
       int on_ = -1;
       for (size_t i = 0; i < f.wear.size(); i++)
         if (bodyKit.part[f.wear[i].part].name == (L.fem ? "f_shirt" : "m_shirt")) on_ = (int)i;

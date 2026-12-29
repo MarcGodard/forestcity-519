@@ -4,7 +4,7 @@ struct PersonPage {
   enum { BODY, FACE, EYES, NOSE, MOUTH, HAIR, TOPS, LEGS, JEWELS, ARMS, TABS };
   enum { SHEET = 200, MINE, SURPRISE, UNDO, DONE };
   Person before;
-  int outfit = 0;
+  int outfit = 0, hair = 0;
   bool undo = false;
   int sheet = 0, row = 0;
   bool first = false;  // before a new game
@@ -16,10 +16,10 @@ struct PersonPage {
   void open(bool first_ = false) {
     first = first_, sheet = row = 0, yaw = -.23f, angle = wrist = zoom = 0, lift = .91f, t = 0, was = {-1, -1};
     undo = turning = false, drag = -1;
-    if (!me().made()) me().hairOf(dressed(me(), shopping.outfit, shopping.hair, karma.step_));  // not of him in a toque
-    else if (shopping.hair) me().hairOf(player.look), me().hat(0), wear();  // what the barber did is his now
+    if (!me().made()) me().hairOf(dressed(me(), shopping.outfit, shopping.hair, karma.step_), shopping.hair != 0);
+    else if (shopping.hair) me().hairOf(player.look, true), me().hat(0), wear();  // what the barber did is his now
   }
-  static void wear() { shopping.dress(shopping.outfit, 0); }
+  static void wear(int cut = 0) { shopping.dress(shopping.outfit, cut); }
   static bool own() { return !shopping.outfit && (me().v[Person::OWN] || !karma.step_); }
   std::vector<int> rows() const {
     typedef Person P;
@@ -149,9 +149,10 @@ struct PersonPage {
   void turn(int delta) { sheet = (sheet + delta + TABS) % TABS, row = 0, drag = -1; }
   void change(int id, int to) {
     Person &p = me();
+    const int cut = id == UNDO ? hair : 0;
     if (id == MINE) p.v[Person::OWN] = 1, shopping.outfit = 0;
     else if (id == SURPRISE) {
-      before = p, outfit = shopping.outfit, undo = true;
+      before = p, outfit = shopping.outfit, hair = shopping.hair, undo = true;
       p.surprise(luck), shopping.outfit = 0;
     } else if (id == UNDO) {
       p = before, shopping.outfit = outfit, undo = false;
@@ -172,7 +173,7 @@ struct PersonPage {
         p.v[Person::OWN] = 1, shopping.outfit = 0;
     }
     if (id != SURPRISE) p.v[Person::FORM] = 1;
-    wear();
+    wear(cut);
     const auto r = rows();
     if (const auto q = std::find(r.begin(), r.end(), id); q != r.end()) row = (int)(q - r.begin());
   }

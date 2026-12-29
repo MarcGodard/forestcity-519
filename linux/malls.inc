@@ -113,11 +113,19 @@ static void mallPeople() {
   static bool first = true;
   if (first) fprintf(stderr, "mall renderer %s\n", (const char *)glGetString(GL_RENDERER)), first = false;
   const MallPaths *path = ::W.mallAt(hero.p);
+  int customers = 0, coats = 0, wool = 0, seatedBags = 0;
   int who[6]{}, sit = 0, go = 0, moving = 0, bags = 0, reach = 0;
   float left = 0;
   for (auto &n : life.folk()) {
     if (!n.on || !n.mall) continue;
     who[n.mall]++;
+    if (n.lk >= 0 && (n.mall == Life::CUSTOMER || n.mall == Life::DINER)) {
+      const Look &l = gWardrobe.out(n.lk);
+      customers++;
+      seatedBags += n.mode == Life::M_SIT && l.bag != 0;
+      coats += l.topT == 3 || l.topT == 5;
+      wool += l.hatT == 1 || (l.wear & (WR_SCARF | WR_GLOVES));
+    }
     bags += n.look.bag == 2;
     sit += n.mode == Life::M_SIT;
     if (n.mode != Life::M_FLEE) continue;
@@ -175,6 +183,7 @@ static void mallPeople() {
   int dist = path ? path->routes(!path->mall->open(Mall::HALL))[path->cell(hero.p)] : -1;
   fprintf(stderr, "mall law %.2f heat %.2f unseen %.2f, guard %.1f m, %d officers %d at doors nearest %.1f m, %d broken %d panes, way out %.1f m, grip %.2f busted %d\n",
           gTime, hero.heat, police.unseen, watch, law, doors, closest, broken, panes, dist * MallPaths::step, held, hero.busted);
+  fprintf(stderr, "mall clothes: season %d, %d customers, %d coats, %d in toques, scarves or gloves, %d bags on seats\n", (int)gEnv.season, customers, coats, wool, seatedBags);
   fprintf(stderr, "mall crowd %.2f at %.1f %.1f %.1f in %s hour %.2f light %.2f, %d shopping %d bags %d seated %d servers %d clerks %d security, %d running %d moving %d routes mean %.1f m\n",
           gTime, hero.p.x, hero.p.y, hero.p.z, path ? path->mall->name : "outside", gEnv.hour, path ? path->mall->lighting().w : 0,
           who[Life::CUSTOMER], bags, sit, who[Life::SERVER], who[Life::CLERK], who[Life::GUARD], go, moving, reach, left / std::max(1, reach));

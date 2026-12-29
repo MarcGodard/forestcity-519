@@ -5308,6 +5308,53 @@ struct Take {
     if (bad) fprintf(stderr,"personcheck: %d errors in released or malformed rows\n",bad);
     const Look legacy=dressed(was,0,0,0);
     bad+=print(legacy)!=0xf78e188bu;
+    {
+      const int outfit=shopping.outfit, cut=shopping.hair, season=shopping.season;
+      const Person me=shopping.me;
+      const Look worn=player.look, heroWas=heroLook;
+      for (int barber : {0, 41}) {
+        shopping.me=Person();
+        shopping.dress(barber ? 8 : 0,barber);
+        const uint32_t start=print(player.look);
+        PersonPage page;
+        page.open();
+        bad+=shopping.me.v[Person::GREY]!=(barber!=0);
+        const Person before=shopping.me;
+        page.change(PersonPage::SURPRISE,0);
+        bad+=!shopping.me.made() || shopping.hair || shopping.outfit;
+        page.change(PersonPage::UNDO,0);
+        bad+=shopping.me.text()!=before.text() || shopping.hair!=barber || shopping.outfit!=(barber ? 8 : 0) || print(player.look)!=start;
+        page.change(Person::AGE,4);
+        bad+=!barber && player.look.hair.x<.4f;
+      }
+      shopping.me=me, shopping.outfit=outfit, shopping.hair=cut, shopping.season=season;
+      player.look=worn, heroLook=heroWas;
+    }
+    for (int seed=0;seed<32;seed++) {
+      Look campus=legacy;
+      campus.seed=seed, campus.part=PART_CAMPUS, campus.bag=0;
+      for (float t : {-3.f,9.f,22.f}) bad+=outside(campus,t).bag!=0;
+    }
+    if (bodyKit.on) for (int fem : {0,1}) for (int top : {4,5,6,7,10,14}) {
+      Person p=was;
+      p.v[Person::FEM]=fem, p.v[Person::TOP2]=9;
+      p.top(top), p.legs(4);
+      Look l=dressed(p,0,0,0);
+      if (top==10 || top==6) bad+=len(legColour(l)-l.skin)>.001f || len(l.trim-rgb(Person::cloths()[9]))>.001f;
+      l.wear|=WR_VEST;
+      Figure layers;
+      Figures::dress(l,layers);
+      const char *cut=top==5 ? "coat" : top==6 ? "suit" : top==7 ? "puffer" : top==10 ? "shirt" : "parka";
+      const std::string wanted=std::string(fem ? "f_" : "m_")+cut;
+      bool found=false;
+      for (const auto &w : layers.wear) {
+        const std::string &name=bodyKit.part[w.part].name;
+        if (name==wanted && w.a==7) found=true;
+        bad+=name=="tie" || name=="turn";
+      }
+      bad+=!found;
+    }
+    if (bad) fprintf(stderr,"personcheck: %d errors through undo, hair, seating and vests\n",bad);
     for (int i=0;i<Sculpt::N;i++) {
       Person changed=was;
       changed.v[Person::SCULPT+i]=4;
