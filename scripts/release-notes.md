@@ -5,6 +5,7 @@
 - **People** in the street have new arms, hands, faces, hair and clothes.
 - **Race your friends** at the speedway or through the city to a pin on the map, or drive laps against a friend's best one.
 - **On trial: steering wheels, VR headsets and three screens.** All three are in the options. We have not tried them with a real wheel or headset yet, so tell us how it goes.
+- **Macs with Apple chips:** no more white glow and black windows around cars in winter.
 - **Skateboard:** brake to a stop and keep holding S, and you roll backwards.
 - **Golf carts:** golfers drive them on the cart paths in season, and you can take one.
 - **Malls:** seats, trays and menus in the food courts, popcorn, and a market, a furniture store and a sports store at White Oaks. You can grind the upper railing.
@@ -29,6 +30,7 @@
 - **Streets:** stop signs, stop lines and bus lanes where they belong. No more poles, signs or hydrants standing on the road.
 - **Hit by a car,** you are thrown and it drives on. It no longer pushes you down the street.
 - **Knock on a door** and somebody may look out: past the curtain, or through the spy hole.
+- **Macs with Apple chips:** no more white glow and black windows around cars in winter.
 - **Skateboard:** he carries it properly under his arm.
 - **Full screen** is among the options, and the game remembers it. F11 works too.
 - **Sound:** new steps on pavement, stairs and mall floors.
@@ -47,6 +49,7 @@
 - **Recorded sounds** for dogs, birds, thunder, glass, horns, doors, steps and brakes. Quieter engines.
 - **Volumes** for the radio and everything else, each its own.
 - **Cameras and mirrors:** looking back shows the road, each mirror has its own view, and the camera stays out of walls.
+- **Macs with Apple chips:** no more white glow and black windows around cars in winter.
 - **Skateboard:** carry it in your hand or on your back.
 - **Swim under bridges.** You no longer climb up on them.
 - **A new game** starts on a sunny afternoon in July.
