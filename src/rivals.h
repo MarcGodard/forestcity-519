@@ -612,6 +612,7 @@ struct Rivals {
       Vehicle &c = cars.v[hero.veh];
       c.in = VehCtl(), c.in.brk = 1, c.in.hand = true;
     }
+    if (Speedway::Entry *e = st == LAPS && robot ? speedway.me() : nullptr) e->cap = 60, speedway.solo(*e, dt);
     if (st != RUN && st != GRID) return;
     const bool go_ = room.phase == "run" && now() >= room.go;
     for (int i = 0; i < (int)speedway.e.size(); i++) {
@@ -684,10 +685,10 @@ struct Rivals {
       if (room.slot[i] == room.me) me_ = i;
     if (me_ < 0) return;
     if (T < room.go) {
-      if (const int n = (int)ceil((room.go - T) * .001); n != counted && n <= 3) counted = n, gDash.say(fmt("%d", n), "", 0xffd23a, .8f), snd.play(SX_CLICK, .7f, 0, .8f);
+      if (const int n = (int)ceil((room.go - T) * .001); n != counted && n <= 3) counted = n, snd.play(SX_CLICK, .7f, 0, .8f);
       return;
     }
-    if (counted) counted = 0, ask("pass", fmt("\"slot\":%d,\"n\":0,\"at\":%.1f", me_, room.go)), gDash.say("GREEN", "", 0x5fe07a, 1.6f), snd.play(SX_CATCH, .7f);
+    if (counted) counted = 0, ask("pass", fmt("\"slot\":%d,\"n\":0,\"at\":%.1f", me_, room.go)), snd.play(SX_CATCH, .7f);
     if (!arrived && len(vec2{hero.p.x, hero.p.z} - room.to) < 22 && !hero.dead && !hero.busted) {
       arrived = true, ask("pass", fmt("\"slot\":%d,\"n\":1,\"at\":%.1f", me_, T));
       gDash.say("THERE", "Waiting for the others", 0x7af08a, 4);
@@ -718,7 +719,7 @@ struct Rivals {
     if (st == RUN && T < room.go) {
       const int n = (int)ceil((room.go - T) * .001);
       speedway.t = 0;
-      if (n != counted && n <= 3) counted = n, gDash.say(fmt("%d", n), "", 0xffd23a, .8f), snd.play(SX_CLICK, .7f, 0, .8f);
+      if (n != counted && n <= 3) counted = n, snd.play(SX_CLICK, .7f, 0, .8f);
     } else if (st == RUN && speedway.flag == Speedway::F_NONE)
       speedway.wave(Speedway::F_GREEN, "GREEN FLAG", 0x5fe07a), speedway.t = 0;
     const bool racing = st == RUN && T >= room.go && room.phase == "run";
@@ -805,6 +806,7 @@ struct Rivals {
       if (room.slot[q.slot] == room.me) place = n;
     }
     if (!room.street) {
+      speedway.stage = Speedway::OVER;
       speedway.order.clear();
       for (auto &q : room.end) speedway.order.push_back(q.slot);
     }
@@ -965,6 +967,8 @@ struct Rivals {
   void show(bool help) const {
     if (help) return;
     const auto C = [](unsigned c, float a = 1) { return Ink::C(c, a); };
+    if ((st == RUN || onStreet()) && room.go > 0 && room.phase == "run")  // where everybody looks
+      if (const double t = room.go - now(); t < 3000 && t > -1200) ink.text(FN_STEN, 92, ink.W * .5f, ink.H * .22f, C(t > 0 ? 0xffd23a : 0x5fe07a), t > 0 ? fmt("%d", (int)ceil(t * .001)) : "GREEN", 0, Hud::ol(4));
     if (onStreet() && room.go > 0) {  // who is how far from the pin
       std::vector<std::pair<float, const Member *>> l;
       for (auto &q : room.m) l.push_back({toGo(q), &q});

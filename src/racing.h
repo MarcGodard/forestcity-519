@@ -742,7 +742,7 @@ struct Speedway {
   void step(float dt) {
     if (!here()) return;
     if (among) {
-      gTown.oval.shut = racing(), gTown.oval.calm = false, gTown.oval.crowd = 0;
+      gTown.oval.shut = racing() || stage == OVER, gTown.oval.calm = false, gTown.oval.crowd = 0;
       cheerT = std::max(0.f, cheerT - dt), flagT += dt, t += dt;
       light = damp(light, gEnv.night() > .15f ? 1.f : 0.f, 1.2f, dt);
       return clock(dt);
@@ -905,7 +905,7 @@ struct Speedway {
   bool onTrack(const Entry &a) const { return a.left < gTown.oval.wide(a.s).y + 1.5f && a.left > -gTown.oval.wide(a.s).x - 2; }
   // His clock whenever the track is open, in whatever he drives.
   void clock(float dt) {
-    if (stage == QUALI || racing() || !(openHours() || (among && stage == OPEN)) || hero.veh < 0) return void(rolling = false);
+    if (stage == QUALI || racing() || !(among ? stage == OPEN : openHours()) || hero.veh < 0) return void(rolling = false);
     const Vehicle &c = cars.v[hero.veh];
     const Oval &O = gTown.oval;
     const vec2 p{c.p.x, c.p.z};
@@ -1154,11 +1154,13 @@ struct Speedway {
   }
   // Position, laps and times at the edge of the picture; the order of the first ten when he races.
   void show(bool help) {
+    hud.aside = 0;
     if (!here() || help) return;
     Entry *q = me();
     const bool lapping = rolling && hero.veh >= 0;
     if (!racing() && stage != QUALI && !lapping) return;
     if (racing() && !q && !nearby(300)) return;
+    if (missions.cur < 0) hud.aside = 198;
     const auto C = [](unsigned c, float a = 1) { return Ink::C(c, a); };
     float x = 26, y = missions.cur >= 0 ? 108 : 28;  // below what the job wants
     const auto row = [&](const char *a, const std::string &b, unsigned c) {
