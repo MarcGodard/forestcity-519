@@ -1267,12 +1267,12 @@ struct ChaseCam {
     vec3 o = bail ? s.sk.j[J_PELVIS] + vec3{0, .3f, 0} : s.pos + vec3{0, .95f, 0};
     if (init && len(o - tgt) > 3) init = false;
     if (!init) {
-      yaw = s.heading;
+      yaw = s.heading + (k.back ? PI : 0);
       yawV = lift = dodge = dodgeTo = 0;
       boom = 9;
     }
     // heading: a damped spring towards the direction of travel, held still over the lip of a quarter pipe
-    float want = sp > 1.2f && !bail ? atan2f(s.vel.z, s.vel.x) : s.heading,
+    float want = (sp > 1.2f && !bail ? atan2f(s.vel.z, s.vel.x) : s.heading) + (k.back ? PI : 0),
           w = bail || k.vert   ? 0
               : k.st == SK_AIR ? 3.f
                                : lerp(4.4f, 6.4f, sat(sp / 6)),

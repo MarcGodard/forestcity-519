@@ -71,7 +71,7 @@ static const KeySheet &keySheet(int g) {
        {{"W", "Push"}, {"A D", "Steer"}, {"SPACE", "Ollie"}, {"J K L", "Flips"}, {"N M", "Grabs"}, {"SHIFT", "Manual"}, {"G", "Step off"}},
        {{"RIDE",
          {{"W", "Push"},
-          {"S", "Brake"},
+          {"S", "Brake, hold: roll back"},
           {"A D", "Steer, spin in the air"},
           {"SPACE", "Hold, let go to ollie"},
           {"SHIFT", "Hold: manual, W S balance"},
