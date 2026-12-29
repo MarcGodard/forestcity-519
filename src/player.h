@@ -2903,8 +2903,10 @@ struct Player {
       if (!sim.vr && s.veh >= 0 && dot(v.at - v.eye, qrot(s.veh_[s.veh].q, {1, 0, 0})) < 0) return;
       Skel k = s.sk;
       const vec3 back = qrot(s.veh >= 0 ? s.veh_[s.veh].q : quat(), {-.55f, -.55f, 0});  // and low, or his cap stands in the inside mirror
-      k.j[J_HEAD] += back;
+      if (sim.vr) gHeadless = true;
+      else k.j[J_HEAD] += back;
       drawPerson(b, k, look, 0);
+      gHeadless = false;
       HandsetWorld::draw(b, s.sk, s.phoneLift, s.phoneFold);
       return;
     }

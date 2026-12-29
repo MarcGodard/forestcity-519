@@ -158,7 +158,8 @@ struct Window {
   // "season k", "day 2027 1 20", "clean k" (see Take::clean), or name w h hour x metres z 0 top straight down, or name w h hour x y z yaw - for the camera behind the player standing there. "play ..." plays a script: see play.inc.
   void shots(const char *list) {
     int W0 = 1600, H0 = 900;
-    if (!platHidden(5120, 2400)) {
+    const bool vr = getenv("GRIDLOCK_VR");  // in a window after all, for the program of a real headset or of Monado
+    if (vr ? !platOpen("Forest City") : !platHidden(5120, 2400)) {
       fprintf(stderr, "no hidden OpenGL\n");
       exit(1);
     }
@@ -168,7 +169,7 @@ struct Window {
     net.open(keep ? keep : "");
     rims.open(keep ? keep : "");
     views.open(keep ? keep : "");
-    views.vr = 0;
+    views.vr = vr;
     saves.told = true;  // no banner about it in the pictures
     weather.still = 1;
     if (report.able()) report.window();

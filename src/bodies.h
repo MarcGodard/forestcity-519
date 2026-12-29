@@ -6,6 +6,7 @@
 //     licences: README). The body under the clothes is not in the file.
 // ============================================================================
 #include "people_data.inc"
+static bool gHeadless = false;  // whoever is drawn now is the player himself, who sees down at his own chest out of a headset
 struct BodyKit {
   enum { L = 4 };
   enum Kind { K_SKIN = 1, K_EYES, K_TEETH, K_CLOTH, K_SHOE, K_HAIR };
@@ -332,6 +333,7 @@ struct BodyKit {
     F[B_PELVIS] = yz(up, hr, j[J_PELVIS]), F[B_SPINE] = yz(up + nu * .25f, hr + sr, (j[J_PELVIS] + j[J_CHEST]) * .5f), F[B_CHEST] = yz(nu + up * .5f, sr, j[J_CHEST]), F[B_NECK] = yz(hu, sr + hz, j[J_NECK]);
     const vec3 hy = norm(projPlane(hu, fw));
     F[B_HEAD] = F[B_JAW] = fr(fw, hy, cross(fw, hy), j[J_HEAD]);
+    if (gHeadless) F[B_HEAD] = F[B_JAW] = F[B_NECK] = fr(fw * .001f, hy * .001f, cross(fw, hy) * .001f, j[J_NECK]);
     const float *c = F[B_CHEST].m;
     const vec3 cx{c[0], c[1], c[2]}, cy{c[4], c[5], c[6]}, cz{c[8], c[9], c[10]};
     for (int q = 0; q < 2; q++) {
