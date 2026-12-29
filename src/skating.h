@@ -644,6 +644,7 @@ struct Skater {
     popBufT = 0;
     crouch = 0;
     charging = false;
+    back = false, backT = 0;
     steer = 0;
     vert = false;
     manual = manDead = false;
@@ -1025,6 +1026,7 @@ struct Skater {
     }
   }
   void grabOn(int i) {
+    if (back) fakie();  // he looks where the car goes
     const Vehicle &c = cars.v[i];
     beginRec();
     if (c.kind == VK_BUS) stamps.earn(Stamps::TOW);
@@ -1247,7 +1249,7 @@ struct Skater {
     }
     // manual
     if (!in.down[K_MANUAL]) manDead = false;
-    if (in.down[K_MANUAL] && !manDead && !held && s > 1.2f) {
+    if (in.down[K_MANUAL] && !manDead && !held && !back && s > 1.2f) {
       if (!manual) {
         manual = true;
         mBalV = 0;

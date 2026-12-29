@@ -162,7 +162,7 @@ struct Visor {
       footY = fabsf(s.pos.y - footY) > 1.2f ? s.pos.y : damp(footY, s.pos.y, 12, dt);
       base = vec3{s.pos.x, footY + tall, s.pos.z}, B = about(turn);
     } else if (kind == RIDE) {
-      const float to = sp > 1.5f ? atan2f(s.vel.z, s.vel.x) : s.heading, off = wrapPi(to - turn), step = views.turn ? PI / 4 : PI / 6;
+      const float to = (sp > 1.5f ? atan2f(s.vel.z, s.vel.x) : s.heading) + (s.mode == PM_BOARD && sk8.back ? PI : 0), off = wrapPi(to - turn), step = views.turn ? PI / 4 : PI / 6;
       if (views.turn == 2) turn = lerpAng(turn, to, 1 - expf(-2.5f * dt));
       else if (fabsf(off) > step * .75f && cool <= 0) turn = wrapPi(turn + sgn(off) * step), cool = .35f;
       cool -= dt;

@@ -119,6 +119,7 @@ static void shiftAsks(bool on) {
   SystemParametersInfoW(SPI_SETFILTERKEYS, sizeof f1, &f1, 0);
   SystemParametersInfoW(SPI_SETTOGGLEKEYS, sizeof t1, &t1, 0);
 }
+static bool full = false, asked = false;  // asked: for the full screen, but not there yet
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b) {
   switch (m) {
     case WM_CLOSE: return put(PE_CLOSE), 0;
@@ -126,6 +127,7 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b) {
       shown = a != SIZE_MINIMIZED;
       if (shown) W_ = std::max(1, (int)LOWORD(b)), H_ = std::max(1, (int)HIWORD(b));
       if (grabbed && shown) clip();
+      if (a == SIZE_MAXIMIZED && !full && !asked) asked = true, put(PE_FULL);  // pushed against the top of the screen, or by a key of Windows
       return put(PE_PLACE), 0;
     case WM_MOVE:
       if (grabbed) clip();
@@ -255,7 +257,7 @@ void platCurrent() {
 }
 void platGraphics(void *o[5]) { o[0] = DC, o[1] = C; }
 const char *platGraphicsExtension() { return nullptr; }
-static bool full = false, span = false;
+static bool span = false;
 static RECT area(HMONITOR one) {
   if (span) {
     const LONG x = GetSystemMetrics(SM_XVIRTUALSCREEN), y = GetSystemMetrics(SM_YVIRTUALSCREEN);
@@ -274,9 +276,11 @@ void platSpan(bool on) {
 }
 void platFull() {
   static WINDOWPLACEMENT was{sizeof was};
-  full = !full;
+  full = !full, asked = false;
   if (full) {
     GetWindowPlacement(W, &was);
+    was.showCmd = SW_SHOWNORMAL;  // back to its own size, neither large nor small
+    if (IsZoomed(W) || IsIconic(W)) ShowWindow(W, SW_RESTORE);
     const RECT r = area(MonitorFromWindow(W, MONITOR_DEFAULTTONEAREST));
     SetWindowLongPtrW(W, GWL_STYLE, WS_POPUP | WS_VISIBLE);
     SetWindowPos(W, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED);
