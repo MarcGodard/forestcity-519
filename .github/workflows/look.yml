@@ -7,7 +7,8 @@ permissions:
   contents: write
 jobs:
   look:
-    runs-on: macos-15
+    strategy: {fail-fast: false, matrix: {os: [macos-14, macos-15, macos-26]}}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
@@ -29,4 +30,4 @@ jobs:
             done; rm -f *.ppm; cp log$y.txt out/
           done
           echo "::notice title=look::$(cat log0.txt | tail -75 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
-          cd out && git init -q -b ci-look && git add . && git -c user.name=build -c user.email=build@localhost commit -qm "pictures of a test run" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-look
+          cd out && git init -q -b ci-look-${{ matrix.os }} && git add . && git -c user.name=build -c user.email=build@localhost commit -qm "pictures of a test run" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-look-${{ matrix.os }}
