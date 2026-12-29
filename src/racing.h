@@ -371,7 +371,8 @@ struct Speedway {
           }
           if (cost < bestC) bestC = cost, pick = l;
         }
-        q.want = pick;
+        // From a standing start they come to the first turn all together: two by two through it, and only then every man for himself.
+        q.want = among && q.laps <= 0 && (q.s < O.round * .30f || q.s > O.round * .8f) ? clampf(abreast(q.s + v * .5f, q.grid & 1), lo, hi) : pick;
       }
       for (auto &k : near) {
         const float side = fabsf(k.dl);

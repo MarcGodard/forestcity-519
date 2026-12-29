@@ -241,7 +241,7 @@ struct Rivals {
   };
   Far far_[Speedway::FIELD];
   bool own[Speedway::FIELD] = {};
-  static constexpr float THIN = .34f, SOFT = .10f, LOST = 2.5f;  // s: older than that nobody touches him; in which an error wears off; older than that he is not on the track
+  static constexpr float THIN = .42f, SOFT = .10f, LOST = 2.5f;  // s: older than that nobody touches him; in which an error wears off; older than that he is not on the track
 
   // Where he is by now. A car goes on with its turn, and after a tenth of a second rather with that of the track: whoever drives into the turn will steer.
   static void carry(const Far &f, double T, vec3 &p, vec3 &v, quat &q) {
@@ -363,11 +363,11 @@ struct Rivals {
       f.spin = fmodf(f.spin + len(v) / c->s().wheelR * DT, TAU);
       for (int w = 0; w < 4; w++) c->spin[w] = f.spin, c->wv[w] = len(v) / c->s().wheelR, c->susp[w] = SUSP_REST;
       // Too old to be true: he can be driven through. Solid again once that has been over for a moment and nobody is inside of him.
-      const bool bad = f.thin || age > THIN || f.lag > .28f;
+      const bool bad = f.thin || age > THIN || f.lag > .32f;
       f.clear = bad ? 0 : f.clear + DT;
       if (bad) c->airy = true;
-      else if (c->airy && f.clear > .7f && alone(*c)) c->airy = false;
-      if (f.lag > .28f && lagT <= 0) lagT = 40, gDash.hint("The line to " + e.name + " is slow. Until it is better you drive through each other", 5);
+      else if (c->airy && f.clear > .35f && alone(*c)) c->airy = false;
+      if (f.lag > .32f && lagT <= 0) lagT = 40, gDash.hint("The line to " + e.name + " is slow. Until it is better you drive through each other", 5);
     }
     lagT = std::max(0.f, lagT - DT);
   }
@@ -382,6 +382,11 @@ struct Rivals {
     Speedway::Entry &e = speedway.e[i];
     e.far_ = room.pass[i].empty() || now() - room.pass[i].back() > 7000;
     Vehicle *c = speedway.car(e);
+    if (!c && !room.out.count(i)) {  // nobody has been heard for so long that it was taken off the track
+      if ((e.car = speedway.put(VK_STOCK, e.s, 2.2f, stockPaint(e.paint), 9)) < 0) return void(own[i] = false);
+      cars.v[e.car].airy = true, e.gen = cars.v[e.car].gen, e.lane = e.want = 2.2f, airT[i] = 0;
+      return;
+    }
     if (!c || !c->guest) return;
     c->guest = false, c->mode = VM_SIM, c->idle = 0, c->airy = !alone(*c), airT[i] = 0;
     const float v = len(flat(c->v));
@@ -612,6 +617,7 @@ struct Rivals {
         continue;
       }
       if (!e.you || robot) speedway.drive(e, dt);
+      if (e.you && robot) c->in.steer = clampf(c->in.steer + lean, -1, 1);
       c->lee = 1;
       for (auto &o : speedway.e)
         if (&o != &e && speedway.car(o))
@@ -619,6 +625,7 @@ struct Rivals {
     }
   }
   bool robot = false;  // a test drives his car as well
+  float lean = 0;      // and leans on whoever is beside it
 
   void step(float dt) {
     if (!Speedway::here()) return;
@@ -771,7 +778,7 @@ struct Rivals {
   void rescue(int i, Vehicle &c, Speedway::Entry &e, bool on_, float v, float dt) {
     const bool broken = c.wrecked || c.health < .08f || c.broken >> VP_WHEEL_FL & 15 || c.up().y < .3f;
     if (on_) grassS[i] = e.s;
-    grassT[i] = !on_ || broken || v < 3 || !fabsf(c.p.x) ? grassT[i] + dt : std::max(0.f, grassT[i] - dt * 2);
+    grassT[i] = !on_ || broken || v < 3 ? grassT[i] + dt : std::max(0.f, grassT[i] - dt * 2);
     if (const float lim = broken || !on_ ? 2.6f : e.you ? 7.f : 5.f; grassT[i] > lim) {
       grassT[i] = 0;
       Places::mend(c), speedway.seat(c, grassS[i], 2.2f, 9), c.airy = true, airT[i] = 0;

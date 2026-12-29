@@ -1,6 +1,6 @@
 // A line of a GRIDLOCK_SHOTS list for races among friends (src/rivals.h), included by play.inc. Several games on one server, each with its own list, saves and $GRIDLOCK_TOKEN:
 //   rivals role laps cars secs log word...  role: host opens a race and starts it, join comes into the first one it hears of, solo laps against the clock, watch only stands about. In real time, driven by the
-//   driver of the game. log: a file for where every car is drawn and where it is, or -. Words: n=2 the host waits for so many; pin=x,z through town to there; leave=30 breaks the line so many seconds after green, quit=30 leaves in good order,
+//   driver of the game. log: a file for where every car is drawn and where it is, or -. Words: n=2 the host waits for so many; rub=26 two cars side by side at 26 m/s that lean on each other; pin=x,z through town to there; leave=30 breaks the line so many seconds after green, quit=30 leaves in good order,
 //   stall=30,4 stands still for 4 s; again=2 so many races; fps=60; skill=0.9; wide=1 keeps beside the line; pic=name,20,mode a picture then, camera of the game or (mode 1) from above; ghost=1 solo against the first of the board;
 //   page=name,t the phone with the page of the races
 //   wheelfeel grip secs  a lap as with a steering wheel, without the help keys get: how far the hands turn, how the front tyres slip and what the motor of the wheel does
@@ -60,6 +60,7 @@ struct RivalTake {
     const std::string r = role;
     out = strcmp(log, "-") ? fopen(log, "w") : nullptr;
     const float fps = word(l, "fps", 60), quit = word(l, "quit", 1e9f), leave = word(l, "leave", 1e9f);
+    const float rub = word(l, "rub", 0);
     float stallT = 0, pinZ = 0;
     const float stall = word(l, "stall", 1e9f, &stallT);
     const float pinX = word(l, "pin", 0, &pinZ);
@@ -91,10 +92,18 @@ struct RivalTake {
       if (rivals.st == Rivals::RUN) busy += b - a, frames++, slow = std::max(slow, b - a);
       if (net.on() && !inAt) inAt = b, from = hero.p;
       const auto &m = rivals.room;
+      static bool up = false;
+      if (up != net.on()) up = net.on(), fprintf(stderr, "rivals line %s at %.1f: %s\n", up ? "up" : "down", b - t0, net.note.c_str());
       const float T = m.go > 0 ? (float)((rivals.now() - m.go) * .001) : -1;
       if (inAt && b - inAt > 2 && b - asked > 1.5) {
         if (r == "host" && !m.id && raced < again) asked = b, rivals.ask("open", fmt("\"laps\":%d,\"cars\":%d", laps, field));
-        if (r == "host" && pinX && m.phase == "open" && !m.street) asked = b, gDash.pin = {pinX, 0, pinZ}, gDash.pinOn = true, rivals.turn({Rivals::WHERE}, 1);
+        if (rub > 0 && rivals.st == Rivals::RUN && speedway.e.size() > 1) {  // side by side at one speed, and every ten seconds two seconds of leaning on each other
+        Speedway::Entry *me = speedway.me(), *o = me == &speedway.e[0] ? &speedway.e[1] : &speedway.e[0];
+        const float d = me ? speedway.gapTo(*me, o->s) : 0;
+        if (me) me->cap = clampf(rub + d * 1.2f, 8, 40), me->skill = 1, me->push = 9, me->nerve = 1;
+        rivals.lean = me && T > 14 && fmodf(T, 10) < 2 && fabsf(d) < 3 ? .10f * (o->left < me->left ? 1.f : -1.f) : 0;
+      }
+      if (r == "host" && pinX && m.phase == "open" && !m.street) asked = b, gDash.pin = {pinX, 0, pinZ}, gDash.pinOn = true, rivals.turn({Rivals::WHERE}, 1);
         else if (r == "host" && m.phase == "open" && (int)m.m.size() >= n && raced < again && (rivals.st == Rivals::HOME || rivals.st == Rivals::SHED) && places.dipT < 0) asked = b, rivals.ask("start");
         if (r == "join" && !m.id && !rivals.open.empty() && !raced) asked = b, rivals.ask("join", fmt("\"id\":%d", rivals.open[0].id));
         if (r == "solo" && rivals.st == Rivals::HOME && !chosen) {
