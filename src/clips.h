@@ -226,15 +226,20 @@ struct ClipTape {
     tvec(v, broken);
     house.resize(v.count(house.size(), 13));
     for (auto &q : house) tpod(v, q.id), tpod(v, q.hurt), tpod(v, q.at), tpod(v, q.down), tvec(v, q.hole);
-    cast.resize(v.count(cast.size(), sizeof(Look)));
-    for (auto &q : cast) tpod(v, q.slot), tpod(v, q.who), tpod(v, q.look), tvec(v, q.past);
+    // Keep the four old sets of looks in place. New measurements follow the last recording.
+    constexpr size_t bytes = offsetof(Look, sculpt);
+    static_assert(bytes == 248, "released size of Look");
+    cast.resize(v.count(cast.size(), bytes));
+    for (auto &q : cast) tpod(v, q.slot), tpod(v, q.who), v.raw(&q.look, bytes), tvec(v, q.past);
     tpod(v, hung.online), tpod(v, hung.today), tpod(v, hung.key);
     hung.ad.resize(v.count(hung.ad.size(), 8));
     for (auto &q : hung.ad) tstr(v, q);
     tvec(v, hung.at), tvec(v, hung.down);
     hung.bus.resize(v.count(hung.bus.size(), sizeof(Ads::Bus)));
     for (auto &q : hung.bus) tpod(v, q.first), tpod(v, q.second);
-    tvec(v, spout), tvec(v, hole), tpod(v, me), tpod(v, faces), tvec(v, lens), tpod(v, edited);
+    tvec(v, spout), tvec(v, hole), v.raw(&me, bytes);
+    for (auto &l : faces) v.raw(&l, bytes);
+    tvec(v, lens), tpod(v, edited);
     if (edited) {
       cut.shots.resize(v.count(cut.shots.size(), 60));
       for (auto &q : cut.shots) shot(v, q);
@@ -248,14 +253,30 @@ struct ClipTape {
     tvec(v, data), tvec(v, tab), tvec(v, tick);
     dent.resize(v.count(dent.size(), sizeof(Dent)));
     for (auto &q : dent) tpod(v, q.first), tpod(v, q.second);
-    look.resize(v.count(look.size(), sizeof(Look)));
-    for (auto &q : look) tpod(v, q.first), tpod(v, q.second);
+    look.resize(v.count(look.size(), bytes));
+    for (auto &q : look) tpod(v, q.first), v.raw(&q.second, bytes);
     tvec(v, call), tpod(v, asked), tpod(v, marked), tpod(v, notes), tpod(v, recN), tpod(v, filling);
     mark.resize(v.count(mark.size(), sizeof(Fx::Mark)));
     for (auto &q : mark) tpod(v, q.first), tpod(v, q.second);
     tvec(v, note), tvec(v, kits), tvec(v, spot), tvec(v, bins), tvec(v, recT);
     rec.resize(v.count(rec.size(), 8));
     for (auto &q : rec) tvec(v, q);
+    size_t size = sizeof(Sculpt);
+    if constexpr (V::reads) {
+      if (v.p == v.end) size = 0;
+      else if ((size = v.count(0, 65 + cast.size() + look.size())) == 0 || size > sizeof(Sculpt)) {
+        v.ok = false;
+        return;
+      }
+    } else v.count(size, 1);
+    const auto detail = [&](Look &l) {
+      if (V::reads) l.sculpt = {};
+      if (size) v.raw(&l.sculpt, size);
+    };
+    detail(me);
+    for (auto &l : faces) detail(l);
+    for (auto &q : cast) detail(q.look);
+    for (auto &q : look) detail(q.second);
   }
 
   // Between two pictures: what is small and changes. a, b: ticks.

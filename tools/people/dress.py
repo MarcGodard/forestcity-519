@@ -232,6 +232,7 @@ def press(Y,n,g):
     inside=arms.smooth(.058,.009,abs(Y[:,2]))
     ease=arms.smooth(.847,.672,y)*(.95 if loose else .91)
     ease+=inside*(1-ease)*arms.smooth(.821,.739,y)
+    fold*=arms.smooth(.108,.152,y)
     scale=((1+fold/rx)/r-1)*ease
     p=Y.copy()
     p[:,0]+=scale*x
@@ -255,6 +256,100 @@ def sleeves(Y,g):
         depth+=.0023*np.sin(91*u+28*Y[:,0])*arms.smooth(.32,.43,u)
         p+=ray*(k*.78*(depth/np.maximum(.018,radius)-1))[:,None]
     return p
+
+def trouserhem(Y,F,w,dl):
+    # Press the edge round the ankle. A slight slope clears the laces.
+    for loop in c.loops(F):
+        ring=Y[loop].copy()
+        if len(loop)<8 or ring[:,1].mean()>.24:continue
+        sign=np.sign(ring[:,2].mean())
+        foot='R' if sign>0 else 'L'
+        centre=np.array([-.006,0,.102*sign])
+        for _ in range(3):
+            ring=.56*ring+.22*(np.roll(ring,1,0)+np.roll(ring,-1,0))
+        ray=(ring-centre)*[1,0,1]
+        radius=np.linalg.norm(ray,axis=1,keepdims=True)
+        ring=centre+ray*(.33+.67*np.mean(radius)/np.maximum(.001,radius))
+        ring[:,1]=.097+.158*ring[:,0]
+        # Ease the next few rows into the new line without flattening the break.
+        distance,i=cKDTree(Y[loop]).query(Y)
+        lift=arms.smooth(.105,0,distance)*(Y[:,2]*sign>0)
+        Y+=lift[:,None]*(ring-Y[loop])[i]
+        w*=1-lift[:,None]
+        w[:,BI['shin'+foot]]+=lift
+        # Keep the bottom fold on one plane after fitting the trousers.
+        hem=arms.smooth(.046,.0,distance)*(Y[:,2]*sign>0)
+        Y[:,1]=np.maximum(Y[:,1],.097+.158*Y[:,0])
+        for delta in dl.values():
+            delta[:,1]*=1-hem
+
+def crewneck(Y,F,T,UV,w,dl,ao,zone):
+    # Bind the neck edge, then turn the last few millimetres under against the skin.
+    loop=max(c.loops(F),key=lambda l:Y[l,1].mean())
+    F,T=list(F),list(T)
+    ring=Y[loop].copy()
+    for _ in range(2):
+        ring=.62*ring+.19*(np.roll(ring,1,0)+np.roll(ring,-1,0))
+    ray=(ring-[.029,0,0])*[1,0,1]
+    ray/=np.maximum(.001,np.linalg.norm(ray,axis=1,keepdims=True))
+    Y[loop]=ring+.004*ray
+    uv={i:u for f,t in zip(F,T) for i,u in zip(f,t)}
+    last=loop
+    tex=[uv[i] for i in loop]
+    # Give the facing a strip of its own so its texture tangents stay defined.
+    strip=UV[tex]
+    tangent=np.roll(strip,-1,0)-np.roll(strip,1,0)
+    inward=tangent[:,::-1]*[-1,1]
+    inward/=np.maximum(.0001,np.linalg.norm(inward,axis=1,keepdims=True))
+    ao[loop]=.91
+    for out,lift,shade in ((.005,.004,.93),(.001,.008,.98),(-.003,.008,.90),(-.014,-.005,.45)):
+        start=len(Y)
+        Y=np.vstack([Y,ring+out*ray+[0,lift,0]])
+        w=np.vstack([w,w[loop]])
+        dl={n:np.vstack([d,d[loop]]) for n,d in dl.items()}
+        ao=np.r_[ao,np.full(len(loop),shade)]
+        zone=np.r_[zone,zone[loop]]
+        edge=list(range(start,len(Y)))
+        newtex=list(range(len(UV),len(UV)+len(loop)))
+        strip=strip+.001*inward
+        UV=np.vstack([UV,strip])
+        for i in range(len(loop)):
+            F.append([last[i-1],last[i],edge[i],edge[i-1]])
+            T.append([tex[i-1],tex[i],newtex[i],newtex[i-1]])
+        last,tex=edge,newtex
+    return Y,F,T,UV,w,dl,ao,zone
+
+def turnback(Y,F,T,w,dl,ao,zone,fem):
+    # Turn the hem in towards the wrist. A bent hand can expose the inside of a sleeve.
+    pose=rig.stand(fem)
+    F,T=list(F),list(T)
+    for loop in c.loops(F):
+        if len(loop)<10 or abs(Y[loop,2].mean())<.18:continue
+        a=rig.SHR if Y[loop,2].mean()>0 else rig.SHL
+        E,H=pose[a+1:a+3]
+        axis=rig.n_(H-E)
+        d=(Y-H)@axis
+        r=Y-H-np.outer(d,axis)
+        k=arms.smooth(.095,.005,cKDTree(Y[loop]).query(Y)[0])
+        radius=.035 if fem else .038
+        edge=float(np.clip(d[loop].mean(),-.012,.001))
+        ring=H+np.outer(d+(edge-d[loop].mean())*k,axis)
+        r/=np.maximum(.001,np.linalg.norm(r,axis=1))[:,None]
+        Y+=(ring+r*(radius+.010*(1-k))[:,None]-Y)*k[:,None]
+        Y[loop]=H+edge*axis+radius*r[loop]
+        inner=H+(edge-.012)*axis+.015*r[loop]
+        start=len(Y)
+        Y=np.vstack([Y,inner])
+        w=np.vstack([w,w[loop]])
+        ao=np.r_[ao,np.full(len(loop),.08)]
+        zone=np.r_[zone,zone[loop]]
+        dl={n:np.vstack([delta,delta[loop]*.55]) for n,delta in dl.items()}
+        uv={i:u for f,t in zip(F,T) for i,u in zip(f,t)}
+        for i,b in enumerate(loop):
+            a=loop[i-1]
+            F.append([a,b,start+i,start+(i-1)%len(loop)])
+            T.append([uv[a],uv[b],uv[b],uv[a]])
+    return Y,F,T,w,dl,ao,zone
 
 def evened(Y,F,fem):  # the pieces of the women's clothes come with more form on the chest than cloth has: ironed out
     if not fem:return Y
@@ -384,6 +479,20 @@ def garment_part(n,want,deltas=('heavy','thin','musc','old')):
         pressed=arms.smooth(1.366,1.403,hi[...,5])*arms.smooth(.139,.112,abs(hi[...,6]))
         r*=1-.81*pressed[...,None]
         h*=1-.73*pressed
+        hi[...,3]+=(.97-hi[...,3])*.78*pressed
+        o2[:n1]+=(.96-o2[:n1])*.8*leaf
+        # The drape was baked with the arms out. Let the posed arm shade the cloth.
+        soft=arms.smooth(.075,.153,abs(hi[...,6]))
+        shoulder=soft*arms.smooth(1.105,1.229,hi[...,5])
+        r*=(1-.44*soft-.39*shoulder)[...,None]
+        hi[...,3]+=(.93-hi[...,3])*(.38*soft+.53*shoulder)
+        sleeve=arms.smooth(.075,.153,abs(Y[:,2]))
+        o2[:n1]+=(.93-o2[:n1])*sleeve*(.34+.53*arms.smooth(1.105,1.229,low))
+    if n.endswith('_tee'):
+        neck=arms.smooth(1.316,1.38,hi[...,5])*arms.smooth(.148,.108,abs(hi[...,6]))
+        r*=1-.97*neck[...,None]
+        h*=1-.88*neck
+        hi[...,3]+=(.90-hi[...,3])*.68*neck
     h[~hit]=0;gy,gx=np.gradient(gaussian_filter(h,.6));r[...,0]-=gx*S/metre;r[...,1]-=gy*S/metre
     if 'puffer' in n:b_,_=rolls(hi[...,4:7]);hi[...,3]*=1-.55*np.exp(-(b_/.24)**2)*np.clip((1.45-hi[...,5])/.03,0,1)
     im=np.concatenate([np.clip(r,-.95,.95)*.5+.5,hi[...,3:4],k[...,None]],-1);im,_=fill(im,hit,10);ti=tex(n,im,2.5)
@@ -395,7 +504,17 @@ def garment_part(n,want,deltas=('heavy','thin','musc','old')):
     if 'hoodie' in n:METRE[n]=metre;return   # the sweater with another map
     if 'tee' in src:
         o2[:n1]+=(.93-o2[:n1])*.85*(zk==3)*arms.smooth(.062,.009,zd)
-    p=part(n,Y,g['F1'],g['T1'],UV1,w,dl,want,None if leaf is None else 1+5*leaf,o2[:n1],zone,tex=ti,kind=4);p['metre']=metre;return p
+    F,T,ao=g['F1'],g['T1'],o2[:n1]
+    if src.endswith('_sweater'):
+        Y,F,T,w,dl,ao,zone=turnback(Y,F,T,w,dl,ao,zone,fem)
+    imp=None if leaf is None else 1+5*leaf
+    if n.endswith('_tee'):
+        Y,F,T,UV1,w,dl,ao,zone=crewneck(Y,F,T,UV1,w,dl,ao,zone)
+        imp=np.r_[np.ones(n1),np.full(len(Y)-n1,12.)]
+    if pants:
+        trouserhem(Y,F,w,dl)
+        imp=1+5*arms.smooth(.162,.107,Y[:,1])
+    p=part(n,Y,F,T,UV1,w,dl,want,imp,ao,zone,tex=ti,kind=4);p['metre']=metre;return p
 for n in [*c.P,'m_scrub','f_scrub','m_puffer','f_puffer','m_hoodie','f_hoodie']:garment_part(n,[5200,1500,440,120] if 'jean' in n or 'trous' in n or 'skirt' in n else [6200,1900,560,150])
 def neckwear(size,lo,span):
     # Follow the fold around the knot on the suit's UV island, before reduction.
@@ -492,25 +611,9 @@ def strands(image, mask, style):
     # A tangent has no preferred sign. Store its direction over half a circle.
     return np.where(mask,np.clip(.5+.21*flow/max(flow[mask].std(),1.e-4),0,1),.5), .5+angle/np.pi
 
-def parting(X,style):
-    x,y,z=X.T
-    side=abs(z)
-    if style in ('bob01','bob02','short03'):
-        # Sweep the bangs up from the outer canthus.
-        brow=1.613-.38*side+.115*z
-        fall=arms.smooth(.068,.115,x)*arms.smooth(.084,.051,side)
-        y+=fall*np.maximum(0,brow-y+.008)*.94
-        x-=.009*fall*arms.smooth(1.658,1.59,y)
-    if style=='braid01':
-        # The knot needs room over the skull.
-        rise=arms.smooth(1.514,1.65,y)
-        x+=.006*rise*arms.smooth(.01,.118,x)
-        y+=.006*rise
-        z*=1+.045*rise
-
 def fringe(X,F,style):
     x,y,z=X.T
-    if style in ('short02','short03','bob01','bob02'):
+    if style=='short02':
         # The curled fringe has no open border. Follow its lower contour.
         ang=np.arctan2(z,x-.036)
         bins=np.clip(np.rint(ang*39).astype(int)+128,0,256)
@@ -519,20 +622,14 @@ def fringe(X,F,style):
         from scipy.ndimage import minimum_filter1d
         near=gaussian_filter(minimum_filter1d(bottom,5),1.25)[bins]
         edge=arms.smooth(.008,.067,x)*arms.smooth(1.516,1.570,y)
-        if style=='short02':
-            return np.clip(.8+770*(y-near-.005)+63*(1-edge),1,63)
-        return np.clip(1.8+1180*(y-near)+63*(1-edge),1,63)
-    if style=='braid01':
-        # Only the roots over the forehead thin out.
-        edge=np.interp(abs(z),[0,.028,.048,.060],[1.636,1.631,1.623,1.608])
-        root=arms.smooth(.104,.138,x)*arms.smooth(.067,.042,abs(z))
-        return np.clip(5+1300*(y-edge),2,63)*root+63*(1-root)
+        return np.clip(.8+770*(y-near-.005)+63*(1-edge),1,63)
     return brow(X,F)
 
-for n in('short01','short02','short04','afro01','ponytail01','bob01','bob02','braid01','short03'):
-    q=mh.Clo(glob.glob(mh.R+f'/pack/hair/{n}/*.mhclo')[0]);V0,V,M,_=zero(0 if n in('short01','short02','short03','short04','afro01') else 1);fem=0 if n in('short01','short02','short03','short04','afro01') else 1
+for n in ('short01','short02','short04','afro01','ponytail01'):
+    fem=int(n=='ponytail01')
+    q=mh.Clo(glob.glob(mh.R+f'/pack/hair/{n}/*.mhclo')[0])
+    V0,V,M,_=zero(fem)
     X=rig.G(q.fit(V0)*.1);X[:,1]-=V0[:13380,1].min()*.1;w=np.eye(len(rig.B))[np.full(len(X),BI['head'])];X=rig.skin(X,w,M)
-    parting(X,n)
     lowr=arms.smooth(1.516,1.324,X[:,1])[:,None];ch=np.eye(len(rig.B))[np.full(len(X),BI['chest'])];w=w*(1-lowr)+ch*lowr   # long hair lies on the shoulders
     only=np.zeros(19158,bool);only[:13380]=(HEADW>.6)&(P0[fem][:13380,1]>1.45);dl,_,_=follow(X,fem,[k for k in face if k not in('blink','open','smile','purse','browmove','eyefold','eyebag')and k[:3] not in('lip','eye','mou','nos')],12,.02,only)
     dl={k:v for k,v in dl.items() if np.abs(v).max()>.0015};dl['fem']=(D['fem'][0][:1]*0+follow(X,fem,('fem',),12,.02,only)[0]['fem'])*(1 if not fem else 1)
@@ -541,14 +638,6 @@ for n in('short01','short02','short04','afro01','ponytail01','bob01','bob02','br
     lum=a[...,:3]@[.3,.5,.2]
     al=a[...,3]
     msk=al>.5
-    if n=='braid01':
-        # This style uses solid geometry, including the darkest locks.
-        al=np.ones_like(al)
-        msk=lum>.045
-    strandsOnly=n in ('braid01','bob01','bob02','short03')
-    if strandsOnly:
-        local=gaussian_filter(lum*msk,5.)/np.maximum(gaussian_filter(msk.astype(float),5.),1.e-5)
-        lum=(lum-local)/(.12+local)
     mid=np.median(lum[msk])
     lum=np.clip(.5+(lum-mid)/(4*lum[msk].std()+1e-6),0,1)
     l2,_=fill(lum[...,None],msk,12)

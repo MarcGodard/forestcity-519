@@ -1,13 +1,17 @@
 # Sections of a last in mm from the ankle, then the welt, padding and laces.
 def footwear(name, style):
-    derby, boot = style == 1, style == 2
+    trainer, high, chelsea = style == 3, style == 4, style == 5
+    derby, boot = style == 1 or chelsea, style == 2
     length = np.array([-78,-76,-71,-63,-51,-35,-12,4,25,42,50,58,67,76,86,98,111,125,138,153,167,179,188,194,197])
     width = np.array([6,16,26,34,40,43,44,43,43,44,45,46,47,48,50,51,53,54,54,53,49,43,35,23,9])
     width = width*(.948 if derby else 1.035 if boot else 1)
     heights = [
         [46,66,85,91,91,89,83,84,92,104,106,102,97,91,84,78,71,66,64,62,60,58,55,47,39],
         [36,56,72,81,83,81,77,77,83,96,98,94,88,82,75,68,60,54,50,47,45,43,40,34,28],
-        [48,86,129,147,150,150,149,148,147,146,143,132,114,104,94,84,76,70,66,64,63,62,59,53,45]
+        [48,86,129,147,150,150,149,148,147,146,143,132,114,104,94,84,76,70,66,64,63,62,59,53,45],
+        [48,67,84,95,99,96,94,89,94,109,111,107,101,94,88,79,69,63,61,59,57,55,52,47,39],
+        [46,83,119,139,148,151,148,146,151,153,149,136,117,101,91,82,74,66,60,58,57,56,55,47,39],
+        [44,82,114,139,155,159,159,156,152,144,131,114,99,87,78,69,62,57,53,50,47,44,40,34,28]
     ][style]
     def section(x):
         toe = max(0,(x-125)/72)**2
@@ -17,6 +21,10 @@ def footwear(name, style):
         if derby or boot:
             lift += (10 if derby else 6)*min(arch,1-heel)
         sole = (14+10*arch if derby else 26+5*arch if boot else 22+6*arch)+toe*7
+        if trainer:
+            lift+=toe*5
+            sole+=4+7*arch+2*np.sin(x*.08)
+        if high:sole+=3
         w = np.interp(x,length,width)
         mid = np.interp(x,[-78,0,48,108,137,197],[0,0,3,1,-2,-9])
         return lift,sole,w,mid,np.interp(x,length,heights)
@@ -79,9 +87,11 @@ def footwear(name, style):
         d=up*(1.10 if derby else 1.55)
         piece(np.stack([path+e,path+d,path-e,path-d],1),216)
 
-    holes = [50,64,78,92] if derby else np.linspace(50,115,7 if boot else 6)
-    for row,(x0,x1) in enumerate(zip(holes,holes[1:])):
-        for sign in (-1,1):
+    holes = [50,64,78,92] if derby else np.linspace(50,115,7 if boot or high else 6)
+    if chelsea:holes=[]
+    sides=() if chelsea else (-1,1)
+    for x0,x1 in zip(holes,holes[1:]):
+        for sign in sides:
             path=[]
             for t in np.linspace(0,1,5):
                 x=x0+(x1-x0)*t
@@ -92,7 +102,7 @@ def footwear(name, style):
                 path.append([x,y,z])
             cord(path)
     # A bow sits on the tongue. Its free ends turn down with the instep.
-    for sign in (-1,1):
+    for sign in sides:
         loop=np.array([[50,0,20],[50,5,10],[53,7,0],[46,9,13],[42,11,30],
                        [47,9,39],[53,8,37],[57,8,25],[56,10,12],[50,11,1],
                        [54,10,-5],[64,8,-12],[81,7,-21],[94,3,-28]],float)
@@ -128,5 +138,5 @@ def footwear(name, style):
     imp=np.where(zone==216,2.0,np.where((zone==196)&(P[:,1]>.170),6.,np.where(abs(zone-32)<1.5,4.,1.)))
     part(name,P,F,F,UV,w,{},[3020,700,180,60],imp,.26+.74*ao,zone,kind=5)
 
-for style_,name_ in enumerate(('runner','shoe','boot')):
+for style_,name_ in enumerate(('runner','shoe','boot','trainer','highTop','chelsea')):
     footwear(name_,style_)

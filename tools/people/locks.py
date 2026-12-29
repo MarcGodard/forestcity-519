@@ -102,3 +102,192 @@ def parted(name,ti=None):
 long_map=parted('long01')
 parted('jaw',long_map)
 parted('shoulder',long_map)
+
+# Noise combed round overlapping arcs. The direction map follows each curl.
+def ringlets():
+    rng=np.random.default_rng(176)
+    y,x=np.indices((512,512),dtype=float)
+    flow=np.zeros_like(x)
+    for scale in (21,11,7):
+        ox,oy=rng.uniform(-scale,scale,(2,2*512//scale+3,2*512//scale+3))
+        u,v=(x/scale).astype(int),(y/scale).astype(int)
+        near=np.full_like(x,1.e6)
+        for i in range(3):
+            for j in range(3):
+                dx=x-(u+i-.5)*scale-.52*ox[v+j,u+i]
+                dy=y-(v+j-.5)*scale-.52*oy[v+j,u+i]
+                r=np.hypot(dx,dy)+.13*scale*np.sin(np.arctan2(dy,dx)+u+v)
+                near=np.minimum(near,r)
+        flow+=.074*np.sin(near*8/scale)+.039*np.sin(near*17/scale)
+    comb,angle=strands(flow,np.ones_like(x,bool),'afro01')
+    return tex('ringlets',np.stack([.46+flow,np.ones_like(x),comb,angle],-1),.85)
+
+# A comb from forehead to nape. Fit the guides to the skull before lifting the hair.
+def barber():
+    from scipy.spatial import ConvexHull
+    from scipy.interpolate import CubicSpline
+    curl_map=ringlets()
+    centre=np.array([.052,1.602,0])
+    skull=Pm[HIX]
+    x,y,z=skull.T
+    skin=skull[(y>1.475)&((x<.079)|(y>1.61))&((abs(z)<.073)|(y>1.609))]-centre
+    planes=ConvexHull(skin).equations
+    bound=planes[:,:3]/-planes[:,3:]
+    # Centre, halfway, temple, outside edge of each section.
+    guide=np.array([
+        [(147,1652,0),(138,1653,37),(119,1635,60),(86,1577,65)],
+        [(136,1672,0),(125,1674,44),(98,1654,73),(72,1592,69)],
+        [(89,1697,0),(83,1690,51),(75,1664,74),(58,1609,76)],
+        [(39,1700,0),(38,1691,55),(36,1664,79),(35,1606,78)],
+        [(-4,1683,0),(0,1677,46),(5,1644,74),(13,1588,75)],
+        [(-35,1648,0),(-27,1641,40),(-15,1608,65),(7,1553,66)],
+        [(-46,1605,0),(-39,1597,34),(-24,1572,54),(5,1535,58)],
+        [(-35,1557,0),(-29,1551,27),(-11,1541,47),(3,1520,55)],
+        [(-17,1518,0),(-13,1518,21),(-5,1517,38),(2,1516,48)]
+    ])*.001
+    sweep=CubicSpline([0,.39,.74,1],guide,axis=1,bc_type=((1,np.tile([0,0,.12],(9,1))),'natural'))
+    smooth=arms.smooth
+    for style in ('spikes','quiff','rows','crest','knot','taper','part','puff','coils','curls'):
+        V,U,F,A,Z=[],[],[],[],[]
+        rng=np.random.default_rng(229)
+        texture=curl_map if style in ('taper','curls','coils') else long_map
+        def panel(p,u,v,light,fade):
+            m,n=u.shape
+            j=len(V)
+            V.extend(p.reshape(-1,3))
+            U.extend(np.stack([u,v],-1).reshape(-1,2))
+            A.extend(np.broadcast_to(light,u.shape).ravel())
+            Z.extend(np.broadcast_to(fade,u.shape).ravel())
+            for a in range(m-1):
+                for b in range(n-1):
+                    k=j+a*n+b
+                    F.append([k,k+n,k+n+1,k+1])
+        rows=style=='rows'
+        crest=style=='crest'
+        nx,ny=(101,83) if rows else (15,68) if crest else (61,55)
+        s,t=np.meshgrid(np.linspace(-1,1,nx),np.linspace(0,1,ny))
+        width=.206 if crest else 1.
+        # The first few centimetres run into the forehead at different heights.
+        if style in ('curls','coils'):
+            t+=.016*(.34+np.sin(24*s)+.38*np.sin(42*s))*smooth(.11,0,t)
+        d=CubicSpline(np.arange(9),sweep(abs(s[0])*width),axis=0)(np.linspace(0,8,ny))-centre
+        d+=np.gradient(d,axis=0)*(t-np.linspace(0,1,ny)[:,None])[...,None]*(ny-1)
+        d[...,2]*=np.sign(s)
+        # Intersect the radial lines with the convex hull, clear of the ears.
+        unit=d/np.linalg.norm(d,axis=-1,keepdims=True)
+        radius=1/np.max(unit.reshape(-1,3)@bound.T,axis=1).reshape(s.shape)
+        radius=gaussian_filter(radius,.75)
+        d=unit*radius[...,None]
+        side=abs(s)
+        margin=np.minimum((1-side)*width*.109,np.minimum(t,1-t)*.339)
+        edge=smooth(0,.012,margin)
+        ridge=smooth(.92,.45,side)*smooth(.80,.31,t)
+        phase=38*s+np.sin(9*t+4*s)+.6*np.sin(19*t+6*s)
+        wisps=.96*np.sin(phase)+.51*np.sin(1.72*phase)+.53*np.cos(3.7*phase)
+        height=6.2+wisps
+        # Keep some thickness over the temple and thin out at the nape.
+        height+=2.*smooth(.5,.93,side)
+        height-=2.5*smooth(.75,.99,t)
+        turn=t*0
+        ao=.78+.16*edge+.042*wisps
+        zone=np.clip(margin*1500,1,63)
+        if rows:
+            # Ten braids broaden over the crown, with a narrow line of scalp between.
+            q=np.mod(s*5,1)-.5
+            plait=2*np.pi*(t*21+abs(q)*.57+.19*np.sign(q)+s)
+            cord=np.maximum(0,1-(q/.405)**2)**.5
+            height=2.1+(6.9+2.2*np.cos(plait))*cord
+            height*=.57+.43*smooth(0,.126,t)
+            turn=.0013*np.sin(t*127+3*s)*cord
+            ao=.66+.25*cord+.096*np.cos(plait)*cord
+            zone=np.where((abs(q)>.49)&(margin>.004),128,zone)
+        if style in ('knot','puff'):
+            height+=7.*np.sin(t*np.pi)**2
+            turn=-s*.008*np.sin(t*np.pi)
+            height+=4*smooth(.55,.97,side)
+            height+=2.2*np.sin(28*s-11*t)
+        if style in ('quiff','part'):
+            wave=phase+5.*np.sin(4*t)
+            height+=ridge*(11+2.3*np.cos(wave))
+            turn=-.014*ridge*np.sin(6*t)
+            if style=='part':
+                split=.44-.16*t
+                turn+=.007*ridge*np.tanh((s-split)*12.)
+                roll=np.exp(-((s+.12)/.37)**2)
+                height-=smooth(.38,.84,side)*(4+6*ridge)
+                height+=4*roll*np.exp(-((t-.092)/.141)**2)
+                height-=12*np.exp(-((s-split)/.044)**2)*smooth(.42,.23,t)
+                ao-=.37*np.exp(-((s-split)/.041)**2)*smooth(.38,.19,t)
+            else:
+                height+=14*ridge*np.exp(-((t-.128)/.13)**2)*(1-.67*side)
+        if crest:
+            height=5.4+.7*wisps
+            zone=np.clip(margin*2100,3,32)
+        if style=='spikes':
+            tuft=np.sin(19*s+14*t)*np.cos(55*t+phase*.4)
+            height+=ridge*(9+9*np.maximum(0,tuft)+2*wisps)
+        if style in ('taper','coils','curls'):
+            curl=gaussian_filter(rng.standard_normal(t.shape),(1.17,1.65))
+            curl/=curl.std()
+            if style=='taper':
+                high=smooth(.89,.37,side)*smooth(.86,.44,t)
+                height=.86+high*(12+1.86*curl+wisps)
+                zone=np.minimum(zone,1.+18.*high**1.5)
+            if style=='curls':
+                height=9+ridge*15+3.1*curl+1.1*wisps
+            if style=='coils':
+                height=12+21*edge+12*ridge+5.5*curl+2*wisps
+            ao+=.065*curl
+        p=centre+d+unit*((height+1.7)*edge-1.7)[...,None]*.001
+        # Sweep along the surface. A sideways shift alone digs through the temples.
+        lateral=np.array([0.,0.,1.])-unit*unit[...,2:]
+        p+=lateral*(turn*edge)[...,None]
+        if style in ('quiff','part','spikes'):
+            p[...,1]+=.007*edge*ridge*np.exp(-((t-.06)/.081)**2)
+            p[...,0]+=.005*edge*ridge*np.cos(12*t)
+        if rows:
+            p[...,1]+=.0016*cord*np.sin(t*125+2*s)
+        panel(p,.5+.47*s,.015+.963*t,ao,zone)
+        if crest:
+            # Comb from the root to the tip, fanning out along the curve of the skull.
+            for k in range(-3,4):
+                u,v=np.meshgrid(np.linspace(0,1,ny),np.linspace(0,1,8))
+                base=centre+d[:,7+k*2]
+                axis=unit[:,7+k*2]
+                ends=1.-.58*smooth(.54,1,u)-.30*smooth(.21,0,u)
+                lift=(.065+.008*np.sin(63*u+k)+rng.uniform(-.006,.006,ny))*ends
+                height=-.005+v*lift*(1-.080*abs(k))
+                tuft=base+axis*height[...,None]
+                tuft[...,2]+=.001*k*v+.005*np.sin(u*83+k)*v**2
+                tuft[...,2]+=.0023*np.sin(113*u-2*k)*(1-v)
+                tuft[...,0]+=.008*v*np.cos(52*u+2*k)
+                fade=np.minimum(37*(1-v)+1,480*np.minimum(u,1-u)+2)
+                if abs(k)==3: fade*=.45
+                panel(tuft,.03+.92*u,.034+.46*v,.71+.24*v,fade)
+        if style in ('knot','puff'):
+            # Coil the ends round the tie at the back of the head.
+            u,v=np.meshgrid(np.linspace(0,1,43),np.linspace(0,1,23))
+            a,b=2*np.pi*u,np.pi*v
+            twist=5*a+3*b
+            r=(.050+.0035*np.cos(twist)+.0024*np.sin(2*twist+b))*np.sin(b)
+            h=.034*np.cos(b)
+            if style=='puff':
+                r*=1.40+.063*np.sin(25*a+19*b)
+                h*=1.75+.12*np.cos(17*a+31*b)
+            else:
+                h-=.023*smooth(.40,0.,b)
+            x,y=r*np.cos(a),r*np.sin(a)
+            p=np.stack([-.035-.78*h+.625*x,1.680+.625*h+.78*x,y],-1)
+            if style=='puff':
+                p+=rng.normal(0,.0026,p.shape)*np.sin(b)[...,None]
+                panel(p,.04+.91*u,.04+.67*v,.86+.083*np.cos(twist),63)
+                texture=curl_map
+            else:
+                panel(p,.02+.52*v,.02+.96*u,.86+.083*np.cos(twist),63)
+        X=np.array(V)
+        w=np.zeros((len(X),len(rig.B)))
+        w[:,BI['head']]=1
+        part(style,X,F,F,np.array(U),w,{},[5300 if rows else 4200,1870,540,158],
+             None,np.array(A),np.array(Z),tex=texture,kind=6,two=1)
+
+barber()

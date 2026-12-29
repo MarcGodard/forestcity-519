@@ -1213,10 +1213,12 @@ void wear(vec2 uv,int fab,float f,inout vec3 alb,inout vec3 N){
 #define IN(d) clamp(.5-(d)/w,0.,1.)
 float box_(vec2 p,vec2 b,float r){ vec2 e=abs(p)-b+r; return length(max(e,0.))+min(max(e.x,e.y),0.)-r; }
 void checks(vec2 p,int s,float w,inout vec3 alb){      // woven in or printed: 1 buffalo check, 2 fine check, 3 stripes down, 4 stripes round, 5 tartan
+  bool light=s>15?s>31:lum(alb)>.19;
+  s=s&15;
   if(s==1||s==5){ float c=s==1?.050:.064,k=1.-smoothstep(.25,.7,w/c); vec2 q=abs(fract(p/c)-.5)*c,e=clamp(.5+(q-c*.25)/w,0.,1.); vec3 a=alb*.16,m=alb*(s==1?mix(1.,.42,e.x)*mix(1.,.42,e.y):.45+.55*(e.x+e.y)*.5); if(s==5){ vec2 l=vec2(LINE(q.x,.0022),LINE(q.y,.0022)); m=mix(m,vec3(.42,.40,.34)*max(lum(alb)*2.2,.35),.55*max(l.x,l.y)); } alb=mix(alb*(s==1?.52:.70),m,k); }
   else if(s==2){ vec2 q=abs(fract(p/.0135)-.5)*.0135; float l=max(LINE(q.x,.0009),LINE(q.y,.0009)); alb*=1.-.45*l; }
   else if(s==3){ float q=abs(fract(p.x/.0085)-.5)*.0085; alb*=1.-.36*LINE(q,.0013); }
-  else if(s==4){ float q=abs(fract(p.y/.034)-.5)*.034; alb=mix(alb,lum(vC.rgb)>.08?vec3(.035,.042,.075):vec3(.50,.49,.46),LINE(q,.0060)); }
+  else if(s==4){ float q=abs(fract(p.y/.034)-.5)*.034; alb=mix(alb,light?vec3(.035,.042,.075):vec3(.50,.49,.46),LINE(q,.0060)); }
   else if(s==7){                                // a small repeat in two inks
     vec2 tile=p/.033;
     tile.x+=.5*mod(floor(tile.y),2.);
@@ -1224,12 +1226,12 @@ void checks(vec2 p,int s,float w,inout vec3 alb){      // woven in or printed: 1
     float leaf=length((q-vec2(.08,.04))*vec2(1.,2.))-.13;
     float petal=length((q+vec2(.05,.07))*vec2(2.,1.))-.14;
     float ink=1.-smoothstep(-w,w,.033*min(leaf,petal));
-    alb=mix(alb,lum(alb)>.24?vec3(.085,.078,.068):vec3(.32,.28,.20),.57*ink*(1.-smoothstep(.003,.009,w)));
+    alb=mix(alb,light?vec3(.085,.078,.068):vec3(.32,.28,.20),.57*ink*(1.-smoothstep(.003,.009,w)));
   }
   else if(s==11){                               // a fine double stripe
     float y=abs(fract(p.y/.055)-.5)*.055;
     float thread=max(LINE(y,.003),LINE(y-.0075,.001));
-    alb=mix(alb,lum(alb)>.23?vec3(.058,.061,.075):vec3(.39,.36,.31),thread*.81);
+    alb=mix(alb,light?vec3(.058,.061,.075):vec3(.39,.36,.31),thread*.81);
   }
   else if(s==12){                               // interlocking diamonds and a thread on the bias
     vec2 q=p/vec2(.113,.149);
@@ -1344,6 +1346,7 @@ void face(vec2 uv,int f1,int f2,int f3,int now,inout vec3 alb,inout float rough,
   float lash=exp(-sq((ey-lu)/((fem?.00085:.0006)+w*.55)))*smoothstep(1.04,.9,abs(e)); alb=mix(alb,vec3(.010,.008,.007)+hair*.25,lash*(fem?.92:.66)*mix(1.,.6,smoothstep(.001,.004,w))); alb=mix(alb,deep*.7,.42*exp(-sq((ey-ll)/(.0006+w*.5)))*step(abs(e),1.));
   // where the hair begins: short, thin hairs under the edge of what is modelled
   float hl=mix(.0835,.040,smoothstep(.034,.0655,x)); hl=mix(hl,-.018,smoothstep(.0655,.0725,x)); if(x>.084) hl=mix(.030,-.066,smoothstep(.090,.150,x)); if(fem&&x<.084) hl+=.002; float sj=(ns(vec2(uv.x*37.,uv.y*5.))-.5)*.013,km=smoothstep(-.0035,.0060,y-hl+sj);
+  if(scalp==3) km=0.;
   if(scalp==2) km*=smoothstep(.074,.060,y+sj)*smoothstep(.062,.070,x+sj*.4)+.10*smoothstep(.06,.09,y); if(scalp==1) km*=.52+.22*n3; alb=mix(alb,hair*(.75+.4*n3)+.004,km*(scalp==1?1.:.93)); rough=mix(rough,.7,km);
   rough=mix(rough,.44,.6*max(BLOB(0.,-.026,.010,.016),BLOB(0.,.058,.034,.016))*(1.-km)); if(hi) N=bump(N,(n3+n2*.7)*nr*.00022+H*mix(1.,.0,smoothstep(.0012,.005,w)),1.);
 }
@@ -1356,7 +1359,7 @@ uniform sampler2DArray uFaceT,uBody; uniform float uMetre[64]; uniform int uLash
 uniform sampler2DArray uCast;
 #endif
 vec3 relief(vec2 r,vec2 uv,vec3 N){ vec3 px=dFdx(vE),py=dFdy(vE); vec2 a=dFdx(uv),b=dFdy(uv); float d=a.x*b.y-a.y*b.x; if(abs(d)<1e-14) return N; vec3 T=(px*b.y-py*a.y)*sign(d),B=(py*a.x-px*b.x)*sign(d); T-=N*dot(N,T); B-=N*dot(N,B); return normalize(N*sqrt(max(1.-dot(r,r),.04))+T/max(length(T),1e-9)*r.x+B/max(length(B),1e-9)*r.y); }
-vec3 hairCol(int b){ float v=float(b&15)/15.; v*=v; int t=(b>>4)&3; return v*(t==0?vec3(1.,.96,.91):t==1?vec3(1.,.66,.46):t==2?vec3(1.,.47,.22):vec3(1.,.78,.50))*.60; }
+vec3 hairCol(int b){ float v=float(b&15)/15.; v*=v; int t=(b>>4)&3; return v*(t==0?vec3(1.,.96,.91):t==1?vec3(1.,.665,.50):t==2?vec3(1.,.45,.30):vec3(1.,.80,.57))*.60; }
 void person(vec2 uv,int kind,int a,int b,float zone,inout vec3 alb,inout float rough,inout float spec,inout float wrap,inout float clear,inout vec3 N,inout vec3 hairT,out float cover){
   cover=1.; float fw_=max(length(dFdx(uv)),length(dFdy(uv)));
 #ifdef ROCKET_CAST
@@ -1394,6 +1397,7 @@ void person(vec2 uv,int kind,int a,int b,float zone,inout vec3 alb,inout float r
       vec4 f=texture(uFaceT,vec3(uv,0.)),h=texture(uFaceT,vec3(uv,1.));
       int by=a&3,bd=(a>>2)&3,mk=b>>6;
       bool fem=(a&128)!=0;
+      if(!fem){ bd+=mk*4; mk=0; }
       float layer=fem?3.:2.;
       vec4 skin=texture(uFaceT,vec3(uv,layer));
       if(age>.34) skin=mix(skin,texture(uFaceT,vec3(uv,layer+2.)),smoothstep(.34,1.,age));
@@ -1419,6 +1423,24 @@ void person(vec2 uv,int kind,int a,int b,float zone,inout vec3 alb,inout float r
       // Blend a cool beard shadow out into separate shafts.
       float beard=f.b;
       if(bd==2) beard*=(1.-smoothstep(.085,.14,abs(uv.x-.5)))*smoothstep(.24,.29,uv.y);
+      // The mouth UVs move with the lips, even on a face with a long chin.
+      if(bd>=4){
+        float x=abs(uv.x-.5),y=uv.y+(mottle-.5)*.008;
+        float cheek=smoothstep(.059,.171,x);
+        float side=smoothstep(.137,.17,x);
+        float stache=smoothstep(.448,.469,y+.016*smoothstep(.025,.06,x))*(1.-smoothstep(.051,.068,x));
+        float jaw=1.-smoothstep(.355,.381,y-.079*cheek);
+        float shadow=beard;
+        if(bd==4||bd==5){
+          beard=max(beard,.76*(1.-smoothstep(.478,.50,y+.019*smoothstep(.023,.064,x)))*(1.-smoothstep(.1,.57,f.r)));
+          beard*=stache;
+          if(bd==5) alb=mix(alb,hc,shadow*(.10+.36*smoothstep(.42,.74,grain)*nr));
+        }
+        if(bd==6) beard*=max(jaw,side);
+        if(bd==7) beard*=max(stache,max(side,1.-smoothstep(.411,.433,y-.027*cheek)));
+        if(bd==8) beard*=(1.-smoothstep(.022,.038,x))*(1.-smoothstep(.396,.42,y));
+        if(bd==9) beard*=side*smoothstep(.426,.451,y);
+      }
       float shaft=texture(uNoise,vec2(uv.x*1.86+.22*flow*.025,uv.y*.38)).b;
       float roots=smoothstep(.46,.79,grain*.45+shaft*.55)*nr;
       if(!fem&&bd==0) alb*=mix(vec3(1.),vec3(.86,.90,.93),beard*.72);
@@ -1430,17 +1452,28 @@ void person(vec2 uv,int kind,int a,int b,float zone,inout vec3 alb,inout float r
         float edge=beard*clamp(.90+.13*flow+.29*mottle,0.,1.2);
         float k=mix(edge,smoothstep(.04,.92,edge+(shaft-.5)*.97+(grain-.5)*.32),.69*nr);
         k=clamp(k,0.,1.)*smoothstep(0.,.18,beard);
-        alb=mix(alb,hc*(.4+1.48*shaft)+.005,k*(.88+.12*grain));
+        vec3 hair=desat(hc,.82)*mix(.48,.74,smoothstep(.6,.82,hairCol(b).b/(hairCol(b).r+.001)));
+        alb=mix(alb,hair*(.39+1.38*shaft)+.002,k*(.92+.08*grain));
         rough=mix(rough,.79,k);
         detail+=k*(shaft-.5)*1.3;
       }
       int cut=shade>>6;
       float sc=h.a;
-      if(cut==2) sc*=.37+.48*shaft;
+      if(cut==1) sc=0.;
+      if(cut==2){
+        // Short hairs pick up more of the skin tone at the temples.
+        float top=smoothstep(.59,.90,uv.y);
+        float root=textureLod(uFaceT,vec3(uv,1.),4.).a;
+        float buzz=smoothstep(.49,.74,.67*pore+.33*shaft);
+        sc=mix(sc,root,.66)*(.17+.83*top)*(.13+.67*buzz+.08*mottle);
+        hc=min(mix(hc,vec3(lum(hc)),.57),alb*.61);
+        detail+=sc*(pore-.5)*.89;
+      }
       if(cut==0){
         float side=abs(fract(uv.x)-.5);
-        float edge=.74+.102*smoothstep(.23,.45,side)+.029*(flow-.5);
-        sc*=smoothstep(.22,.34,side)*(1.-smoothstep(edge-.046,edge+.063,uv.y))*(.21+.48*shaft);
+        float edge=.765+.125*smoothstep(.23,.45,side)+.029*(flow-.5);
+        sc*=smoothstep(.123,.27,side)*(1.-smoothstep(edge-.046,edge+.063,uv.y))*(.41+.57*shaft);
+        hc=min(mix(hc,vec3(lum(hc)),.32),alb*.68);
       }
       if(hi && cut==3 && uv.y>.64){
         float strand=texture(uNoise,vec2(uv.x*2.7+.13*uv.y,uv.y*.14)).b;
@@ -1460,6 +1493,21 @@ void person(vec2 uv,int kind,int a,int b,float zone,inout vec3 alb,inout float r
         N=bump(N,(detail*.00020+skin.a*.00025+crease*f.r*.00015)*nr-line*.00049,1.);
       }
     } else {
+      int ink=a&15;
+      if(ink>0 && ink<=4){
+        // The inside seam is in the angle, never across a triangle.
+        float y=uv.y, t=(y-.875)/.230;
+        if(t>0. && t<1.){
+          vec2 r=vec2(uv.x-.5-(.068-.207*(y-.875)+.013*smoothstep(.99,1.11,y)),
+                      zone*.2+.13-(.260-.168*(y-.875)));
+          float u=.538+atan(r.x,r.y)*.159155;
+          vec4 print_=textureLod(uBody,vec3(u,t,float(b)),log2(max(1.,w*1680.)));
+          float dye=print_[ink-1]*(.93+.13*(grain-.5));
+          vec3 black=vec3(.074,.131,.184)*alb+vec3(.002,.004,.005);
+          alb=mix(alb,black,dye);
+        }
+        zone=.68*(1.-smoothstep(.012,.070,abs(y-1.104)))+.37*(1.-smoothstep(.764,.815,y));
+      }
       alb*=mix(vec3(1.),vec3(.97,.81,.76),zone*(.65+.35*mottle));
       rough+=.08*zone;
       if(hi) N=bump(N,detail*nr,.00022+.00011*age);
@@ -1484,6 +1532,11 @@ void person(vec2 uv,int kind,int a,int b,float zone,inout vec3 alb,inout float r
     alb+=vec3(.48,.53,.59)*((1.-smoothstep(.009,.074,spot))*(1.-smoothstep(.03,.10,fw_))+.069*sky);
     rough=.32; spec=.018; clear=.13; wrap=.22; }
   else if(kind==3){ alb=vec3(.32,.283,.26)*vC.rgb; rough=.57; spec=.016; }
+  else if(kind==4 && a==5){                     // a curved, tinted lens catches the sky above the horizon
+    float sky=smoothstep(-.07,.16,reflect(normalize(vE),N).y);
+    alb=alb*(1.-.42*sky)+vec3(.050,.068,.082)*sky;
+    spec=.067+.08*sky; clear=.62; rough=.16;
+  }
   else if(kind==4 && a==4){                     // black shell buttons
     rough=.37; spec=.045; clear=.17;
   }
@@ -1496,8 +1549,9 @@ void person(vec2 uv,int kind,int a,int b,float zone,inout vec3 alb,inout float r
     vec2 q=uv*200.-vec2(90.,80.);
     float x=q.x,z=abs(q.y),h=zone*255.-32.,w=length(fwidth(vE))*1000.;
     float fine=1.-smoothstep(.8,3.2,w),grain=texture(uNoise,uv*.75).b-.5;
-    bool sport=a==0,boot=a==3;
-    rough=sport?.84:boot?.66:.40; spec=.034; wrap=.08;
+    bool sport=a==0||a==6||a==7,boot=a==3||a==8;
+    bool track=a==6, highTop=a==7, elastic=a==8;
+    rough=sport?.84:elastic?.44:boot?.66:.40; spec=.034; wrap=.08;
     alb*=1.+grain*(boot?.34:.18)*fine;
     if(h>150.){                                      // socks, laces and lining
       if(h<175.){
@@ -1510,6 +1564,12 @@ void person(vec2 uv,int kind,int a,int b,float zone,inout vec3 alb,inout float r
       float tread=step(h,sport?-17.:boot?-20.:-10.);
       float lug=fract((x-.44*z)/(boot?14.:9.));
       vec3 rubber=sport?vec3(.52,.50,.46):boot?vec3(.045,.036,.027):vec3(.019,.016,.015);
+      if(track){
+        float arch=1.-smoothstep(6.,39.,abs(x-31.));
+        rubber=mix(rubber,vec3(.041,.038,.036),1.-smoothstep(-16.,-13.,h+8.*arch+9.*(1.-smoothstep(-30.,55.,x))));
+        rubber*=1.-.19*smoothstep(-12.,-8.,h);
+      }
+      if(highTop) rubber*=1.-.73*(1.-smoothstep(.58,1.58,abs(h+6.)));
       alb=rubber*(1.-.24*(1.-smoothstep(0.,2.,abs(h+4.)))-.30*tread);
       alb*=1.-.52*tread*fine*(1.-smoothstep(.05,.14,abs(lug-.5)));
       if(hi) N=bump(N,fine*tread*abs(lug-.5),.0021);
@@ -1526,16 +1586,38 @@ void person(vec2 uv,int kind,int a,int b,float zone,inout vec3 alb,inout float r
       float welt=1.-smoothstep(0.,3.,h);
       float vamp=1.-smoothstep(-1.,1.,tongue);
       float trim=1.-smoothstep(-1.,1.,facing);
-      float stepX=boot?10.8:a==1?14.:13.;
+      if(elastic){
+        float panel=length(vec2(x*.78,max(76.-h,0.)))-23.;
+        seam=1.-smoothstep(.54,1.68+w*.33,abs(panel));
+        thread=(1.-smoothstep(0.,1.,abs(panel-3.)))*step(.28,fract((x+h)*.2));
+        alb=mix(alb,vec3(.021,.017,.016)*(.88+.23*fine*sin(3.7*x)),1.-smoothstep(-1.,1.,panel));
+        vamp=trim=0.;
+        clear=.11;
+      }
+      if(track){
+        float panel=h-16.-.21*(x-12.)+14.*smoothstep(57.,99.,x);
+        float light=smoothstep(.0,2.,panel)*smoothstep(-42.,-16.,x)*(1.-smoothstep(67.,104.,x));
+        light=max(light,(1.-smoothstep(-3.,0.,heel))*.79);
+        alb=mix(alb,mix(vec3(.49,.48,.435),vec3(.083,.101,.13),smoothstep(.13,.32,lum(alb))),light*.86);
+        seam=max(seam,(1.-smoothstep(.0,1.13+.47*w,abs(panel)))*step(-38.,x)*step(x,99.));
+      }
+      if(highTop){
+        float border=abs(h-75.-.22*x);
+        seam=max(seam,1.-smoothstep(.35,1.25+.36*w,border));
+        alb=mix(alb,vec3(.62,.58,.51),smoothstep(-1.,1.,cap));
+        alb*=1.-.53*smoothstep(78.,89.,h-.22*x);
+      }
+      float stepX=boot||highTop?10.8:a==1?14.:13.;
       float holes=step(x,a==1?95.:118.)*step(46.,x);
       vec2 d=vec2((fract((x-50.)/stepX+.5)-.5)*stepX,z-(a==1?17.:20.));
       float eyelet=(1.-smoothstep(2.1,3.1,length(d)))*trim*fine*holes;
-      alb*=mix(1.,sport?.79:.86,step(0.,cap)+step(heel,0.));
+      if(highTop) eyelet=max(eyelet,(1.-smoothstep(3.,4.,length(d)))*trim*holes);
+      if(!elastic) alb*=mix(1.,sport?.79:.86,step(0.,cap)+step(heel,0.));
       alb*=1.-.36*welt-.28*vamp-.13*trim;
       alb*=1.-.41*seam*(1.-smoothstep(1.,5.,w));
       alb+=(alb*.18+vec3(sport?.044:.021))*thread*fine;
       alb=mix(alb,vec3(.17,.15,.13)*smoothstep(.94,1.64,length(d)),eyelet);
-      if(sport){
+      if(sport && !highTop){
         float mesh=length(fract(vec2(x+h,z+h*.36)*.29)-.5);
         alb*=1.-.32*fine*(1.-smoothstep(.13,.33,mesh))*(1.-trim)*step(cap,0.);
       } else if(!boot) clear=.12;
@@ -1549,14 +1631,15 @@ void person(vec2 uv,int kind,int a,int b,float zone,inout vec3 alb,inout float r
     if(f==12) r=vec2(0.);
     r*=min(f==3||f==5?1.15:1.05,.54/max(.001,length(r)));
     N=relief(r,uv,N); float ao=mix(.52,1.,smoothstep(.25,.95,t.z)); float n1=ns(m*1.3),n2=ns(m*5.1),g=texture(uNoise,m*3.1).b;
-    if(p==4||p==11) checks(vec2(m.x,.72*zone+.78),p,max(.72*fwidth(zone),.0002),alb);
-    else if(p>0) checks(m,p,max(w,.0002),alb);
+    int printStyle=p+((b&128)!=0?32:16);
+    if(p==4||p==11) checks(vec2(m.x,.72*zone+.78),printStyle,max(.72*fwidth(zone),.0002),alb);
+    else if(p>0) checks(m,printStyle,max(w,.0002),alb);
     wrap=.14; spec=.028; rough=.93; alb*=.92+.16*n1;
     if(f==1){ float ed=clamp((t.z-.70)*1.6,0.,1.)*smoothstep(.40,.70,n2),fade=smoothstep(.45,.75,ns(m*vec2(.9,.55)+.3)); alb=mix(alb,alb*1.7+.014,.35*fade+.35*ed*old); float tw=abs(fract((m.x+m.y*.6)*640.)-.5)*2.; alb*=1.+(tw-.5)*.34*nr; alb*=.90+.22*texture(uNoise,m*vec2(23.,3.)).b; alb*=.97+.10*g; }
     else if(f==2){ alb*=1.+(texture(uNoise,m*17.).b-.5)*.38*md; if(hi) N=bump(N,texture(uNoise,m*21.).b*md,.0007); rough=.97; }
     else if(f==3){ rough=.46; spec=.036; wrap=.08; if(hi) N=bump(N,ns(m*vec2(11.,8.))*md,.0009); }
     else if(f==4){ vec2 q=vec2(m.x/.0046,m.y/.0062); q.y+=abs(fract(q.x)-.5)*.9; float k=(1.-abs(fract(q.x)-.5)*2.)*(1.-abs(fract(q.y)-.5)*1.2),v=1.-smoothstep(.0008,.0030,w); alb*=mix(1.,.66+.60*k,v); if(hi) N=bump(N,k*v,.0011); rough=.97; }
-    else if(f==5){ rough=.44; spec=.045; clear=.10; float c=texture(uNoise,m*9.).b; alb*=.80+.4*c; if(hi) N=bump(N,c*md,.0008); }
+    else if(f==5){ rough=.59; spec=.031; clear=.034; float c=texture(uNoise,m*3.).b; alb*=.89+.22*c; if(hi) N=bump(N,c*nr,.00017); }
     else if(f==7){                                // reflective tape on mesh
       float side=abs(uv.x-.5),y=uv.y+.75;
       float aa=max(.00035,w*.64),front=smoothstep(.46,.64,zone);
@@ -1690,7 +1773,7 @@ void person(vec2 uv,int kind,int a,int b,float zone,inout vec3 alb,inout float r
       }
       // A thread is narrower than the footprint of a texel even on the closest shirt.
       float cotton=1.-smoothstep(.00046,.00145,w);
-      alb=mix(alb,f==1?alb*.75+vec3(.092,.042,.019):alb*.89,seam*cotton);
+      alb=mix(alb,f==1?alb*.83+vec3(.009,.008,.007):alb*.89,seam*cotton);
     }
     alb*=ao; }
   else {

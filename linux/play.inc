@@ -165,7 +165,7 @@
 //   floor=v  whoever walks nearest is hit as by a car at v m/s, seen from the side
 //   personcheck  round-trip the character through saves, guest looks and clip tapes in memory
 //   person=n  the n-th surprise is his character (0: tells who he is)    page  opens the page CHARACTER from the game
-//   guests=n,first  n other players made up on the spot, in a row on either side of him, each read as from the line (give a span)
+//   guests=n,first  n other players made up on the spot, in a row on either side of him, each read as from the line (give a span). guests=n,first,1 puts a released character beside them
 //   inbox=k  offline text (1), thread (2), clear the sample contacts (0)    phonecheck=s  hand pose in the recording s seconds ago
 //   handset=seed  put away the phone and start a new sequence of offers (takes in a list share one game)
 //   storycall=key  play the call of the next chapter    phonecheck=s,1  also time drawing, 2 also round trip a clip tape
@@ -320,7 +320,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "behind" && c.what != "padtest" && c.what != "mallbag" && c.what != "mallpeople" && c.what != "mallalarm" && c.what != "malls" && c.what != "walknet" && c.what != "watchman" && c.what != "heeds" && c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "ladycar" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "gas" && c.what != "signs" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes" && c.what != "swims")
+      } else if (c.what != "behind" && c.what != "padtest" && c.what != "mallbag" && c.what != "mallpeople" && c.what != "mallalarm" && c.what != "malls" && c.what != "walknet" && c.what != "watchman" && c.what != "heeds" && c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "ladycar" && c.what != "personcheck" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "gas" && c.what != "signs" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes" && c.what != "swims")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -1061,7 +1061,7 @@ struct Take {
     } else if (c.what == "clipset") {
       clips.wide = n[0] > 0, clips.mark = n[1] > 0, clips.secs = std::max(3, (int)n[2]);
     } else if (c.what == "clipnow") {
-      fprintf(stderr, "clipnow: tick %ld at %.0f %.0f, %s\n", recd.count - 1, hero.p.x, hero.p.z, ClipTape::standing(recd.now.pos).c_str());
+      fprintf(stderr, "clipnow: tick %ld at %.0f %.0f, %s, replay %d\n", recd.count - 1, hero.p.x, hero.p.z, ClipTape::standing(recd.now.pos).c_str(), game.mode == Game::REPLAY);
     } else if (c.what == "clipwait") {
       const double t0 = now();
       fprintf(stderr, "clip: the game gave %.2f ms for the last one\n", clips.grabMs);
@@ -1253,7 +1253,11 @@ struct Take {
           Rng r((uint32_t)(n[1] + i) * 7919);
           Person o;
           o.surprise(r);
-          const std::string s = "{\"outfit\":0,\"hair\":0,\"karma\":0" + (i ? ",\"person\":" + o.text() : "") + "}";  // the first has never chosen anything
+          // Exercise the released row in the same scene as full length rows.
+          std::string person;
+          if (i) person = o.text();
+          else if (n[2] > 0) person = "[1,1,1,6,3,2,4,5,7,0,2,1,9,12,4,7,2,1,0,12,6,2,1,1,93]";
+          const std::string s = "{\"outfit\":0,\"hair\":0,\"karma\":0" + (person.empty() ? "" : ",\"person\":" + person) + "}";
           Net::dress(g, Js::read(s));
           fprintf(stderr, "guest %d: %s\n", i, s.c_str());
         }
@@ -2466,8 +2470,8 @@ struct Take {
       const int i = (int)n[0];
       if (i >= 0 && i < (int)gShown.size()) {
         Look &l = gShown[i].l;
-        l.hairT = (int)clampf(n[1], 0, 18);
-        l.hair = rgb(Person::hairs()[(int)clampf(n[2], 0, Person::most(Person::HAIRC))]);
+        l.hairT = (int)clampf(n[1], 0, Person::count(Person::HAIR)-1);
+        l.hair = rgb(Person::hairs()[(int)clampf(n[2], 0, Person::count(Person::HAIRC)-1)]);
       }
     } else if (c.what == "gesture") {
       const int i = (int)n[0], g = (int)n[1];
@@ -3516,7 +3520,7 @@ struct Take {
               ++e;
           ghost = std::max(ghost, far_), ticks++;
           if (ticks % 600 == 0) fprintf(stderr, "parked t %.0f hour %.2f at %.0f %.0f v %.1f: %zu places near, %d appeared and %d vanished in the picture, %d out of it; at most %d only drawn within 40 m, %d times one drawn through something\n", t, gEnv.hour, hero.p.x, hero.p.z, len(hero.v), traffic.near_.size(), came, went, hid, ghost, through);
-        } else if (c.what == "clear" && c.span) {
+        } else if ((c.what == "clear" || c.what == "guests") && c.span) {
           act(c);
         } else if (c.what == "streets" && c.span) {
           streetTraffic(t);
@@ -5281,6 +5285,8 @@ struct Take {
     for (float v : {l.skin.x, l.skin.y, l.top.x, l.top.y, l.top2.x, l.pants.x, l.pants.y, l.shoe.x, l.hair.x, l.hair.y, l.hat.x, l.scale, l.bulk, l.belly, l.age, l.baggy, (float)l.hatT, (float)l.topT, (float)l.hairT, (float)l.beard,
                     (float)l.shoeT, (float)l.fem, (float)l.skirt, (float)l.longS, (float)l.wear, (float)l.glasses, (float)l.face, (float)l.eyes, (float)l.makeup, (float)l.freckles, (float)l.seed})
       h = (h ^ (uint32_t)(int)lroundf(v * 1000)) * 16777619u;
+    const auto *v=reinterpret_cast<const uint8_t *>(&l.sculpt);
+    for (size_t i=0;i<sizeof(Sculpt);i++) if (v[i]) h=(h^(256*i+v[i]))*16777619u;
     return h;
   }
   static void personCheck() {
@@ -5296,13 +5302,45 @@ struct Take {
     const Person was=Person::read(Js::read(old));
     bad+=!was.made() || was.text()!=saved.person.text() || was.text().compare(0,old.size()-1,old,0,old.size()-1);
     bad+=Person::read(Js::read("[1,1,1]")).made();
+    const std::string prefix=old.substr(0,old.size()-1);
+    for (const char *tail : {",33]",",0,-1]",",1,9]",",0,0.5]",",0,null]",",true]",",0,false]"})
+      bad+=Person::read(Js::read(prefix+tail)).made();
+    if (bad) fprintf(stderr,"personcheck: %d errors in released or malformed rows\n",bad);
+    const Look legacy=dressed(was,0,0,0);
+    bad+=print(legacy)!=0xf78e188bu;
+    for (int i=0;i<Sculpt::N;i++) {
+      Person changed=was;
+      changed.v[Person::SCULPT+i]=4;
+      bad+=Figures::keyOf(dressed(changed,0,0,0))==Figures::keyOf(legacy);
+    }
     Rng r(98233);
     for (int i=0;i<128;i++) {
       SaveData src, back;
       Person &p=src.person;
       if (i) p.surprise(r);
       else p=was;
+      if (i>0 && i<=Person::count(Person::HAIR)) {
+        const int shoes=i%Person::count(Person::SHOE);
+        p.shoes(shoes);
+        bad+=p.choice(Person::SHOE)!=shoes || p.v[Person::SHOE]>2;
+        bad+=p.own().sculpt.footwear!=p.v[Person::FOOTWEAR];
+        const int glasses=i%Person::count(Person::GLASSES);
+        p.frames(glasses);
+        bad+=p.choice(Person::GLASSES)!=glasses || p.v[Person::GLASSES]>5;
+        bad+=dressed(p,0,0,0).glasses!=(glasses<6 ? glasses : glasses+1);
+        p.beard(i%Person::count(Person::BEARD));
+        bad+=p.beard()!=i%Person::count(Person::BEARD) || p.v[Person::BEARD]!=shortBeard(p.beard());
+        p.style(Person::cutNumber(i-1)), p.tint(i%Person::count(Person::HAIRC)), p.hat(i%Person::count(Person::HAT));
+        bad+=p.choice(Person::HAIR)!=i-1 || p.tint()!=i%Person::count(Person::HAIRC) || p.hat()!=i%Person::count(Person::HAT);
+      }
+      if (i==127) for (int k=Person::EARRINGS;k<Person::N;k++) p.v[k]=Person::most(k);
       const std::string data=p.text();
+      size_t end=1;
+      for (int j=0;j<25;j++) end=data.find(',',end)+1;
+      const Person released=Person::read(Js::read(data.substr(0,end-1)+"]"));
+      bad+=!released.made();
+      for (int j=0;j<25;j++) bad+=p.v[j]!=released.v[j];
+      for (int j=25;j<Person::N;j++) bad+=released.v[j]!=0;
       bad+=!Saves::parse(Saves::text(src),back) || back.person.text()!=data;
       bad+=Person::read(Js::read(data.substr(0,data.size()-1)+",12]")).text()!=data;
       const int outfit=i%5 ? 0 : 8, hair=i%4 ? 0 : 3;
@@ -5310,18 +5348,66 @@ struct Take {
       Net::dress(g,Js::read(fmt("{\"outfit\":%d,\"hair\":%d,\"karma\":0,\"person\":",outfit,hair)+(i ? data : old)+"}"));
       Look l=dressed(p,outfit,hair,0);
       l.hero=false;
-      bad+=Figures::keyOf(l)!=Figures::keyOf(g.look);
+      bad+=Figures::keyOf(l)!=Figures::keyOf(g.look) || l.glasses!=g.look.glasses || print(l)!=print(g.look);
+      const Sculpt &a=l.sculpt;
+      bad+=a.leftInk!=p.v[Person::LEFTINK] || a.rightInk!=p.v[Person::RIGHTINK] ||
+           a.footwear!=(outfit ? 0 : p.v[Person::FOOTWEAR]);
+      bad+=a.earrings!=p.v[Person::EARRINGS] || a.earSide!=p.v[Person::EARSIDE] || a.nose!=p.v[Person::PIERCING] ||
+           a.metal!=p.v[Person::METAL] || a.watch!=p.v[Person::WATCH] || a.bracelet!=p.v[Person::BRACELET] || a.wrist!=p.v[Person::WRIST];
     }
     auto source=std::make_unique<ClipTape>(), copy=std::make_unique<ClipTape>();
     source->stamp=ClipTape::self();
-    source->me=player.look;
-    source->look.push_back({1,dressed(was,0,0,0)});
+    Person next;
+    next.surprise(r);
+    next.v[Person::EARRINGS]=5, next.v[Person::WATCH]=3;
+    next.v[Person::LEFTINK]=2, next.v[Person::RIGHTINK]=3, next.shoes(4);
+    source->me=dressed(next,0,0,0);
+    source->faces[31]=source->me;
+    source->look.push_back({1,legacy});
     TapeOut out;
     source->each(out);
     TapeIn input{out.o.data(),out.o.data()+out.o.size()};
     copy->each(input);
     bad+=!input.ok || input.p!=input.end || Figures::keyOf(copy->me)!=Figures::keyOf(source->me) ||
          copy->look.size()!=1 || Figures::keyOf(copy->look[0].second)!=Figures::keyOf(source->look[0].second);
+    bad+=Figures::keyOf(copy->faces[31])!=Figures::keyOf(source->me);
+    bad+=print(copy->me)!=print(source->me) || print(copy->faces[31])!=print(source->me);
+    const size_t base=out.o.size()-sizeof(size_t)-66*sizeof(Sculpt);
+    for (const size_t oldSize : {offsetof(Sculpt,earrings),offsetof(Sculpt,leftInk)}) {
+      TapeOut prefixOnly;
+      prefixOnly.raw(out.o.data(),base);
+      prefixOnly.count(oldSize,1);
+      for (size_t i=0;i<66;i++)
+        prefixOnly.raw(out.o.data()+base+sizeof(size_t)+i*sizeof(Sculpt),oldSize);
+      TapeIn shortTail{prefixOnly.o.data(),prefixOnly.o.data()+prefixOnly.o.size()};
+      copy->each(shortTail);
+      Look expected=source->me;
+      expected.sculpt={};
+      memcpy(&expected.sculpt,&source->me.sculpt,oldSize);
+      bad+=!shortTail.ok || shortTail.p!=shortTail.end || print(copy->me)!=print(expected) ||
+           Figures::keyOf(copy->faces[31])!=Figures::keyOf(expected);
+    }
+    TapeIn earlier{out.o.data(),out.o.data()+base};
+    copy->each(earlier);
+    bad+=!earlier.ok || earlier.p!=earlier.end || copy->look.size()!=1 || print(copy->look[0].second)!=print(legacy);
+    for (uint8_t x:copy->me.sculpt.v) bad+=x!=0;
+    bad+=copy->me.sculpt.brows!=0;
+    for (int level=0;level<2;level++) {
+      Mesh mesh;
+      MB b(&mesh);
+      Look look=legacy;
+      look.sculpt.earrings=7, look.sculpt.nose=6, look.sculpt.watch=3, look.sculpt.bracelet=2;
+      const Skel rest=BodyKit::stand(look.fem);
+      Figures::wristwear(b,rest,look,level==0);
+      const size_t wrist=mesh.i.size()/3;
+      Figures::piercings(b,mat4(),look,Figure::Level{},level==0);
+      fprintf(stderr,"jewellery level %d: wrist %zu piercing %zu triangles\n",level,wrist,mesh.i.size()/3-wrist);
+      for (auto index:mesh.i) bad+=index>=mesh.v.size();
+      for (const auto &v:mesh.v) bad+=!std::isfinite(len(v.p)) || !std::isfinite(len(v.n));
+    }
+    TapeIn partial{out.o.data(),out.o.data()+out.o.size()-1};
+    copy->each(partial);
+    bad+=partial.ok;
     fprintf(stderr,"personcheck: %d failures, %d values, Look %zu Snap %zu tape %zu bytes, old %08x\n",
             bad,Person::N,sizeof(Look),sizeof(Snap),out.o.size(),print(source->look[0].second));
   }

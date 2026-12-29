@@ -527,7 +527,7 @@ struct Figure {
     std::vector<Face> face;
     const BodyKit::Part *arms = nullptr;
     int wrist = 0, armPoints = 0;
-    vec3 bridge{}, ear{};
+    vec3 bridge{}, ear{}, lobe{}, helix{}, nostril{}, septum{};
     float lens = 0;
     int eye[2] = {}, teeth[2] = {};  // corners of the eyes, for where they look; places of the teeth, which are there only while the mouth is open
     bool legs = false, skirt = false, coat = false, apron = false, scarf = false, ready = false;
@@ -538,7 +538,6 @@ struct Figure {
   float mix[BodyKit::S_N] = {};
   bool fem = false;
   int under = 0;  // shape of the hat over the hair
-  int back = -1;                    // a cap worn the other way round: which of wear
   float grown = 1, tilt = 0;
   uint64_t key = 0;
   long used = 0;
@@ -590,7 +589,7 @@ struct Figure {
     for (int i=0;i<P.np[g.q];i++) {
       const vec3 a=P.p[i];
       const bool bib=apron && P.zone[i]<78;
-      if ((!apron && P.zone[i]<78) || a.y>1.438f || a.y<.906f) continue;
+      if ((!apron && P.zone[i]<78) || a.y>1.459f || a.y<.906f) continue;
       const vec3 plane{p[i].x,0,p[i].z};
       const float r=len(plane);
       if (r<.04f) continue;
@@ -613,10 +612,31 @@ struct Figure {
       float contact=smooth(1.008f,1.078f,a.y);
       if (apron) contact=a.y<1.15f ? smooth(.118f,.056f,a.x) : smooth(1.214f,1.254f,a.y);
       if (pack) contact=smooth(-.106f,-.038f,a.x);
-      const float t=contact*smooth(1.441f,1.381f,a.y)*smooth(.063f,.091f,limit);
+      const float top=apron ? smooth(1.445f,1.399f,a.y) : smooth(1.460f,1.405f,a.y);
+      const float t=contact*top*smooth(.063f,.091f,limit);
       // Allow for the thickness of the pad and the binding.
-      const float gap=apron ? .006f : pack ? .012f : .009f;
+      const float gap=apron ? .009f : pack ? .016f : .014f;
       p[i]+=d*(t*clampf(limit+gap-r,-.043f,.053f)*(pack ? .74f : 1.f));
+    }
+  }
+  // A tie rests on the high points of the shirt. Keep the two edges level across folds.
+  static void necktie(const Laid &g, const BodyKit::Part &P, vec3 *p) {
+    float depth[25]={};
+    for (int row=0;row<25;row++) {
+      const float y=.96f+.02f*row;
+      float x=0;
+      for (int k=0;k<g.P->np[g.q];k++) {
+        const vec3 a=g.p[k];
+        if (fabsf(a.z)>.044f || fabsf(y-a.y)>.06f) continue;
+        x=std::max(x,a.x-13*(y-a.y)*(y-a.y));
+      }
+      depth[row]=lerp(std::max(.096f,x),.105f+.006f*smooth(1.41f,1.38f,y),smooth(1.38f,1.43f,y));
+    }
+    for (int i=0;i<P.np[g.q];i++) {
+      const vec3 a=P.p[i];
+      float h=clampf((a.y-.96f)*50,0,23.999f);
+      int j=int(h);
+      p[i]={lerp(depth[j],depth[j+1],h-j)+.010f+a.x-.12f,a.y,a.z};
     }
   }
   // Anchor each button to the outside of the coat after fitting it.
@@ -885,9 +905,8 @@ struct Figure {
         if (k == 0) continue;
         for (int i = 0; i < np; i++) p[i].x += x[i] * k, p[i].y += x[n + i] * k, p[i].z += x[2 * n + i] * k;
       }
-      if (under && P.kind == BodyKit::K_HAIR) {  // what a hat covers is pressed into the skull, so that nothing comes through
+      if (under && P.kind == BodyKit::K_HAIR && P.name!="lashes") {  // what a hat covers is pressed into the skull, so that nothing comes through
         const vec3 c=BodyKit::stand(false).j[J_HEAD]+vec3{-.016f,.022f,0};
-        const bool full=w.a || P.name=="afro01" || P.name=="bob01" || P.name=="bob02";
         for (int i = 0; i < np; i++) {
           const vec3 d = p[i] - c;
           const float a = fabsf(atan2f(d.z, d.x)), e = atan2f(d.y, hypotf(d.x, d.z));
@@ -896,15 +915,14 @@ struct Figure {
           if (under==1) rim=.30f-.36f*smooth(.21f,1.35f,a)-.44f*smooth(1.35f,2.63f,a);
           if (under==3 || under==4) rim=.30f-.32f*sat(a/3.14f);
           if (under==7) rim=.34f-.24f*sat(a/3.14f);
-          if (back>=0) rim=-.06f+.40f*smooth(.3f,2.5f,a);
-          // Long hair needs room to turn under the rim before falling over the ears.
-          if (full) {
-            const float pinch=smooth(rim-.55f,rim+.025f,e);
-            p[i]=c+d*(1-.31f*pinch);
-          } else {
-            const float pinch=smooth(rim-.064f,rim+.25f,e);
-            p[i]=c+d*(1-.23f*pinch);
-          }
+          // Gather the lengths just inside the brim, then tuck the roots away.
+          const float reach=hypotf(d.x,d.z);
+          const float radius=reach/std::max(.001f,hypotf(d.x/.104f,d.z/.075f));
+          const float limit=radius*(under==3 ? 1.063f : 1.f);
+          const float snug=smooth(rim-.50f,rim-.03f,e);
+          const float press=smooth(rim-.052f,rim+.21f,e);
+          const float scale=lerp(1.f,std::min(1.f,limit/reach),snug);
+          p[i]=c+d*(scale*(1-.28f*press));
         }
       }
       const bool legs = P.name == "legs", skirt = P.name == "f_skirt";
@@ -944,7 +962,12 @@ struct Figure {
           const vec3 d{p[i].x-cx,0,p[i].z-sign*.102f};
           const float radius=len(d);
           if (radius<.012f) continue;
-          const float extra=w.ease*smooth(.865f,.678f,a.y);
+          // Keep clearance at the knee and let the cloth fall past the calf.
+          const float fall=smooth(.815f,.695f,a.y)*smooth(.125f,.320f,a.y);
+          const float inside=smooth(.010f,.053f,fabsf(a.z));
+          const float loose=w.a==13 || w.a==14 ? .002f : .008f;
+          const float extra=w.ease*smooth(.865f,.678f,a.y)+loose*fall*inside;
+          p[i].x-=.008f*fall*smooth(.060f,-.035f,a.x)*smooth(.648f,.479f,a.y);
           const float room=std::max(radius+extra,w.boot ? .078f : .055f);
           p[i]+=d*(lerp(extra,room-radius,ankle)/radius);
           p[i].y+=ankle*(w.boot ? .042f : .009f);
@@ -992,6 +1015,8 @@ struct Figure {
           }
         }
       }
+      if (P.name=="tie" && w.onto>=0)
+        necktie({&bodyKit.part[wear[w.onto].part], &o.p[began[w.onto]], q},P,p);
       const bool fitted=w.onto>=0 && (apron || P.name=="satchel" || P.name=="backpack");
       if (fitted) {
         // The binding changes direction when fitted. Do it before finding normals.
@@ -1012,6 +1037,7 @@ struct Figure {
           const float d = w.puff * (1 - smooth(1.445f, 1.513f, a.y));
           p[i] += norm(vec3{a.x, .13f, a.z * .5f}) * d;
           const float shoulder = smooth(.038f, .080f, fabsf(a.z)) * smooth(1.32f, 1.426f, a.y);
+          p[i].y += .023f * shoulder * smooth(1.510f,1.461f,a.y);
           p[i].y += d * shoulder * (1.34f - .51f * smooth(.11f, .17f, fabsf(a.z)));
         }
       } else if (w.puff != 0 && !fitted)
@@ -1033,10 +1059,24 @@ struct Figure {
       if (P.name == "head" && q<3) {
         // Measure after shaping the head. Keep the top rim clear of the brow.
         static const vec3 pivot=BodyKit::stand(false).j[J_HEAD];
-        float nose=1, ear=1;
+        float nose=1, ear=1, lobe=1, helix=1, nostril=1, septum=1;
         for (int i=0;i<np;i++) {
           const vec3 a=P.p[i];
-          if (a.y<1.55f || a.y>1.62f || a.z<0) continue;
+          if (a.y<1.52f || a.y>1.62f || a.z<0) continue;
+          if (q<2 && a.y<1.59f) {
+            const auto pin = [&](vec3 site, float &best, vec3 &at) {
+              const float d=dot(a-site,a-site);
+              if (d<best) best=d, at=p[i]-pivot;
+            };
+            if (a.z>.064f) {
+              pin({.051f,1.546f,.077f},lobe,o.lobe);
+              pin({.038f,1.575f,.081f},helix,o.helix);
+            } else if (a.x>.135f) {
+              pin({.157f,1.548f,.014f},nostril,o.nostril);
+              pin({.158f,1.534f,.001f},septum,o.septum);
+            }
+          }
+          if (a.y<1.55f) continue;
           const vec3 b=a-vec3{.151f,1.583f,0}, e=a-vec3{.047f,1.590f,.075f};
           if (dot(b,b)<nose) nose=dot(b,b), o.bridge=p[i]-pivot;
           if (dot(e,e)<ear) ear=dot(e,e), o.ear=p[i]-pivot;
@@ -1047,11 +1087,10 @@ struct Figure {
         for (int i = 0; i < np; i++) {
           const vec3 a=P.p[i];
           // Leave only the V of skin between the plackets near the armholes.
-          const float tuck=smooth(.046f,.096f,fabsf(a.z))*smooth(1.424f,1.347f,a.y);
+          const float tuck=smooth(.046f,.096f,fabsf(a.z))*smooth(1.424f,1.347f,a.y)
+                          +.63f*smooth(.071f,.10f,fabsf(a.z))*smooth(1.463f,1.422f,a.y);
           p[i] += -N[i]*((w.in && P.zone[i]==1 ? .006f : 0)+.026f*tuck);
         }
-      if (back == (int)(&w - wear.data()))
-        for (int i = 0; i < np; i++) p[i] = {.036f + .004f - (p[i].x - .036f), p[i].y - .22f * (p[i].x - .036f), -p[i].z}, N[i] = {-N[i].x, N[i].y, -N[i].z};
       if (P.kind == BodyKit::K_TEETH) {
         o.teeth[0] = (int)p0, o.teeth[1] = (int)p0 + np;
         for (int i = 0; i < np; i++) p[i].x -= .001f;  // behind the lips even on the flatter faces
@@ -1086,28 +1125,6 @@ struct Figure {
           const float weight[]={1-hang,hang*(1-rise),hang*rise,0};
           weights(o,p0+i,joint,weight);
         }
-      if (w.onto>=0 && !fitted) {
-        const uint32_t b0 = began[w.onto];
-        const Laid g{&bodyKit.part[wear[w.onto].part], &o.p[b0], q};
-        // Two pieces: what hangs from the knot lies over the end below it, which is no wider there.
-        std::vector<int> of(np);
-        for (int i = 0; i < np; i++) of[i] = i;
-        const auto root = [&](int i) { while (of[i] != i) i = of[i] = of[of[i]]; return i; };
-        for (size_t t = 0; t < I.size(); t += 3) of[root(P.pi[I[t]])] = root(P.pi[I[t + 1]]), of[root(P.pi[I[t + 1]])] = root(P.pi[I[t + 2]]);
-        int top = 0;
-        for (int i = 0; i < np; i++)
-          if (P.p[i].y > P.p[top].y) top = i;
-        for (int i = 0; i < np; i++) {
-          const bool knot = root(i) == root(top);
-          const float y = P.p[i].y;
-          if (!knot) p[i].z *= lerp(1.f, .50f, smooth(1.09f, 1.235f, y));
-          float x = 0;
-          int k = 0;
-          if (!meets(g, p[i].y, p[i].z, 1, x, k)) continue;
-          p[i].x = std::max(p[i].x, x + (N[i].x > 0 ? knot ? .0115f : lerp(.0085f, .0050f, smooth(1.12f, 1.20f, y)) : knot ? .0065f : .001f));
-          memcpy(&o.bone[(p0 + i) * 4], &o.bone[(b0 + k) * 4], 4), memcpy(&o.w[(p0 + i) * 4], &o.w[(b0 + k) * 4], 4);
-        }
-      }
       for (int i = 0; i < nv; i++) {
         const int k = P.pi[i];
         const float open = powf(P.ao[k] / 255.f, .8f), ao = P.kind == BodyKit::K_EYES ? 1 : P.kind == BodyKit::K_SKIN ? .73f + .27f * open : .42f + .58f * open;
@@ -1150,6 +1167,21 @@ struct Figure {
           v.c[3] = MB::b8(elbow*.68f + .37f * fingers);
         }
         v.m[0] = M_BODY, v.m[1] = w.a, v.m[2] = w.b, v.m[3] = w.k;
+        if (w.k==1 && w.b && !P.fingers.empty()) {
+          const vec3 a=P.p[k];
+          const int ink=(w.b>>(a.z>0 ? 4 : 0)) & 15;
+          v.m[2]=0;
+          if (ink) {
+            static const int layer=bodyKit.layer("ink");
+            if (layer>=8) {
+              // Wrap in the standing pose so the drawing rolls with the skin.
+              v.m[1]|=ink;
+              v.m[2]=layer-8;
+              v.uv={a.x+.5f,a.y};
+              v.c[3]=MB::b8(5.f*(fabsf(a.z)-.13f));
+            }
+          }
+        }
         o.v.push_back(v), o.pi.push_back(p0 + k);
       }
       const auto shows = [&](uint16_t v) { const int z = P.zone[P.pi[v]]; const float y = P.p[P.pi[v]].y; return z >= w.from && z <= w.to && y > w.lo && y < w.hi; };

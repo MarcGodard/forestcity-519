@@ -113,7 +113,7 @@ struct Pads {
         if ((c == FOOT || c == SWIM) && b == PB_L3) run = !run;
         if (c == BOARD && w.bumper && b == PB_X) q.key = K_ACT;
         if (c == CAR && b == PB_LB && !view && !w.gears) q.key = K_T;
-        if (w.person && (b == PB_LB || b == PB_RB)) q.key = K_Q;
+        if (w.person && (b == PB_LB || b == PB_RB)) q.key = b == PB_LB ? K_Q : K_T;
         if (w.phone && !view) {
           if (b == PB_UP || b == PB_DOWN || b == PB_LEFT || b == PB_RIGHT) q.key = b == PB_UP ? K_NAVU : b == PB_DOWN ? K_NAVD : b == PB_LEFT ? K_NAVL : K_NAVR;
           if (b == PB_A || b == PB_X) q.key = K_ACT;
@@ -226,7 +226,7 @@ struct Pads {
           if (u.b & LB && std::none_of(o.begin(), o.end(), [](const Cap &q) { return q.b == PB_LB; })) o.push_back({PB_LB});  // held once for the whole row
           return o.push_back({u.b & BTN});
         }
-      if (k == K_Q && c == MENU && at.person) return o.push_back({PB_LB}), o.push_back({PB_RB});
+      if (c == MENU && at.person && (k == K_Q || k == K_T)) return o.push_back({k == K_Q ? PB_LB : PB_RB});
       if (k == K_HELP && c == MENU) return stick(STICK_L, 2);  // TAB: the next field
       if (k == K_OLLIE && c >= MENU) return o.push_back({PB_A});
     };
