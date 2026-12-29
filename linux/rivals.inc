@@ -94,7 +94,7 @@ struct RivalTake {
       const auto &m = rivals.room;
       static bool up = false;
       if (up != net.on()) up = net.on(), fprintf(stderr, "rivals line %s at %.1f: %s\n", up ? "up" : "down", b - t0, net.note.c_str());
-      const float T = m.go > 0 ? (float)((rivals.now() - m.go) * .001) : -1;
+      const float T = m.go > 0 ? (float)((rivals.now() - m.go) * .001) : -99;
       if (inAt && b - inAt > 2 && b - asked > 1.5) {
         if (r == "host" && !m.id && raced < again) asked = b, rivals.ask("open", fmt("\"laps\":%d,\"cars\":%d", laps, field));
         if (rub > 0 && rivals.st == Rivals::RUN && speedway.e.size() > 1) {  // side by side at one speed, and every ten seconds two seconds of leaning on each other
@@ -113,7 +113,7 @@ struct RivalTake {
           else chosen = true, rivals.ghostAsked = true, rivals.ask("ghost", "\"ref\":\"" + rivals.best[0].ref + "\"");
         }
       }
-      if (rivals.onStreet() && T > 5 + 4 * m.me && !rivals.arrived && len(vec2{hero.p.x, hero.p.z} - m.to) > 30) player.toFoot({m.to.x + 5, gTown.lift(m.to.x + 5, m.to.y) + 1, m.to.y}, 0);  // he has got there
+      if (rivals.onStreet() && T > 18 + 4 * m.me && !rivals.arrived && len(vec2{hero.p.x, hero.p.z} - m.to) > 30) player.toFoot({m.to.x + 5, gTown.lift(m.to.x + 5, m.to.y) + 1, m.to.y}, 0);  // he has got there
       if (r == "solo" && rivals.st == Rivals::LAPS && !speedway.e.empty()) rivals.robot = true;
       if (m.phase != phase || (int)rivals.st != st || m.host != host || m.runs != runs) {
         fprintf(stderr, "rivals %.2f: %s, stage %d, host %d runs %d me %d, %zu in it, cars %zu, clock %+.2f ms trip %.1f, hero %.0f %.0f mode %d\n", b - t0, m.phase.c_str(), (int)rivals.st, m.host, m.runs, m.me, m.m.size(), m.slot.size(), rivals.ahead, rivals.tries.empty() ? 0 : rivals.tries.back().trip, hero.p.x, hero.p.z, (int)hero.mode);
