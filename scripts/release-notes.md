@@ -1,3 +1,19 @@
+## New in 0.5.2
+
+- **Smoother on fast screens:** after a rough moment the game usually goes back to 120 pictures a second within seconds. It used to stay at 60 for up to three minutes.
+- **Your own character:** a new page, CHARACTER, with 40 faces, sliders, hair, beards, glasses, jewellery, watches, tattoos, clothes and shoes.
+- **People** in the street have new arms, hands, faces, hair and clothes.
+- **Race your friends** at the speedway or through the city to a pin on the map, or drive laps against a friend's best one.
+- **On trial: steering wheels, VR headsets and three screens.** All three are in the options. We have not tried them with a real wheel or headset yet, so tell us how it goes.
+- **Golf carts:** golfers drive them on the cart paths in season, and you can take one.
+- **Malls:** seats, trays and menus in the food courts, popcorn, and a market, a furniture store and a sports store at White Oaks. You can grind the upper railing.
+- **Fences** of nine kinds, many with gates.
+- **More of the real London:** Byron library, Trinity Church, Mechanics Institute, Fire Station 4, Sagi, Encore, Che and others.
+- **Tanks** go through noise walls at the second heavy blow, and wear the paint of the spray shop.
+- **Neighbours:** the lady you help across the street watches for cars, and drivers stop for her.
+- **A new version** shows as one amber button on top of the title menu.
+- **Smaller things:** open train track shakes your car, the guard rail over Adelaide Street keeps off the tracks, half as many pigeons.
+
 ## New in 0.5.1
 
 - **Malls to walk into:** White Oaks and Masonville with their shops, food courts and escalators, a cinema and arcade machines you can play. Westmount, Cherryhill and Citi Plaza have an open hall, Argyle and the smaller plazas their real fronts.
