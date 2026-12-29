@@ -13,6 +13,7 @@
 //   sale=i,k  before the door of house i for sale; k 1: it is his, and he lives elsewhere
 //   home=i,k  into house i for sale, before its k-th bed or toilet
 //   mouse=buttons,wheel  mouse buttons through Held (1 left, 2 right) and wheel notches in play
+//   prop=weapon,deck  clear the lineup, select a weapon and put the deck away (0), under the arm (1) or in hand (2)
 //   notch=n  all weapons in his pockets, and the mouse wheel turned by n
 //   legend=k  clicks the switch of BlipIcon k on the open map; legend=k,1  drags the map and lets go there
 //   live=x,z,k  opens the map with the cursor there, k pixels a metre (h moves in)    lives  tells where he lives    title  back to the title    load=n  goes on from $GRIDLOCK_SAVES/n.txt, load=n,1 as if his account had sent it    quit  the last word of the save file, as on the way out    bye  takes leave of the server    rim=m,a  so far outside, at angle a, the circle round his home in which others do not see him    seen=0/1  the switch for that    burn  the last thing put is a wreck    lobby  the page of the menu    census  counts the dwellings one can move to
@@ -141,6 +142,13 @@
 //   rain=k,w  (w: how wet it is, else as it rains)  heat=stars  hp=k  fuel=share (of what he sits in or the last thing put)  log (every tenth of a second; the player and the last thing put)
 //   stroll=v,side,ahead,up  the people of folk walk at v m/s and the camera goes with them, that far to their right and ahead; tells how far a planted foot slides (give a span)
 //   lineup=cast,0,2,409,-16,0,1,1,0,0  put a cast, folk, duty or wear line in a take, with commas for spaces
+//   model=i,values  dress person i in the lineup from a Person row, or a single cast number. Use -1 for the player.
+//   loadout=i,hold,bag,seed  give a model a phone (1) or coffee (2) and a bag (1 to 4)
+//   outfit=i,top,legs,pattern,hat  try a cut on the model, -1 keeps a field
+//   haircut=i,style,colour  try a hair mesh and an index in Person::hairs on the model
+//   platter=dish  put a food court tray in the player's hands for the picture
+//   gesture=i,number  try a HandPose on both hands of person i, -1 to release
+//   closeup=i,joint,ahead,right,up,height,offset  follow joint of person i, -1 for player. Height in metres at the subject, offset up from the joint.
 //   rocket=first,step,actor,columns,offset  after lineup, count from zero. 1..3 pick a rig, 4 cycle from offset, 0 keep ours. Optional columns fold a row into a crowd at one speed.
 //   stroll also takes a fifth number for target height, sixth for vertical field of view in degrees, seventh for acceleration in m/s squared
 //   acting=degreesPerSecond,talk,seat  after stroll, turn and speak using street poses. Seat 1 sits down, -1 stands up, 2 stays seated.
@@ -154,6 +162,7 @@
 //   weigh  corners, triangles and time that one person costs at every level of detail
 //   armed=n  n officers with a weapon in the hand stand in a row six metres ahead of him, their backs to him
 //   floor=v  whoever walks nearest is hit as by a car at v m/s, seen from the side
+//   personcheck  round-trip the character through saves, guest looks and clip tapes in memory
 //   person=n  the n-th surprise is his character (0: tells who he is)    page  opens the page CHARACTER from the game
 //   guests=n,first  n other players made up on the spot, in a row on either side of him, each read as from the line (give a span)
 //   inbox=k  offline text (1), thread (2), clear the sample contacts (0)    phonecheck=s  hand pose in the recording s seconds ago
@@ -1123,6 +1132,8 @@ struct Take {
       fprintf(stderr, "seen %d\n", estate.seen);
     } else if (c.what == "burn") {
       if (put >= 0) cars.v[put].wrecked = true, cars.v[put].health = 0;
+    } else if (c.what == "personcheck") {
+      personCheck();
     } else if (c.what == "person") {
       if (n[0] > 0) {
         Rng r((uint32_t)n[0] * 7919);
@@ -1949,6 +1960,14 @@ struct Take {
       v.p = onLand(p + vec3{0, 1, 0}), v.q = qaxis({0, 1, 0}, -yaw), v.v = o->along * n[1], v.w = {0, 0, 0};
       hero.p = v.p, mcam.yaw = cam.yaw = yaw, traffic.last = hero.p;
       fprintf(stderr, "heap: %d things at %.0f %.0f\n", o->n, o->p.x, o->p.z);
+    } else if (c.what == "prop") {
+      gShown.clear();
+      hero.weapon = (int)clampf(n[0], 0, WP_N - 1);
+      hero.has[hero.weapon] = true;
+      if (hero.weapon >= WP_PISTOL) hero.ammo[hero.weapon] = 60;
+      player.board = true, player.onBack = false, player.stow = player.stowT = 0;
+      gear.take(Gear::DECK, n[1] > 0);
+      player.deckOut = n[1] == 2;
     } else if (c.what == "notch") {
       for (int &q : hero.ammo) q = std::max(q, 60);
       std::fill(hero.has, hero.has + WP_N, true);
@@ -2312,6 +2331,48 @@ struct Take {
       std::string row = c.text;
       std::replace(row.begin(), row.end(), ',', ' ');
       if (!folk(row.c_str())) fprintf(stderr, "play: cannot read lineup %s\n", row.c_str());
+    } else if (c.what == "loadout") {
+      const int i = (int)n[0];
+      if (i >= 0 && i < (int)gShown.size()) {
+        Look &l = gShown[i].l;
+        l.hold = (int)clampf(n[1], 0, 2), l.bag = (int)clampf(n[2], 0, 4);
+        l.seed = (int)clampf(n[3], 0, 99), l.bagC = rgb(0x574031);
+      }
+    } else if (c.what == "outfit") {
+      const int i = (int)n[0];
+      if (i >= 0 && i < (int)gShown.size()) {
+        Look &l = gShown[i].l;
+        if (n[1]>=0) {
+          l.topT = (int)clampf(n[1],0,6);
+          l.shirt = false, l.stripes = l.topT==6;
+          l.wear &= ~(WR_TIE | WR_APRON | WR_BADGE | WR_VEST | WR_HOOD);
+        }
+        if (n[2]>=0) l.legT = (int)clampf(n[2],0,4), l.skirt=false, l.wear &= ~WR_SHORTS;
+        if (n[3]>=0) l.pat = (int)clampf(n[3],0,12);
+        if (n[4]>=0) l.hatT = (int)clampf(n[4],0,10), l.hat=l.pants;
+      }
+    } else if (c.what == "haircut") {
+      const int i = (int)n[0];
+      if (i >= 0 && i < (int)gShown.size()) {
+        Look &l = gShown[i].l;
+        l.hairT = (int)clampf(n[1], 0, 18);
+        l.hair = rgb(Person::hairs()[(int)clampf(n[2], 0, Person::most(Person::HAIRC))]);
+      }
+    } else if (c.what == "gesture") {
+      const int i = (int)n[0], g = (int)n[1];
+      if (i >= 0 && i < (int)gShown.size() && g >= -1 && g < HP_N) gShown[i].gesture = g;
+    } else if (c.what == "model") {
+      const int i = (int)n[0];
+      const auto sep = c.text.find(',');
+      if (sep == std::string::npos || i < -1 || i >= (int)gShown.size()) return;
+      if (i >= 0 && c.text.find(',', sep + 1) == std::string::npos && n[1] >= 0) {
+        gShown[i].l = cast((int)n[1], false);
+        return;
+      }
+      const Person p = Person::read(Js::read("[" + c.text.substr(sep + 1) + "]"));
+      if (!p.made()) fprintf(stderr, "play: cannot read model %s\n", c.text.c_str());
+      else if (i < 0) shopping.me = p, shopping.dress(0, 0);
+      else gShown[i].l = p.own(), p.body(gShown[i].l);
     } else if (c.what == "rocket" && !gShown.empty()) {
       const int first = std::max(0, int(n[0])), step = std::max(1, int(n[1])), actor = int(n[2]);
       const int count = (int)gShown.size(), cols = int(n[3]);
@@ -3024,7 +3085,7 @@ struct Take {
       hold = PlatPad(), hold.make = make;
       memset(rhold.down, 0, sizeof rhold.down);
       std::vector<const Cue *> marks;
-      const Cue *from = nullptr, *eye = nullptr, *strolls = nullptr, *aboard = nullptr;
+      const Cue *from = nullptr, *eye = nullptr, *strolls = nullptr, *aboard = nullptr, *closeup = nullptr, *platter = nullptr;
       bool hears = false, padtest = false;
       const Vehicle *filmed = nullptr;
       float filmD = 13, filmH = 6.5f, filmR = 0;
@@ -3407,6 +3468,10 @@ struct Take {
           if (measureWalk && went > 0 && i % 60 == 0) fprintf(stderr, "stroll: planted feet slide %.1f %% of the way\n", 100 * slid / went);
         } else if (c.what == "from" || c.what == "stand" || c.what == "towcam") {
           from = &c;
+        } else if (c.what == "platter") {
+          platter = &c;
+        } else if (c.what == "closeup") {
+          closeup = &c;
         } else if (c.what == "eye") {
           eye = &c;
         } else if (c.what == "behind") {
@@ -4996,6 +5061,21 @@ struct Take {
               fprintf(stderr, "tag %d %.1f %.1f %.1f %.0f %d %d %s\n", i / each, w * (.5f + dot(q, r) / dot(q, f) / T * h / w * .5f), h * (.5f - dot(q, u) / dot(q, f) / T * .5f), o.v * 3.6f, dot(q, f), (int)(dot(o.dir, f) > .5f), W.clear(v.eye, o.p + vec3{0, 1, 0}), VEH[o.kind].name);
         }
       }
+      if (platter) MallTray::carry(game.shown, player.look.scale, (int)clampf(platter->n[0], 1, 15));
+      if (closeup) {
+        const float *n = closeup->n;
+        const int k = (int)n[0], j = (int)n[1];
+        if (k >= -1 && k < (int)gShown.size() && j >= 0 && j < J_N) {
+          const Shown *o = k < 0 ? nullptr : &gShown[k];
+          const vec3 f = yawDir(o ? o->n.yaw : game.shown.heading);
+          const Skel sk = !o ? game.shown.sk : o->action ? o->sample : personSkel(o->n, o->l, game.shown);
+          v = View();
+          v.at = sk.j[j] + vec3{0, n[6], 0};
+          v.eye = v.at + f * n[2] + vec3{-f.z, 0, f.x} * n[3] + vec3{0, n[4], 0};
+          if (n[5] > 0) v.fov = 2 * atan2f(.5f * n[5], len(v.eye - v.at));
+          sim.glass = sim.scope = false;
+        }
+      }
       if (lens > 0) v.fov = lens;
       if (from || eye) sim.glass = sim.scope = false;  // no mirror of the car he sits in
       if (hide) game.shown.flags = (game.shown.flags | SNF_HIDE) & ~SNF_BOARD;
@@ -5075,6 +5155,48 @@ struct Take {
                     (float)l.shoeT, (float)l.fem, (float)l.skirt, (float)l.longS, (float)l.wear, (float)l.glasses, (float)l.face, (float)l.eyes, (float)l.makeup, (float)l.freckles, (float)l.seed})
       h = (h ^ (uint32_t)(int)lroundf(v * 1000)) * 16777619u;
     return h;
+  }
+  static void personCheck() {
+    // Keep a released row here so a new field cannot quietly reset an old character.
+    const std::string old="[1,1,1,6,3,2,4,5,7,0,2,1,9,12,4,7,2,1,0,12,6,2,1,1,93]";
+    const int limits[]={1,1,1,8,6,4,9,14,13,3,5,8,17,17,4,17,2,17,5,17,7,3,3,1,99};
+    int bad=0;
+    for (int j=0;j<25;j++) bad+=Person::most(j)!=limits[j];
+    std::string line=old.substr(1,old.size()-2);
+    std::replace(line.begin(),line.end(),',',' ');
+    SaveData saved;
+    bad+=!Saves::parse("person "+line+"\ncash 40\nhair 0\nend\n",saved);
+    const Person was=Person::read(Js::read(old));
+    bad+=!was.made() || was.text()!=saved.person.text() || was.text().compare(0,old.size()-1,old,0,old.size()-1);
+    bad+=Person::read(Js::read("[1,1,1]")).made();
+    Rng r(98233);
+    for (int i=0;i<128;i++) {
+      SaveData src, back;
+      Person &p=src.person;
+      if (i) p.surprise(r);
+      else p=was;
+      const std::string data=p.text();
+      bad+=!Saves::parse(Saves::text(src),back) || back.person.text()!=data;
+      bad+=Person::read(Js::read(data.substr(0,data.size()-1)+",12]")).text()!=data;
+      const int outfit=i%5 ? 0 : 8, hair=i%4 ? 0 : 3;
+      Net::Guest g;
+      Net::dress(g,Js::read(fmt("{\"outfit\":%d,\"hair\":%d,\"karma\":0,\"person\":",outfit,hair)+(i ? data : old)+"}"));
+      Look l=dressed(p,outfit,hair,0);
+      l.hero=false;
+      bad+=Figures::keyOf(l)!=Figures::keyOf(g.look);
+    }
+    auto source=std::make_unique<ClipTape>(), copy=std::make_unique<ClipTape>();
+    source->stamp=ClipTape::self();
+    source->me=player.look;
+    source->look.push_back({1,dressed(was,0,0,0)});
+    TapeOut out;
+    source->each(out);
+    TapeIn input{out.o.data(),out.o.data()+out.o.size()};
+    copy->each(input);
+    bad+=!input.ok || input.p!=input.end || Figures::keyOf(copy->me)!=Figures::keyOf(source->me) ||
+         copy->look.size()!=1 || Figures::keyOf(copy->look[0].second)!=Figures::keyOf(source->look[0].second);
+    fprintf(stderr,"personcheck: %d failures, %d values, Look %zu Snap %zu tape %zu bytes, old %08x\n",
+            bad,Person::N,sizeof(Look),sizeof(Snap),out.o.size(),print(source->look[0].second));
   }
   static Look worn(int top, int legs, int build, int tall, int fem) {
     Person p;
@@ -5274,7 +5396,7 @@ struct Take {
     }
     if (int who, from, n, pose; true) {
       float x, z, yaw, step, turn;
-      if (sscanf(l, "duty %d %d %d %f %f %f %f %d %f", &who, &from, &n, &x, &z, &yaw, &step, &pose, &turn) == 9) {  // at work: who 0 soldiers, 1 police, 2 firefighters, 3 people of the stories, 4 roles, 5 suits and ties
+      if (sscanf(l, "duty %d %d %d %f %f %f %f %d %f", &who, &from, &n, &x, &z, &yaw, &step, &pose, &turn) == 9) {  // at work: who 0 soldiers, 1 police, 2 firefighters, 3 people of the stories, 4 roles, 5 suits and ties, 6 campus, 7 market, 8 office, 9 park
         ::W.stream({x, 0, z}, {0, 0, 0}, true);
         gShown.clear();
         yaw *= PI / 180;
@@ -5285,6 +5407,14 @@ struct Take {
           int k = from + i, s = 0;
           while (s < (int)a.size() && k >= (int)a[s]->who.size()) k -= (int)a[s++]->who.size();
           o.l = who == 0 ? Army::soldier(r) : who == 1 ? roleLook(RL_COP, r) : who == 2 ? Fires::gear_(citizenLook(r)) : who == 3 && s < (int)a.size() ? storyLook(C_STORY + s * 16 + k) : who == 4 ? roleLook(1 + (from + i) % (RL_N - 1), r) : citizenLook(r);
+          if (who>=6 && who<=9) {
+            townsman(o.l);
+            townFace(o.l);
+            if (who==6) o.l.age=r.r(.08f,.35f);
+            if (who==9) o.l.age=r.r(.72f,1), o.l.hair=rgb(r.chance(.5f) ? 0x797670 : 0xaba59c);
+            o.l.part=PART_CAMPUS+who-6;
+            o.l=outside(o.l);
+          }
           if (who == 5) {
             do o.l = citizenLook(r); while (o.l.fem);
             o.l.skirt = o.l.stripes = o.l.open = false, o.l.wear = WR_TIE, o.l.trim = rgb(i & 1 ? 0x7c1a24 : 0x1f2a40), o.l.legT = 2, o.l.hatT = 0, o.l.shoeT = 1, o.l.topT = i % 3 == 2 ? 4 : 0, o.l.shirt = true;

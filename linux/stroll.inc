@@ -252,7 +252,8 @@ static void knees() {
           n.phase += v * dt * TAU / cycleOf(l, v);
           const vec3 d = yawDir(n.yaw) * (v * dt);
           n.p += d;
-          Skel clip = walkSkel(n.p, n.yaw, n.phase, v, 0, 0, false, l, id), k = clip;
+          NpcS sample = feet.stride(n,t*dt);
+          Skel clip = walkSkel(n.p, n.yaw, n.phase, sample.speed, 0, 0, false, l, id), k = clip;
           feet.fit(k, n, l, t * dt);
           if (t > 12)
             for (int h : {(int)J_HIPL, (int)J_HIPR}) {

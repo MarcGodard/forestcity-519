@@ -29,11 +29,10 @@ struct HandsetWorld {
   }
   static void draw(MB &b, const Skel &k, float lift, float fold) {
     if (lift < .14f) return;
-    const vec3 *j = k.j;
-    const vec3 h = j[J_HAR], d = norm(h - j[J_ELR]), pm = norm(projPlane(j[J_PMR] - h, d));
-    const vec3 grip = h + d * .091f + pm * .052f;
-    const vec3 normal = norm(j[J_HEAD] - grip), rt = norm(projPlane(j[J_SHR] - j[J_SHL], normal));
-    const vec3 up = cross(normal, rt), hinge = grip + up * .035f;
+    // The lower half rests on the fingers even while the hinge is moving.
+    const mat4 hand = BodyKit::palm(k,1);
+    const vec3 rt = xdir(hand,{1,0,0}), up = xdir(hand,{0,-1,0}), normal = xdir(hand,{0,0,-1});
+    const vec3 grip = xform(hand,{0,-.076f,-.036f}), hinge = grip + up*.041f;
     const mat4 base = frame(rt, up, normal, hinge);
     const float lit = smooth(.28f, .96f, lift);
     const mat4 was = b.X;
@@ -79,11 +78,12 @@ struct HandsetWorld {
     if (gEnv.night() > .12f && lit > 0)
       R.light(grip + normal * .042f + up * (.03f * fold), vec3{.34f, .61f, .96f} * (lit * gEnv.night() * (.58f + .42f * fold)), .86f);
   }
-  static void guest(MB &b, const Skel &k, bool car) {
+  static int held(const Skel &k, bool car) {
     // Check wrist and grip together so a wave or an ordinary steering pose stays empty.
     const vec3 h = k.j[J_HAR], p = k.j[J_PMR] - h;
-    if (fabsf(len(p) - .094f) > .005f) return;
+    if (fabsf(len(p) - .094f) > .005f) return -1;
     const float a = len(h - target(k, car, 0)), z = len(h - target(k, car, 1));
-    if (std::min(a, z) < .024f && dot(norm(p), norm(k.j[J_HEAD] - h)) > .6f) draw(b, k, 1, z < a ? 1 : 0);
+    if (std::min(a, z) < .024f && dot(norm(p), norm(k.j[J_HEAD] - h)) > .6f) return z < a ? 1 : 0;
+    return -1;
   }
 };
