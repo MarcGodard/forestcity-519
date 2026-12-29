@@ -7021,6 +7021,77 @@
     if (fine) townSolid(h, 0, CURB + H);
   }
   // shell: a stage under half a barrel that opens to the front, low wings of banded brick, round corners
+  // Walls, floor and what stands in it. zf: the south wall in the frame of the building.
+  void shedRoom(const mat4 &X, float zf, float base, bool fine) {
+    const float a = SHED_X - SHED_IN, b = SHED_X + SHED_IN, w = SHED_W * .5f, zb = zf - SHED_DEEP, top = 2.62f;
+    const Finish block = S(0xb9b5a8, M_STONE, .92f, 0, .43f), slab = S(0x8d8a82, M_SIDEWALK, .85f), steel = S(0x5a5e60, M_METAL, .5f, 0, .3f);
+    MB m = mb();
+    m.X = X;
+    m.st = block;
+    m.quad({a, 0, zf}, {a, 0, zb}, {a, top, zb}, {a, top, zf}), m.quad({b, 0, zb}, {b, 0, zf}, {b, top, zf}, {b, top, zb});
+    m.quad({a, 0, zb}, {b, 0, zb}, {b, top, zb}, {a, top, zb});
+    for (float s : {-1.f, 1.f}) {  // beside the doorway, from inside and in its reveal
+      const float in = SHED_X + s * w, out = SHED_X + s * SHED_IN, z = zf - .24f;
+      s < 0 ? m.quad({in, 0, z}, {out, 0, z}, {out, top, z}, {in, top, z}) : m.quad({out, 0, z}, {in, 0, z}, {in, top, z}, {out, top, z});
+      s < 0 ? m.quad({in, 0, zf}, {in, 0, z}, {in, SHED_H, z}, {in, SHED_H, zf}) : m.quad({in, 0, z}, {in, 0, zf}, {in, SHED_H, zf}, {in, SHED_H, z});
+    }
+    m.quad({SHED_X + w, SHED_H, zf - .24f}, {SHED_X - w, SHED_H, zf - .24f}, {SHED_X - w, top, zf - .24f}, {SHED_X + w, top, zf - .24f});
+    m.quad({SHED_X - w, SHED_H, zf - .24f}, {SHED_X + w, SHED_H, zf - .24f}, {SHED_X + w, SHED_H, zf}, {SHED_X - w, SHED_H, zf});
+    m.st = S(0xa8a59b, M_PLAIN, .9f);
+    m.quad({a, top, zb}, {b, top, zb}, {b, top, zf}, {a, top, zf});
+    const auto paved = [&](float x0, float x1, float z0, float z1) {  // concrete that lies on the land as it falls
+      MB g = mb();
+      g.st = slab;
+      const int nx = (int)ceilf(x1 - x0), nz = (int)ceilf(z1 - z0);
+      const auto P = [&](int i, int j) {
+        vec3 p = xform(X, {lerp(x0, x1, (float)i / nx), 0, lerp(z0, z1, (float)j / nz)});
+        p.y = CURB + gTown.lift(p.x, p.z) - base + .02f;
+        return p;
+      };
+      for (int i = 0; i < nx; i++)
+        for (int j = 0; j < nz; j++) g.quad(P(i, j + 1), P(i + 1, j + 1), P(i + 1, j), P(i, j));
+    };
+    paved(a, b, zb, zf), paved(SHED_X - w - .5f, SHED_X + w + .5f, zf, zf + 2.6f);
+    lump(X, {SHED_X - w - .09f, 0, zf - .02f}, {SHED_X - w, SHED_H + .09f, zf + .05f}, steel, 0), lump(X, {SHED_X + w, 0, zf - .02f}, {SHED_X + w + .09f, SHED_H + .09f, zf + .05f}, steel, 0);
+    lump(X, {SHED_X - w, SHED_H, zf - .02f}, {SHED_X + w, SHED_H + .09f, zf + .05f}, steel, 0);
+    if (!fine) return;
+    lumpSolid(X, {SHED_X - w, 0, zf - .08f}, {SHED_X + w, SHED_H, zf + .08f}, SF_METAL);  // the leaf, moved by garage.h
+    // a shelf at the back with cans, a peg rail with rakes, a shovel and a hose, two bins, bags of salt
+    const Finish wood = S(0x9a7a50, M_WOOD, .8f), green = S(0x2f6a40, M_PLAIN, .6f);
+    for (float y : {1.35f, 1.80f}) lump(X, {a + .1f, y, zb}, {b - .1f, y + .03f, zb + .32f}, wood, 0);
+    static const unsigned can[] = {0xb03028, 0xd8d4c8, 0x2a5a8a, 0x5a5e60, 0xd8a020, 0x3a6a44};
+    for (int i = 0; i < 9; i++) {
+      const float x = a + .32f + i * .34f, y = i % 3 == 2 ? 1.83f : 1.38f, r = .07f + .015f * (i % 3);
+      m.st = S(can[i * 5 % 6], M_PLAIN, .5f), m.cyl({x, y, zb + .16f}, {x, y + .16f + .04f * (i % 2), zb + .16f}, r, r, 10);
+    }
+    for (int i = 0; i < 2; i++) {
+      const vec3 q{b - .36f, 0, zb + .40f + i * .70f};
+      m.st = S(i ? 0x2a4a7a : 0x26282a, M_PLAIN, .6f), m.cyl(q + vec3{0, .02f, 0}, q + vec3{0, .82f, 0}, .23f, .29f, 14, true);
+      m.st = S(0x1a1b1c, M_PLAIN, .7f), m.cyl(q + vec3{0, .82f, 0}, q + vec3{0, .87f, 0}, .31f, .30f, 14, true);
+    }
+    lumpSolid(X, {b - .68f, 0, zb}, {b, .87f, zb + 1.4f}, SF_METAL);
+    const float r = a + .05f;  // along the wall to the left of who looks in: rake, shovel, broom, rake
+    lump(X, {a, 1.62f, zb + .9f}, {a + .03f, 1.70f, zf - .7f}, wood, 0);
+    for (int i = 0; i < 4; i++) {
+      const float z = zb + 1.15f + i * .48f;
+      m.st = S(0xb08a54, M_WOOD, .7f), m.cyl({r, .28f, z}, {r, 1.78f, z}, .014f, .014f, 6);
+      if (i == 1) m.st = steel, m.box({r + .01f, .19f, z}, {.012f, .15f, .10f});
+      else if (i == 2) m.st = S(0xc8a848, M_CLOTH, .9f), m.box({r, .20f, z}, {.03f, .09f, .17f});
+      else {
+        m.st = i ? S(0x8a2a22, M_PLAIN, .6f) : green;
+        for (int t = -4; t < 5; t++) m.cyl({r, .32f, z + t * .008f}, {r + .03f, .06f, z + t * .042f}, .005f, .004f, 4, false);
+      }
+    }
+    m.st = green;  // the hose on its hook
+    for (int c = 0; c < 4; c++)
+      for (int i = 0; i < 20; i++) {
+        const float u = TAU * i / 20, v = TAU * (i + 1) / 20, R_ = .24f - .012f * (c % 2);
+        m.cyl({b - .05f - c * .026f, 1.35f + R_ * sinf(u), zf - 1.5f + R_ * cosf(u)}, {b - .05f - c * .026f, 1.35f + R_ * sinf(v), zf - 1.5f + R_ * cosf(v)}, .014f, .014f, 5, false);
+      }
+    for (int i = 0; i < 3; i++) m.st = S(0xd8d4c4, M_CLOTH, .9f), m.roundBox({a + .55f + i * .02f, .09f + i * .15f, zb + .42f}, {.34f, .075f, .20f}, .05f);
+    lumpSolid(X, {a, 0, zb}, {a + .95f, .5f, zb + .65f}, SF_CONCRETE);
+    lump(X, {SHED_X - .5f, top - .06f, zb + 1.9f}, {SHED_X + .5f, top - .01f, zb + 2.05f}, S(0xf4f6ff, M_GLOW, .5f, .35f), 0);
+  }
   void townShell(const TownHouse &h, const TownLook &k, bool fine) {
     const TownFront T = townFront(h, k);
     const float R = k.num("r", 11), L = std::min(T.a * 1.7f, 14.f), y0 = 1.2f, H = h.H;
@@ -7030,15 +7101,30 @@
     const Finish sash = S(0xd9d6c7, M_PLAIN, .63f), pane = S(0x354b48, M_PLAIN, .18f);
     for (float s : {-1.f, 1.f}) {
       const float z0 = s > 0 ? R * .9f : -T.b, z1 = s > 0 ? T.b : -R * .9f;
-      sides(T.X, {-T.a + 1, 0, z0}, {x1 - 3.5f, H, z1}, [&](MB m, float w, int) {
+      const bool cart = s > 0 && shed();
+      const float dl = SHED_X + T.a - 1 - SHED_W * .5f, dr = dl + SHED_W;  // the doorway along its wall
+      sides(T.X, {-T.a + 1, 0, z0}, {x1 - 3.5f, H, z1}, [&](MB m, float w, int q) {
+        const bool open = cart && q == 2;
         m.st = W_;
-        flatWall(m, 0, w, 0, H);
+        if (open) flatWall(m, 0, dl, 0, H), flatWall(m, dl, dr, SHED_H, H), flatWall(m, dr, w, 0, H);
+        else flatWall(m, 0, w, 0, H);
         m.st = B_;
-        for (float y : {1.f, H * .55f, H - .6f}) m.bbox({0, y, 0}, {w, y + .3f, .05f}, 16);
+        for (float y : {1.f, H * .55f, H - .6f})
+          if (open && y < SHED_H) m.bbox({0, y, 0}, {dl - .09f, y + .3f, .05f}, 16), m.bbox({dr + .09f, y, 0}, {w, y + .3f, .05f}, 16);
+          else m.bbox({0, y, 0}, {w, y + .3f, .05f}, 16);
         glassWall(m, w * .15f, w * .85f, H * .62f, H * .85f, .08f, 2, 0, 3, 3);
       });
       lump(T.X, {-T.a + .6f, H, z0 - .4f}, {x1 - 3, H + .35f, z1 + .4f}, S(0x45372f, M_METAL, .6f));
-      if (fine) lumpSolid(T.X, {-T.a + 1, 0, z0}, {x1 - 3.5f, H, z1});
+      if (cart) shedRoom(T.X, z1, h.base, fine);
+      if (fine && !cart) lumpSolid(T.X, {-T.a + 1, 0, z0}, {x1 - 3.5f, H, z1});
+      if (fine && cart) {  // round the room
+        const float a = SHED_X - SHED_IN, b = SHED_X + SHED_IN, w = SHED_W * .5f, zb = z1 - SHED_DEEP;
+        lumpSolid(T.X, {-T.a + 1, 0, z0}, {x1 - 3.5f, H, zb});
+        lumpSolid(T.X, {-T.a + 1, 0, zb}, {a, H, z1}), lumpSolid(T.X, {b, 0, zb}, {x1 - 3.5f, H, z1});
+        lumpSolid(T.X, {a, 2.62f, zb}, {b, H, z1});
+        lumpSolid(T.X, {a, 0, z1 - .24f}, {SHED_X - w, 2.62f, z1}), lumpSolid(T.X, {SHED_X + w, 0, z1 - .24f}, {b, 2.62f, z1});
+        lumpSolid(T.X, {SHED_X - w, SHED_H, z1 - .24f}, {SHED_X + w, 2.62f, z1});
+      }
       MB m = mb();
       m.X = T.X;
       const vec3 c{x1 - 3.2f, 0, s * (R + 1.2f)};

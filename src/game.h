@@ -382,6 +382,7 @@ struct Game {
     estate.step(DT);  // before the bed upstairs, which is at the same door
     fires.step(DT);  // before the trades: beside the truck E is for the hose
     trades.step(DT);
+    golfCarts.step(DT);
     swept.step(DT);
     riding.ask(DT);   // at a stop: behind every door, see Keys
     rails.ask();

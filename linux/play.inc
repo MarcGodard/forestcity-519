@@ -491,6 +491,7 @@ struct Take {
 #include "beam.inc"
 #include "trades.inc"
 #include "fire.inc"
+#include "golf.inc"
 #include "pilot.inc"
 #include "banks.inc"
 #include "army.inc"
@@ -504,7 +505,7 @@ struct Take {
   }
   void act(const Cue &c) {
     const float *n = c.n;
-    if (tales(c) || oak(c)) return;
+    if (tales(c) || oak(c) || golfWord(c)) return;
     if (c.what == "v") {
       if (hero.veh >= 0) nudge(hero.veh, n[0]);
       if (Vehicle *t = hero.veh >= 0 ? cars.mate(cars.v[hero.veh]) : nullptr) nudge(t->id, n[0]);
@@ -3493,7 +3494,7 @@ struct Take {
             }
           }
           if (measureWalk && went > 0 && i % 60 == 0) fprintf(stderr, "stroll: planted feet slide %.1f %% of the way\n", 100 * slid / went);
-        } else if (c.what == "from" || c.what == "stand" || c.what == "towcam") {
+        } else if (c.what == "from" || c.what == "stand" || c.what == "towcam" || c.what == "golfeye") {
           from = &c;
         } else if (c.what == "eye") {
           eye = &c;
@@ -4986,6 +4987,8 @@ struct Take {
           in.gas = c.n[0], in.brake = c.n[1], in.clutch = c.n[2], in.hand = c.n[3];
         } else if (c.what == "wheel") {
           in.rim = true, in.steer = c.n[1] > 0 ? c.n[0] * sinf((t - c.a) * TAU / c.n[1]) : c.n[0];
+        } else if (c.what == "cartlog") {
+          cartLog(i);
         } else if (c.what == "trace") {  // bit for bit, to compare two builds
           const bool car = hero.veh >= 0;
           const vec3 p = car ? cars.v[hero.veh].p : hero.p, q = car ? cars.v[hero.veh].v : hero.v;
@@ -5062,6 +5065,7 @@ struct Take {
         v = View();
         v.at = hero.p + vec3{0, from->n[3] && from->what == "from" ? from->n[3] : .5f, 0}, v.eye = hero.p + f * from->n[0] + vec3{-f.z, 0, f.x} * from->n[1] + vec3{0, from->n[2], 0};
         if (from->what == "towcam") towCam(v, from->n);
+        if (from->what == "golfeye") golfEye(v, from->n);
         if (from->what == "stand") v.at = hero.p + vec3{0, .9f, 0}, v.eye = {from->n[0], (gTown.on ? gTown.lift(from->n[0], from->n[1]) : 0) + from->n[2], from->n[1]}, v.fov = clampf(3.4f / std::max(3.f, len(v.eye - v.at)), .07f, .9f);
       }
       if (filmed) {

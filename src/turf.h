@@ -72,7 +72,7 @@ struct Turf {
       TownClass k;
       vec3 n;
       Ground g{gTown.height(x, z, eye.y + 3, &k, &n), n, SF_GRASS, -1};
-      const bool grass = k == TC_GRASS || k == TC_YARD;
+      const bool grass = (k == TC_GRASS || k == TC_YARD) && !Kit::shedFloor({x, z});
       if (grass) W.over(x, z, eye.y + 3, g);
       c = {a, b, g.y, (uint8_t)(g.id >= 0 ? 0 : grass ? 1 : k == TC_ROAD || k == TC_DECK || k == TC_LOT ? 2 : 0), 0};
       return c;

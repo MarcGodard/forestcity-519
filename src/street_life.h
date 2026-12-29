@@ -5108,6 +5108,7 @@ static Life life;
 struct Take;
 struct Rounds;
 struct Buses;
+struct GolfCarts;
 struct Traffic {
   static const int AG = 560, KEEP = 14, FAR_N = 30 * 29;  // agents; slots of `cars` left to others; far records kept, 30 a second for as long as a replay can reach back
   // How many of its own the traffic makes real, and how many of those may stand parked. The rest of the pool is for wrecks: without room the living are only drawn, and shots and people go through them.
@@ -5210,7 +5211,7 @@ struct Traffic {
     float yaw = 0;
     uint32_t id = 0;  // gen of its car: from PARKED on. The same in every game, as a wreck goes to the other players by it
     int8_t kind = -1;
-    bool locked = false, medic = false, kept = false;
+    bool locked = false, medic = false, kept = false, golf = false;  // golf: of the row at a clubhouse, see golf.h
     uint8_t kerb = 0;    // at a kerb, see kerb.h: 1 of a street with shops, 2 before houses
     int8_t clear = -1;   // is that kerb for parking? -1: not asked yet
     uint8_t lot = 0;  // on a parking lot: how full it has to be for this one to be taken, of 255. 0: somebody lives here
@@ -5379,6 +5380,7 @@ struct Traffic {
   int leaving = 0;  // how many have pulled over before a road that is closed
   friend struct ::Rounds;
   friend struct ::Buses;
+  friend struct ::GolfCarts;
   friend struct ::Take;  // linux/play.inc counts who goes in plain sight
   static bool over(vec3 p, vec3 d) {  // a bus there would stand on him: beside it he may wait
     const vec3 e = flat(hero.p - p);
