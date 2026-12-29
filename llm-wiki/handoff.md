@@ -1,24 +1,29 @@
 ---
 type: Handoff
 title: Where Work Stands
-description: State after 0.5.1, unfinished branches and how to go on with each, the list for the next small update, and how a release is made.
+description: State after 0.5.2, unfinished branches and how to go on with each, the list for the next small update, and how a release is made.
 tags: [gridlock, state, handoff]
 status: draft
 generated:
   by: anthropic/claude-opus-5-6
-  at: "2026-12-28T16:45:00-05:00"
+  at: "2026-12-29T11:10:00-05:00"
 sources:
   - id: releases
     resource: https://github.com/MarcGodard/forestcity-519/releases
     title: Releases
 ---
 
-# Where Work Stands, 28 December 2026, afternoon
+# Where Work Stands, 29 December 2026, noon
 
 ## Out
 
-- **0.5.1** is the current release: tag `v0.5.1`, website, signed offer in `updates/stable.json`. Network version still 11 (`src/net.h`, server `src/protocol.js`),
-  so 0.5 and 0.5.1 play together. Old saves load. New in it: `scripts/release-notes.md`.
+- **0.5.2** is the current release: tag `v0.5.2`, website, signed offer in `updates/stable.json`. Network version still 11 (`src/net.h`, server `src/protocol.js`),
+  so 0.5, 0.5.1 and 0.5.2 play together; races need 0.5.2 on both sides. Old saves load. New in it: `scripts/release-notes.md`.
+- On trial in it, never tried with the real thing: steering wheels, headsets ([VR](vr.md)), three screens. The Windows half of "a large window goes full screen" was only compiled.
+- A Mac mini M4 with 0.5.1 showed black car windows in a white glow in winter (a report from the game). Reason: windows of cars close by look into the picture before (`src/windshield.h`), one value
+  that is no number came back larger each time, and the bloom made a lamp of it. Since 0.5.2 `sound()` and `odd()` in `src/renderer.h` keep such values out, by their bits: Apple's compiler leaves out
+  `x != x`. What makes the first one on Apple chips is not known. Branch `mac-look` has a program that draws one place on Apple graphics and counts them; on 29 December GitHub had no such Mac free.
+- A test copy for the owner needs a version above the release (`GAME=0.5.1.9`), or it offers him the release as an update and is replaced by it.
 - Played by a person: Linux only. Nobody has reported from Windows or Mac yet. The self-update was tried on Linux, the real 0.4.2 to the real 0.5 (virtual screen on the dev VM); on Windows and Mac only with the small test programs.
 - The owner's plan: 5 to 10 friends test now, then small updates. A release needs his yes each time. Old saves may break, but the notes must say so.
 
@@ -31,7 +36,7 @@ the farthest goes, in sight too. A blast far away does not reach the cars beside
 
 | Branch | What | Next |
 |---|---|---|
-| `malls` | The next version, put together: fences with gates, food courts, popcorn, three big stores at White Oaks, the newest buildings of `posts`, and 0.5.1 | New full bake (finishes the fences), then all tests, a reviewer, the times on the card. Order and what to test: `build/malljob/DONE.md` there |
+| `malls` | In 0.5.2. Was: fences with gates, food courts, popcorn, three big stores at White Oaks, the newest buildings of `posts`, and 0.5.1 | New full bake (finishes the fences), then all tests, a reviewer, the times on the card. Order and what to test: `build/malljob/DONE.md` there |
 | `posts` | Pictures and texts of more shops, churches and landmarks for the website, by Astra: worktree `gridlock-02-posts`, `build/postjob` | Fronts and buildings she mended: review, merge, new bake |
 | `voice` | Players speak to each other, calls, radios. Server half: branch `voice` there. See `voice.md` | Never tried with a real microphone. Both need main merged and a new network version |
 | `traffic-next` | Signals on the far side, cars by the City's counts, lines at STOP signs | Started only |
