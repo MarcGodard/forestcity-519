@@ -193,6 +193,7 @@ the driver of the game, each car's place in its own game against where another g
   after ten seconds of touching at 80 and at 150 ms.
 - Host gone without a word at 35 s: another game had the game's cars 0.9 s later, the race went on to its result. Host
   frozen for 4 s: the same, and he came back into the race. In every race that ended all games had the same result.
+- Line cut in the middle of a race, also while he is in the menu, and leaving by himself: he stands where he was before the race, the others race on.
 - Eight people and 16 cars as plain connections without a game: relay 0.3 ms (99 %: 1.1), server at 3 % of a core.
 - Host's processor time a picture with 16 cars: 2.4 ms for the game's steps. The picture itself was not timed on a real card: it is the one of a race night.
 - Never more than three games at once were tried, and no person has raced in it yet.
