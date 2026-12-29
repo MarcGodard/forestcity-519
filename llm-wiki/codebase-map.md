@@ -83,6 +83,7 @@ Trust the files over this table when they disagree.
 | `src/car_shapes.inc` | 7 | shells of today, part of `CarBuild`: crossover (police too), pickup with an open bed, sedan (taxi too), hatchback, minivan, high van, and a tractor with a 53-foot trailer: two vehicles with a joint, `Garage::joint()` in `crash.h` when he drives or something hits them, `Traffic::drag()` on the lane; trailers on yards: end of `Traffic::homeCars()`; what an older game online sees instead: `elder()` in `vehicles.h` |
 | `src/car_work.inc` | 7 | included twice: bodies of the work truck `VK_WORK` (dump box, water tank, car deck) for `CarBuild`, and their moving parts for `CarArt`: angled front blade, wing blade, lamps, `ploughGear` and `towGear` |
 | `src/car_pumper.inc` | 7 | body of the fire engine `VK_PUMPER` for `CarBuild`: cab, pump panel, hose bed, ladder, lamps, monitor (`pumpGun`), hose ports (`pumpPort`). Older games online see a truck: `elder()` |
+| `src/car_cart.inc` | 7 | body of the golf cart `VK_CART` for `CarBuild`, and what it carries behind the seat (`cartBack`), told by its paint: `cartOf`, `GROUNDS` with a cargo bed, `BAGGED` with bags. Older games online see a small car: `elder()` |
 | `src/custom.h`, `src/custom_parts.h` | 7a | what the custom shop has done to a car: a few small numbers (`Custom`, new ones only at the end, they go into saves), every set of them once in `gKits`, the index in `Vehicle::kit` and `VehS::kit`; the shared pictures of the flames; rims. Drawn by `coat()` in the scene shader of `renderer.h`. Not yet sent to other players |
 | `src/holes.h` | 7b | bullet holes: the newest 400, in walls, glass, posts, trees and cars. The place comes from the drawn triangles, which a worker makes anew for the tile or car that was hit; the art is a few small meshes drawn as instances. What takes them away: `healed` (repair), `fell` (post), `struck` and `recheck` (walls), `tidied` |
 | `src/live_radio.h` | — | a city's real stations, beside its pack (`cities/<name>.radio`) |
@@ -120,6 +121,7 @@ Trust the files over this table when they disagree.
 | `src/replay.h` | 15 | every tick recorded; Z replays; cameras |
 | `src/collection.h` | — | collection day: bags, green bins and blue boxes at the kerb, the two trucks that fetch them and their crews |
 | `src/traffic.h` | 16 | road traffic: who appears where, which are real cars, junctions, stopping at a sign even on a short approach (`needsStop`), how far over or under the limit each kind drives in a city pack (`goes()`), slow drivers and learners |
+| `src/golf.h`, `src/golf_carts.h`, `src/golf_places.inc` | 11a' | golf courses: rows of parked carts by the clubhouses as spaces of `traffic.h` (`Spot::golf`), season and hours (`Golf::open`), cart paths as a net (`Golf::ways`), and up to three carts with golfers near the player (`GolfCarts`). Places written by `tools/city_golf.py`. Tests: `linux/golf.inc` |
 | `src/kerb.h` | 16 | cars at the kerb of a city pack: where there is room (`kerbParks()` in town_lines.h), how many at what hour, what holds a place free |
 | `src/buses.h` | 16b | the buses of the timetable: which are near, their way lane by lane, stops, time points, ways over plazas without lanes |
 | `src/places.h` | 17 | pickups, lost tapes, stunt jumps, spray shops, stalls |
@@ -129,6 +131,7 @@ Trust the files over this table when they disagree.
 | `src/shopping.h` | — | what the shops of a city pack sell at their doors: food, clothes, cars, repairs |
 | `src/custom_shop.h` | 22b | the custom shop: its bay on a lot, who is served, the page with the car on a turntable, prices |
 | `src/garage.h` | — | real repair garages one drives into (things of type `garage`, built by `src/kit_garage.inc`): opening hours, doors, honest prices. No stolen cars, no crime at their doors |
+| `Kit::shed()` in `src/kit_garage.inc`, `shedRoom` in `src/kit_landmarks.inc` | - | the small garage in the south end of the bandshell in Victoria Park, its door moved by `garage.h`; the park's cart in it is one of `Trades::stands()` without a mark on the map |
 | `src/deeds.h` | 11c | good deeds: churches, food for the kitchens, an old lady at a crosswalk |
 | `src/old86.h` | - | the bell of the old steam engine |
 | `src/town_places.h` | — | New York's lists of places re-seated on a city pack's pavements |
@@ -335,6 +338,7 @@ Trust the files over this table when they disagree.
 | `tools/city_feeds.py` | `survey` reads the lighting circuits, `network` builds distribution and places transformers, `put` rewrites the wires in a pack |
 | `tools/city_poles.py` | `Streets` checks the actual tiles for a clear site (`hard`, `clear`, `site`) and street alignment (`beside`), `Posts` finds nearby supports. `rounded` and `close` for spatial checks |
 | `tools/city_lines.py` | `Lines.surveyed` follows lighting routes, `mapped` adds rural feeders from OpenStreetMap, `crossroads` carries aligned runs past traffic lights, `rows`, `countryside` and `connect` complete runs, `post`, `infill`, `around` and `join` site the poles and spans. `corners` and `junctions` share poles at intersections using `split`, `ties` closes short breaks, `traces` fits crossings read off aerial photos. `buried`, `free`, `room`, `angle`, `middle` test a link, `link` and `remove` change the graph, `components` walks the result for `prune` and `finish` |
+| `tools/city_golf.py` | writes `src/golf_places.inc` from the saved OpenStreetMap files: cart paths cut where they meet, and a row of carts beside a path by each clubhouse, clear of walls, streets and other paths |
 | `tools/city_grid.py`, `tools/cities/london-on.power.json` | `transmission` fits towers, long spans and transformer banks to the pack. `tag` packs the form and direction. Routes and yards from OpenStreetMap and the City |
 | `tools/city_services.py` | `services` runs one drop to an older home when clear, using footprints and eaves read in `Streets`. `over_road` tests the low part against paved road triangles. `cans` groups these by pole for transformers |
 | `tools/city_hardware.py` | `arms` follows the size of the street along a run, `levels` raises a row over another or a railway using pole heights from `terrain`, `anchor` finds space for a guy, `fittings` puts these and the risers on the completed lines |

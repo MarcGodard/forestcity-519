@@ -2132,7 +2132,8 @@ static const MotorSpec MOTOR[VK_N] = {
     {0, {}, 0, 0, 0, 1, 1, 0, 100, 100, 100, 100, 100, 0, 100, 0, 0, 100, 0, 1, 0, 1, 0},
     {8, {0, .125f, .25f, .375f, .5f, .625f, .75f, .875f}, 0x96, .20f, 950, 6700, 6.8f, .70f, 300, 1900, 2300, 7200, 92, 1.1f, 260, .85f, .05f, 1900, .012f, 13.4f, .030f, 2.6f, 1.75f},
     {6, {0, .1667f, .3333f, .5f, .6667f, .8333f}, 0, .10f, 620, 2200, 12.2f, .47f, 118, 455, 380, 1200, 58, 1.6f, 132, .39f, .58f, 1250, .038f, 18.6f, .007f, 1.45f, 1.45f},
-    {6, {0, .1667f, .3333f, .5f, .6667f, .8333f}, 0, .10f, 640, 2300, 12.0f, .48f, 122, 470, 390, 1250, 60, 1.6f, 136, .40f, .56f, 1280, .040f, 18.9f, .007f, 1.45f, 1.45f}};  // stock car: no silencers to speak of
+    {6, {0, .1667f, .3333f, .5f, .6667f, .8333f}, 0, .10f, 640, 2300, 12.0f, .48f, 122, 470, 390, 1250, 60, 1.6f, 136, .40f, .56f, 1280, .040f, 18.9f, .007f, 1.45f, 1.45f},
+    {0, {}, 0, 0, 0, 1, 1, 0, 100, 100, 100, 100, 100, 0, 100, 0, 0, 100, 0, 1, 0, 1, 0}};  // stock car: no silencers to speak of
 static const MotorSpec MOWER = {1, {0}, 0, .3f, 1500, 3300, 3.4f, .5f, 260, 1500, 1500, 3600, 190, .8f, 520, .5f, .5f, 2300, .02f, 9, .03f, 2.2f, 1};
 struct Motor {
   enum { CAP = 1024 };
@@ -2229,7 +2230,7 @@ static const HornSpec HORN[VK_N] = {{{404, 511, 0, 0}, 2300, 90, .9f},       {{3
                                     {{415, 0, 0, 0}, 2200, 100, .8f},        {{622, 0, 0, 0}, 3400, 140, .5f},    {{2480, 0, 0, 0}, 9000, 400, 0}, {{185, 233, 0, 0}, 1500, 20, 1.15f},
                                     {{392, 494, 0, 0}, 2300, 100, .85f},     {{311, 392, 0, 0}, 2100, 80, 1},     {{415, 523, 0, 0}, 2400, 100, .85f},
                                     {{440, 0, 0, 0}, 2600, 110, .75f},       {{370, 466, 0, 0}, 2200, 90, .85f},
-                                    {{147, 185, 220, 294}, 1500, 14, 1.35f}, {}, {}, {{370, 466, 0, 0}, 2200, 90, .85f}, {{165, 208, 247, 330}, 1900, 14, 1.45f}};
+                                    {{147, 185, 220, 294}, 1500, 14, 1.35f}, {}, {}, {{370, 466, 0, 0}, 2200, 90, .85f}, {{165, 208, 247, 330}, 1900, 14, 1.45f}, {{880, 0, 0, 0}, 3200, 200, .35f}};
 
 // What the audio thread is told about one vehicle, every frame.
 struct RideIn {
@@ -2327,7 +2328,7 @@ struct Ride {
         el1 = el2 = q_[n - 1];
     }
     if (humG > 1e-5f) {  // electric: so that people hear it come, a soft chord that climbs with the speed
-      const float f = 190 + 24 * speed;
+      const float f = kind == VK_CART ? 120 + 105 * speed : 190 + 24 * speed;  // motor and gears of a cart sing, and sink with it as it stops
       for (int i = 0; i < n; i++) {
         for (int k = 0; k < 2; k++) hum[k] += f * (k ? 1.502f : 1) * dop / SR, hum[k] -= floorf(hum[k]);
         q_[i] += (osc(hum[0]) + .7f * osc(hum[1]) + .3f * osc(hum[0] * 2) + .4f * nz()) * (hum0 + (humG - hum0) * (i + 1) / n);
@@ -2452,7 +2453,7 @@ struct Ride {
       }
     } else
       hornT = 0;
-    if (t.beep && ((kind >= VK_VAN && kind <= VK_BUS) || kind == VK_PUMPER || longNose(kind))) {
+    if (t.beep && ((kind >= VK_VAN && kind <= VK_BUS) || kind == VK_PUMPER || kind == VK_CART || longNose(kind))) {
       beepT += dt;
       if (beepT > 1) beepT -= 1;
       float on = beepT < .5f ? .10f : 0;
@@ -6784,8 +6785,8 @@ struct Ears {
         if (static const float iron[8] = {2, 3, 2, 0, -6, -10, -13, -16}; c.kind == VK_TANK)  // tracks have no tread to hiss with
           for (int j = 0; j < 8; j++) t.road.v[j] *= Oct::up(iron[j]);
         const MotorSpec &m = MOTOR[c.kind];
-        t.current = byCurrent(c.kind, c.gen) && !mine && !cars.v[i].his && !cars.v[i].stolen;
-        const float rev = m.cyl ? sat((t.rpm - m.idle) / (m.red - m.idle)) : 0, L = !c.engine ? 0 : t.current ? 58 : m.cyl ? Din::engine(c.kind, rev, t.load) : 0;
+        t.current = c.kind == VK_CART || (byCurrent(c.kind, c.gen) && !mine && !cars.v[i].his && !cars.v[i].stolen);
+        const float rev = m.cyl ? sat((t.rpm - m.idle) / (m.red - m.idle)) : 0, L = !c.engine ? 0 : c.kind == VK_CART ? 59 + 9 * t.load : t.current ? 58 : m.cyl ? Din::engine(c.kind, rev, t.load) : 0;
         float e = L > 0 ? Oct::up(L) * Din::both(Din::motorColour(cls == Din::LORRY), w).loud() / Din::motorColour(cls == Din::LORRY).loud() * mute : 0;
         if (const float over = Oct::down(e + 1e-9f) - 50; !mine && c.kind != VK_STOCK && over > 0) e *= Oct::up(-.7f * over);  // a bus or a tank that idles beside him: true to life it drowns everything else
         t.eng = sqrtf(e * msq);
@@ -6948,7 +6949,7 @@ struct Ears {
   // What he drives himself. From behind it, it sounds as it does in the street, but the engine a little nearer and the tyres a little further off than they are: a driver hears his motor through
   // the body of the car. On the seat the body keeps out the treble and booms, 58 dBA at 50 km/h and 69 at 100, and the wind comes with the cube of the speed.
   void ownCar(RideIn &q, const Track &t, const VehS &c, bool radio) {
-    const bool shut = VEH[c.kind].cls == VC_CAR && t.d < VEH[c.kind].half.x + .4f;
+    const bool shut = VEH[c.kind].cls == VC_CAR && c.kind != VK_CART && t.d < VEH[c.kind].half.x + .4f;
     static const float body[8] = {-7, -9, -13, -17, -23, -27, -30, -32};
     static const Oct wind = Oct::of({52, 55, 56, 55, 52, 47, 41, 34});
     const Oct air = wind.at((shut ? 66 : 60) + 55 * log10f(std::max(t.sp, 1.f) * 3.6f / 100));
@@ -7067,7 +7068,7 @@ struct Ears {
       for (int i = 0; i < VEH_MAX; i++) {
         const Track &t = tr[i];
         const VehS &c = s.veh_[i];
-        if (!t.seen || !c.engine || (own && i == s.veh) || VEH[c.kind].cls != VC_CAR || c.kind == VK_BUS || c.kind == VK_POLICE || c.kind == VK_STOCK || armoured(c.kind)) continue;
+        if (!t.seen || !c.engine || (own && i == s.veh) || VEH[c.kind].cls != VC_CAR || c.kind == VK_BUS || c.kind == VK_POLICE || c.kind == VK_STOCK || c.kind == VK_CART || armoured(c.kind)) continue;
         const uint32_t h = t.gen * 2246822519u ^ t.gen >> 7;
         if ((h >> 12) % 10000 >= share * 10000) continue;
         const float d = t.d * (t.gen == loudGen ? .75f : 1);  // the one he hears keeps the line
@@ -7543,7 +7544,7 @@ struct Ears {
                                                 {ST_GUTTER, ST_GUTTER, ST_BLUE},     {ST_CANDELA, ST_MIRROR, ST_CANDELA}, {}, {ST_CHATTER, ST_BLUE, ST_CRATE},
                                                 {ST_CHATTER, ST_MIRROR, ST_CRATE},   {ST_GUTTER, ST_CHATTER, ST_BLUE},    {ST_CHATTER, ST_BLUE, ST_MIRROR},
                                                 {ST_MIRROR, ST_CRATE, ST_GUTTER},    {ST_CANDELA, ST_CHATTER, ST_MIRROR},
-                                                {ST_GUTTER, ST_CHATTER, ST_BLUE},    {}, {ST_GUTTER, ST_CRATE, ST_GUTTER}, {ST_MIRROR, ST_CRATE, ST_GUTTER}, {ST_CHATTER, ST_BLUE, ST_CRATE}};
+                                                {ST_GUTTER, ST_CHATTER, ST_BLUE},    {}, {ST_GUTTER, ST_CRATE, ST_GUTTER}, {ST_MIRROR, ST_CRATE, ST_GUTTER}, {ST_CHATTER, ST_BLUE, ST_CRATE}, {}};
           dialGen[in] = c.gen;
           dial[in] = mute ? (int)ST_OFF : !liveStations().empty() && snd.radio->air.reach ? ST_LIVE + (int)(c.gen % liveStations().size()) : rode ? TASTE[c.kind][c.gen % 3] : (int)ST_MIRROR;
           rode = true;

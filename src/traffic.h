@@ -836,6 +836,17 @@ inline void Traffic::init() {
       spot.push_back(o);
     }
   }
+  for (auto &w : Golf::rows())
+    for (int i = 0; i < w.n; i++) {
+      Spot o;
+      const vec2 p = w.at + w.step * (float)i;
+      o.p = {p.x, gTown.height(p.x, p.y), p.y};
+      o.yaw = w.yaw * PI / 180 + .02f * ((i * 7) % 3 - 1);
+      o.kind = VK_CART;
+      o.col = i % 5 == 2 ? BAGGED : CART_PAINT;
+      o.golf = true;
+      spot.push_back(o);
+    }
   spotBin.assign(64 * 64, {});
   for (int i = 0; i < (int)spot.size(); i++)
     if (spot[i].id = PARKED + i; spot[i].kind >= 0) bin(i);
@@ -873,7 +884,7 @@ static float homesFull(float h, int day) {  // share of the cars of a street tha
   return byClock(w == 0 || w == 6 ? rest : work, h);
 }
 #include "kerb.h"
-inline bool Traffic::wanted(const Spot &k) const { return k.lot && !k.home && !k.kerb && Kit::fairGround({k.p.x, k.p.z}) && Kit::fairDay() ? false : k.pit ? Kit::pitParty() : k.kerb ? k.clear != 0 && k.lot <= kerbFull(k.kerb, gEnv.hour, gEnv.day, k.p) * 255 : k.lot <= (k.home ? homesFull(gEnv.hour, gEnv.day) : lotsFull(gEnv.hour)) * 255; }
+inline bool Traffic::wanted(const Spot &k) const { return k.golf ? k.clear != 0 && Golf::open() : k.lot && !k.home && !k.kerb && Kit::fairGround({k.p.x, k.p.z}) && Kit::fairDay() ? false : k.pit ? Kit::pitParty() : k.kerb ? k.clear != 0 && k.lot <= kerbFull(k.kerb, gEnv.hour, gEnv.day, k.p) * 255 : k.lot <= (k.home ? homesFull(gEnv.hour, gEnv.day) : lotsFull(gEnv.hour)) * 255; }
 // Cars per metre of lane at this hour. Midtown is slow all day and only thins out in the small hours; the theatres keep their streets busy until midnight.
 inline float Traffic::density(int id) const {
   if (geo[id].shut || geo[id].spare) return 0;
@@ -1624,6 +1635,7 @@ inline void Traffic::parked(vec3 c) {
         for (int i : spotBin[(((int)floorf(c.x / 40) + a) & 63) * 64 + (((int)floorf(c.z / 40) + b) & 63)])
           if (len(flat(spot[i].p - c)) < 270) {  // before gather() begins to draw it
             Spot &k = spot[i];
+            if (k.golf && k.clear < 0) k.clear = Golf::fits({k.p.x, k.p.z}, k.yaw);
             if (k.kerb && k.clear < 0) k.clear = !kerbHeld(k.p, k.yaw, VEH[k.kind].half);  // asked once
             if (k.met + 1 != round) k.in = wanted(k) && !occupied(k);
             k.met = round;
@@ -1725,12 +1737,12 @@ inline void Traffic::parked(vec3 c) {
       stray.pop_back();
       continue;
     }
-    if (alone && !v.wrecked && !(v.broken >> VP_WHEEL_FL & 15) && t > 14 && d < 120 && hero.heat <= 0 && still && v.health > .35f && (!car || v.up().y > .6f) && len(v.p - hero.p) > 4 && v.kind != VK_TRAILER && fetch(v.id)) {
+    if (alone && !v.wrecked && !(v.broken >> VP_WHEEL_FL & 15) && t > 14 && d < 120 && hero.heat <= 0 && still && v.health > .35f && (!car || v.up().y > .6f) && len(v.p - hero.p) > 4 && v.kind != VK_TRAILER && v.kind != VK_CART && fetch(v.id)) {
       stray[i] = stray.back();
       stray.pop_back();
       continue;
     }
-    if (alone && car && !bad && v.health > .35f && t > (stray[i].soon ? 40 : 75) && len(v.p - hero.p) > 9 && hero.heat <= 0 && still && inLane(v)) {
+    if (alone && car && !bad && v.kind != VK_CART && v.health > .35f && t > (stray[i].soon ? 40 : 75) && len(v.p - hero.p) > 9 && hero.heat <= 0 && still && inLane(v)) {
       v.driver = DR_CIVIL;  // nobody came by to fetch it: whoever left it is back
       if (adopt(v.id, true)) {
         v.in = VehCtl();
@@ -1759,7 +1771,7 @@ inline void Traffic::parked(vec3 c) {
 // think() looks at the road ahead and asks for an acceleration, move() carries it out, ponder() takes the slower decisions: lanes, stops, horns.
 
 static bool longTurn(int kind) { return VEH[kind].axF - VEH[kind].axR > 4; }  // so long that it takes a turn wide
-static const float HANDS[VK_N] = {1, 1, 1.12f, 1, 1, 1, .8f, 1, .95f, .82f, .72f, .6f, .6f, .6f, 1.25f, 1.15f, 1.15f, 1.15f, .6f, 1, .9f, 1, 1.08f, .93f, .55f, .55f, 1.2f, .60f, .60f};  // how briskly each kind takes a bend
+static const float HANDS[VK_N] = {1, 1, 1.12f, 1, 1, 1, .8f, 1, .95f, .82f, .72f, .6f, .6f, .6f, 1.25f, 1.15f, 1.15f, 1.15f, .6f, 1, .9f, 1, 1.08f, .93f, .55f, .55f, 1.2f, .60f, .60f, .8f};  // how briskly each kind takes a bend
 
 inline int Traffic::pick(const Agent &a, int id) {  // the way across the next junction
   const auto &nx = gMap.lane[id].next;
@@ -2848,7 +2860,7 @@ inline void Traffic::blow(Agent &a, float loud) {
   if (gTown.on && r.chance(.6f)) return;  // Londoners would rather wait
   if (clock_ < gTime - .001f || (gTime - hornAt < .16f && gTime >= hornAt)) return;
   hornAt = gTime;
-  static const float P[VK_N] = {1, .94f, 1.22f, 1.05f, .86f, .9f, .92f, 1, .97f, .72f, .66f, .6f, 1, 1, 1.3f, 1.05f, 1.55f, 1, .66f, 1, .9f, 1.02f, 1.1f, .97f, .62f, 1, .8f, .62f, .62f};
+  static const float P[VK_N] = {1, .94f, 1.22f, 1.05f, .86f, .9f, .92f, 1, .97f, .72f, .66f, .6f, 1, 1, 1.3f, 1.05f, 1.55f, 1, .66f, 1, .9f, 1.02f, 1.1f, .97f, .62f, 1, .8f, .62f, .62f, 1.6f};
   noiseAt(a.kind == VK_BMX ? SX_BELL : SX_HORN, a.p + vec3{0, 1, 0}, loud, P[a.kind] * lerp(.96f, 1.04f, (a.gen & 31) / 31.f));
   if (a.kind != VK_BMX) gEvents.push(EV_HORN, a.p, 1, a.car, a.drv);
 }
@@ -3303,7 +3315,7 @@ inline bool Traffic::rejoin(Agent &a, bool loose) {
   return true;
 }
 inline bool Traffic::adopt(int car, bool steer) {
-  if (car < 0 || !cars.v[car].on || cars.v[car].driver < DR_CIVIL || slot[car] || cars.v[car].kind == VK_TRAILER) return false;
+  if (car < 0 || !cars.v[car].on || cars.v[car].driver < DR_CIVIL || slot[car] || cars.v[car].kind == VK_TRAILER || cars.v[car].kind == VK_CART) return false;  // no lane would hold a cart to its 24 km/h
   for (auto &a : ag)
     if (!a.on) {
       Vehicle &c = cars.v[car];

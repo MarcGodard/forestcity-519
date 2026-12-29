@@ -1743,6 +1743,7 @@ struct ModeCam {
         x = q.half.x + .08f;
         y = q.cy + q.half.y * .45f;
       }
+      if (vs->kind == VK_CART) x = .74f, y = 1.10f;  // before the windshield, not on that thin roof
       if (longNose(vs->kind)) x = vs->kind == VK_WORK ? 2.0f + WORK_FWD : 2.0f, y = 2.40f;
       if (!bike && !flies(vs->kind)) {  // on the roof there may be no room between the windscreen and the road
         const float inverted = smooth(-.35f, -.95f, qrot(vs->q, {0, 1, 0}).y);
@@ -2160,7 +2161,7 @@ struct Moments {
   static std::string a_(int kind) {
     static const char *n[VK_N] = {"A CAB", "A SEDAN", "A COMPACT", "A SPORTS CAR", "A MUSCLE CAR", "AN SUV",    "A LIMO",   "A POLICE CAR",
                                   "A VAN", "A TRUCK", "A BUS",     "A TANK", "A HELICOPTER", "A PLANE", "A MOTORCYCLE", "A CHOPPER",    "A SCOOTER", "A BICYCLE", "A LAV",
-                                  "AN SUV", "A PICKUP", "A SEDAN", "A HATCHBACK", "A MINIVAN", "A TRACTOR TRAILER", "A TRAILER", "A STOCK CAR", "A HEAVY TRUCK", "A FIRE TRUCK"};
+                                  "AN SUV", "A PICKUP", "A SEDAN", "A HATCHBACK", "A MINIVAN", "A TRACTOR TRAILER", "A TRAILER", "A STOCK CAR", "A HEAVY TRUCK", "A FIRE TRUCK", "A GOLF CART"};
     return n[kind];
   }
   void close() {

@@ -1335,6 +1335,7 @@ struct Player {
   float stallT = 0;
   bool swapped = false;  // where he last made headway on his way to a door
   static bool twoWheels(const Vehicle &c) { return c.s().cls != VC_CAR; }
+  static bool doors(const Vehicle &c) { return !twoWheels(c) && c.kind != VK_CART; }
   float homeSide(const Vehicle &c) const { return c.s().door.z < 0 ? -1.f : 1.f; }
   vec3 doorLocal(const Vehicle &c, float sd) const {
     const VehSpec &s = c.s();
@@ -1431,13 +1432,14 @@ struct Player {
     const float side_ = homeSide(c), go_ = in.along();
     const vec3 F = norm(flat(c.fwd()));
     atPump = gTime, Keys::claim(), gKeys.act = false;
-    if (was < 0) blend(.2f), snd.play(SX_DOOR, .5f), hero.weapon = WP_FISTS, c.lane = -1, stuckT = 0;
+    if (was < 0) blend(.2f), hero.weapon = WP_FISTS, c.lane = -1, stuckT = 0;
+    if (was < 0 && doors(c)) snd.play(SX_DOOR, .5f);
     push_ = at;
     if (go_ != 0) c.idle = 0;  // else it comes to rest like any other
     c.mode = VM_SIM, c.engine = false, c.pushed = c.his = true;
     c.in = VehCtl();
     c.in.thr = go_, c.in.steer = in.across(), c.in.hand = go_ == 0;
-    c.door = std::min(.8f, std::max(0.f, c.door) + dt * 3.6f);
+    if (doors(c)) c.door = std::min(.8f, std::max(0.f, c.door) + dt * 3.6f);
     const float v = c.speed();
     hv = flat(carVel(c, hero.p));
     hero.p += hv * dt + flat(to - hero.p) * std::min(1.f, 9 * dt);
@@ -1483,7 +1485,7 @@ struct Player {
       stage = S_IN;
       st0 = hero.p;
       sitD += .16f * len(flat(doorSpot(c, side) - hero.p));
-      snd.play(SX_DOOR, .6f);
+      if (doors(c)) snd.play(SX_DOOR, .6f);
     }  // boxed in on both sides: climb in from where he is
     oldMode = c.mode;
     if (c.driver > 0) {
@@ -1627,7 +1629,7 @@ struct Player {
         st0 = hero.p;
         hv = {0, 0, 0};
         sitD += .16f * len(flat(sp - hero.p));
-        snd.play(SX_DOOR, .6f);
+        if (doors(c)) snd.play(SX_DOOR, .6f);
         return;
       }
       const vec3 h = c.s().half;
@@ -1671,7 +1673,7 @@ struct Player {
         st0 = hero.p;
         hv = {0, 0, 0};
         stT = 0;
-        stage = two ? (occ ? S_PULL : S_IN) : c.locked && !occ ? S_SMASH : S_OPEN;
+        stage = !doors(c) ? (occ ? S_PULL : S_IN) : c.locked && !occ ? S_SMASH : S_OPEN;
         if (stage == S_OPEN) snd.play(SX_DOOR, .8f);
         blend(.14f);
       }
@@ -1763,7 +1765,7 @@ struct Player {
       hero.yaw = lerpAng(hero.yaw, c.yaw(), 1 - expf(-12 * dt));
       if (stT > D) {
         takeWheel();
-        if (!two) snd.play(SX_DOOR, .6f, 0, .9f);
+        if (doors(c)) snd.play(SX_DOOR, .6f, 0, .9f);
       }
     }
   }
@@ -1771,7 +1773,8 @@ struct Player {
   void emptyOut(const Vehicle &c, float sd) {
     static const float X[] = {3.6f, 2.7f, -1.6f, -2.6f};
     const bool bus = c.kind == VK_BUS;
-    for (int n = bus ? 4 : c.kind == VK_CAB && !(c.lights & VL_TAXI) ? 1 : 0; n-- > 0;) {
+    const bool pair = c.kind == VK_CART && cartOf(c.col) == 1 && (c.gen * 2654435761u) >> 14 & 1;  // as drawn, see crash.h
+    for (int n = bus ? 4 : pair || (c.kind == VK_CAB && !(c.lights & VL_TAXI)) ? 1 : 0; n-- > 0;) {
       vec3 q = c.at({bus ? X[n] : -.9f, 0, sd * (c.s().half.z + .55f + .3f * (n & 1))});
       q.y = floorAt(q, c.p.y + .7f);
       if (roomAt(q, c.id)) life.stepOut(q, c.yaw() + sd * PI / 2, randomLook(r), 1);
@@ -1846,7 +1849,7 @@ struct Player {
     hero.veh = -1;
     c.driver = DR_NONE;
     hero.yaw = c.yaw();
-    if (!twoWheels(c)) snd.play(SX_DOOR, .7f);
+    if (doors(c)) snd.play(SX_DOOR, .7f);
     gEvents.push(EV_EXIT, c.p, 0, i, 0);
   }
   void leaving() {
@@ -1854,7 +1857,7 @@ struct Player {
     const bool two = twoWheels(c);
     const float D = two ? .36f : .60f;
     vec3 sp = doorSpot(c, side);
-    if (!two) c.door = side * homeSide(c) * smooth(0, .16f, stT);
+    if (doors(c)) c.door = side * homeSide(c) * smooth(0, .16f, stT);
     hero.p = lerp(c.p, sp, smooth(.12f, D, stT));
     hero.p.y = lerp(c.p.y, sp.y, smooth(.1f, D, stT));
     vec3 o = c.right() * side;
@@ -1893,7 +1896,7 @@ struct Player {
       vec3 d = c.at({c.s().seat.x, c.s().cy + c.s().half.y + .45f, 0}) - sk.j[J_PELVIS];
       for (auto &q : sk.j) q += d;
     }
-    if (!two) {
+    if (doors(c)) {
       c.door = s * homeSide(c);
       snd.play(SX_DOOR, .8f);
       closing = i;
@@ -1911,6 +1914,10 @@ struct Player {
   void refuel(Vehicle &c, const Input &in, float dt) {
     const float size = tankOf(c.kind);
     if (size <= 0) return;
+    if (c.kind == VK_CART) {  // no pump helps it
+      if (c.id == hero.veh && c.fuel < .08f) gDash.hint(c.fuel > 0 ? "The battery is nearly flat." : "The battery is flat. Get out and push: hold E at the driver's side", .2f);
+      return;
+    }
     if (c.fuel < .15f && gTown.on) {
       float best = 1e9f;
       vec2 at{0, 0};

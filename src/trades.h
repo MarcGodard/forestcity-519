@@ -110,6 +110,10 @@ struct Trades {
 #undef HALLS
            })
         o.push_back({VK_PUMPER, "FIRE STATION", h.at, h.yaw, 0xb4141a});
+      if (const Kit::Garage *s = Kit::shed()) {  // no work, only there, nose to the door
+        const vec3 p = s->at({-1.75f, 0, 0});
+        o.push_back({VK_CART, nullptr, {p.x, p.z}, s->yaw * 180 / PI, 0x2f5c3e});
+      }
       return o;
     }();
     return gTown.file == "london-on" ? london : none;
@@ -117,7 +121,8 @@ struct Trades {
   static const int STANDS = 48;
   Missions::Slot lent[STANDS];
   void init() const {
-    for (auto &s : stands()) chart.fixed.push_back({ground(s.at) + vec3{0, 1, 0}, s.kind == VK_PUMPER ? 0xff5a3au : 0xffb03au, s.kind == VK_PUMPER ? BI_FIRE : BI_TRUCK, false, s.map});
+    for (auto &s : stands())
+      if (s.map) chart.fixed.push_back({ground(s.at) + vec3{0, 1, 0}, s.kind == VK_PUMPER ? 0xff5a3au : 0xffb03au, s.kind == VK_PUMPER ? BI_FIRE : BI_TRUCK, false, s.map});
   }
   static bool own(const Vehicle &c) { return c.his || missions.his(c) || c.id == player.target; }
   static void clearAround(vec3 p, float yaw, int kind) {  // nothing of the street's stands where one of ours is put
@@ -147,7 +152,7 @@ struct Trades {
   void yards() {
     const auto &L = stands();
     for (size_t i = 0; i < L.size() && i < STANDS; i++) {
-      const vec3 p = ground(L[i].at);
+      const vec3 p = L[i].map ? ground(L[i].at) : vec3{L[i].at.x, gTown.height(L[i].at.x, L[i].at.y) + .02f, L[i].at.y};
       const float d = len(flat(p - hero.p));
       Vehicle *c = of(lent[i]);
       if (c && c->wrecked && c->id != hero.veh && as < 0) {
@@ -158,6 +163,7 @@ struct Trades {
         if (c->id != hero.veh && as < 0 && d > 300) c->mission = false, lent[i] = Missions::Slot();
         continue;
       }
+      if (!L[i].map && !c && gWrecks.of(Kit::shedHouse).down) continue;  // its garage lies in ruins
       if (!c && lent[i].i >= 0 && d < 250) continue;
       if (!c && (lent[i] = Missions::Slot(), d < 145 && d > 12))
         if (const int k = put(L[i].kind, p, L[i].yaw * PI / 180, rgb(L[i].col)); k >= 0) lent[i] = {k, cars.v[k].gen};
