@@ -123,6 +123,7 @@ struct Rivals {
 
   bool hear(const Js &m) {
     const std::string &t = m["t"].s, &d = m["do"].s;
+    if (t == "welcome" && st != HOME) back();  // the line broke while the game stood still
     if (t == "welcome") return there = m["race"].n, forget(), tries.clear(), open.clear(), best.clear(), false;
     if (t != "race") return false;
     if (d == "open") {
@@ -146,7 +147,10 @@ struct Rivals {
       if (!g.read(Wire::open64(m["ghost"].s), m["ms"].i(1, 99999))) return note = "That lap cannot be read.", true;
       g.ref = m["ref"].s, g.name = g.ref.empty() ? "YOUR BEST" : Net::plain(m["name"].s, 40);
       ghost = g;
-      if (st != LAPS) alone();
+      if (st != LAPS) {
+        if (st == HOME && (room.id || Beam::busy())) note = "Not now.";  // it took its time, and he has begun something else
+        else alone();
+      }
     } else if (d == "room")
       about(m);
     else if (d == "pass") {
@@ -419,8 +423,12 @@ struct Rivals {
     W.stream({GhostLap::MID.x, 0, GhostLap::MID.y}, {0, 0, 0}, true);
     speedway.clear();
     speedway.among = speedway.signedIn = true;
-    for (auto &c : cars.v)  // whoever has left a car on the line
-      if (float l; c.on && !c.guest && c.id != hero.veh && gTown.oval.in(c.p.x, c.p.z) && Oval::inside(gTown.oval.wall, c.p.x, c.p.z) && (gTown.oval.along({c.p.x, c.p.z}, &l), l < 9)) cars.remove(c.id);
+    int k = 0;
+    for (auto &c : cars.v)  // whoever has left a car on the line finds it in the infield
+      if (float l; c.on && !c.guest && c.id != hero.veh && gTown.oval.in(c.p.x, c.p.z) && Oval::inside(gTown.oval.wall, c.p.x, c.p.z) && (gTown.oval.along({c.p.x, c.p.z}, &l), l < 9)) {
+        if (!c.his && !c.mission) cars.remove(c.id);
+        else c.p = {-13690.f, 0, 5880.f + 7 * k++}, c.p.y = gTown.lift(c.p.x, c.p.z) + .1f, c.q = quat(), c.v = c.w = {};
+      }
     for (auto &f : far_) f = Far();
     memset(own, 0, sizeof own);
     unghost();
@@ -525,7 +533,7 @@ struct Rivals {
       player.toFoot({q.x, gTown.lift(q.x, q.y) + CURB, q.y}, -PI / 2), player.board = true;
       speedway.clearField();
       for (auto &c : cars.v)
-        if (c.on && c.kind == VK_STOCK && gTown.oval.in(c.p.x, c.p.z)) cars.remove(c.id);
+        if (c.on && std::find(speedway.ours.begin(), speedway.ours.end(), c.gen) != speedway.ours.end()) cars.remove(c.id);
       speedway.stage = Speedway::IDLE, speedway.flag = Speedway::F_NONE;
     });
   }
@@ -631,11 +639,12 @@ struct Rivals {
     if (!Speedway::here()) return;
     speedway.desks = !on();
     if (next && places.dipT < 0) places.dip(std::move(next)), next = nullptr;
-    if (st != HOME && !speedway.among) was = Left(), st = HOME, net.alone = weather.swept = false, forget();  // another game has been loaded
+    if ((st != HOME || was.on) && !speedway.among) next = nullptr, was = Left(), st = HOME, net.alone = weather.swept = false, forget();  // another game has been loaded
     if (st != HOME && places.dipT < 0 && (!net.on() || hero.dead || hero.busted)) {
       if (room.id && net.on()) ask("leave");
       return back();
     }
+    if (st == HOME && room.id && !net.on()) forget();
     if (st == HOME) {
       desk();
       if (room.id && room.street) return town();
@@ -701,6 +710,7 @@ struct Rivals {
   }
   bool wantPage = false;  // handset.h opens it
   void race(float dt) {
+    if (speedway.e.size() > room.slot.size()) return;
     const Oval &O = gTown.oval;
     const double T = now();
     if (owes && timed()) owes = false, ask("ready");
@@ -898,7 +908,8 @@ struct Rivals {
       for (auto &q : room.m) o.push_back({INFO, q.name, q.id == room.host ? "holds the race" : "is in", "", &q == &room.m[0] ? "IN THIS RACE" : "", true});
       return o;
     }
-    for (auto &q : open) o.push_back({JOIN, "JOIN " + q.name, q.street ? fmt("through town, %d in it", q.n) : fmt("%d laps, %d in it", q.laps, q.n), fmt("%d", q.id)});
+    if (st != LAPS)
+      for (auto &q : open) o.push_back({JOIN, "JOIN " + q.name, q.street ? fmt("through town, %d in it", q.n) : fmt("%d laps, %d in it", q.laps, q.n), fmt("%d", q.id)});
     if (st != LAPS) o.push_back({NEW, "PUT A RACE TOGETHER", "your contacts hear of it"});
     if (st != LAPS) o.push_back({CLOCK, "LAPS AGAINST THE CLOCK", "alone on the track"});
     for (size_t i = 0; i < best.size(); i++) o.push_back({LAP, fmt("%zu  ", i + 1) + (best[i].ref.empty() ? "YOU" : best[i].name), secs(best[i].ms) + ", " + Friends::since(best[i].at), best[i].ref, i ? "" : "BEST LAPS: CHOOSE ONE TO RACE IT"});
