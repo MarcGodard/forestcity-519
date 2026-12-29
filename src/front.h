@@ -1083,7 +1083,7 @@ struct Front {
       x += ink.width(FN_BODY, 16, e.d) + 22;
     }
   }
-  static constexpr unsigned SILVER = 0xe0ebe6, FOREST = 0x062c23, WHITE = 0xf6faf7;
+  static constexpr unsigned SILVER = 0xe0ebe6, FOREST = 0x062c23, WHITE = 0xf6faf7, AMBER = 0xffb81c;
 
   static void emblem(float x, float y, float h) {  // the pine, h high, y its middle
     const float cy = y - h * .5f;
@@ -1112,7 +1112,7 @@ struct Front {
   void titleMenu() {
     const auto it = items();
     const float x = titleX(), w = titleWidth();
-    const float row = std::min(59.f, (ink.H - 308) / it.size());
+    const float gap = update.offer() ? 10.f : 0.f, row = std::min(59.f, (ink.H - 308 - gap) / it.size());
     {
       Ink::Dim d(ink, smooth(0, .4f, t));
       logo(x, 119, std::min(ink.W - 2 * x, 654.f));
@@ -1124,10 +1124,17 @@ struct Front {
     for (int i = 0; i < (int)it.size(); i++) {
       const int id = it[i].second;
       const bool on = i == sel;
-      const float y = 247 + row * i, mid = y + (row - 5) * .5f;
-      const vec4 fg = C(on ? FOREST : WHITE);
+      const bool fresh = id == 13;  // a new version: the one amber thing on this page, a little apart and breathing, so that nobody takes it for one more setting
+      const float y = 247 + row * i + (fresh ? gap : 0), mid = y + (row - 5) * .5f;
+      const vec4 fg = C(fresh ? Ink::NIGHT : on ? FOREST : WHITE);
       Ink::Dim d(ink, smooth(.22f + i * .04f, .46f + i * .04f, t));
-      ink.box(x, y, w, row - 5, 5, on ? C(SILVER) : C(FOREST, .86f));
+      if (fresh) {
+        const float b = .5f + .5f * sinf(t * 2.6f), o = 3 + 4 * b;
+        ink.box(x - o, y - o, w + 2 * o, row - 5 + 2 * o, 5 + o, C(AMBER, .16f + .20f * b));
+        if (on) ink.box(x - 3, y - 3, w + 6, row + 1, 8, C(WHITE));
+        ink.box(x, y, w, row - 5, 5, C(on ? 0xffd15c : AMBER));
+      } else
+        ink.box(x, y, w, row - 5, 5, on ? C(SILVER) : C(FOREST, .86f));
       const std::string detail = note(id);
       const float label = std::min(w * .43f, ink.width(FN_CAPS, 26, it[i].first));
       ink.fit(FN_CAPS, 26, x + 19, mid, fg, it[i].first, label);
@@ -1138,7 +1145,7 @@ struct Front {
         for (float dir : {-1.f, 1.f})
           ink.icon(IC_CHEV, l + sw * .5f + dir * (sw * .5f - 17), mid, 13, on ? fg : C(SILVER), Ink::Fx(), dir * PI / 2);
       } else if (!detail.empty())
-        ink.fit(FN_BODY, 19, x + w - 19, mid, on ? fg : C(0xd1d8df), detail, w - label - 52, 1);
+        ink.fit(FN_BODY, 19, x + w - 19, mid, on || fresh ? fg : C(0xd1d8df), detail, w - label - 52, 1);
       else if (on)
         ink.icon(IC_CHEV, x + w - 27, mid, 17, fg, Ink::Fx(), PI / 2);
       spots.push_back({x, y, w, row - 5, i});

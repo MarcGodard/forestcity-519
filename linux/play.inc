@@ -1645,6 +1645,8 @@ struct Take {
       fprintf(stderr, "census: houses %d (%d not), rows %d (%d not), flats %d (%d not), %d with no lane near; wakes at the usual place %d, nearer %d %d %d, on asphalt %d\n", n_[TB_HOUSE], no[TB_HOUSE], n_[TB_ROW], no[TB_ROW], n_[TB_FLATS], no[TB_FLATS], far_, step[0], step[1], step[2], step[3], step[4]);
     } else if (c.what == "onward") {
       front.settle = 0, estate.asked = true, front.go(Front::HOME), game.mode = Game::PLAY;
+    } else if (c.what == "newer") {  // as if version 9.n were offered at the title
+      update.version = fmt("9.%d", (int)n[0]), update.phase = Update::THERE;
     } else if (c.what == "title") {
       game.mode = Game::TITLE, front.title = true;
     } else if (c.what == "armed") {
