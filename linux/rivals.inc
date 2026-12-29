@@ -1,7 +1,7 @@
 // A line of a GRIDLOCK_SHOTS list for races among friends (src/rivals.h), included by play.inc. Several games on one server, each with its own list, saves and $GRIDLOCK_TOKEN:
 //   rivals role laps cars secs log word...  role: host opens a race and starts it, join comes into the first one it hears of, solo laps against the clock, watch only stands about. In real time, driven by the
 //   driver of the game. log: a file for where every car is drawn and where it is, or -. Words: n=2 the host waits for so many; rub=26 two cars side by side at 26 m/s that lean on each other; pin=x,z through town to there; leave=30 breaks the line so many seconds after green, quit=30 leaves in good order,
-//   stall=30,4 stands still for 4 s; menu=30,9 is in the menu for 9 s; cut=30 his line breaks and comes back, together with menu while he is in it; again=2 so many races; fps=60; skill=0.9; wide=1 keeps beside the line; pic=name,20,mode a picture then, camera of the game or (mode 1) from above; ghost=1 solo against the first of the board;
+//   stall=30,4 stands still for 4 s; menu=30,9 is in the menu for 9 s; cut=30 his line breaks and comes back, together with menu while he is in it; again=2 so many races; fps=60; skill=0.9; wide=1 keeps beside the line; pic=name,20,mode a picture then, camera of the game or (mode 1) from above, mode 2 once the result is there; ghost=1 solo against the first of the board;
 //   page=name,t the phone with the page of the races
 //   wheelfeel grip secs  a lap as with a steering wheel, without the help keys get: how far the hands turn, how the front tyres slip and what the motor of the wheel does
 struct RivalTake {
@@ -143,7 +143,7 @@ struct RivalTake {
         for (int k = 0; k < 6; k++) Take::picture(v, 1 / 60.f, 1280, 720, 1, true, k == 5);
         Take::save(name.c_str(), 1280, 720);
       };
-      if ((r == "solo" ? speedway.lap > 0 && b - inAt > picT : T > picT) && *pic) shot(kept, (int)picM), *pic = 0;
+      if ((picM == 2 ? m.phase == "done" : r == "solo" ? speedway.lap > 0 && b - inAt > picT : T > picT) && *pic) shot(kept, (int)picM), *pic = 0;
       if (inAt && b - inAt > pageT && *page) {
         rivals.wantPage = true;
         for (int k = 0; k < 90; k++) game.advance(1 / 60.f, true);
