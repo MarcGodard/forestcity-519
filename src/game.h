@@ -783,7 +783,7 @@ struct Game {
       if (!sim.on || flies(c.kind) || armoured(c.kind))
         pull -= at * .4f * roll;
       else
-        pull += sim.pull * .85f * roll + sim.kick + sim.rough * .6f * sinf(gTime * 130) * sinf(gTime * 41);
+        pull += sim.pull * Sim::share(c.kind == VK_STOCK) * roll + sim.kick + sim.rough * .6f * sinf(gTime * 130) * sinf(gTime * 41);
       soft = .12f + .2f * sat(speed / 25);
       if (speed > 4) slide = sat((fabsf(dot(c.v, norm(cross(c.fwd(), c.up())))) / speed - .12f) * 3);
     }

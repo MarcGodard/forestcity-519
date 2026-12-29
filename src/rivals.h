@@ -79,6 +79,8 @@ struct Rivals {
   };
   struct Room {
     int id = 0, me = 0, host = 0, runs = 0, laps = 8, cars = 0;
+    bool street = false;  // through the city, from where the host stands to his pin
+    vec2 to;
     std::string phase;
     std::vector<Member> m;
     std::vector<int> slot;  // who drives the car at each place of the grid: 0 the game, -1 somebody who has left
@@ -100,6 +102,7 @@ struct Rivals {
   struct Open {
     int id, n, laps;
     std::string name;
+    bool street = false;
   };
   struct Best {
     std::string ref, name;
@@ -120,7 +123,7 @@ struct Rivals {
 
   bool hear(const Js &m) {
     const std::string &t = m["t"].s, &d = m["do"].s;
-    if (t == "welcome") return there = m["race"].n, forget(), open.clear(), best.clear(), false;
+    if (t == "welcome") return there = m["race"].n, forget(), tries.clear(), open.clear(), best.clear(), false;
     if (t != "race") return false;
     if (d == "open") {
       std::set<int> had;
@@ -128,9 +131,9 @@ struct Rivals {
       open.clear();
       for (auto &q : m["l"].kids) {
         const Js &o = q.second;
-        if (open.size() >= 20 || o["kind"].s != "oval") continue;
-        open.push_back({o["id"].i(1, 0x7fffffff), o["n"].i(1, 8), o["laps"].i(1, 50), Net::plain(o["name"].s, 40)});
-        if (!had.count(open.back().id) && !room.id && !friends.live) friends.newsOf = open.back().name, friends.news = fmt("Racing at the speedway, %d laps. Are you in?", open.back().laps), friends.newsT = 14, snd.play(SX_BUZZ, .55f);
+        if (open.size() >= 20) continue;
+        open.push_back({o["id"].i(1, 0x7fffffff), o["n"].i(1, 8), o["laps"].i(1, 50), Net::plain(o["name"].s, 40), o["kind"].s == "street"});
+        if (!had.count(open.back().id) && !room.id && !friends.live) friends.newsOf = open.back().name, friends.news = open.back().street ? "Racing through town. Are you in?" : fmt("Racing at the speedway, %d laps. Are you in?", open.back().laps), friends.newsT = 14, snd.play(SX_BUZZ, .55f);
       }
     } else if (d == "laps") {
       best.clear();
@@ -164,6 +167,8 @@ struct Rivals {
     const int id = room.id;
     Room r;
     r.id = m["id"].i(1, 0x7fffffff), r.me = m["me"].i(1, 8), r.host = m["host"].i(1, 8), r.runs = m["runs"].i(0, 8), r.laps = m["laps"].i(1, 50), r.cars = m["cars"].i(0, Speedway::FIELD), r.phase = m["phase"].s;
+    r.street = m["kind"].s == "street";
+    if (const auto &k = m["to"].kids; k.size() == 2) r.to = {clampf((float)k[0].second.n, -4e4f, 4e4f), clampf((float)k[1].second.n, -4e4f, 4e4f)};
     for (auto &q : m["m"].kids)
       if (const auto &k = q.second.kids; k.size() >= 3 && r.m.size() < 8) r.m.push_back({k[0].second.i(1, 8), k[2].second.i(-1, 63), Net::plain(k[1].second.s, 40)});
     for (auto &q : m["slots"].kids)
@@ -180,7 +185,9 @@ struct Rivals {
     if (id == r.id && r.host == r.me && !host) gDash.say("", "You hold the race now", 0xf2f0ea, 3);
     room = std::move(r);
     if (room.phase == was && id == room.id) return;
-    if (room.phase == "grid") wait = 0;
+    if (room.phase == "grid") wait = 0, arrived = false;
+    if (room.street && st >= GRID) back();  // the next one begins in town
+    if (room.phase == "done" && room.street) return finish();
     else if (room.phase == "done" && st == RUN) finish();
     else if (room.phase == "open" && (st == RUN || st == GRID)) shed();
   }
@@ -194,7 +201,8 @@ struct Rivals {
     double trip, ahead;
   };
   std::deque<Try> tries;
-  double now() const { return steps + ahead - room.epoch; }  // ms on the clock of this race
+  bool timed() const { return tries.size() > 3; }
+  double now() const { return timed() ? steps + ahead - room.epoch : -1e9; }  // ms on the clock of this race; long before it, until that clock is known
   void beat() {
     const double t = Net::real() * 1000, off = t - steps - DT * 1000;
     steps = fabs(off) > 100 ? t : steps + DT * 1000 + off * DT * 1.5;
@@ -217,7 +225,7 @@ struct Rivals {
     for (auto &k : tries)
       if (k.trip < q->trip) q = &k;  // the quickest has waited nowhere: both ways took it the same time
     const double off = q->ahead - ahead;
-    ahead += st == RUN && fabs(off) < 100 ? std::clamp(off, -2., 2.) : off;  // nobody jumps for it in the middle of a race
+    ahead += st == RUN && timed() && fabs(off) < 100 ? std::clamp(off, -2., 2.) : off;  // nobody jumps for it in the middle of a race
   }
 
   // ---- the others ----
@@ -263,7 +271,7 @@ struct Rivals {
   }
   void frames(const std::string &b, double at) {  // of the race and of the clock, see Net::frame()
     if (b[0] == 5) return told(b, at);
-    if (st < GRID || st > RUN) return;
+    if (st < GRID || st > RUN || !timed()) return;
     Unpacker r(b.data() + 1, b.size() - 1);
     const int who = r.u8();
     const double t = r.u32() * .1, T = now();
@@ -296,6 +304,7 @@ struct Rivals {
     return atan2f(f.z, f.x);
   }
   void send() {
+    if (!timed()) return;
     Packer o;
     o.u8(4), o.u32((uint32_t)std::max(0., now() * 10));
     for (size_t i = 0; i < speedway.e.size(); i++) {
@@ -311,6 +320,7 @@ struct Rivals {
 
   // Every step before the cars move: the others where they are by now, solid for whoever drives into them.
   void place() {
+    if (onStreet()) return beat();
     if (st != GRID && st != RUN) return;
     beat();
     const double T = now();
@@ -466,6 +476,7 @@ struct Rivals {
   // ---- the grid ----
   float wait = 0, outT = 0, sentT = 0, cleanT = 0, airT[Speedway::FIELD] = {}, grassT[Speedway::FIELD] = {}, grassS[Speedway::FIELD] = {};
   int counted = 9;
+  bool owes = false;  // the word that he is there: he is, once he also knows the time
   static int crew() {
     const int c = crewPaint();
     return c >= Speedway::FIELD ? c : -1;
@@ -497,8 +508,7 @@ struct Rivals {
       gain[i] = wasV[i] = airT[i] = grassT[i] = 0, own[i] = his(i);
     }
     if (Speedway::Entry *e = speedway.me(); e && e->car >= 0) speedway.enter(e->car);
-    counted = 9, outT = cleanT = 0;
-    ask("ready");
+    counted = 9, outT = cleanT = 0, owes = true;
     gDash.say("THE GRID", fmt("%d laps. Lefts only", room.laps), 0xffd23a, 3);
   }
   void shed() {  // the race is over: beside the track, until the next one
@@ -542,7 +552,7 @@ struct Rivals {
   double flagAt() const {
     double t = 1e18;
     for (auto &p : room.pass)
-      if ((int)p.size() > room.laps) t = std::min(t, p[room.laps]);
+      if ((int)p.size() > (room.street ? 1 : room.laps)) t = std::min(t, p[room.street ? 1 : room.laps]);
     return t;
   }
   // As the server counts it: the first time over the line after the flag has fallen. 0: still out there.
@@ -585,6 +595,10 @@ struct Rivals {
 
   // ---- every step ----
   void steer(float dt) {  // after the keys, before the cars move
+    if (onStreet() && room.phase != "done" && hero.veh >= 0 && !(room.go > 0 && now() >= room.go)) {  // nobody goes before the green
+      Vehicle &c = cars.v[hero.veh];
+      c.in = VehCtl(), c.in.brk = 1, c.in.hand = true;
+    }
     if (st != RUN && st != GRID) return;
     const bool go_ = room.phase == "run" && now() >= room.go;
     for (int i = 0; i < (int)speedway.e.size(); i++) {
@@ -617,6 +631,7 @@ struct Rivals {
     }
     if (st == HOME) {
       desk();
+      if (room.id && room.street) return town();
       if (room.phase == "grid" && room.id) {
         const char *q = Beam::busy();
         if (!q && places.dipT < 0) shutPhone = true, dark([this] { room.phase == "grid" || room.phase == "run" ? lay() : void(); });
@@ -635,6 +650,42 @@ struct Rivals {
     }
     race(dt);
   }
+  // ---- through the city ----
+  bool arrived = false;
+  bool onStreet() const { return st == HOME && room.id && room.street && (room.phase == "grid" || room.phase == "run"); }
+  // Everybody in his own world, in whatever he has, traffic and police as ever: only the green and the pin are shared.
+  void town() {
+    if (!onStreet()) return;
+    if (room.phase == "grid" && !wait && timed()) {
+      wait = 1, counted = 9;
+      gDash.pin = {room.to.x, 0, room.to.y}, gDash.pinOn = true;
+      ask("ready"), gDash.say("ON THE STREET", "First to the pin. Your brakes are on until the green", 0xffd23a, 5);
+    }
+    if (!(room.go > 0)) return;
+    const double T = now();
+    int me_ = -1;
+    for (int i = 0; i < (int)room.slot.size(); i++)
+      if (room.slot[i] == room.me) me_ = i;
+    if (me_ < 0) return;
+    if (T < room.go) {
+      if (const int n = (int)ceil((room.go - T) * .001); n != counted && n <= 3) counted = n, gDash.say(fmt("%d", n), "", 0xffd23a, .8f), snd.play(SX_CLICK, .7f, 0, .8f);
+      return;
+    }
+    if (counted) counted = 0, ask("pass", fmt("\"slot\":%d,\"n\":0,\"at\":%.1f", me_, room.go)), gDash.say("GREEN", "", 0x5fe07a, 1.6f), snd.play(SX_CATCH, .7f);
+    if (!arrived && len(vec2{hero.p.x, hero.p.z} - room.to) < 22 && !hero.dead && !hero.busted) {
+      arrived = true, ask("pass", fmt("\"slot\":%d,\"n\":1,\"at\":%.1f", me_, T));
+      gDash.say("THERE", "Waiting for the others", 0x7af08a, 4);
+    }
+  }
+  float toGo(const Member &m) const {  // metres to the pin, below 0: not known
+    if (m.id == room.me) return len(vec2{hero.p.x, hero.p.z} - room.to);
+    for (auto &g : net.guest)
+      if (g.second.name == m.name && g.second.here) return len(vec2{g.second.now.p.x, g.second.now.p.z} - room.to);
+    if (const Friends::Card *c = friends.of(m.name))
+      for (auto &s : friends.spot_)
+        if (s.ref == c->ref) return len(vec2{s.p.x, s.p.z} - room.to);
+    return -1;
+  }
   void desk() {  // at the shed
     const vec3 p{Speedway::SHED.x, gTown.lift(Speedway::SHED.x, Speedway::SHED.y) + CURB, Speedway::SHED.y};
     if (!on() || missions.cur >= 0 || hero.dead || hero.busted || places.dipT >= 0 || !near2(p, hero.p, hero.veh >= 0 ? 9 : 5, 3) || gigs.phone()) return;
@@ -645,6 +696,7 @@ struct Rivals {
   void race(float dt) {
     const Oval &O = gTown.oval;
     const double T = now();
+    if (owes && timed()) owes = false, ask("ready");
     if (room.go > 0 && st == GRID) st = RUN;
     if (st == RUN && T < room.go) {
       const int n = (int)ceil((room.go - T) * .001);
@@ -729,16 +781,18 @@ struct Rivals {
     if (c.airy && (airT[i] += dt) > 2.5f && alone(c)) c.airy = false;
   }
   void finish() {
-    if (speedway.flag != Speedway::F_CHECKER) speedway.wave(Speedway::F_CHECKER, "CHEQUERED FLAG", 0xffffff);
+    if (!room.street && speedway.flag != Speedway::F_CHECKER) speedway.wave(Speedway::F_CHECKER, "CHEQUERED FLAG", 0xffffff);
     int place = 0, n = 0;
     for (auto &q : room.end) {
       n++;
       if (room.slot[q.slot] == room.me) place = n;
     }
-    speedway.order.clear();
-    for (auto &q : room.end) speedway.order.push_back(q.slot);
+    if (!room.street) {
+      speedway.order.clear();
+      for (auto &q : room.end) speedway.order.push_back(q.slot);
+    }
     if (!place) return;
-    if (place <= 3) speedway.cheer(.9f);
+    if (place <= 3 && !room.street) speedway.cheer(.9f);
     const char *th = place == 1 ? "ST" : place == 2 ? "ND" : place == 3 ? "RD" : "TH";
     gDash.say(place == 1 ? std::string("YOU WON THE RACE") : fmt("%d%s OF %d", place, th, n), "", place == 1 ? 0xffd23a : 0xf2f0ea, 5);
   }
@@ -817,8 +871,8 @@ struct Rivals {
   }
 
   // ---- the page, among the contacts ----
-  enum Does { PAGE = 60, JOIN, NEW, CLOCK, LAP, START, LAPS_, CARS, GO, INFO, UP };
-  static bool turns(int does) { return does == LAPS_ || does == CARS; }
+  enum Does { PAGE = 60, JOIN, NEW, CLOCK, LAP, START, WHERE, LAPS_, CARS, GO, INFO, UP };
+  static bool turns(int does) { return does == LAPS_ || does == CARS || does == WHERE; }
   std::string brief() const { return st == LAPS ? "you are at the track" : room.id ? fmt("%zu in your race", room.m.size()) : !open.empty() ? open[0].name + " puts a race together" : "best laps, and races of up to 8"; }
   std::vector<Row> rows() const {
     std::vector<Row> o;
@@ -827,16 +881,17 @@ struct Rivals {
     if (room.id) {
       const Member *h = room.of(room.host);
       if (room.phase == "open") {
-        if (hosts()) o.push_back({START, "START", room.m.size() > 1 ? fmt("%zu of you", room.m.size()) + (room.cars > (int)room.m.size() ? fmt(" and %d of the game", room.cars - (int)room.m.size()) : "") : room.cars > 1 ? "against drivers of the game" : "alone, until a friend comes in"});
-        else o.push_back({INFO, "WAIT FOR " + (h ? h->name : ""), fmt("%d laps", room.laps) + (room.cars ? fmt(", at least %d cars", room.cars) : ""), "", "", true});
-        if (hosts()) o.push_back({LAPS_, "LAPS", fmt("%d", room.laps)}), o.push_back({CARS, "FILL THE FIELD", room.cars ? fmt("up to %d cars", room.cars) : "friends only"});
+        if (hosts()) o.push_back({START, "START", room.street ? room.m.size() > 1 ? "stand beside each other for it" : "a friend has to come in first" : room.m.size() > 1 ? fmt("%zu of you", room.m.size()) + (room.cars > (int)room.m.size() ? fmt(" and %d of the game", room.cars - (int)room.m.size()) : "") : room.cars > 1 ? "against drivers of the game" : "alone, until a friend comes in"});
+        else o.push_back({INFO, "WAIT FOR " + (h ? h->name : ""), room.street ? "through town, from where the host stands" : fmt("%d laps", room.laps) + (room.cars ? fmt(", at least %d cars", room.cars) : ""), "", "", true});
+        if (hosts()) o.push_back({WHERE, "WHERE", room.street ? "from here to your pin" : "at the speedway"});
+        if (hosts() && !room.street) o.push_back({LAPS_, "LAPS", fmt("%d", room.laps)}), o.push_back({CARS, "FILL THE FIELD", room.cars ? fmt("up to %d cars", room.cars) : "friends only"});
       } else
         o.push_back({INFO, "THE RACE IS ON", "", "", "", true});
       o.push_back({GO, "LEAVE THE RACE", atTrack() ? "back to where you were" : ""});
       for (auto &q : room.m) o.push_back({INFO, q.name, q.id == room.host ? "holds the race" : "is in", "", &q == &room.m[0] ? "IN THIS RACE" : "", true});
       return o;
     }
-    for (auto &q : open) o.push_back({JOIN, "JOIN " + q.name, fmt("%d laps, %d in it", q.laps, q.n), fmt("%d", q.id)});
+    for (auto &q : open) o.push_back({JOIN, "JOIN " + q.name, q.street ? fmt("through town, %d in it", q.n) : fmt("%d laps, %d in it", q.laps, q.n), fmt("%d", q.id)});
     if (st != LAPS) o.push_back({NEW, "PUT A RACE TOGETHER", "your contacts hear of it"});
     if (st != LAPS) o.push_back({CLOCK, "LAPS AGAINST THE CLOCK", "alone on the track"});
     for (size_t i = 0; i < best.size(); i++) o.push_back({LAP, fmt("%zu  ", i + 1) + (best[i].ref.empty() ? "YOU" : best[i].name), secs(best[i].ms) + ", " + Friends::since(best[i].at), best[i].ref, i ? "" : "BEST LAPS: CHOOSE ONE TO RACE IT"});
@@ -851,6 +906,11 @@ struct Rivals {
       return l[(i + dx + n) % n];
     };
     if (!hosts()) return;
+    if (r.does == WHERE) {
+      if (st != HOME) return void(note = "Go home for that: it begins where you stand.");
+      if (!room.street && !gDash.pinOn) return void(note = "Put your pin on the city map first.");
+      return ask("set", room.street ? "\"kind\":\"oval\"" : fmt("\"kind\":\"street\",\"to\":[%.0f,%.0f]", gDash.pin.x, gDash.pin.z));
+    }
     if (r.does == LAPS_) room.laps = next(L, 8, room.laps);
     if (r.does == CARS) room.cars = next(C, 7, room.cars);
     ask("set", fmt("\"laps\":%d,\"cars\":%d", room.laps, room.cars));
@@ -858,6 +918,7 @@ struct Rivals {
   bool act(const Row &r) {  // true: up to the contacts again
     note.clear();
     const char *q = st == HOME ? Beam::busy() : nullptr;
+    if ((r.does == CLOCK || r.does == LAP) && !gigs.inBook()) return note = "Take the phone out for that, on the street: T, then Contacts.", false;  // from the menu nobody can be carried anywhere
     const auto no = [&] { note = std::string("Not now: ") + why(q) + "."; };
     switch (r.does) {
       case JOIN: return ask("join", "\"id\":" + r.id + "," + paint()), false;
@@ -865,6 +926,7 @@ struct Rivals {
       case CLOCK: return q ? no() : (void)(ghost = GhostLap(), alone()), false;
       case LAP: return q ? no() : (void)(ghostAsked = true, ask("ghost", "\"ref\":\"" + r.id + "\"")), false;
       case START: return ask("start"), false;
+      case WHERE:
       case LAPS_:
       case CARS: return turn(r, 1), false;
       case GO:
@@ -883,31 +945,49 @@ struct Rivals {
 
   // ---- the result ----
   void show(bool help) const {
-    if (help || st != RUN || room.phase != "done" || room.end.empty()) return;
+    if (help) return;
     const auto C = [](unsigned c, float a = 1) { return Ink::C(c, a); };
+    if (onStreet() && room.go > 0) {  // who is how far from the pin
+      std::vector<std::pair<float, const Member *>> l;
+      for (auto &q : room.m) l.push_back({toGo(q), &q});
+      std::sort(l.begin(), l.end(), [](const auto &a, const auto &b) { return (a.first < 0 ? 1e9f : a.first) < (b.first < 0 ? 1e9f : b.first); });
+      ink.box(26, 28, 230, 40 + 20.f * l.size(), 8, C(0x101418, .72f));
+      ink.text(FN_CAPS, 15, 38, 46, C(0xffd23a), "TO THE PIN");
+      if (now() > room.go) ink.text(FN_CAPS, 15, 244, 46, C(0xf4f3ee), fmt("%.0f s", (now() - room.go) * .001), 1);
+      for (size_t i = 0; i < l.size(); i++) {
+        const unsigned c = l[i].second->id == room.me ? 0xffd23a : 0xe8eaec;
+        ink.fit(FN_BODY, 16, 38, 68 + 20.f * i, C(c), l[i].second->name, 140);
+        ink.text(FN_BODY, 16, 244, 68 + 20.f * i, C(c), l[i].first < 0 ? "" : l[i].first < 22 ? "there" : fmt("%.1f km", l[i].first * .001f), 1);
+      }
+      return;
+    }
+    if ((st != RUN && !room.street) || room.phase != "done" || room.end.empty()) return;
     const int n = (int)room.end.size();
     const float w = 520, h = 64 + 24.f * n + 14, x = ink.W * .5f - w * .5f, y = std::max(60.f, ink.H * .46f - h * .5f);
     ink.box(x, y, w, h, 10, C(0x101418, .84f));
     ink.checkRow(x + 16, y + 44, w - 32, 3.6f, .85f);
     ink.text(FN_STEN, 24, x + 20, y + 24, C(Ink::CAB), "RESULT");
-    ink.text(FN_CAPS, 13, x + w - 20, y + 26, C(0xb8bcc0), "BEST LAP", 1);
+    ink.text(FN_CAPS, 13, x + w - 20, y + 26, C(0xb8bcc0), room.street ? "" : "BEST LAP", 1);
     for (int i = 0; i < n; i++) {
       const auto &q = room.end[i];
-      const auto &e = speedway.e[q.slot];
+      static const Speedway::Entry none;
+      const bool car = !room.street && q.slot < (int)speedway.e.size();
+      const auto &e = car ? speedway.e[q.slot] : none;
+      const Member *mate = room.of(room.slot[q.slot]);
       const float m = y + 70 + 24 * i;
       const bool you = room.slot[q.slot] == room.me;
       const unsigned col = you ? 0xffd23a : 0xf0f0ec;
       const auto g = room.gone.find(q.slot);
-      const std::string who = you ? net.me : g != room.gone.end() ? g->second : !e.name.empty() ? e.name : std::string(RACER[e.paint].who);
+      const std::string who = you ? net.me : g != room.gone.end() ? g->second : mate ? mate->name : !e.name.empty() ? e.name : std::string(RACER[e.paint].who);
       const vec3 p = stockPaint(e.paint);
       ink.text(FN_CAPS, 16, x + 44, m, C(col), fmt("%d", i + 1), 1);
-      ink.box(x + 54, m - 8, 28, 16, 2, {p.x, p.y, p.z, 1});
-      ink.text(FN_CAPS, 13, x + 68, m, C(RACER[e.paint].ink), fmt("%d", RACER[e.paint].no), 0);
+      if (car) ink.box(x + 54, m - 8, 28, 16, 2, {p.x, p.y, p.z, 1});
+      if (car) ink.text(FN_CAPS, 13, x + 68, m, C(RACER[e.paint].ink), fmt("%d", RACER[e.paint].no), 0);
       ink.fit(FN_BODY, 18, x + 94, m, C(col), who, 200);
       const auto &l = room.end[0];
-      const std::string t = !q.ms ? (g != room.gone.end() ? "left, " : "out, ") + fmt("%d laps", q.laps) : !i ? fmt("%d:%06.3f", q.ms / 60000, (q.ms % 60000) * .001) : q.laps < l.laps ? fmt("%d lap%s down", l.laps - q.laps, l.laps - q.laps > 1 ? "s" : "") : fmt("+%.3f", (q.ms - l.ms) * .001);
+      const std::string t = !q.ms ? (g != room.gone.end() ? "left, " : "out, ") + (room.street ? "not there" : fmt("%d laps", q.laps)) : !i ? fmt("%d:%06.3f", q.ms / 60000, (q.ms % 60000) * .001) : q.laps < l.laps ? fmt("%d lap%s down", l.laps - q.laps, l.laps - q.laps > 1 ? "s" : "") : fmt("+%.3f", (q.ms - l.ms) * .001);
       ink.text(FN_BODY, 17, x + 404, m, C(col), t, 1);
-      ink.text(FN_BODY, 17, x + w - 20, m, C(0x7af08a), q.best ? fmt("%.3f", q.best * .001) : "", 1);
+      ink.text(FN_BODY, 17, x + w - 20, m, C(0x7af08a), q.best && !room.street ? fmt("%.3f", q.best * .001) : "", 1);
     }
   }
 };
