@@ -126,7 +126,7 @@ struct Window {
     game.frame(dt, 0, pw, ph, scale * R.scale);
     if (vr) R.least = .55f, R.budget = visor.set.period * 830;  // the rest is for the program of the headset
     else if (visor.set.running()) visor.set.show(false, false, {}, quat(), {}, false);
-    if (vr) return show();
+    if (vr) return visor.set.show(false, false, {}, quat(), {}, false), show();  // ends the picture if the window had it after all
     if (!R.dozing) pace.cost((float)(now() - t0) * 1000, R.gpuMs), pace.tell(front.sharp != 1, front.sharp == 2);
     speed.picture(t0, (now() - t0) * 1000, R.gpuMs, game.mode == Game::PLAY && !R.dozing, pw, ph, pace.hz);
     show();

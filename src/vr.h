@@ -65,27 +65,31 @@ struct Visor {
   bool begin(double now) {
     const bool eyes_was = eyes;
     live = eyes = false, eyes_ = eyes_was;
-    if (!views.vr) return set.rest(), tried = false;
+    if (!views.vr) return set.rest(), kind = SCREEN, tried = false;
     if (!set.open()) {
+      share = 1;
       const bool guard = !tried;
       tried = true, shown_ = 0;
       if (guard) views.busy = 1, views.save();
       if (!set.start(now)) {
         if (guard) views.busy = 0, views.save();
-        return false;
+        return kind = SCREEN, false;
       }
     }
     live = set.wait();
-    if (live && ++shown_ == 90 && views.busy) views.busy = 0, views.save();
+    if (++shown_ == 300 && views.busy) views.busy = 0, views.save();
     if (live) where(), soften();
+    else kind = SCREEN;  // the window has its own camera
     return live;
   }
   // The renderer follows the card down to a bit over half the points each way. A card that is still late then draws a smaller corner of the picture, down to a quarter of all points before that.
-  float share = 1, late = 0;
+  float share = 1, late = 0, ease = 0;
   void soften() {
     if (set.fake) return;
     late = eyes_ && !R.dozing && R.scale < R.least + .02f && R.gpuMs > set.period * 900 ? late + set.period : std::max(0.f, late - .3f * set.period);
     if (late > 1.5f && share > .51f) share = std::max(.5f, share * .87f), late = 0;
+    ease = eyes_ && share < 1 && R.scale > .92f ? ease + set.period : 0;
+    if (ease > 8) share = std::min(1.f, share / .87f), ease = 0;
     set.w = (int)(set.fullW * share) & ~1, set.h = (int)(set.fullH * share) & ~1;
   }
   void leave() {

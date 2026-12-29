@@ -1125,8 +1125,8 @@ struct Game {
   }
   void show(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
     const bool bare = trouble.want && (trouble.street || front.named());  // the street without the page over it
-    if (views.now = !visor.live && !fb && views.fits(pw, ph); views.now) return three(v, dt, fb, pw, ph, scale, bare);
     if (!visor.live) R.most = 1, R.roam = false;
+    if (views.now = !visor.live && !fb && views.fits(pw, ph); views.now) return three(v, dt, fb, pw, ph, scale, bare);
     if (bare) scene(v, dt, fb, pw, ph, scale);
     else stage(v, dt, fb, pw, ph, scale);
     if (Cost::without(Cost::OVER)) return;

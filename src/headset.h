@@ -49,7 +49,7 @@ struct Headset {
   XrEnvironmentBlendMode blend = XR_ENVIRONMENT_BLEND_MODE_OPAQUE;
   XrTime when = 0;
   XrView view[2];
-  bool begun = false, framed = false, lost = false;
+  bool begun = false, framed = false, lost = false, sent = false;  // sent: he left from the menu of the headset, and is not dragged back in
   double again = 0;  // when to look once more for a headset that sleeps
   struct Chain {
     XrSwapchain c = nullptr;
@@ -274,6 +274,7 @@ struct Headset {
         begun = BeginSession(session, &b) >= 0;
       }
       if (s == XR_SESSION_STATE_STOPPING) EndSession(session), begun = false;
+      if (s == XR_SESSION_STATE_EXITING) sent = true;
       if (s == XR_SESSION_STATE_EXITING || s == XR_SESSION_STATE_LOSS_PENDING) lost = true;
     }
   }
@@ -286,7 +287,12 @@ struct Headset {
   bool wait() {
     if (fake) return framed = true;
     events();
-    if (lost) return close(), again = 0, false;
+    if (lost) {
+      const bool out = sent;
+      close(), sent = false, again = out ? 1e18 : platNow() + 4;
+      if (out) no("You have left the game in the headset. Turn VR off and on to go back in.");
+      return false;
+    }
     if (!begun) return settle(), false;
     XrFrameWaitInfo wi{};
     wi.type = XR_TYPE_FRAME_WAIT_INFO;

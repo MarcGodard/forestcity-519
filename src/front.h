@@ -492,7 +492,7 @@ struct Front {
   // Pages with a picture of their own, taken by a camera that is not his: a person who turns, a car on a stage.
   bool staged() const { return page == GAMES || page == PERSON || page == THINGS || page == CUSTOM; }
   const char *pageName(bool pause) const {
-    static const char *const N[] = {"pause", "controls", "options", "stats", "map", "multiplayer", "clips", "update", "character", "wheel", "bank", "saved games", "phone", "gear", "custom shop", "stories", "question", "what is sent", "problem"};
+    static const char *const N[] = {"pause", "controls", "options", "stats", "map", "multiplayer", "clips", "update", "character", "wheel", "bank", "saved games", "phone", "gear", "custom shop", "stories", "question", "what is sent", "problem", "vr and screens"};
     return pause && !trouble.street ? N[page] : "";
   }
   void openTrouble(bool play) {  // not go(): the page under it stays as it is
