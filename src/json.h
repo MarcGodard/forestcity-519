@@ -1,6 +1,7 @@
 // Just enough JSON: what is missing or of another kind reads as nothing.
 struct Js {
   enum Kind { NIL, NUM, STR, LIST, MAP } kind = NIL;
+  bool literal = false;  // Keep the old numeric reading of true, false and null for callers that want it.
   double n = 0;
   std::string s;
   std::vector<std::pair<std::string, Js>> kids;
@@ -88,7 +89,7 @@ struct Js {
       char *e;
       v.kind = NUM, v.n = strtod(p, &e), p = e;
     } else
-      while (isalpha((unsigned char)*p)) v.n = v.n || *p == 't', v.kind = NUM, p++;  // true, false, null
+      while (isalpha((unsigned char)*p)) v.literal = true, v.n = v.n || *p == 't', v.kind = NUM, p++;  // true, false, null
     return v;
   }
 };

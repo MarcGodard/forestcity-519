@@ -723,8 +723,10 @@ struct Front {
     }
     if (page == SENT && dx) crashTab = !crashTab, tick_();
     if (page == PERSON) {
-      if (in.hit[K_Q]) dx = 0, dy = 0, personPage.sheet ^= 1, personPage.row = 0, tick_();
-      if (in.pad && in.mx != 0) personPage.yaw += in.mx * .0035f, personPage.still = 3;  // the right stick turns him as the mouse does
+      const int tab = in.hit[K_T] - in.hit[K_Q];
+      if (tab) dx = dy = 0, personPage.turn(tab), tick_();
+      if (in.pad) personPage.yaw += in.mx * .0035f;
+      else personPage.yaw += (in.down[K_SHOVE] - in.down[K_KICK]) * dt * 2.25f;
       if (!personPage.steer(dx, dy, ok, esc, ck, mv, press, mouse, at, dt)) return NOTHING;
       tick_(1.3f);
       in.down[K_OLLIE] = false;
@@ -1178,7 +1180,10 @@ struct Front {
       header("CHARACTER", 66, 74);
       personPage.draw(60, 136, std::min(500.f, W_ * .5f), H - 136 - 70, spot);
       ink.text(FN_BODY, 17, W_ - 40, 40, C(Ink::PAPER), personPage.note(), 1, Hud::ol(2));
-      foot({{"W S", "Choose"}, {"A D", "Change"}, {"Q", "Person, clothes"}, {"MOUSE", "Turn"}, {"ESC", "Done"}});
+      std::vector<KeyRow> keys = {{"Q T", "Section"}, {"W S", "Choose"}, {"A D", "Change"}, {pads.on ? "MOUSE" : "J L", "Turn"}};
+      if (personPage.adjusting()) keys.push_back({"ENTER", "Reset"});
+      keys.push_back({"ESC", "Done"});
+      foot(keys);
       return;
     }
     if (page == CUSTOM) {

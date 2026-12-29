@@ -65,7 +65,7 @@ def binding():
 def halter():
     # A continuous loop over the collar, with its two ends sewn under the bib.
     one=np.array([[152,1216,77],[159,1245,77],[143,1298,80],[118,1345,82],[95,1384,86],
-                  [62,1410,91],[24,1432,92],[-14,1441,88],[-43,1448,76],[-65,1454,53]])
+                  [76,1420,90],[38,1441,86],[-6,1452,84],[-38,1456,75],[-62,1458,53]])
     path=fine(np.vstack([one,[-74,1458,0],one[::-1]*[1,1,-1]])*.001,54)
     tangent=np.gradient(path,axis=0)
     outward=path*[1,0,1]
@@ -137,12 +137,29 @@ def satchel():
     w[f,BI['chest']]=v
     hat('satchel',g,[1800,630,200,60],w,z,deltas=('heavy','thin','fem'))
 satchel()
-# tie, as the suit has it
-q,ix,F,T=c.piece('male_elegantsuit01',7262);V0,V,o,M,B=c.body(0);X=rig.G(q.fit(V0)*.1)[ix];X[:,1]-=o;Y=rig.skin(X,c.bind(X,V),M);from comp import comps
-u_=comps(len(q.VT),T);s2=suit2(np.array([[*Y[f].mean(0),u_[t[0]]] for f,t in zip(F,T)]));fs=[(f,t) for f,t,k in zip(F,T,s2) if k==2];ids=sorted({v for f,_ in fs for v in f});m_={v:i for i,v in enumerate(ids)};tv=Y[ids].copy();tf=[[m_[v] for v in f] for f,_ in fs];tu=sorted({v for _,t in fs for v in t});mu={v:i for i,v in enumerate(tu)}
-low=tv[:,1].min();bot=[i for i in range(len(tv)) if tv[i,1]<low+.02]
-tail2=np.array([[around(y,0,.012)[0],y,z_*(.030 if y>1.03 else .030*max(0,(y-.985)/.045))] for y in np.linspace(min(1.24,low+.03),.985,14) for z_ in(-1,-.33,.33,1)]).reshape(14,4,3)
-gear('tie',[(tv+[.004,0,0],tf,q.VT[tu],[[mu[v] for v in t] for _,t in fs]),grid(tail2,False,True)],[700,300,90,30])
+# One blade with a dimple below the knot. Figure fits it to the button placket.
+def necktie():
+    u,y=np.meshgrid(np.array([-1.,-.94,-.54,0,.54,.94,1.]),np.r_[np.linspace(1.403,1.323,7),np.linspace(1.30,1.020,15),1.004])
+    width=np.interp(y,[1.004,1.04,1.30,1.374,1.403],[.031,.033,.023,.016,.013])
+    dip=np.exp(-((y-1.38)/.034)**2)
+    x=.12+.002*(1-u**2)+dip*(.003-.005*np.cos(u*5))-.0017*(abs(u)>.98)
+    blade=grid(np.stack([x,y-.029*(1-abs(u))*arms.smooth(1.029,1.004,y),width*u],-1),False,True)
+    a,v=np.meshgrid(np.arange(16)*np.pi/8,np.linspace(0,1,7))
+    r=np.interp(v,[0,.16,.84,1],[.31,1,1,.32])
+    knot=grid(np.stack([.125+.012*r*np.cos(a),1.429-.039*v-.003*np.cos(a)*v,r*(.024-.010*v)*np.sin(a)],-1),True,True)
+    # Bridge the V under the points with the shirt's own colour.
+    u,v=np.meshgrid(np.linspace(-1,1,13),np.linspace(0,1,5))
+    z=u*(.052-.022*v)
+    x=.116-.022*u**2-.006*v**3
+    stand=grid(np.stack([x,1.426+.005*u**2-.083*v,z],-1),False,True)
+    g,zones=all_([blade,knot,stand],[63,63,128])
+    y=g[0][:,1]
+    w=np.zeros((len(y),len(rig.B)))
+    w[:,BI['pelvis']]=arms.smooth(1.17,.956,y)
+    w[:,BI['spine']]=arms.smooth(1.30,1.133,y)*(1-w[:,BI['pelvis']])
+    w[:,BI['chest']]=1-w.sum(1)
+    hat('tie',g,[540,248,98,36],w,zones,deltas=GS)
+necktie()
 # badge on the chest, patches on the shoulders
 bp=around(1.30,-.55,.010);gear('badge',[rbox(bp,(.003,.022,.017),(np.cos(-.55),.15,np.sin(-.55)),r=.6),rbox(around(1.30,.55,.010),(.0025,.0055,.026),(np.cos(.55),.15,np.sin(.55)),r=.4)],[220,120,40,12])
 pv=[];pf=[]

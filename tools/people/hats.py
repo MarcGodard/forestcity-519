@@ -45,7 +45,24 @@ for a in range(17):
     th=u[a]*.86;e=rimC(np.array([th]))[0];d=np.array([np.cos(e)*np.cos(th),np.sin(e),np.cos(e)*np.sin(th)]);r0=HC+d*(reach(d[None])[0]+.0085)
     for b in range(7):
         q=b/6;L_=.004+.066*np.sqrt(max(0,1-abs(u[a])**2.4));pk[b,a]=r0+np.array([L_*q,-.012*q-.006*q*q-.55*(L_*q)*0,0])+np.array([0,-.012*(u[a]**2)*q,0])
-hat('cap',join(grid(C1),grid(pk,False),grid(pk-[0,.0022,0],False,True)),[2200,800,280,80])
+# The bill can point either way. The crown keeps the shape of the forehead.
+def ballcap(back):
+    a=np.arange(48)*np.pi/24
+    panel=np.cos(6*a)
+    radial=C1-HC
+    crown=C1+radial*(.046-.020*np.exp(-((1-panel)/.12)**2))[None,:,None]
+    crown[-1,:,0:3:2]=HC[0:3:2]+.01*radial[-1,:,0:3:2]
+    peak=pk.copy()
+    if back:
+        for i,angle in enumerate(np.pi+u*.86):
+            e=rimC(np.array([angle]))[0]
+            d=np.array([np.cos(e)*np.cos(angle),np.sin(e),np.cos(e)*np.sin(angle)])
+            foot=HC+d*(reach(d[None])[0]+.0085)
+            peak[:,i]=foot+(pk[:,i]-pk[0,i])*[-1.,.58,-1.]
+    roll=cuff(crown,3,.0021)
+    hat('capback' if back else 'cap',join(grid(crown),grid(roll),grid(peak,False),grid(peak-[0,.0022,0],False,True)),[2350,930,300,86])
+ballcap(False)
+ballcap(True)
 # ---- a turban: turns of cloth one over the other, crossing over the brow
 def rimU(th):a=np.abs(np.where(th>np.pi,th-2*np.pi,th));return np.interp(a,[0,.5,1.3,2.2,np.pi],[.36,.28,-.04,-.36,-.42])
 def turns(th,t):

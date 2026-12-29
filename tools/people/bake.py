@@ -122,7 +122,8 @@ def opened(P,N,occ,rays=96,reach=.12):
     o=np.zeros(len(P));occ=np.ascontiguousarray(occ,float);P=np.ascontiguousarray(P,float);N=np.ascontiguousarray(N,float);raylib.open_(len(P),dp(P),dp(N),len(occ),dp(occ),rays,ctypes.c_double(reach),dp(o));return o
 def part(name,P,Fq,Tq,UV,w,deltas,want,imp=None,ao=None,zone=None,tex=255,kind=0,two=0):
     F,T=weld(Fq,Tq);F=np.ascontiguousarray(F);T=np.ascontiguousarray(T);n=len(P);imp=np.ones(n) if imp is None else np.ascontiguousarray(imp,float);P=np.ascontiguousarray(P,float)
-    want=[min(want[0],len(F)),*want[1:]];wa=np.array(want,np.int32);cnt=np.zeros(4,np.int32);tot=sum(want)+16;oP=np.zeros((tot*2,3),np.int32);oT=np.zeros((tot*2,3),np.int32)
+    # A seam or folded lock may keep thin from reaching the requested count.
+    want=[min(want[0],len(F)),*want[1:]];wa=np.array(want,np.int32);cnt=np.zeros(4,np.int32);tot=len(F)*4;oP=np.zeros((tot,3),np.int32);oT=np.zeros((tot,3),np.int32)
     k=thinlib.thin(n,dp(P),dp(imp),len(F),ip(F.copy()),ip(T.copy()),4,ip(wa),ip(cnt),ip(oP),ip(oT));L=[];at=0
     for q in cnt:L.append((oP[at:at+q].copy(),oT[at:at+q].copy()));at+=q
     # corners in the order the coarse levels want them
@@ -246,5 +247,6 @@ exec(open(H+'/dress.py').read())
 exec(open(H+'/hats.py').read())
 exec(open(H+'/shoes.py').read())
 exec(open(H+'/gear.py').read())
+exec(open(H+'/ink.py').read())
 TEX.extend(skinMaps)  # extra 1024 layers follow the numbered clothes
 exec(open(H+'/pack.py').read())

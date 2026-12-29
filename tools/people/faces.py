@@ -18,6 +18,9 @@ side=ss(.026,.057,az)
 jaw=ss(-.136,-.096,y_-.14*az)
 temple=ss(.002,.037,x+.27*np.clip(-.047-y_,0,.058))
 beard=ss(.009+.014*side,-.010-.013*side,y_-top)*jaw*temple
+# Continue the narrow strip in front of the ear up to the short hair.
+burn=ss(.008,.025,x)*ss(.053,.034,x)*ss(-.047,-.016,y_)*ss(.021,.006,y_)*ss(.050,.062,az)
+beard=np.maximum(beard,burn)
 beard*=1-ss(.14,.5,gaussian_filter(im[...,3],2.2))
 beard*=1-.58*g3([.08,mouth[1]-.016,.0135],[.05,.006,.009])
 beard=gaussian_filter(beard,1.45)
@@ -45,7 +48,9 @@ grain=gaussian_filter(rng.standard_normal((S,S)),(5,1.2))*7
 hl+=.003*np.sin(77*z_+.3)*ss(.061,.030,az)
 scalp=ss(-.003,.008,y_-hl+.0021*grain)
 # The ear projects in front of the sideburn on the cylindrical map.
-scalp*=1-ss(.060,.069,az)*ss(-.064,-.049,y_)*ss(.040,.023,y_)*ss(.057,.024,x)
+rim=ss(.056,.071,az)*ss(-.064,-.049,y_)*ss(.012,.001,y_)*ss(.025,.009,x)
+nap=ss(-.013,.013,y_+.0026*grain)*ss(.034,.010,x)*ss(-.045,-.024,x)
+scalp=np.maximum(scalp,nap)*(1-rim)
 BR[...,3]=scalp*hit
 # Hair has a shadow beneath the individual strokes.
 for k in range(3):
