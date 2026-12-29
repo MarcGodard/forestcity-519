@@ -1617,6 +1617,7 @@ struct Front {
       fair.show();
       burgle.show(hud.help);
       speedway.show(hud.help);
+      rivals.show(hud.help);
       sports.show(hud.help);
       hud.take(20, ink.H - 206, 184, 206);
       Ink::Dim d(ink, (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
@@ -1640,6 +1641,7 @@ struct Front {
   }
 };
 static Front front;
+void Rivals::front_(int veh, uint32_t gen) { front.tally.takenVeh = veh, front.tally.takenGen = gen; }
 static int skyOption() { return front.sky; }
 // What the server adds up for him and, without his name, for the city. Its FIELDS.md has the names and limits; the older one skips what it does not know.
 static std::string firsts() {

@@ -1,5 +1,5 @@
 // Scripted playing for GRIDLOCK_SHOTS, included by window.inc. One line of the list is one take:
-//   play name w h hour x y z yaw seconds fps script...       (lines for the buses: buses.inc, for the speedway: speedway.inc)
+//   play name w h hour x y z yaw seconds fps script...       (lines for the buses: buses.inc, for the speedway: speedway.inc, for races among friends: rivals.inc)
 // name.mp4 goes through ffmpeg, any other name becomes name0000.ppm and on, "-" draws nothing and only logs. The game always runs at 60 Hz.
 //   folk seed n x z yaw step pose turn [hat hold kit sex react cheer a]  from here on n people of the wardrobe stand in a row through x, z that looks along yaw, step metres apart (below 0: one behind the other),
 //   each turned by turn degrees more or less; pose 0 stands, 1 in mid stride, 2 sits, 3 runs, 4 cowers, 5 hands up, 6 lies; n 0: nobody. hat, hold, kit: see Look, Hold, KitBits; -1 as they come. sex 1: women, 0: men. react, cheer: see NpcS; a: how far they have sat down, 0..1
@@ -210,6 +210,7 @@
 //   linecheck=r  count cables and look for missing supports within r metres of the player
 //   pole=r,v  the nearest pole within r m is knocked over at v m/s; v 0 tells where they stand
 //   lay=x,z,w,h  prints what lies on the ground there    outage=x,z,r,1  no lamp and no window burns there    kevin=ahead,right,pose,speed,turn  the dog of src/tale_oak.h: see oak.inc    oakrooms=1  the rooms of her house    oakstate=1  what of the story is about    oakplay=options,far,rash  goes through a chapter by the keys (give a span)
+static bool rivalLine(const char *l);  // rivals.inc, at the end
 #include "bench.inc"
 #include "listen.inc"
 #include "buses.inc"
@@ -5448,7 +5449,7 @@ struct Take {
     return true;
   }
   static bool line(const char *l) {
-    if (folk(l) || BusTake::line(l) || OvalTake::line(l)) return true;
+    if (folk(l) || BusTake::line(l) || OvalTake::line(l) || rivalLine(l)) return true;
     char name[300], rest[4000] = "";
     int w, h, fps;
     float hr, x, y, z, yaw, secs;
@@ -5473,3 +5474,5 @@ static void ovalShot(const View &v, const char *name, int w, int h) {
   for (int i = 0; i < 12; i++) Take::picture(v, 1 / 60.f, w, h, 1, false, i == 11);
   Take::save(name, w, h);
 }
+#include "rivals.inc"
+static bool rivalLine(const char *l) { return RivalTake::line(l); }

@@ -222,6 +222,7 @@ static KeySheet keySheetNow(int g) {
 struct Hud {
   typedef Ink::Fx Fx;
   bool help = false;
+  float aside = 0;  // the left column begins so much further right: what a race shows stands there, see Speedway::show()
   float helpA = 0, t = 0;
   mat4 VP;
   struct Box {
@@ -1638,6 +1639,8 @@ struct Hud {
     }
     // left column. Advice waits while a big title needs the room
     {
+      Ink::Turn beside(ink, 0, 0, 0);
+      ink.tf.x += aside * ink.tf.k;
       float y = score(k, s, dt, 24);
       Ink::Dim calm(ink, 1 - helpA);
       y = task(y, dt);

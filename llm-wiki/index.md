@@ -31,7 +31,7 @@ bundle supplies continuity, provenance, and progressive discovery.
 - [Sidewalks, paths, curbs and dead ends](streets.md): where they come from, the program
   that walks the whole city, baking single tiles.
 - [Delaware Speedway](speedway.md): what is measured and what is guessed, what the
-  wider map changes, a design for races among friends.
+  wider map changes, races among friends as built, with numbers.
 - [Banks of creeks and rivers](banks.md): what is measured, how the pack stores slopes, traps.
 - [Small tasks at local businesses](locals.md): what is played at each and how
   to turn one off when a business wants out.

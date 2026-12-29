@@ -87,6 +87,7 @@ struct Karma {
       const Vehicle *c = e.who >= 0 && e.who < VEH_MAX ? &cars.v[e.who] : nullptr;
       const bool his = c && e.who == car && c->gen == gen;
       if (e.type == EV_ENTER && c) car = e.who, gen = c->gen;
+      if (c && c->kind == VK_STOCK && gTown.on && gTown.oval.shut && (e.type == EV_CRASH || e.type == EV_WRECKED)) continue;  // rubbing is racing
       if (e.type == EV_PED_HIT && e.who >= NPC_N && e.who < NPC_ALL) {
         if (police.a[e.who - NPC_N].role != AR_THUG && once(0, .6f)) add(-5, "Hurt an officer");
       } else if (e.type == EV_PED_HIT && e.who >= 0 && e.who < NPC_N) {

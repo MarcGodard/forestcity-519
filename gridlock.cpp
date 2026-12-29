@@ -225,6 +225,7 @@
 #include "src/update.h"
 #include "src/report.h"
 #include "src/beam.h"
+#include "src/rivals.h"
 #include "src/firsts.inc"
 #include "src/handset.h"
 #include "src/front.h"

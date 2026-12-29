@@ -335,10 +335,12 @@ struct Game {
     for (auto &q : army.wreck) traffic.stray.push_back({q.first, q.second, gTime});
     army.wreck.clear();
     net.place();
+    rivals.place();
     trains.step(DT);
     edge.step();
     laps.to("tick: cars (physics)");
     speedway.steer(DT);
+    rivals.steer(DT);
     cars.step(DT);
     wires.spark(DT);
     laps.to("tick: people");
@@ -378,7 +380,9 @@ struct Game {
     carvings.step(DT);
     remember.step();
     cards.step();
+    rivals.step(DT);
     speedway.step(DT);
+    rivals.record();
     estate.step(DT);  // before the bed upstairs, which is at the same door
     fires.step(DT);  // before the trades: beside the truck E is for the hose
     trades.step(DT);
@@ -779,7 +783,7 @@ struct Game {
       if (!sim.on || flies(c.kind) || armoured(c.kind))
         pull -= at * .4f * roll;
       else
-        pull += sim.pull * .85f * roll + sim.kick + sim.rough * .6f * sinf(gTime * 130) * sinf(gTime * 41);
+        pull += sim.pull * Sim::share(c.kind == VK_STOCK) * roll + sim.kick + sim.rough * .6f * sinf(gTime * 130) * sinf(gTime * 41);
       soft = .12f + .2f * sat(speed / 25);
       if (speed > 4) slide = sat((fabsf(dot(c.v, norm(cross(c.fwd(), c.up())))) / speed - .12f) * 3);
     }

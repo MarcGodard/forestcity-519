@@ -25,6 +25,7 @@ struct Weather {
   bool jump = true;   // at once: he has just come here, or slept, or turned the calendar
   double was = 0;
   int season = -1;
+  bool swept = false; // he races, see rivals.h: a dry track under a clear sky whatever the weather, or nobody could race from November to April
   int still = 0;      // for scripts: 1 dry, with the ground of the season, 2 whatever they have set
   enum Option { COMES, CLEAR, RAIN, FOG };
 
@@ -142,6 +143,10 @@ struct Weather {
     const double now = gEnv.day * 24. + gEnv.hour, hours = std::max(0., now - was);
     if (fabs(now - was) > .15 || season != gEnv.season) jump = true;
     was = now, season = gEnv.season;
+    if (swept) {
+      gEnv.rain = gEnv.white = gEnv.fog = gEnv.snow = gEnv.wet = 0, gEnv.cloud = .2f, gEnv.temp = 14, jump = true;  // jump: afterwards all of it is there again
+      return freeze(0);
+    }
     if (still > 1) return freeze(gEnv.wet);
     if (still) {
       gEnv.snow = gEnv.white = gEnv.season == Env::WINTER;

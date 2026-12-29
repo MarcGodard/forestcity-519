@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Delaware Speedway
-description: What the track in the game is built from, what is measured and what is guessed, what the wider map changes for saves, buses and other players, and how racing among friends online could work.
+description: What the track in the game is built from, what is measured and what is guessed, what the wider map changes for saves, buses and other players, and how racing among friends online works, with what was measured.
 tags: [london, speedway, racing, map, online]
 status: draft
 generated:
@@ -136,40 +136,73 @@ the ends of separate boxes; a car squeezed into the wall by another keeps its si
 come through. And the drivers' line hugs the wall on the straights and the grass in
 the turns, so "beside it" is on the inside there and on the outside here: `Speedway::abreast()`.
 
-## Racing against friends online: a design, nothing is built
+## Racing against friends online
 
-What exists: everybody simulates his own car and sends where it is a few times a second; others are
-shown 0.13 s late. Two cars side by side at 35 m/s are then drawn 4.5 m from where they are, nearly
-a whole car length. That is fine for a meeting on the street and useless
-for door to door racing. So, in order of worth for the work:
+Built 2026-12-28 on the branches `race` of the game (`src/rivals.h`) and of the server (`src/races.js`).
+Everything is on the page RACES AT THE SPEEDWAY among the contacts (phone, or MULTIPLAYER in the menu),
+and E at the shed opens it. A game of 0.5 or 0.5.1 hears nothing of it: both sides say `race: 1` when they
+meet, the two new binary kinds are passed over by others, so `Net::VERSION` stays 11.
 
-1. **Time trial and best laps.** The server keeps the best lap of each account by car, class and
-   month; the board on race control and the phone show friends first. A lap is sent as start time,
-   sectors and the recording of the car (about 20 KB); a friend's lap can be raced as a ghost. The
-   server checks what it can: sectors that add up, no lap under a floor for the class, line
-   crossed in order. No live meeting needed, works for friends who are never on together. First.
-2. **A room for one race.** Up to 8 friends, more with game drivers. One of them signs up at the
-   shed, friends get a line on the phone, the clock of the world does not matter: the race is a
-   thing of its own, the rest of the world is not drawn inside the wall except its cars.
-   - *Who decides.* Each game stays master of its own car. The host's game runs game drivers,
-     flags, order and laps. If the host leaves, the next in the list takes over with the last
-     state (positions, laps, flag), and a yellow covers the change.
-   - *Seeing each other.* On the track send 30 times a second position, velocity, yaw rate and
-     steering, and draw the others where they will be now, not where they were: carried on along
-     their speed and turn for the measured delay. On an oval that guess is good to about 0.3 m at
-     80 ms, since nobody turns sharply.
-   - *Touching.* Each game works out contact for its own car only, against the guessed ones, with
-     the push softened by how unsure the guess is. Over 150 ms of delay the others become ghosts
-     for this player, and he is told so.
-   - *Start.* Rolling, behind the pace car of the host; green is an instant of the shared clock
-     sent a second ahead, never "when the message arrives".
-   - *Money.* Entry fees go into the purse, the server adds nothing and checks the sum. Two games
-     must report the same order, else the fees go back.
-   - *Manners.* Spinning somebody on purpose three times: the host's game parks him. Voice and
-     chat as everywhere, block and report apply.
-3. **Leagues and seasons** only when 2 has been played by real people.
+- **Best laps.** Every lap in a late model with the clock running, driven on the line, is handed in when it is
+  his best, with a recording of ten places a second (1.6 KB). Contacts see the list and race a lap as a car one sees
+  through and drives through; its owner need not be there. The server checks that it is once round, no
+  jump in it, not through the infield, 15 s at the least. Who changes his game can still draw one: it
+  earns nothing.
+- **A race.** One contact opens it, the others get a line on the phone. Up to 8 people, on request game
+  drivers up to 16 cars. All are carried to the track and back again to where they stood, car included.
+  Free, and pays nothing: no money, so nothing to cheat for. The track is dry and the hour does not matter.
+- **Through the city.** The same room with the host's pin as the finish: everybody within 120 m of him, in what he
+  has, in the ordinary shared world. Only green, arrival and result are shared; cars are seen as ever online,
+  0.13 s late, traffic is each one's own.
 
-Server: rooms (join, leave, host, state), relay at 30 Hz for up to 8 (about 8 x 7 x 60 bytes x 30 =
-100 KB/s a room), best laps with a check. The wire needs a new kind of message, so VERSION goes up
-once. Open: who may see a best lap, whether a crash costs the money of the real car, whether a
-race among friends counts for the game alone.
+How it works, where it differs from the first design:
+
+- The server is race control, not the host: lots for the grid, the instant of green, times at the line,
+  result (`result()`, a function of the times alone, so the order in which messages arrive does not matter). A host who leaves
+  changes nothing about it. `runs` is the game that drives the game's cars; when it is silent for 0.9 s
+  (left, paused, stalled) another one takes them over where they are.
+- Standing start, brakes held by the game until the shared instant. A rolling start needs a pace car that all see
+  at the same place, and somebody always sleeps.
+- No full course yellow: three minutes of racing cannot spare two behind a pace car. Yellow lamps and flag only
+  warn. A car that is broken, stuck or off the track is put back after 2.6 s (stuck: 7), slow and
+  not to be touched until it is clear. Costs about 8 s, wins nothing.
+- `Rivals::carry()`: others are drawn where they are by now. 30 pictures a second with place, speed, turn and gain, stamped on
+  the clock of the server (`told()`, quickest answer of the last 24), carried on for the age of the picture; from a
+  tenth of a second on they turn as the track does. What a new picture changes wears off in 0.1 s.
+- Contact: each game works out what a touch does to its own car, and what it did to the other one stays with
+  that one (`Far::push`) until his own game says so; else he would be a wall and both would be thrown apart.
+- Older than 0.34 s, or 0.28 s on the average, and nobody can touch him: he is drawn thin.
+- Two traps. The clock of a game that has just come in is not known yet: nothing may be sent or said ready before
+  `timed()`, one picture stamped with the wrong clock lay in the future and froze that car for the whole race.
+  And the clock goes by the steps of the game (`beat()`), not by the picture: these come in bursts.
+
+Measured 2026-12-28 on the dev VM: real games in containers of their own, delay and loss by `tc netem`, driven by
+the driver of the game, each car's place in its own game against where another game drew it at that moment.
+
+| Way there and back | Loss | Off by, half the time / 95 % | Beside another car | Not to be touched |
+|---|---|---|---|---|
+| 40 ms, two cars | 0 | 0.02 / 0.06 m | 0.02 / 0.06 m | 0 % |
+| 80 ms, 8 cars | 0 | 0.04 / 0.11 m | 0.03 / 0.10 m | 0 % |
+| 80 ms, 16 cars | 0 | 0.02 / 0.09 m | 0.03 / 0.09 m | 0.4 % |
+| 150 ms, two cars | 0 | 0.04 / 0.20 m | 0.04 / 0.21 m | 0 % |
+| 150 ms, 8 cars | 0.2 % each way, jitter 8 ms | 0.09 / 0.31 m | 0.13 / 0.41 m | 0.3 % |
+| 150 ms, 8 cars | 1 % each way, jitter 8 ms | 0.13 / 2.57 m | 0.10 / 0.39 m | 72 % (limits were stricter then) |
+
+- Everything goes over one TCP line, so what is lost holds up all behind it for a quarter of a second or more: loss hurts, delay hardly.
+- Two cars that lean on each other for two seconds at a time, at 24 m/s: no bounce, no spin, hardest blow 5.5 m/s, health 0.98
+  after ten seconds of touching at 80 and at 150 ms.
+- Host gone without a word at 35 s: another game had the game's cars 0.9 s later, the race went on to its result. Host
+  frozen for 4 s: the same, and he came back into the race. In every race that ended all games had the same result.
+- Line cut in the middle of a race, also while he is in the menu, and leaving by himself: he stands where he was before the race, the others race on.
+- Eight people and 16 cars as plain connections without a game: relay 0.3 ms (99 %: 1.1), server at 3 % of a core.
+- Host's processor time a picture with 16 cars: 2.4 ms for the game's steps. The picture itself was not timed on a real card: it is the one of a race night.
+- Never more than three games at once were tried, and no person has raced in it yet.
+
+Wheel: with the help of the keys off, full lock is 24 degrees at the front wheels, and at the limit the hands turn 65 to 75
+degrees with a wheel of 900. The motor was at its end (0.96 of 1) from 1 degree of slip on, so through all of a
+turn the hands felt the same; now it has a share of its own for racing tyres (`Sim::share`): 0.3 below 1 degree of slip, 0.6
+to 2, 0.7 to 3, and less again once the front slides. Tested with `wheelfeel`,
+numbers only: nobody has held a real wheel in it.
+
+Not done: leagues and seasons, voice in a race beyond what there is, spectators (others in the world see the cars at 20 Hz as
+ever), a rolling start.

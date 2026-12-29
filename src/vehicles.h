@@ -435,7 +435,7 @@ struct Vehicle {  // PARKED and RAIL cars turn into SIM ones when something hits
   uint32_t broken = 0, loose = 0;
   int lights = 0;
   bool his = false;  // the player has been at its wheel: his to come back to, whatever the paint shop has done to it
-  bool engine = false, siren = false, wrecked = false, locked = false, stolen = false, mission = false, guest = false, kept = false;  // guest: another player's, or what he left behind, see net.h. kept: nobody gets in, a customer's car at an honest garage
+  bool engine = false, siren = false, wrecked = false, locked = false, stolen = false, mission = false, guest = false, kept = false, airy = false;  // airy: nothing touches it, and one sees through it: a lap that somebody has driven, see rivals.h. guest: another player's, or what he left behind, see net.h. kept: nobody gets in, a customer's car at an honest garage
    // broken: bit per VehPart gone; loose: hanging on
   vec3 d[LN], dv[LN], set[LN];
   bool soft = false;
