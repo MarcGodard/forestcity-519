@@ -26,13 +26,14 @@ struct MallTray {
     s.flags |= food << 12;
     vec3 *j = s.sk.j;
     const vec3 f = yawDir(s.heading), up{0, 1, 0}, side = cross(f, up);
-    vec3 mid = (j[J_SHL] + j[J_SHR]) * .5f + (f * .33f - up * .278f) * scale;
+    s.sk.hid = 0;
+    vec3 mid = (j[J_SHL] + j[J_SHR]) * .5f + (f * .278f - up * .278f) * scale;
     for (int q : {0, 1}) {
       int arm = q ? J_SHR : J_SHL;
-      vec3 out = q ? side : -side, hand = mid + out * .224f;
-      j[arm + 1] = ik2(j[arm], hand, UARM * scale, FARM * scale, out * .55f - up - f * .81f);
+      vec3 out = q ? side : -side, hand = mid + out * .209f;
+      j[arm + 1] = ik2(j[arm], hand, UARM * scale, FARM * scale, out * .77f - up - f * .81f);
       j[arm + 2] = hand;
-      j[q ? J_PMR : J_PML] = hand - out * .084f + up * .023f;
+      j[q ? J_PMR : J_PML] = hand + up * .071f;
     }
   }
   static void pose(Skel &k, vec3 p, vec3 f, float time, float scale, int food, bool lap) {
@@ -67,15 +68,27 @@ struct MallTray {
       j[q ? J_PMR : J_PML] = hand - side * (.082f * s) + f * (q ? -.024f : .052f);
     }
   }
+  static bool carrying(const Skel &k, vec3 side) {
+    const vec3 span = k.j[J_HAR] - k.j[J_HAL];
+    return dot(span, side) > .4f && fabsf(span.y) < .06f;
+  }
+  static bool palmsUp(const Skel &k) {
+    // Earlier clips have both palms facing inwards.
+    return k.j[J_PMR].y - k.j[J_HAR].y > .049f && k.j[J_PML].y - k.j[J_HAL].y > .049f;
+  }
+  static void hands(const Skel &k, float yaw) {
+    if (carrying(k, cross(yawDir(yaw), {0, 1, 0})) && palmsUp(k))
+      gFace.hands[0] = gFace.hands[1] = {HP_TRAY, 1};
+  }
   static void draw(MB b, const Skel &k, float yaw, int flags) {
     const int food = (flags & SNF_TRAY) >> 12;
     vec3 f = yawDir(yaw), up{0, 1, 0}, side = cross(f, up);
     const Finish paper = Kit::insideMall(0xf7ebd3), red = Kit::insideMall(0xa63628), bread = Kit::insideMall(0xd59547);
     const Finish dark = Kit::insideMall(0x5a2b19), green = Kit::insideMall(0x8ca847), gold = Kit::insideMall(0xefbe44);
     // Both hands span the rim when carrying. At the table the right comes inside it.
-    vec3 span = k.j[J_HAR] - k.j[J_HAL];
-    const bool held = dot(span, side) > .4f && fabsf(span.y) < .06f;
-    const vec3 centre = held ? (k.j[J_HAL] + k.j[J_HAR]) * .5f + up * .027f :
+    const bool held = carrying(k, side);
+    const vec3 offset = palmsUp(k) ? f * .061f + up * .035f : up * .027f;
+    const vec3 centre = held ? (k.j[J_HAL] + k.j[J_HAR]) * .5f + offset :
                               k.j[J_HAL] + f * .12f + side * .225f - up * .044f;
     b.X = mAt(centre, yaw);
     b.st = Kit::insideMall(0x24474d);

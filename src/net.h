@@ -1088,11 +1088,17 @@ struct Net {
       if (L > 260 || (L > 6 && dot(d, f) < -3 && !(gBehind && L < 90)) || o.flags & SNF_HIDE) continue;
       if (o.board) R.inst(&life.boardMesh, mTrans(o.boardP) * mQuat(o.boardQ));
       if (o.inside && noCabin(o.veh.kind)) continue;
-      drawPerson(b, o.sk, g.plain ? wintered(g.look, g.shorn) : g.look, lodFor(L));
+      const FaceNow before = gFace;
+      const int fold = !o.item && L < 25 ? HandsetWorld::held(o.sk,o.mode == PM_CAR) : -1;
+      Player::itemGrip(o.item,fold >= 0 ? 1.f : 0.f,o.mode == PM_CAR);
+      if (o.board && o.mode != PM_BOARD && L < 25) Player::boardGrip(b,o.sk,o.boardP,o.boardQ,g.look.bag == 1);
+      if (o.flags & SNF_TRAY) MallTray::hands(o.sk, o.yaw);
+      drawPerson(b, L < 25 ? Player::support(o.sk,o.item,o.aim) : o.sk, g.plain ? wintered(g.look, g.shorn) : g.look, lodFor(L));
+      gFace = before;
       if (!o.inside && L < 90) player.drawItem(o.sk, o.item, o.aim);
       if (L < 25 && (o.flags & SNF_TRAY)) MallTray::draw(b, o.sk, o.yaw, o.flags);
       else if (L < 25 && (o.flags & SNF_EMBER)) Fx::Tip(o.sk).draw(b);
-      else if (!o.item && L < 25) HandsetWorld::guest(b, o.sk, o.mode == PM_CAR);
+      else if (fold >= 0) HandsetWorld::draw(b,o.sk,1,(float)fold);
       if (o.inside && VEH[o.veh.kind].cls != VC_CAR && o.veh.kind != VK_BMX) drawHelmet(o.sk, o.veh.col, L > 14);
     }
   }

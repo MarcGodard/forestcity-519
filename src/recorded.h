@@ -109,7 +109,17 @@ struct RecordedWalk {
     vec3 u = world(ARM), v = world(FOREARM);
     vec3 adjust = F * (dot(u, F) * (swing - 1)) + R * (sign * fat);
     u = norm(u + adjust), v = norm(v + adjust);
-    h = lerp(h, shoulderAt(b, q) + u * UARM + v * FARM, a);
+    // Let the hand skim the hip on its way past. Keep the forward swing and the running take.
+    const vec3 sh = shoulderAt(b, q), out = R * sign;
+    const float wide = dot(sh - b.pelvis, out), ease = 1 - pose.run;
+    const float reach = .187f + fat + .17f * (wide - .17f);
+    const float elbow = (reach - wide) / UARM;
+    u = norm(u + out * ((elbow - dot(u, out)) * (.74f * ease)));
+    const float pass = dot(sh - b.pelvis + u * UARM + v * FARM, F);
+    const float in = .046f*smooth(.081f,.286f,pass);
+    const float wrist = (reach - in - wide - dot(u, out) * UARM) / FARM;
+    v = norm(v + out * ((wrist - dot(v, out)) * (.90f * ease)));
+    h = lerp(h, sh + u * UARM + v * FARM, a);
     el = lerp(el, norm(u - v - F * .018f), a);
     // The palm direction sets the wrist. Its length curls the fingers
     // into a loose fist as the arms come up to run.

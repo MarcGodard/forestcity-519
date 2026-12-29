@@ -159,7 +159,77 @@ static Look outside_(Look l, float t) {
   if (cold && l.wear & WR_SCARF) l.top2 = pickOf({0x3a3d44, 0x5a5e66, 0x5a1c26, 0x2a3348, 0x857c6a, 0x4a4d55, 0x1c1d21, 0x4c5a48, 0x7a3a34}, u[7]);
   return l;
 }
+// Pick the workday clothes first. The weather still gets the last word about coats.
+static Look workday(Look l, float t) {
+  Rng r=ownDice(l, 16471123u);
+  const int part=l.part;
+  const float cut=r.f(), dye=r.f();
+  const bool hot=t>16;
+  l.longS=!hot;
+  l.open=l.stripes=l.skirt=l.capBack=false;
+  l.wear=0;
+  if (l.hatT<6) l.hatT=0;
+  l.trim=l.skin;
+  l.baggy=r.r(.97f,1.21f);
+  l.pants=pickOf({0x252831,0x394255,0x313742,0x51535b,0x756f60,0x43473a},r.f());
+  if (part==PART_CAMPUS) {
+    l.topT=hot ? 0 : cut<.53f ? 1 : cut<.71f ? 2 : 0;
+    l.top=worn(pickOf({0x492e66,0xada7a5,0x333435,0x402844,0x77777e,0xb9b8ad,0x403a56,0x395043},dye),.75f);
+    l.top2=rgb(r.chance(.5f) ? 0xbdbbb2 : 0x373842);
+    l.shoeT=0;
+    l.shoe=pickOf({0xbab9b0,0x22242b,0x78797d,0x6a4440},r.f());
+    if (!l.bag && r.chance(.72f)) l.bag=r.chance(.74f) ? 1 : 4;
+    l.bagC=pickOf({0x23262a,0x454751,0x343240,0x675944},r.f());
+  } else if (part==PART_OFFICE) {
+    l.topT=cut<.35f ? 4 : 0;
+    l.longS=true;
+    l.top=l.topT==4 ? (l.pants=pickOf({0x30343d,0x252a36,0x575554},dye)) :
+          pickOf({0xb4bcc6,0x9babb7,0xb6a8a8,0x9694a3,0xc2c0bb},dye);
+    l.shoeT=1;
+    l.shoe=rgb(r.chance(.4f) ? 0x403027 : 0x1d1c1e);
+    l.trim=pickOf({0x57343c,0x434558,0x3b4541},r.f());
+    if (!l.fem && cut<.72f && !l.topT) l.wear=WR_TIE;
+    if (l.fem && r.chance(.31f)) l.skirt=true;
+    l.baggy=1.02f;
+  } else {
+    const bool farm=part==PART_MARKET;
+    l.topT=!hot && cut<.24f ? 2 : 0;
+    l.top=pickOf({0x55413d,0x605b4e,0x484f44,0x363c47,0x694044,0x5c686f},dye);
+    l.top2=rgb(0x9c9993);
+    if (l.hatT==0 && cut<.65f) l.hatT=farm ? 2 : cut<.2f ? 4 : 3, l.hat=l.pants;
+    if (!farm && !l.glasses && r.chance(.6f)) l.glasses=1+r.i(3);
+    l.shoeT=farm ? 2 : r.i(2);
+    l.shoe=pickOf({0x44342a,0x27282a,0x645242},r.f());
+    l.baggy=1.27f;
+  }
+  if (l.bag==4) l.bagC=pickOf({0x352825,0x483932,0x252629,0x343842,0x464638,0x2f3233},r.f());
+  const Look base=l;
+  l=outside_(base,t);
+  tailored(l);
+  if (t<3) return l;
+  if (part==PART_OFFICE) {
+    l.wear&=~WR_SHORTS;
+    l.pants=base.pants;
+    l.legT=2;
+    if (l.hatT<=4) l.hatT=0;
+    if (!l.topT) l.longS=l.shirt=true, l.pat=cut<.52f ? 0 : cut<.80f ? 3 : 2;
+  } else if (part==PART_MARKET) {
+    l.wear&=~WR_SHORTS;
+    l.skirt=false;
+    l.pants=base.pants;
+    l.legT=cut<.63f ? 1 : 4;
+    l.shoeT=2, l.shoe=base.shoe;
+    if (!l.topT) l.longS=l.shirt=true, l.pat=cut<.4f ? 1 : cut<.83f ? 5 : 2;
+  } else if (part==PART_PARK && !l.topT) {
+    l.longS=true, l.shirt=hot || cut>.66f;
+    l.pat=l.shirt ? (cut<.55f ? 2 : 0) : (cut<.40f ? 12 : 8);
+  } else if (part==PART_CAMPUS && !l.topT && !l.shirt) {
+    l.pat=cut<.24f ? 11 : cut<.52f ? 4 : cut<.71f ? 7 : 0;
+  }
+  return l;
+}
 static Look outside(const Look &l, float t) {
+  if (l.part>=PART_CAMPUS && l.part<=PART_PARK) return workday(l,t);
   Look o = outside_(l, t);
   if (l.part != PART_DRESSED) tailored(o);
   return o;

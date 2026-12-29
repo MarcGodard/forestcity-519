@@ -784,7 +784,7 @@ struct Player {
       swim0();
       return;
     }
-    idleT = gait > .1f || aiming || act != A_MOVE || holdT > 0 || sneaking ? 0 : idleT + dt;
+    idleT = gait > .1f || aiming || hero.weapon || deckOut || act != A_MOVE || holdT > 0 || sneaking ? 0 : idleT + dt;
     if (idleT > 9 && idleClip < 0) {
       idleClip = r.i(3);
       actT = 0;
@@ -2641,6 +2641,12 @@ struct Player {
         o.look = norm(aimDir);
       }
     }
+    if (deckOut && leverW < .5f) {
+      const vec3 right = cross(F,U);
+      // Keep the deck outside the thigh, even with the other arm raised.
+      reachTo(o,1,shoulderAt(o,1)+right*.106f-U*.482f+F*.075f,right*.56f-F,1,-right*.112f);
+      o.palm[1]=1;
+    }
     if (hero.busted) {
       BodyIn e = poseBody(b, hero.yaw, keyAt(CL_HANDSUP, .5f), look);
       float w = smooth(0, .4f, hero.deadT);
@@ -2648,6 +2654,8 @@ struct Player {
       o.haR = lerp(o.haR, e.haR, w);
       o.elbL = e.elbL;
       o.elbR = e.elbR;
+      o.pmL = o.pmR = yawDir(hero.yaw) * .069f;
+      o.palm[0] = o.palm[1] = w;
     }
     return o;
   }
@@ -2782,28 +2790,25 @@ struct Player {
     if (!board || !gear.on(Gear::DECK) || put || hero.mode == PM_BOARD || hero.mode == PM_SPORT || (hero.mode == PM_ENTER && (stage == S_IN || (stage == S_OUT && stT < .35f)))) return false;
     const vec3 *j = sk.j;
     vec3 up = norm(j[J_CHEST] - j[J_PELVIS]), rt = norm(j[J_SHR] - j[J_SHL]), f = norm(cross(up, rt));
-    if (deckOut && act != A_CLIMB && act != A_FENCE) {  // by the tail, as drawItem() holds the bat
-      const vec3 h = j[J_HAR], fd = norm(h - j[J_ELR]);
-      vec3 pm = j[J_PMR] - h;
-      pm = len(pm) < .05f ? restPalm(fd, up, rt, 1) : norm(pm);
-      if (const vec3 x = projPlane(fd, pm); len(x) > .1f) {
-        const vec3 z = cross(-pm, norm(x));
-        p = h + norm(x) * .075f + pm * .028f + z * .30f - pm * DECK_Y, q = qbasis(z, pm);
-        return true;
-      }
+    // The rail is tangent to the four curled fingers. The tail also kicks up.
+    const bool tail = deckOut && act != A_CLIMB && act != A_FENCE;
+    const mat4 hand = BodyKit::palm(sk, tail);
+    const vec3 along = xdir(hand,{1,0,0}), palm = xdir(hand,{0,0,tail ? -1.f : 1.f});
+    const vec3 grip = xform(hand,{0,.103f-.083f*look.scale,0}) + palm*(.034f*look.scale-DECK_Y-.001f);
+    if (tail) {
+      p = grip + along*.303f - palm*.014f, q = qbasis(along,palm);
+      return true;
     }
-    // On its side between arm and hip, grip to the leg, a truck before and one behind the arm. The palm is on the picture, the fingers go round the lower edge: see handMesh(1).
-    const vec3 F = yawDir(hero.yaw);
-    vec3 n = cross(F, vec3{0, 1, 0}), a = norm(F + vec3{0, .10f, 0}), down = cross(a, n);
-    if (down.y > 0) down = -down;
-    const vec3 p0 = j[J_HAL] + n * (.021f - (DECK_Y - .005f)) + down * (.085f - .103f);
-    quat q0 = qbasis(a, n);
-    a = norm(up + rt * .35f);
-    n = norm(projPlane(-f, a));
-    // Without a pack it leans on his back with all four wheels. They are a hand apart on each side of the spine, where the back is already rounder, and so
-    // low that the upper pair is below the neck, where it falls away.
+    const vec3 p0 = grip;
+    const quat q0 = qbasis(along,palm);
+    // The grip tape lies against the pack. The outer pocket is deeper at the foot.
+    const vec3 a = norm(up + rt*(pack ? .09f : .35f) + f*(pack ? .135f : 0));
+    const vec3 n = norm(projPlane(pack ? f : -f, a));
     const float back = (torso(.36f, look.fem).z * (look.topT == 5 ? 1.12f : 1.08f) * look.bulk * .82f + (look.topT == 5 ? .018f : .006f)) * look.scale;
-    vec3 p1 = j[J_CHEST] - f * (pack ? .30f : back) - up * (hero.mode == PM_SWIM ? .20f : pack ? .05f : .13f * look.scale);
+    const float layer = look.topT == 5 ? .036f : look.topT == 2 || look.topT == 3 ? .027f : look.topT ? .010f : 0;
+    const float depth = (.272f + layer + .045f*look.belly + .018f*(look.bulk-1))*look.scale;
+    vec3 p1 = j[J_CHEST] - f * (pack ? depth : back) - up * (hero.mode == PM_SWIM ? .20f : pack ? .097f : .13f * look.scale);
+    if (pack) p1 -= n * DECK_Y;
     float w = pack ? 1 : smooth(0, 1, stow);
     p = lerp(p0, p1, w) - (rt + f * .5f) * (.20f * sinf(PI * w));
     q = qlerp(q0, qbasis(a, n), w);
@@ -2811,6 +2816,24 @@ struct Player {
   }
 
   // ---- drawing, from the snapshot only ----
+  // Use only the recorded board and wrists, also for guests and old clips.
+  static void boardGrip(MB b, const Skel &s, vec3 p, quat q, bool pack) {
+    const vec3 x = qrot(q,{1,0,0}), n = qrot(q,{0,1,0}), deck = p+n*DECK_Y;
+    if (len(deck-s.j[J_HAL]) < .084f) gFace.hands[0] = {HP_RAIL,1};
+    else if (len(deck-x*.303f-s.j[J_HAR]) < .084f) gFace.hands[1] = {HP_RAIL,1};
+    else if (pack && dot(n,s.j[J_CHEST]-deck) > .17f) {
+      b.X = mTrans(p)*mQuat(q);
+      for (float a : {-.101f,.099f}) {
+        b.st = S(0x292b32,M_CLOTH,.85f);
+        b.box({a,.090f,0},{.015f,.003f,.112f});
+        for (float side : {1.f,-1.f}) b.box({a,.143f,side*.109f},{.015f,.056f,.003f});
+        b.st = S(0x53535a,M_PLAIN,.34f);
+        b.box({a,.086f,.061f},{.019f,.004f,.018f});
+        b.st = S(0x1c1e22,M_PLAIN,.50f);
+        b.box({a,.082f,.061f},{.014f,.001f,.009f});
+      }
+    }
+  }
   void makeGuns() {
     Mesh m;
     MB b(&m);
@@ -2861,24 +2884,45 @@ struct Player {
     b.box({-.02f, 0, .112f}, {.008f, .008f, .007f});
     gun[WP_SMG].upload(m);
   }
+  static void itemGrip(int item, float lift = 0, bool driving = false) {
+    if (driving) gFace.hands[0] = gFace.hands[1] = {HP_WHEEL,1};
+    const int w = item & 15;
+    if (w == WP_PISTOL || w == WP_SMG) gFace.hands[1] = {HP_TRIGGER,1};
+    else if (w == WP_BAT) gFace.hands[1] = {HP_HANDLE,1};
+    else if (lift > .02f) gFace.hands[1] = {HP_MOBILE,smooth(0,.32f,lift)};
+  }
+  static mat4 itemFrame(const Skel &k, int w, vec3 aim) {
+    const mat4 hand = BodyKit::palm(k,1);
+    vec3 x = xdir(hand,{0,-1,0}), z = xdir(hand,{1,0,0});
+    if (w >= WP_PISTOL && len(aim) > .1f) {
+      x = norm(lerp(x, norm(aim), sat(len(aim))));
+      z = norm(projPlane({0, 1, 0}, x));
+    }
+    const float scale = len(k.j[J_CHEST]-k.j[J_PELVIS])/.36f;
+    const vec3 o = xform(hand,vec3{0,-.081f,w == WP_BAT ? -.034f : -.037f}*scale);
+    return frame(x,cross(z,x),z,o + x*(w == WP_PISTOL ? .012f : 0));
+  }
+  // Attach the other palm to the item as drawn, also between recorded poses.
+  static Skel support(Skel k, int item, vec3 aim) {
+    const int w = item & 15;
+    const float amount = w == WP_SMG ? 1.f : w == WP_PISTOL ? smooth(.27f,.85f,len(aim)) : 0;
+    if (amount <= 0) return k;
+    const mat4 X = itemFrame(k,w,aim);
+    const bool two = w == WP_SMG;
+    const vec3 target = xform(X,two ? vec3{.158f,.004f,.041f} : vec3{.006f,.004f,-.018f});
+    const vec3 up = xdir(X,{0,0,1}), right = xdir(X,{0,-1,0});
+    const float scale = len(k.j[J_CHEST]-k.j[J_PELVIS])/.36f;
+    Skel held = k;
+    BodyKit::grasp(held,0,target,(two ? norm(up+right*.25f) : right)*.108f,-up-right*.83f,{0,-.080f,two ? .052f : .048f},scale);
+    gFace.hands[0] = {HP_CUP,amount};
+    return blendSkel(k,held,amount);
+  }
   void drawItem(const Skel &k, int item, vec3 aim = {0, 0, 0}) {  // whatever anyone holds in the right fist: Weapon in the low bits, 16 for the muzzle flash.
                                                                   // aim: where a gun points, else along the forearm. Police use it too
     int w = item & 15;
     if (w <= 0 || w >= WP_N) return;
     if (!gun[w].n) makeGuns();
-    vec3 h = k.j[J_HAR], fd = norm(h - k.j[J_ELR]), pm = k.j[J_PMR] - h;
-    if (len(pm) < .05f) pm = restPalm(fd, cross(norm(k.j[J_CHEST] - k.j[J_PELVIS]), norm(k.j[J_SHR] - k.j[J_SHL])), {0, 1, 0}, 1);
-    pm = norm(pm);
-    vec3 x = projPlane(fd, pm);
-    if (len(x) < .1f) return;
-    x = norm(x);
-    vec3 z = cross(-pm, x), o = h + x * .075f + pm * .028f;
-    if (w >= WP_PISTOL && len(aim) > .1f) {
-      x = norm(lerp(x, norm(aim), sat(len(aim))));
-      z = norm(projPlane({0, 1, 0}, x));
-      o = h + fd * .06f + pm * .028f;
-    }
-    mat4 X = frame(x, cross(z, x), z, o);
+    const mat4 X = itemFrame(k,w,aim);
     R.inst(&gun[w], X);
     if (item & 16) {
       vec3 m = xform(X, {w == WP_SMG ? .40f : .20f, 0, .075f});
@@ -2913,7 +2957,10 @@ struct Player {
       const vec3 back = qrot(s.veh >= 0 ? s.veh_[s.veh].q : quat(), {-.55f, -.55f, 0});  // and low, or his cap stands in the inside mirror
       if (sim.vr) gHeadless = true;
       else k.j[J_HEAD] += back;
+      const FaceNow before = gFace;
+      itemGrip(s.item,s.phoneLift,s.mode == PM_CAR);
       drawPerson(b, k, look, 0);
+      gFace = before;
       gHeadless = false;
       HandsetWorld::draw(b, s.sk, s.phoneLift, s.phoneFold);
       return;
@@ -2922,14 +2969,23 @@ struct Player {
     const vec3 over = v.eye - s.sk.j[J_HEAD];
     if (sim.vr) {  // out of his own eyes: himself without a head, and what he holds
       if (s.mode != PM_FOOT) return;
+      const FaceNow before = gFace;
+      itemGrip(s.item,s.phoneLift,false);
       gHeadless = true;
-      drawPerson(b, s.sk, look, 0);
+      drawPerson(b, support(s.sk,s.item,s.aim), look, 0);
       gHeadless = false;
+      gFace = before;
       drawItem(s.sk, s.item, s.aim);
       return fx.feet(s.sk, len(s.pos - v.eye));
     }
     if (hide || denAt(s.pos) || len(over) < .42f || (s.mode == PM_FOOT && over.y > 0 && over.y < .9f && len(flat(v.eye - s.pos)) < .25f)) return;  // the last: he crouches in a room and sees out of his own eyes
-    drawPerson(b, s.sk, look, 0);
+    const FaceNow before = gFace;
+    itemGrip(s.item,s.phoneLift,s.mode == PM_CAR);
+    if ((s.flags & SNF_BOARD) && s.mode != PM_BOARD && gBeamThin < 4 && len(s.boardP-v.eye) > .62f)
+      boardGrip(b,s.sk,s.boardP,s.boardQ,look.bag == 1);
+    if (s.flags & SNF_TRAY) MallTray::hands(s.sk, s.heading);
+    drawPerson(b, support(s.sk,s.item,s.aim), look, 0);
+    gFace = before;
     drawItem(s.sk, s.item, s.aim);
     if (s.flags & SNF_EMBER) Fx::Tip(s.sk).draw(b);
     if (s.flags & SNF_TRAY) MallTray::draw(b, s.sk, s.heading, s.flags);
@@ -5114,10 +5170,13 @@ void Police::draw(MB &b, const Snap &s, const View &v) {
     Skel q = npcSkel(n, k, s);
     if (L < 25) footing(q, n, k, L < 8.5f);
     if (L < 8.5f) eyesOf(n, q, s);
+    Player::itemGrip(n.item);
+    const vec3 aim = n.pose == PK_AIM ? yawDir(n.yaw) * cosf(n.a) + vec3{0, sinf(n.a), 0} : vec3{};
+    if (L < 25) q = Player::support(q,n.item,aim);
     drawPerson(b, q, k, lodFor(L * coarse));
     gFace = {};
     fx.feet(q, L);
-    if (L < 60) player.drawItem(q, n.item, n.pose == PK_AIM ? yawDir(n.yaw) * cosf(n.a) + vec3{0, sinf(n.a), 0} : vec3{0, 0, 0});
+    if (L < 60) player.drawItem(q,n.item,aim);
   }
   for (auto &t : s.law.strip)
     if (t.half > 0 && len(t.p - v.eye) < 90)

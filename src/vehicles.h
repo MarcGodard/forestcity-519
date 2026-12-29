@@ -5350,7 +5350,14 @@ struct CarArt {
       (q ? b.pmR : b.pmL) = ride ? vec3{0, -.07f, 0} : ax * .108f;
       (q ? b.elbR : b.elbL) = {-.3f, -1, o * .7f};
     }
-    return solveBody(b);
+    Skel k = solveBody(b);
+    if (!ride) for (int q : {0,1}) {
+      float o = q ? 1.f : -1.f, a = o * 1.25f + clampf(steer,-.7f,.7f);
+      const vec3 radial = e1 * cosf(a) + vec3{0,0,sinf(a)};
+      const vec3 rim = f.helm + radial * (.99f * f.helmR);
+      BodyKit::grasp(k,q,rim,norm(ax*.34f-radial)*.111f,q ? b.elbR : b.elbL,{0,-.081f,-o*.037f},1);
+    }
+    return k;
   }
   // One of those who stand on a bus, each at a pole of the aisle: when most seats are taken. at: his feet, x: where the player is along the aisle, for whom he swings aside round his pole.
   static bool standsAt(int id, uint32_t seats, int q, float x, vec3 &at, quat &t) {

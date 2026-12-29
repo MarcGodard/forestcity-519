@@ -15,6 +15,10 @@ struct BodyKit {
     float s;
     std::vector<int8_t> d;  // x of all corners, then y, then z
   };
+  struct Finger {
+    int point;
+    vec4 pose[HP_N];
+  };
   struct Part {
     std::string name;
     int kind = 0, tex = 255;
@@ -25,6 +29,7 @@ struct BodyKit {
     std::vector<vec2> uv;
     std::vector<uint8_t> bone, w, ao, zone;  // four of bone and w each
     std::vector<Delta> d;
+    std::vector<Finger> fingers;
     int nv[L], np[L];  // the corners a level needs are the first ones
   };
   struct Map {
@@ -35,9 +40,9 @@ struct BodyKit {
   };
   enum Shape {
     S_FEM, S_HEAVY, S_THIN, S_MUSC, S_OLD, S_ASIAN, S_AFRICAN, S_FAT, S_OVAL, S_ROUND, S_SQUARE, S_TRIANG, S_WIDE, S_TALL, S_BROW, S_TEMPLE, S_BROWANG, S_BROWUP, S_EYESIZE, S_EYEGAP, S_EYETILT, S_EYEFOLD, S_EYEBAG, S_EYEDEEP, S_NOSEWIDE, S_NOSELONG, S_NOSEOUT,
-    S_NOSEHUMP, S_NOSETIP, S_NOSTRIL, S_MOUTHWIDE, S_LIPUP, S_LIPLOW, S_MOUTHUP, S_LAUGH, S_CHEEKBONE, S_CHEEK, S_CHINWIDE, S_CHINTALL, S_CHINOUT, S_JAW, S_EARSIZE, S_EAROUT, S_DBLCHIN, S_NECKWIDE, S_MOUTHANG, S_BROWSOFT, S_SMILES, S_BLINK, S_OPEN, S_SMILE, S_PURSE, S_BROWMOVE, S_GRIP, S_HOLD, S_N
+    S_NOSEHUMP, S_NOSETIP, S_NOSTRIL, S_MOUTHWIDE, S_LIPUP, S_LIPLOW, S_MOUTHUP, S_LAUGH, S_CHEEKBONE, S_CHEEK, S_CHINWIDE, S_CHINTALL, S_CHINOUT, S_JAW, S_EARSIZE, S_EAROUT, S_DBLCHIN, S_NECKWIDE, S_MOUTHANG, S_BROWSOFT, S_SMILES, S_BLINK, S_OPEN, S_SMILE, S_PURSE, S_BROWMOVE, S_GRIP, S_N = S_GRIP + HP_N
   };
-  enum Bone { B_PELVIS, B_SPINE, B_CHEST, B_NECK, B_HEAD, B_CLAV, B_UARM, B_UARM2, B_FARM, B_FARM2, B_HAND, B_THIGH = B_CLAV + 12, B_THIGH2, B_SHIN, B_FOOT, B_JAW = B_THIGH + 8, B_N };
+  enum Bone { B_PELVIS, B_SPINE, B_CHEST, B_NECK, B_HEAD, B_CLAV, B_UARM, B_UARM2, B_FARM, B_FARM2, B_HAND, B_THIGH = B_CLAV + 12, B_THIGH2, B_SHIN, B_FOOT, B_JAW = B_THIGH + 8, B_CAP, B_ELBOW, B_ROLL1, B_ROLL3, B_N = B_CAP + 8 };
   std::vector<Part> part;
   std::vector<Map> map;
   bool on = false;
@@ -46,10 +51,38 @@ struct BodyKit {
       if (part[i].name == n) return (int)i;
     return -1;
   }
-  int layer(const char *n) const {  // of uBody, as FS_SCENE counts them; the first two maps are those of the face
+  int layer(const char *n) const {  // of uBody, as FS_SCENE counts them; the two face masks precede the clothes
     for (size_t i = 0; i < map.size(); i++)
       if (map[i].name == n) return (int)i + 6;
     return -1;
+  }
+  // A fingertip can turn through half a circle. Give its new normal the last word of its offset.
+  static void fingers(Part &p) {
+    const int n = (int)p.p.size();
+    std::vector<vec3> pos(n), normal(n);
+    std::vector<Finger> all(n);
+    std::vector<bool> moving(n);
+    const auto &I = p.idx[0];
+    for (const Delta &d : p.d) if (d.id >= S_GRIP && d.id < S_N) {
+      const int h = d.id - S_GRIP;
+      for (int i = 0; i < n; ++i) {
+        const vec3 v{d.d[i] * d.s, d.d[i + n] * d.s, d.d[i + 2*n] * d.s};
+        if (dot(v,v) > 1.e-8f) moving[i] = true;
+        pos[i] = p.p[i] + v, normal[i] = {};
+        all[i].point = i, all[i].pose[h] = {v.x, v.y, v.z, 0};
+      }
+      for (size_t t = 0; t < I.size(); t += 3) {
+        int a = p.pi[I[t]], b = p.pi[I[t+1]], c = p.pi[I[t+2]];
+        const vec3 v = cross(pos[b] - pos[a], pos[c] - pos[a]);
+        normal[a] += v, normal[b] += v, normal[c] += v;
+      }
+      for (int i = 0; i < n; ++i) {
+        const vec3 v = norm(normal[i]);
+        const auto byte = [](float x) { return int(clampf(128.5f + x * 127, 1, 255)); };
+        all[i].pose[h].w = float(byte(v.x) | byte(v.y) << 8 | byte(v.z) << 16);
+      }
+    }
+    for (int i = 0; i < n; ++i) if (moving[i]) p.fingers.push_back(all[i]);
   }
   bool read(const std::vector<uint8_t> &r) {
     size_t at = 0;
@@ -158,8 +191,8 @@ struct BodyKit {
           if (w) q.bone[4*i+1] = B_JAW, q.w[4*i+1] = w, q.w[4*i] -= w;
         }
       }
-      if (q.name == "m_tee" || q.name == "f_tee") sleeves(q);
       if (goes) follow(q, cage[goes - 1]);
+      if (q.name == "arms") fingers(q);
       part.push_back(std::move(q));
     }
     for (int k = 0; k < nt && at < r.size(); k++) {
@@ -215,28 +248,6 @@ struct BodyKit {
     }
     for (Part &q : part) hemmed(q);
     return on = at == r.size() && !part.empty();
-  }
-  // The simulated T-shirts bunch into spikes under the arms even at rest.
-  // Ease those folds once, across the UV seam, before fitting the shirt.
-  static void sleeves(Part &q) {
-    const auto &idx = q.idx[0];
-    std::vector<int> count(q.p.size());
-    for (int v : idx) count[q.pi[v]]++;
-    const float arm = q.name == "f_tee" ? .147f : .17f;
-    for (size_t i = 0; i < q.p.size(); i++) {
-      vec3 p = q.p[i];
-      float k = smooth(.082f, .024f, fabsf(fabsf(p.z) - arm)) * smooth(.120f, .048f, fabsf(p.y - 1.255f));
-      q.zone[i] = (uint8_t)(63 + 192 * k);
-      q.ao[i] = (uint8_t)lerp(float(q.ao[i]), 235.f, .55f * k);
-    }
-    for (int step = 0; step < 6; step++) {
-      std::vector<vec3> sum(q.p.size(), vec3{});
-      for (size_t i = 0; i < idx.size(); i += 3)
-        for (int j = 0; j < 3; j++)
-          sum[q.pi[idx[i + j]]] += q.p[q.pi[idx[i + (j + 1) % 3]]] + q.p[q.pi[idx[i + (j + 2) % 3]]];
-      for (size_t i = 0; i < q.p.size(); i++)
-        if (count[i]) q.p[i] = lerp(q.p[i], sum[i] * (.5f / count[i]), (q.zone[i] - 63) * (.62f / 192));
-    }
   }
   // The drape left the hem of the coats in points: its line is drawn smooth, and the rows above it follow.
   template <class F>
@@ -316,7 +327,7 @@ struct BodyKit {
       r = PEOPLE_PACK.open();
     if (!read(r)) fprintf(stderr, "people cannot be read\n"), part.clear(), map.clear(), on = false;
   }
-  // ---- bones: a frame for each from the joints. The rule is that of tools/people/rig.py, by which the parts were put into their pose
+  // Frames in the order of tools/people/rig.py, then the helpers in arms.py.
   typedef mat4 M;
   static M fr(vec3 x, vec3 y, vec3 z, vec3 p) {
     M r;
@@ -326,6 +337,35 @@ struct BodyKit {
   static M yz(vec3 y, vec3 z, vec3 p) {
     y = norm(y), z = norm(projPlane(z, y));
     return fr(cross(y, z), y, z, p);
+  }
+  // Carry a transverse axis round a bend without twisting it.
+  static vec3 swing(vec3 a, vec3 b, vec3 z) {
+    const vec3 v = cross(a, b);
+    return norm(projPlane(z + cross(v, z) + cross(v, cross(v, z)) / std::max(.001f, 1 + dot(a, b)), b));
+  }
+  static vec3 halfway(vec3 a, vec3 b, vec3 axis, float side) {
+    // At a half turn the sum has lost its direction.
+    return dot(a, b) < -.9998f ? norm(cross(axis, a)) * side : norm(a + b);
+  }
+  // The same frame holds the fingers and whatever is in them.
+  static M palm(const Skel &s, int q, vec3 fallback = {0, 0, 1}) {
+    const float o = q ? 1.f : -1.f;
+    const vec3 h = s.j[q ? J_HAR : J_HAL], f = norm(h - s.j[q ? J_ELR : J_ELL]);
+    const vec3 pm = s.j[q ? J_PMR : J_PML] - h, transverse = projPlane(pm, f);
+    const vec3 w = len(transverse) > .001f ? norm(transverse) * -o : fallback;
+    const float flex = clampf(dot(pm, f) / std::max(.018f, len(transverse)), -.70f, .70f);
+    return yz(-(f + w * (o * flex)), w, h);
+  }
+  // The wrist changes the angle of the hand as it approaches the grip.
+  static void grasp(Skel &s, int q, vec3 centre, vec3 pm, vec3 pole, vec3 offset, float scale) {
+    const int a = q ? J_SHR : J_SHL;
+    vec3 &h = s.j[a+2], &p = s.j[q ? J_PMR : J_PML];
+    for (int pass = 0; pass < 3; pass++) {
+      p = h + pm;
+      h = centre - xdir(palm(s,q),offset) * scale;
+      s.j[a+1] = ik2(s.j[a],h,UARM*scale,FARM*scale,pole);
+    }
+    p = h + pm;
   }
   static void frames(const Skel &s, M *F) {
     const vec3 *j = s.j;
@@ -342,14 +382,35 @@ struct BodyKit {
       const int b = B_CLAV + q * 6;
       F[b] = fr(fx, norm(cross(out, fx)), out, S);
       const vec3 u = norm(E - S), f = norm(H - E), h = cross(u, f);
-      const float s_ = len(h), k = smooth(.04f, .22f, s_);
-      const vec3 d0 = norm(cz * (o * .2f) - cy), ax = cross(d0, u);
-      vec3 zt = cz + cross(ax, cz) + cross(ax, cross(ax, cz)) * (1 / std::max(.15f, 1 + dot(d0, u)));
-      zt = norm(projPlane(zt, u));
-      const vec3 hn = s_ > 1e-6f ? norm(projPlane(h * (1 / s_), u)) : zt, z1 = dot(zt, hn) > -.9f ? norm(zt * (1 - k) + hn * k) : hn;
-      F[b + 1] = yz(-u, zt * .5f + z1 * .5f, S), F[b + 2] = yz(-u, z1, (S + E) * .5f);
-      const vec3 zf = norm(projPlane(z1, f)), pm = j[q ? J_PMR : J_PML] - H, w = norm(projPlane(pm, f)) * -o;
-      F[b + 3] = yz(-f, zf, E), F[b + 4] = yz(-f, dot(zf, w) > -.95f ? zf + w : zf + f * .01f, (E + H) * .5f), F[b + 5] = yz(-f, w, H);
+      const int cap = B_CAP + q * 4;
+      // The deltoid rolls with the lift, but hardly with the turn of the elbow.
+      const vec3 guide = (cz * o + cx * .35f) * (.42f * smooth(.52f, .98f, dot(u, cy)));
+      const vec3 lift = norm(u - cy + guide), shoulder = swing(-cy, lift, cz), neutral = swing(lift, u, shoulder);
+      F[cap] = yz(-lift, shoulder, S);
+      // A straight arm has no reliable hinge. Fade in the pole as it bends.
+      const float bend = dot(u, f), k = smooth(.998f, .875f, bend);
+      const vec3 hinge = len(h) > 1.e-5f ? norm(h) : neutral;
+      const vec3 mid = halfway(neutral, hinge, u, -o);
+      const vec3 z1 = k < .5f ? norm(lerp(neutral, mid, k*2)) : norm(lerp(mid, hinge, k*2-1));
+      const vec3 along = bend < -.9998f ? norm(cross(z1, u)) : norm(u + f);
+      // When the palm nears the shoulder the two sides of the fold bear on one another.
+      const float close = smooth(-.28f, -.98f, bend);
+      const vec3 space = along * (.057f * len(H - E) * close);
+      F[b + 1] = yz(-u, halfway(neutral, z1, u, -o), S);
+      F[b + 2] = yz(-u, z1, (S + E) * .5f - space);
+      const vec3 back = cross(along, z1);
+      F[cap + 1] = yz(-along, swing(u, along, z1), E + back * (.004f * (1-bend)));
+      for (int i = 0; i < 3; i++) F[cap + 1].m[4+i] *= 1 - .69f * close;
+
+      // Pronation builds up from the elbow. Let the wrist itself bend into the palm plane.
+      const vec3 zf = bend < -.9998f ? norm(projPlane(z1, f)) : swing(u, f, z1);
+      F[b + 5] = palm(s, q, zf);
+      const vec3 w = norm(projPlane(xdir(F[b + 5], {0, 0, 1}), f));
+      const vec3 half = halfway(zf, w, f, -o);
+      F[b + 3] = yz(-f, zf, E + space);
+      F[cap + 2] = yz(-f, zf + half, lerp(E, H, .25f) + space);
+      F[b + 4] = yz(-f, half, (E + H) * .5f + space * .55f);
+      F[cap + 3] = yz(-f, half + w, lerp(E, H, .75f));
       const vec3 P = j[q ? J_HIPR : J_HIPL], K = j[q ? J_KNR : J_KNL], A = j[q ? J_ANR : J_ANL], tf = norm(j[q ? J_TOER : J_TOEL] - A), ft = norm(cross(tf, norm(A - j[q ? J_SOR : J_SOL])));
       const int t = B_THIGH + q * 4;
       const vec3 v = norm(K - P), g = norm(A - K), hk = cross(g, v);
@@ -421,6 +482,8 @@ struct BodyKit {
         const int q = (b - B_THIGH) / 4, e = (b - B_THIGH) % 4;
         if (e < 2) y = q ? k(J_HIPR, J_KNR) : k(J_HIPL, J_KNL);
         if (e == 2) y = q ? k(J_KNR, J_ANR) : k(J_KNL, J_ANL);
+      } else if (b >= B_CAP && (b - B_CAP) % 4 >= 2) {
+        y = b < B_CAP + 4 ? k(J_ELL, J_HAL) : k(J_ELR, J_HAR);
       }
       for (int i = 0; i < 3; i++) F[b].m[i] *= grown, F[b].m[4 + i] *= y, F[b].m[8 + i] *= grown;
       out[b] = F[b] * back[fem][b];
@@ -440,7 +503,7 @@ struct Figure {
     float cut = 0;                // nothing below this height: trousers become shorts
     float lo = -1, hi = 9;        // skin only between these heights: the rest is under shoes and skirt, and would come through where they bend
     float tuck = 0;               // from this height up it is pulled in, under what hangs over it
-    int shade = -1;               // of the head: how thick hair stands on it, else the zone goes to the shader
+    int shade = -1;               // scalp and lip colours on the head, otherwise the zone
     bool in = false;              // of the head: the chest keeps clear of a closed top
     bool over = false;            // worn over a coat: puff moves it away from the trunk as it is, a strap must not swell
     bool under = false;           // drawn with something else worn under it, in
@@ -448,6 +511,8 @@ struct Figure {
     int onto = -1;                // lies on this one of wear, whatever build and folds do to it, and moves along
     float hangs = 0;              // hangs loose round the thighs, this far off them: a bent knee pushes it out
     bool bib = false;             // just the front of a tee inside an open shirt
+    float ease = 0;               // extra room below the seat
+    bool boot = false, socks = false;
     uint8_t bands = 0;            // of a fire fighter's suit: 1 coat, 2 trousers
   };
   struct Level {
@@ -460,16 +525,21 @@ struct Figure {
     std::vector<Loose> loose, cloth;
     struct Face { int id; std::vector<std::pair<uint32_t, vec3>> d; };
     std::vector<Face> face;
+    const BodyKit::Part *arms = nullptr;
+    int wrist = 0, armPoints = 0;
+    vec3 bridge{}, ear{};
+    float lens = 0;
     int eye[2] = {}, teeth[2] = {};  // corners of the eyes, for where they look; places of the teeth, which are there only while the mouth is open
-    bool ready = false;
+    bool legs = false, skirt = false, coat = false, apron = false, scarf = false, ready = false;
     long used = 0;
     size_t bytes() const { return p.capacity() * 2 * sizeof(vec3) + bone.capacity() * 2 + (pi.capacity() + i.capacity()) * 4 + v.capacity() * sizeof(Vtx); }
   } l[BodyKit::L];
   std::vector<Wear> wear;
   float mix[BodyKit::S_N] = {};
-  bool fem = false, under = false;  // under: a hat
+  bool fem = false;
+  int under = 0;  // shape of the hat over the hair
   int back = -1;                    // a cap worn the other way round: which of wear
-  float grown = 1;
+  float grown = 1, tilt = 0;
   uint64_t key = 0;
   long used = 0;
   // Where a line that runs level from front (side 1) or back (-1) meets a garment: how far out, and the corner next to it.
@@ -490,6 +560,98 @@ struct Figure {
       any = true, x = at, near = v > .5f ? k[1] : w > .5f ? k[2] : k[0];
     }
     return any;
+  }
+  // A taut strap bridges the hollows between folds. Take the outline at each height, sleeves excluded.
+  static void straps(const Laid &g, const BodyKit::Part &P, vec3 *p, bool apron) {
+    const bool pack=P.name=="backpack";
+    const int rows=16, around=24;
+    float depth[rows][around]={};
+    vec3 dir[around];
+    for (int k=0;k<around;k++) {
+      const float a=k*(6.2831853f/around);
+      dir[k]={cosf(a),0,sinf(a)};
+    }
+    for (int i=0;i<g.P->np[g.q];i++) {
+      const vec3 a=g.p[i];
+      if (a.y<.930f || a.y>1.447f) continue;
+      int arm=0;
+      for (int j=4*i;j<4*i+4;j++) {
+        int b=g.P->bone[j];
+        if ((b>=BodyKit::B_CLAV && b<BodyKit::B_THIGH && (b-BodyKit::B_CLAV)%6) || b>=BodyKit::B_CAP)
+          arm+=g.P->w[j];
+      }
+      if (arm>68) continue;
+      const float h=(a.y-.97f)/.03f;
+      for (int row=std::max(0,int(h)-1);row<=std::min(rows-1,int(h)+2);row++) {
+        const float penalty=.005f*(row-h)*(row-h);
+        for (int k=0;k<around;k++) depth[row][k]=std::max(depth[row][k],dot(a,dir[k])-penalty);
+      }
+    }
+    for (int i=0;i<P.np[g.q];i++) {
+      const vec3 a=P.p[i];
+      const bool bib=apron && P.zone[i]<78;
+      if ((!apron && P.zone[i]<78) || a.y>1.438f || a.y<.906f) continue;
+      const vec3 plane{p[i].x,0,p[i].z};
+      const float r=len(plane);
+      if (r<.04f) continue;
+      const vec3 d=plane/r;
+      const float h=clampf((p[i].y-.97f)/.03f,0,rows-1.001f);
+      const int row=int(h);
+      float limit=.31f;
+      for (int k=0;k<around;k++) {
+        const float reach=lerp(depth[row][k],depth[row+1][k],h-row);
+        const float c=dot(d,dir[k]);
+        if (bib) {
+          if (dir[k].x>.22f) limit=std::min(limit,(reach-dir[k].z*p[i].z)/dir[k].x);
+        } else if (c>.32f) limit=std::min(limit,reach/c);
+      }
+      if (bib) {
+        // Let the panel clear the shirt without pulling the two edges apart.
+        p[i].x+=smooth(.906f,.989f,a.y)*clampf(limit+.014f-p[i].x,0,.052f);
+        continue;
+      }
+      float contact=smooth(1.008f,1.078f,a.y);
+      if (apron) contact=a.y<1.15f ? smooth(.118f,.056f,a.x) : smooth(1.214f,1.254f,a.y);
+      if (pack) contact=smooth(-.106f,-.038f,a.x);
+      const float t=contact*smooth(1.441f,1.381f,a.y)*smooth(.063f,.091f,limit);
+      // Allow for the thickness of the pad and the binding.
+      const float gap=apron ? .006f : pack ? .012f : .009f;
+      p[i]+=d*(t*clampf(limit+gap-r,-.043f,.053f)*(pack ? .74f : 1.f));
+    }
+  }
+  // Anchor each button to the outside of the coat after fitting it.
+  static void buttons(Level &o, const BodyKit::Part &part, int q, uint32_t p0, bool chef) {
+    for (int row = 0; row < (chef ? 3 : 4); ++row) for (float side : {-1.f, 1.f}) {
+      const float y = chef ? 1.379f-.052f*row : 1.295f-.103f*row;
+      const float z = side*(chef ? .045f : .061f-.005f*row);
+      float x = 0;
+      int k = 0;
+      if (!meets({&part, o.p.data()+p0, q}, y, z, 1, x, k) || x < .04f) continue;
+      const vec3 n = norm(vec3{1,0,0} + o.n[p0+k]*.7f);
+      const vec3 across = norm(cross(n,{0,1,0})), up = cross(across,n);
+      uint8_t bone[4], weights[4];
+      memcpy(bone, o.bone.data()+4*(p0+k), 4);
+      memcpy(weights, o.w.data()+4*(p0+k), 4);
+      const uint32_t v = (uint32_t)o.v.size();
+      const int count = q ? 7 : 12;
+      for (int i=-1; i<2*count; i++) {
+        const float a = TAU*i/count;
+        const vec3 r = i<0 ? vec3{0,0,0} : up*cosf(a)+across*sinf(a);
+        const vec3 p = vec3{x,y,z} + n*(i<0 ? .006f : i<count ? .003f : -.002f) + r*(chef ? .0068f : .0087f);
+        Vtx corner{};
+        corner.c[0]=230, corner.c[1]=177, corner.c[2]=74, corner.c[3]=255;
+        // Draw the dome in the same pass as the cloth underneath.
+        corner.m[0]=M_BODY, corner.m[1]=chef ? 4 : 2, corner.m[3]=4;
+        if (chef) corner.c[0]=26, corner.c[1]=25, corner.c[2]=23;
+        o.pi.push_back((uint32_t)o.p.size()), o.v.push_back(corner);
+        o.p.push_back(p), o.n.push_back(norm(n*(i<count ? .86f : .10f)+r*.85f));
+        o.bone.insert(o.bone.end(),bone,bone+4), o.w.insert(o.w.end(),weights,weights+4);
+      }
+      for (int i=0; i<count; ++i) {
+        const uint32_t a=v+1+i, b=v+1+(i+1)%count;
+        o.i.insert(o.i.end(), {v,a,b,a,a+count,b,b,a+count,b+count});
+      }
+    }
   }
   // Bands and letters that shine back are cut out of the cloth and laid a little over it, so that they bend with it.
   static void shine(Level &o, const BodyKit::Part &P, int q, uint32_t p0, int kind) {
@@ -531,7 +693,7 @@ struct Figure {
           c.p = o.p[p0 + k], c.n = o.n[p0 + k], c.y = P.p[k].y;
           memcpy(c.bone, &o.bone[(p0 + k) * 4], 4), memcpy(c.w, &o.w[(p0 + k) * 4], 4);
           int a = 0;
-          for (int i = 0; i < 4; i++) a += c.bone[i] > BodyKit::B_CLAV && c.bone[i] < BodyKit::B_THIGH ? c.w[i] : 0;
+          for (int i = 0; i < 4; i++) a += ((c.bone[i] > BodyKit::B_CLAV && c.bone[i] < BodyKit::B_THIGH) || c.bone[i] >= BodyKit::B_CAP) ? c.w[i] : 0;
           arms += a > 127, f.push_back(c);
         }
         if ((arms > 1) != arm) continue;
@@ -582,6 +744,112 @@ struct Figure {
       for (int i = 0; i < 2; i++) o.i.insert(o.i.end(), {v[i][0], v[i][1], v[i + 1][1], v[i][0], v[i + 1][1], v[i + 1][0]});
     }
   }
+  // Only skirts and shorts need a kneecap and a free hem.
+  enum { PATELLA = BodyKit::B_N, DRAPE = PATELLA + 2, EDGE = DRAPE + 2 };
+  static int knees(const Level &o, const Skel &s, float size, mat4 *B) {
+    if (!o.legs) return PATELLA;
+    const vec3 *j = s.j, belt = norm(j[J_HIPR]-j[J_HIPL]);
+    const vec3 span = j[J_KNR]-j[J_KNL];
+    const vec3 across = norm(span + belt*std::max(.018f,.116f*size-dot(span,belt)));
+    for (int q : {0,1}) {
+      const int h = q ? J_HIPR : J_HIPL;
+      const vec3 k = j[h+1], down = norm(k-j[h]), shin = norm(j[h+2]-k);
+      const vec3 axis = norm(down+shin+cross(belt,down)*.009f), side = norm(projPlane(belt,axis));
+      const float sign = q ? 1.f : -1.f, bend = smooth(.95f,-.16f,dot(down,shin));
+      const vec3 centre{.038f,.500f,.102f*sign};
+      const vec3 front = cross(side,axis);
+      B[PATELLA+q] = BodyKit::fr(front*size,-axis*(size*(1-.51f*bend)),side*size,k+front*(.011f*bend*size))*mTrans(-centre);
+      // Keep the arc round the outside of each knee as the cloth stretches across the stride.
+      const vec3 z = norm(projPlane(o.skirt ? across+belt*.14f : belt, down)), x = cross(z,down);
+      B[DRAPE+q] = BodyKit::fr(x*size,-down*size,z*size,k)*mTrans(-centre);
+      // Pull the back of the hem up the thigh, well before the calf reaches it.
+      const vec3 hinge = projPlane(-shin,down);
+      const float turn = 1-dot(down,shin);
+      const vec3 forward = norm(hinge + cross(belt,down)*.11f);
+      const float slope = o.skirt ? .47f*turn : .32f*turn;
+      const float ride = o.skirt ? .066f*turn + .039f*len(hinge) : .034f*turn;
+      const vec3 lift = down*slope;
+      B[EDGE+q] = BodyKit::fr((x+lift*dot(x,forward))*size, -down*size,
+                              (z+lift*dot(z,forward))*size,k-down*(ride*size))*mTrans(-centre);
+    }
+    return EDGE+2;
+  }
+  // Follow the stride even when playing back without a clock.
+  static int tails(const Level &o, const Skel &s, mat4 *B, int at) {
+    if (!o.scarf && !o.apron) return at;
+    const vec3 *j=s.j, up=norm(j[J_CHEST]-j[J_PELVIS]), side=norm(j[J_HIPR]-j[J_HIPL]), front=norm(cross(up,side));
+    float lift[2];
+    for (int q : {0,1}) {
+      const int h=q ? J_HIPR : J_HIPL;
+      const vec3 thigh=j[h+1]-j[h];
+      lift[q]=clampf(atan2f(dot(thigh,front),-dot(thigh,up)),-.09f,1.95f);
+    }
+    const float swing=clampf(lift[0]-lift[1],-1,1);
+    if (o.scarf) {
+      const vec3 p{.180f,1.291f,.043f};
+      const float lean=std::max(0.f,-front.y), billow=.104f*fabsf(swing)+.35f*lean;
+      B[at]=B[BodyKit::B_CHEST]*mTrans(p)*mQuat(qaxis({1,0,0},swing*.14f))*mQuat(qaxis({0,0,1},billow))*mTrans(-p);
+      const vec3 tip{.193f,1.174f,.048f};
+      B[at+1]=B[at]*mTrans(tip)*mQuat(qaxis({1,0,0},swing*.19f))*mQuat(qaxis({0,0,1},lean*.45f-billow*.53f))*mTrans(-tip);
+      at+=2;
+    }
+    if (o.apron) {
+      const vec3 p{.067f,.954f,0}, edge{.158f,.788f,0};
+      const float liftBoth=std::max(lift[0],lift[1]);
+      const float seated=smooth(.88f,1.37f,std::min(lift[0],lift[1]));
+      const float lean=std::max(0.f,-front.y);
+      for (int q : {0,1}) {
+        // The top rests against the thigh. The last handspan turns back down.
+        const float reach=lift[q]*.42f+liftBoth*.58f;
+        const float pitch=std::max(.012f+lean*.58f,reach-.136f+.159f*seated);
+        const float hang=std::min(.183f,pitch*.44f)*(1-seated)+.029f*swing;
+        B[at+q]=B[BodyKit::B_PELVIS]*mTrans(p)*mQuat(qaxis({0,0,1},pitch))*mTrans(-p);
+        B[at+2+q]=B[at+q]*mTrans(edge)*mQuat(qaxis({0,0,1},-hang))*mTrans(-edge);
+      }
+      at+=4;
+    }
+    return at;
+  }
+  static void weights(Level &o, int i, const int *joint, const float *weight) {
+    // The draw loop stops at the first empty slot.
+    float sum=0;
+    int used=0, at=i*4;
+    for (int c=0;c<4;c++) {
+      sum+=weight[c];
+      int next=c==3 ? 255 : (int)(255*sum+.5f);
+      if (next>used) o.bone[at]=joint[c], o.w[at++]=next-used, used=next;
+    }
+    while (at<i*4+4) o.bone[at]=0, o.w[at++]=0;
+  }
+  static void lower(Level &o, int i, vec3 a, bool skirt) {
+    const int q = a.z>0, t = BodyKit::B_THIGH + q*4;
+    int joint[4];
+    float weight[4];
+    if (skirt) {
+      if (a.y > .875f) return;
+      const float side = sat(.5f+a.z/.204f), edge = sat((.774f-a.y)/.35f), hang = smooth(.875f,.775f,a.y);
+      joint[0] = edge>0 ? DRAPE : int(BodyKit::B_THIGH);
+      joint[1] = joint[0] + (edge>0 ? 1 : 4);
+      joint[2] = edge>0 ? EDGE : DRAPE;
+      joint[3] = joint[2]+1;
+      const float k = edge>0 ? edge : hang;
+      weight[0]=(1-side)*(1-k), weight[1]=side*(1-k), weight[2]=(1-side)*k, weight[3]=side*k;
+    } else {
+      if (a.y < .31f) {
+        if (a.y>.142f) {
+          o.bone[4*i]=t+2;
+          o.w[4*i]=255;
+          for (int k=1;k<4;k++) o.w[4*i+k]=0;
+        }
+        return;
+      }
+      const float jointWidth = lerp(.096f,.080f,smooth(.010f,.074f,a.x));
+      const float above = smooth(.50f,.50f+jointWidth,a.y), below = smooth(.50f,.50f-jointWidth,a.y);
+      joint[0]=t+1, joint[1]=t+2, joint[2]=PATELLA+q, joint[3]=0;
+      weight[0]=above, weight[1]=below, weight[2]=1-above-below, weight[3]=0;
+    }
+    weights(o,i,joint,weight);
+  }
   void make(int q) {
     Level &o = l[q];
     o = Level();
@@ -593,30 +861,142 @@ struct Figure {
       began.push_back(p0);
       o.p.insert(o.p.end(), P.p.begin(), P.p.begin() + np);
       vec3 *p = &o.p[p0];
+      if (q < 2 && !P.fingers.empty()) o.arms = &P, o.wrist = (int)p0, o.armPoints = np;
       for (const auto &d : P.d) {
         const int8_t *x = d.d.data();
         if (d.id >= BodyKit::S_BLINK) {
-          if (q > 1) continue;
-          const bool hand = d.id >= BodyKit::S_GRIP;
-          for (int h = 0; h < 1 + hand; h++) {  // each hand by itself
-            Level::Face f{hand ? 5 + (d.id - BodyKit::S_GRIP) * 2 + h : d.id - BodyKit::S_BLINK, {}};
-            for (int i = 0; i < np; i++)
-              if (const vec3 e{x[i] * d.s, x[n + i] * d.s, x[2 * n + i] * d.s}; dot(e, e) > 4e-8f && (!hand || (P.p[i].z > 0) == (h > 0))) f.d.push_back({p0 + i, e});
-            o.face.push_back(std::move(f));
-          }
+          if (q > 1 || d.id >= BodyKit::S_GRIP) continue;
+          Level::Face f{d.id - BodyKit::S_BLINK, {}};
+          for (int i = 0; i < np; i++)
+            if (const vec3 e{x[i] * d.s, x[n + i] * d.s, x[2 * n + i] * d.s}; dot(e, e) > 4e-8f) f.d.push_back({p0 + i, e});
+          o.face.push_back(std::move(f));
           continue;
         }
         const float k = mix[d.id] * d.s;
+        // A little more lift at one brow.
+        if (d.id == BodyKit::S_BROWUP) {
+          const float t = -.10f * tilt * d.s;
+          for (int i = 0; i < np; i++) {
+            const float v = k + t * clampf(P.p[i].z * 55, -1, 1);
+            p[i].x += x[i] * v, p[i].y += x[n + i] * v, p[i].z += x[2 * n + i] * v;
+          }
+          continue;
+        }
         if (k == 0) continue;
         for (int i = 0; i < np; i++) p[i].x += x[i] * k, p[i].y += x[n + i] * k, p[i].z += x[2 * n + i] * k;
       }
       if (under && P.kind == BodyKit::K_HAIR) {  // what a hat covers is pressed into the skull, so that nothing comes through
-        const vec3 c{.036f, 1.612f, 0};
+        const vec3 c=BodyKit::stand(false).j[J_HEAD]+vec3{-.016f,.022f,0};
+        const bool full=w.a || P.name=="afro01" || P.name=="bob01" || P.name=="bob02";
         for (int i = 0; i < np; i++) {
           const vec3 d = p[i] - c;
-          const float a = fabsf(atan2f(d.z, d.x)), e = atan2f(d.y, hypotf(d.x, d.z)), r = a < 1 ? lerp(.30f, .16f, a) : lerp(.16f, -.42f, (a - 1) / 2.14f);
-          p[i] = c + d * lerp(1.f, .72f, smooth(r - .12f, r + .10f, e));
+          const float a = fabsf(atan2f(d.z, d.x)), e = atan2f(d.y, hypotf(d.x, d.z));
+          // Start compressing at the actual brim. Keep the sideburns and nape.
+          float rim=lerp(.34f,.33f,sat(a/.7f))-.13f*sat((a-.7f)/.7f)-.22f*sat((a-1.4f)/.9f)-.04f*sat((a-2.3f)/.84f);
+          if (under==1) rim=.30f-.36f*smooth(.21f,1.35f,a)-.44f*smooth(1.35f,2.63f,a);
+          if (under==3 || under==4) rim=.30f-.32f*sat(a/3.14f);
+          if (under==7) rim=.34f-.24f*sat(a/3.14f);
+          if (back>=0) rim=-.06f+.40f*smooth(.3f,2.5f,a);
+          // Long hair needs room to turn under the rim before falling over the ears.
+          if (full) {
+            const float pinch=smooth(rim-.55f,rim+.025f,e);
+            p[i]=c+d*(1-.31f*pinch);
+          } else {
+            const float pinch=smooth(rim-.064f,rim+.25f,e);
+            p[i]=c+d*(1-.23f*pinch);
+          }
         }
+      }
+      const bool legs = P.name == "legs", skirt = P.name == "f_skirt";
+      const bool scarf = P.name == "scarf", apron = P.name == "apron";
+      if (scarf || apron) {
+        o.apron |= apron;
+        o.scarf |= scarf;
+        for (int i = 0; i < np; i++) {
+          const vec3 a=P.p[i];
+          if (scarf && a.y<1.392f) {
+            const float end=smooth(1.395f,1.075f,a.y);
+            p[i].x+=end*(.006f+.004f*cosf(a.z*77+a.y*29));
+            p[i].z+=end*(.026f+.009f*sinf(a.y*36));
+            p[i].y+=end*(a.z-.04f)*.12f;
+          }
+        }
+      }
+      const bool coat=P.name=="m_coat" || P.name=="f_coat";
+      if (coat) {
+        o.coat=true;
+        // A little flare lets the fronts swing past a climbing knee.
+        for (int i=0;i<np;i++) {
+          const vec3 a=P.p[i];
+          const float flare=smooth(.958f,.686f,a.y)*smooth(.237f,.177f,fabsf(a.z));
+          p[i].x+=flare*(a.x-.019f)*.19f;
+          p[i].z+=flare*a.z*.08f;
+        }
+      }
+      const bool trousers=P.name=="m_trousers" || P.name=="m_jeans" || P.name=="f_jeans";
+      if (trousers && !w.cut) {
+        for (int i=0;i<np;i++) {
+          const vec3 a=P.p[i];
+          if (a.y>.865f) continue;
+          const float sign=a.z>0 ? 1.f : -1.f;
+          const float ankle=smooth(.254f,.133f,a.y);
+          const float cx=lerp(-.005f,.034f,smooth(.158f,.515f,a.y));
+          const vec3 d{p[i].x-cx,0,p[i].z-sign*.102f};
+          const float radius=len(d);
+          if (radius<.012f) continue;
+          const float extra=w.ease*smooth(.865f,.678f,a.y);
+          const float room=std::max(radius+extra,w.boot ? .078f : .055f);
+          p[i]+=d*(lerp(extra,room-radius,ankle)/radius);
+          p[i].y+=ankle*(w.boot ? .042f : .009f);
+          if (w.a==13 && !w.boot) {
+            const float gather=smooth(.228f,.133f,a.y);
+            p[i]=lerp(p[i],vec3{cx,p[i].y,sign*.102f}+d*(.053f/radius),gather);
+            p[i].y+=.019f*gather;
+          } else if (w.a==14) {
+            const float side=smooth(.123f,.156f,fabsf(a.z));
+            const float flap=smooth(.079f,.057f,fabsf(a.x-.032f))*smooth(.094f,.069f,fabsf(a.y-.667f));
+            p[i].z+=sign*.012f*flap*side;
+          }
+        }
+      }
+      if (P.kind==BodyKit::K_SHOE) {
+        for (int i=0;i<np;i++) if (P.zone[i]==196) {
+          // Tuck the sock inside a trouser cuff and fit the ribbing to the shin.
+          const vec3 a=P.p[i], centre{-.008f,a.y,a.z>0 ? .102f : -.102f};
+          const float rib=smooth(.118f,.175f,a.y);
+          p[i]=lerp(a,centre,w.socks ? .017f*rib : .27f);
+          if (!w.socks) p[i].y-=.036f*rib;
+        }
+      }
+      if (legs || skirt) {
+        o.legs = true;
+        o.skirt |= skirt;
+        for (int i = 0; i < np; i++) {
+          const vec3 a = P.p[i];
+          const float sign = a.z>0 ? 1.f : -1.f;
+          if (legs) {
+            // Taper the hidden ends inside the garment and sock, past the cut line.
+            const float tuck = o.skirt ? .74f*smooth(.567f,.738f,a.y) : .41f*smooth(.573f,.775f,a.y);
+            p[i]=lerp(p[i],vec3{.031f,p[i].y,.102f*sign},tuck);
+            if (a.y<.243f) {
+              const vec3 core{-.011f,p[i].y,.102f*sign};
+              const vec3 r=p[i]-core;
+              const float d=hypotf(r.x/.032f,r.z/.024f);
+              if (d>.25f) p[i]=lerp(p[i],core+r/d,smooth(.242f,.198f,a.y));
+            }
+          } else {
+            // Round the corners of the skirt about the knees, retaining the folds.
+            const vec3 d{p[i].x-.038f,0,sign*std::max(0.f,fabsf(p[i].z)-.102f)};
+            const float radius=len(d);
+            if (radius>.01f) p[i]+=d*(.74f*smooth(.74f,.469f,a.y)*(.102f/radius-1));
+          }
+        }
+      }
+      const bool fitted=w.onto>=0 && (apron || P.name=="satchel" || P.name=="backpack");
+      if (fitted) {
+        // The binding changes direction when fitted. Do it before finding normals.
+        for (int i=0;i<np;i++) p[i]+=norm(vec3{p[i].x,std::max(0.f,p[i].y-1.32f),p[i].z})*w.puff;
+        straps({&bodyKit.part[wear[w.onto].part], &o.p[began[w.onto]], q},P,p,apron);
       }
       std::vector<vec3> N(np, vec3{0, 0, 0});
       const auto &I = P.idx[q];
@@ -634,7 +1014,7 @@ struct Figure {
           const float shoulder = smooth(.038f, .080f, fabsf(a.z)) * smooth(1.32f, 1.426f, a.y);
           p[i].y += d * shoulder * (1.34f - .51f * smooth(.11f, .17f, fabsf(a.z)));
         }
-      } else if (w.puff != 0)
+      } else if (w.puff != 0 && !fitted)
         for (int i = 0; i < np; i++) {
           float puff = w.puff;
           if (P.kind == BodyKit::K_HAIR) puff *= smooth(0, 14, P.zone[i]);
@@ -642,26 +1022,71 @@ struct Figure {
         }
       if (w.tuck > 0)
         for (int i = 0; i < np; i++) p[i] += N[i] * ((w.tuck < .8f ? -.040f : -.016f - w.puff) * smooth(w.tuck, w.tuck + .05f, P.p[i].y));
-      if (w.cut > 0)  // the hem is where it is cut: whatever reaches over it ends there
-        for (int i = 0; i < np; i++) p[i].y += std::max(0.f, w.cut - P.p[i].y);
-      if (w.in)
-        for (int i = 0; i < np; i++)
-          if (P.zone[i] == 1) p[i] += N[i] * -.006f;
+      if (w.cut > 0 && P.kind != BodyKit::K_HAIR)  // the hem is where it is cut: whatever reaches over it ends there
+        for (int i = 0; i < np; i++) {
+          const vec3 a=P.p[i];
+          const float k=smooth(.658f,w.cut,a.y), sign=a.z>0 ? 1.f : -1.f;
+          const vec3 d{p[i].x-.038f,0,p[i].z-.102f*sign};
+          if (len(d)>.01f) p[i]+=d*(k*(clampf(len(d),.078f,.099f)/len(d)-1));
+          p[i].y=lerp(p[i].y,std::max(a.y,w.cut),k);
+        }
+      if (P.name == "head" && q<3) {
+        // Measure after shaping the head. Keep the top rim clear of the brow.
+        static const vec3 pivot=BodyKit::stand(false).j[J_HEAD];
+        float nose=1, ear=1;
+        for (int i=0;i<np;i++) {
+          const vec3 a=P.p[i];
+          if (a.y<1.55f || a.y>1.62f || a.z<0) continue;
+          const vec3 b=a-vec3{.151f,1.583f,0}, e=a-vec3{.047f,1.590f,.075f};
+          if (dot(b,b)<nose) nose=dot(b,b), o.bridge=p[i]-pivot;
+          if (dot(e,e)<ear) ear=dot(e,e), o.ear=p[i]-pivot;
+          if (a.y>1.59f && a.z<.058f) o.lens=std::max(o.lens,p[i].x-pivot.x+2.6f*p[i].z*p[i].z+.003f);
+        }
+      }
+      if (P.name == "head")
+        for (int i = 0; i < np; i++) {
+          const vec3 a=P.p[i];
+          // Leave only the V of skin between the plackets near the armholes.
+          const float tuck=smooth(.046f,.096f,fabsf(a.z))*smooth(1.424f,1.347f,a.y);
+          p[i] += -N[i]*((w.in && P.zone[i]==1 ? .006f : 0)+.026f*tuck);
+        }
       if (back == (int)(&w - wear.data()))
         for (int i = 0; i < np; i++) p[i] = {.036f + .004f - (p[i].x - .036f), p[i].y - .22f * (p[i].x - .036f), -p[i].z}, N[i] = {-N[i].x, N[i].y, -N[i].z};
       if (P.kind == BodyKit::K_TEETH) {
         o.teeth[0] = (int)p0, o.teeth[1] = (int)p0 + np;
-        for (int i = 0; i < np; i++) p[i].x -= .006f;  // behind the lips even on the flatter faces
+        for (int i = 0; i < np; i++) p[i].x -= .001f;  // behind the lips even on the flatter faces
       }
       if (P.kind == BodyKit::K_EYES) o.eye[0] = (int)v0, o.eye[1] = (int)v0 + nv;
       o.n.insert(o.n.end(), N.begin(), N.end());
       o.bone.insert(o.bone.end(), P.bone.begin(), P.bone.begin() + np * 4), o.w.insert(o.w.end(), P.w.begin(), P.w.begin() + np * 4);
-      if (w.cut > 0 && P.kind == BodyKit::K_CLOTH)  // the shin has no say in how far shorts reach, else the hem frays where the knee bends
-        for (int i = 0; i < np; i++)
-          if (P.p[i].y < w.cut + .06f)
-            for (int c = 0; c < 4; c++)
-              if (uint8_t &b = o.bone[(p0 + i) * 4 + c]; b >= BodyKit::B_THIGH && b < BodyKit::B_JAW && (b - BodyKit::B_THIGH) % 4 > 1) b = (uint8_t)(b - (b - BodyKit::B_THIGH) % 4 + 1);
-      if (w.onto >= 0) {
+      if (legs || skirt)
+        for (int i = 0; i < np; i++) lower(o, p0+i, P.p[i], skirt);
+      if (scarf || apron) {
+        const int start=o.legs ? EDGE+2 : PATELLA;
+        for (int i = 0; i < np; i++) {
+          const vec3 a=P.p[i];
+          const float freeEnd=scarf ? smooth(1.347f,1.202f,a.y) : smooth(1.004f,.862f,a.y);
+          if (freeEnd<=0) continue;
+          const int index=start+(apron && o.scarf ? 2 : 0);
+          const float left=scarf ? smooth(1.081f,1.203f,a.y) : smooth(.085f,-.085f,a.z);
+          const float edge=scarf ? 0.f : smooth(.841f,.674f,a.y);
+          const int fixed=scarf ? BodyKit::B_CHEST : BodyKit::B_PELVIS;
+          const int joint[] = {index,index+1,edge>0 ? index+2 : fixed,index+3};
+          const float weight[] = {left*freeEnd*(1-edge),(1-left)*freeEnd*(1-edge),1-freeEnd+left*edge,(1-left)*edge};
+          weights(o,p0+i,joint,weight);
+        }
+      }
+      if (w.cut > 0 && P.kind == BodyKit::K_CLOTH)
+        for (int i = 0; i < np; i++) {
+          const vec3 a=P.p[i];
+          if (a.y>.772f) continue;
+          const int side=a.z>0;
+          const int joint[]={BodyKit::B_THIGH+4*side+1,DRAPE+side,EDGE+side,0};
+          const float hang=smooth(.772f,.64f,a.y), rise=sat((.71f-a.y)/(.71f-w.cut));
+          const float weight[]={1-hang,hang*(1-rise),hang*rise,0};
+          weights(o,p0+i,joint,weight);
+        }
+      if (w.onto>=0 && !fitted) {
         const uint32_t b0 = began[w.onto];
         const Laid g{&bodyKit.part[wear[w.onto].part], &o.p[b0], q};
         // Two pieces: what hangs from the knot lies over the end below it, which is no wider there.
@@ -685,11 +1110,45 @@ struct Figure {
       }
       for (int i = 0; i < nv; i++) {
         const int k = P.pi[i];
-        const float open = powf(P.ao[k] / 255.f, .8f), ao = P.kind == BodyKit::K_EYES ? 1 : P.kind == BodyKit::K_SKIN ? .66f + .34f * open : .42f + .58f * open;
+        const float open = powf(P.ao[k] / 255.f, .8f), ao = P.kind == BodyKit::K_EYES ? 1 : P.kind == BodyKit::K_SKIN ? .73f + .27f * open : .42f + .58f * open;
         Vtx v;
         v.p = v.n = {0, 0, 0}, v.uv = P.uv[i];
-        const vec3 col = (!w.under || P.zone[k] < 128 ? w.col : P.zone[k] == 128 ? w.col2 : w.col3) * ao;
+        if (scarf && P.zone[k]>=80) v.uv={P.p[k].z+.5f,P.p[k].y-.80f};
+        if (w.a==10 && P.kind==BodyKit::K_CLOTH)
+          v.uv={P.name=="backpack" ? P.p[k].z+.5f : P.p[k].x+.5f,P.p[k].y-.75f};
+        if (apron) v.uv={P.p[k].z+.5f,P.p[k].y-.50f};
+        const int dye = P.kind == BodyKit::K_SHOE ? (P.zone[k]==196 ? 128 : P.zone[k]==216 ? 129 : 0) : P.zone[k];
+        const vec3 col = (!w.under || dye < 128 ? w.col : dye == 128 ? w.col2 : w.col3) * ao;
         v.c[0] = MB::b8(col.x), v.c[1] = MB::b8(col.y), v.c[2] = MB::b8(col.z), v.c[3] = w.shade < 0 ? P.zone[k] : (uint8_t)w.shade;
+        if (P.kind==BodyKit::K_CLOTH && (w.b&16) && P.name.size()>2 && P.name[1]=='_') v.c[3]=63;
+        // Carry the same stripe across both panels and the seams between their UV islands.
+        if (P.kind==BodyKit::K_CLOTH && (w.a>>4==4 || w.a>>4==11))
+          v.c[3]=MB::b8((P.p[k].y-.78f)/.72f);
+        if ((w.a==13 || w.a==14) && trousers) {
+          const vec3 a=P.p[k];
+          const float mid=lerp(-.005f,.034f,smooth(.16f,.51f,a.y));
+          v.uv={a.x-mid+.5f,a.y};
+          v.c[3]=MB::b8(3.f*fabsf(a.z));
+        }
+        if (w.a==13 && !trousers && P.kind==BodyKit::K_CLOTH) {
+          const vec3 a=P.p[k];
+          const float mid=.018f+.047f*smooth(1.115f,.850f,a.y);
+          v.uv={a.x-mid+.5f,a.y};
+          v.c[3]=MB::b8(3.f*fabsf(a.z));
+        }
+        if ((w.a==7 || w.a==15) && P.kind==BodyKit::K_CLOTH) {
+          const vec3 a=P.p[k];
+          const float out=.120f*smooth(.095f,.84f,P.zone[k]/255.f);
+          v.uv={a.z+.5f+(a.z>0 ? out : -out),a.y-.75f};
+          v.c[3]=MB::b8(.5f+2*a.x);
+        }
+        if (P.kind == BodyKit::K_EYES) v.c[3] = MB::b8(v.uv.y);  // before the eyes turn
+        if (!P.fingers.empty() && w.k == 1) {
+          const vec3 a = P.p[k];
+          const float elbow = smooth(.070f,.012f,fabsf(a.y-1.104f)) * smooth(.063f,.002f,a.x);
+          const float fingers = smooth(.815f,.764f,a.y);
+          v.c[3] = MB::b8(elbow*.68f + .37f * fingers);
+        }
         v.m[0] = M_BODY, v.m[1] = w.a, v.m[2] = w.b, v.m[3] = w.k;
         o.v.push_back(v), o.pi.push_back(p0 + k);
       }
@@ -705,12 +1164,18 @@ struct Figure {
         else if (w.cut > 0 && std::max(P.p[P.pi[I[t]]].y, std::max(P.p[P.pi[I[t + 1]]].y, P.p[P.pi[I[t + 2]]].y)) < w.cut) continue;
         else if (P.kind == BodyKit::K_CLOTH || (shows(I[t]) && shows(I[t + 1]) && shows(I[t + 2]))) o.i.push_back(v0 + I[t]), o.i.push_back(v0 + I[t + 1]), o.i.push_back(v0 + I[t + 2]);
       if (P.kind == BodyKit::K_CLOTH && q < 2) o.cloth.push_back({p0, i0, (uint32_t)o.i.size(), 0});
+      if ((skirt || apron) && q<3)
+        for (int i=0;i<np;i++) {
+          const float y=P.p[i].y;
+          if (y<.938f && (apron || y>.643f)) o.loose.push_back({p0+i,0,0,apron ? .041f : .013f});
+        }
       if (w.hangs > 0 && q < 3)
         for (int i = 0; i < np; i++) {
           int a = 0;
           for (int c = 0; c < 4; c++) a += (P.bone[i * 4 + c] - BodyKit::B_THIGH) % 4 < 2 && P.bone[i * 4 + c] >= BodyKit::B_THIGH && P.bone[i * 4 + c] < BodyKit::B_JAW ? P.w[i * 4 + c] : 0;
-          if (a > 40) o.loose.push_back({p0 + i, 0, 0, w.hangs});
+          if (a > 40) o.loose.push_back({p0 + i, 0, 0, coat ? .041f : w.hangs});
         }
+      if (q < 2 && P.kind == BodyKit::K_CLOTH && ((w.b & 64) || w.a==15)) buttons(o, P, q, p0, w.a==15);
       if (w.bands) shine(o, P, q, p0, w.bands);
     }
     o.ready = true;
@@ -721,6 +1186,7 @@ struct Figure {
     struct Point {
       int shapes = 0, edges = 0, at = 0, neighbour = 0;
       float loose = 0;
+      bool finger = false;
     };
     std::vector<Point> point(o.p.size());
     for (const auto &f : o.face)
@@ -735,6 +1201,12 @@ struct Figure {
       if (p.edges) p.neighbour = count, count += 3;
     }
     std::vector<vec4> detail(count);
+    if (o.arms) for (const auto &f : o.arms->fingers) {
+      if (f.point >= o.armPoints) break;
+      auto &p = point[o.wrist + f.point];
+      p.at = (int)detail.size(), p.finger = true;
+      detail.insert(detail.end(), f.pose, f.pose + HP_N);
+    }
     std::vector<Skinning::Vertex> v(o.v.size());
     for (size_t i = 0; i < v.size(); i++) {
       const int k = o.pi[i];
@@ -744,6 +1216,7 @@ struct Figure {
       memcpy(a.c, o.v[i].c, 4), memcpy(a.m, o.v[i].m, 4);
       memcpy(a.joint, &o.bone[k * 4], 4), memcpy(a.weight, &o.w[k * 4], 4);
       float kind = (int)i >= o.eye[0] && (int)i < o.eye[1] ? 1 : k >= o.teeth[0] && k < o.teeth[1] ? 2 : 0;
+      if (p.finger) kind = a.p.z > 0 ? 4 : 3;
       a.detail = {float(p.at), float(p.shapes + 16 * p.edges), p.loose, kind};
       if (p.edges) {
         const auto four = [](const uint8_t *b, float w) { return vec4{b[0]*w, b[1]*w, b[2]*w, b[3]*w}; };
@@ -761,14 +1234,15 @@ struct Figure {
       }
     return R.skin.upload(v, o.i, detail);
   }
-  void draw(MB &m, Skel s, int q, const float *now, int hid = 0) {  // now: blink, open, smile, purse, brows, fists left and right, hands round something left and right
+  void draw(MB &m, Skel s, int q, const float *now, const HandNow *hand, int hid = 0) {
     if (!l[q].ready) make(q);
     Level &o = l[q];
     // Keep the small triangles of folded cloth precise even miles from the origin.
     const vec3 centre = s.j[J_PELVIS];
     for (vec3 &p : s.j) p = p - centre;
-    BodyKit::M B[BodyKit::B_N];
+    BodyKit::M B[EDGE+8];
     BodyKit::bones(s, fem, grown, B);
+    const int count = tails(o,s,B,knees(o,s,grown,B));
     if (now && now[1] > 0) {
       // Hinge just in front of the ear in the standing mesh. Lip shapes
       // supply the smaller movements around this turn.
@@ -784,15 +1258,15 @@ struct Figure {
         for (int e = 0; e < 3; e++) m[12 + e] = (&w.x)[e] * .98f + m[12 + e] * .02f;
       }
     const vec3 *j = s.j, trunk = norm(j[J_CHEST] - j[J_PELVIS]), tl = norm(j[J_KNL] - j[J_HIPL]), tr = norm(j[J_KNR] - j[J_HIPR]);
-    const bool bent = std::max(dot(tl, trunk), dot(tr, trunk)) > -.62f, up = std::max(dot(norm(j[J_ELL] - j[J_SHL]), trunk), dot(norm(j[J_ELR] - j[J_SHR]), trunk)) > -.1f;
+    const bool bent = std::max(dot(tl, trunk), dot(tr, trunk)) > (o.apron || o.skirt || o.coat ? -.91f : -.62f), up = std::max(dot(norm(j[J_ELL] - j[J_SHL]), trunk), dot(norm(j[J_ELR] - j[J_SHR]), trunk)) > -.1f;
     if (m.animated && ::R.skin.on) {
       if (!o.gpu) o.gpu = upload(o);
-      vec4 *a = ::R.skin.add(o.gpu, ::R.thin, centre, B, BodyKit::B_N);
+      vec4 *a = ::R.skin.add(o.gpu, ::R.thin, centre, B, count);
       if (now) {
         a[0] = {now[0], now[1], now[2], now[3]};
-        a[1] = {now[4], now[5], now[6], now[7]};
+        a[1] = {now[4], float(hand[0].pose), hand[0].amount, float(hand[1].pose)};
       }
-      a[2] = {now ? now[8] : 0, gFace.side * .15f, gFace.up * .07f, float(bent)};
+      a[2] = {now ? hand[1].amount : 0, gFace.side * .15f, gFace.up * .07f, float(bent)};
       const auto put = [](vec3 p, float w) { return vec4{p.x, p.y, p.z, w}; };
       a[3] = put(j[J_HEAD], float(bent || up));
       a[4] = put(j[J_HIPL], grown), a[5] = put(j[J_KNL] - j[J_HIPL], mix[BodyKit::S_HEAVY] * .020f);
@@ -803,11 +1277,21 @@ struct Figure {
     static std::vector<vec3> P, N, R;
     P.resize(o.p.size()), N.resize(o.p.size());
     const vec3 *src = o.p.data();
-    if (now && !o.face.empty()) {
+    if (now && (!o.face.empty() || o.arms)) {
       R = o.p;
       for (const auto &f : o.face)
         if (const float k = now[f.id] * (f.id == 1 ? .65f : 1.f); k != 0)
           for (const auto &d : f.d) R[d.first] += d.second * k;
+      if (o.arms) std::copy_n(o.n.data()+o.wrist, o.armPoints, N.data()+o.wrist);
+      if (o.arms) for (const auto &f : o.arms->fingers) {
+        if (f.point >= o.armPoints) break;
+        const int i = o.wrist + f.point;
+        const HandNow &h = hand[o.p[i].z > 0];
+        const vec4 a = f.pose[h.pose];
+        R[i] += vec3{a.x,a.y,a.z} * h.amount;
+        const auto component = [&](int k) { return (((int(a.w) >> k) & 255) - 128) / 127.f; };
+        N[i] = lerp(o.n[i], vec3{component(0),component(8),component(16)}, h.amount);
+      }
       src = R.data();
     }
     for (size_t i = 0; i < o.p.size(); i++) {
@@ -820,7 +1304,7 @@ struct Figure {
         const float *g = B[b[c]].m, k = w[c] * (1 / 255.f);
         for (int e = 0; e < 12; e++) a[e] += g[e / 3 * 4 + e % 3] * k;
       }
-      const vec3 p = src[i], n = o.n[i];
+      const vec3 p = src[i], n = now && i - o.wrist < (size_t)o.armPoints ? N[i] : o.n[i];
       P[i] = {a[0] * p.x + a[3] * p.y + a[6] * p.z + a[9], a[1] * p.x + a[4] * p.y + a[7] * p.z + a[10], a[2] * p.x + a[5] * p.y + a[8] * p.z + a[11]};
       const vec3 e{a[0] * n.x + a[3] * n.y + a[6] * n.z, a[1] * n.x + a[4] * n.y + a[7] * n.z, a[2] * n.x + a[5] * n.y + a[8] * n.z};
       N[i] = e * (1 / sqrtf(std::max(1e-12f, dot(e, e))));
