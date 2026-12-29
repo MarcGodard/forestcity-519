@@ -1597,6 +1597,7 @@ struct Hud {
     playT += dt;
     vec3 f = norm(v.at - v.eye);
     VP = mPersp(v.fov, ink.W / ink.H, R.nearZ, R.farZ) * mLook(v.eye, v.at, qrot(qaxis(f, v.roll), v.up));
+    if (gSheet.on) VP = gSheet.VP;
     const float H = ink.H, X = ink.W * .5f;
     helpA = damp(helpA, help ? 1.f : 0.f, 14, dt);
     was.swap(busy);

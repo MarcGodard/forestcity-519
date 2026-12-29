@@ -95,6 +95,8 @@ Trust the files over this table when they disagree.
 | `src/sim.h` | — | driving-realism settings for the player's car; `feet()` eases keys, lets pedals and wheels through |
 | `src/plat_pad.h`, `src/pads.h` | — | controllers: what the platform hands over (`linux/pad.cpp` reads evdev and makes the virtual pad for scripts; `windows/pad.cpp` XInput and raw input, whose reports `windows/pad_hid.h` reads; `src/pad_mac.h` the GameController framework); what each button does by situation, and which button stands for a key in hints (`Pads::caps`, drawn by `Ink::padCap`) |
 | `src/rims.h`, `src/wheel_page.h` | — | steering wheels: what each axis and button means (kept in `controllers.txt`), listening for them, what the motor is told (`Rims::force`; the force itself comes from `Sim::pull`, `kick`, `rough` set in `driveCar`, mixed in `Game::hands`); the page under Options. Lever, clutch and stalling: `Sim::engage` and `driveCar`. Only `linux/pad.cpp` reads wheels, with a thread that lets the motor go when the game falls silent |
+| `src/headset.h`, `src/openxr_api.inc`, `src/vr.h` | - | VR through OpenXR, see [vr](vr.md): `Headset` opens the loader and the session, waits for the beat, hands over two eyes and a sheet; `Visor` says where the head hangs (`place`), what plays on the large screen instead (`fits`), where the writing hangs (`sheet`) |
+| `src/screens.h`, `src/views_page.h` | - | `Views`: settings of headset and three screens (`views.txt`), the perspective of each screen (`lenses`); `Pane` lays a finished sheet into the window; the page under Options. In `renderer.h` a `Facet` is one of several pictures of a moment, `Renderer::lenses` holds them, `gSheet` places marks on writing that hangs in the world. `Game::headset` and `Game::three` put it together |
 | `src/cleared.h` | - | ground the player's plough has cleared or the water truck washed, by squares of a metre: `Snow::at` feels it, `sweptAt` in the shader draws it through the chart of ice |
 | `src/snow.h` | — | winter under the wheels: grip and drag of salted road, packed side street, loose snow and ice; ploughed banks as felt; tracks of traffic and the snowplow |
 | `src/windshield.h` | — | rain and snow on the glass of vehicles close by, the shape of each windshield, wipers and their motors. Its shader needs no memory: a drop shows if it fell after the blade was last there. `Wet`: height of the ground round the camera, where drops burst (`VS_RAIN` in `renderer.h`) |
@@ -286,6 +288,7 @@ Trust the files over this table when they disagree.
   linker misses it). `PORTED` is defined on Linux and Windows.
 - TLS: OpenSSL at run time on Linux and Windows, Secure Transport on a Mac
   (`src/wire.h`).
+- OpenXR loader: `scripts/build-openxr.sh`, run by the package scripts, pinned by checksum, beside the game and opened only with VR on.
 - `GAME_TEST` leaves out the window layer entirely.
 
 - Installers: `windows/setup.nsi` (Windows setup, NSIS), `scripts/dmg.py` (window of the

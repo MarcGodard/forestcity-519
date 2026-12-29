@@ -274,7 +274,8 @@ struct Figures {
   }
   static mat4 headFrame(const Skel &s, float grown) {
     const vec3 *j = s.j, fw = norm(j[J_LOOK] - j[J_HEAD]), hu = norm(projPlane(norm(j[J_HEAD] - j[J_NECK]), fw)), rt = cross(fw, hu);
-    mat4 X = BodyKit::fr(fw * grown, hu * grown, rt * grown, j[J_HEAD]);
+    if (gHeadless) grown = .001f;
+    mat4 X = BodyKit::fr(fw * grown, hu * grown, rt * grown, j[gHeadless ? J_NECK : J_HEAD]);
     return X;
   }
   // Glasses, in front of the eyes this face has: gap says how far apart they are.

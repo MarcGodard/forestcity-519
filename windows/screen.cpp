@@ -246,16 +246,39 @@ void platClose() {
   shiftAsks(true);
   ShowWindow(W, SW_HIDE);  // context stays: game's GL objects may still go away after this
 }
+void platBeat(bool on) {
+  if (auto si = (BOOL(WINAPI *)(int))(void *)wglGetProcAddress("wglSwapIntervalEXT")) si(on);
+}
+void platCurrent() {
+  if (C && wglGetCurrentContext() != C) wglMakeCurrent(DC, C);
+}
+void platGraphics(void *o[5]) { o[0] = DC, o[1] = C; }
+const char *platGraphicsExtension() { return nullptr; }
+static bool full = false, span = false;
+static RECT area(HMONITOR one) {
+  if (span) {
+    const LONG x = GetSystemMetrics(SM_XVIRTUALSCREEN), y = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    return {x, y, x + GetSystemMetrics(SM_CXVIRTUALSCREEN), y + GetSystemMetrics(SM_CYVIRTUALSCREEN)};
+  }
+  MONITORINFO m{sizeof m};
+  GetMonitorInfoW(one, &m);
+  return m.rcMonitor;
+}
+void platSpan(bool on) {
+  if (span == on) return;
+  const HMONITOR one = MonitorFromWindow(W, MONITOR_DEFAULTTONEAREST);
+  span = on;
+  const RECT r = area(one);
+  if (full) SetWindowPos(W, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED);
+}
 void platFull() {
-  static bool full = false;
   static WINDOWPLACEMENT was{sizeof was};
   full = !full;
   if (full) {
-    MONITORINFO m{sizeof m};
     GetWindowPlacement(W, &was);
-    GetMonitorInfoW(MonitorFromWindow(W, MONITOR_DEFAULTTONEAREST), &m);
+    const RECT r = area(MonitorFromWindow(W, MONITOR_DEFAULTTONEAREST));
     SetWindowLongPtrW(W, GWL_STYLE, WS_POPUP | WS_VISIBLE);
-    SetWindowPos(W, HWND_TOP, m.rcMonitor.left, m.rcMonitor.top, m.rcMonitor.right - m.rcMonitor.left, m.rcMonitor.bottom - m.rcMonitor.top, SWP_FRAMECHANGED);
+    SetWindowPos(W, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED);
   } else {
     SetWindowLongPtrW(W, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
     SetWindowPlacement(W, &was);

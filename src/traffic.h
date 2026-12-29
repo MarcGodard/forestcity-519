@@ -3397,7 +3397,7 @@ inline void Traffic::gather(const Snap &s, const View &v) {
   std::sort(here, here + nh);
   auto real = [&](uint32_t g) { return std::binary_search(here, here + nh, g); };
   const vec3 look = norm(v.at - v.eye);
-  const float side = 1 / sqrtf(1 + powf(tanf(std::min(v.fov, 2.4f) * .5f) * 2.05f, 2));
+  const float side = 1 / sqrtf(1 + powf(std::max(gWide, tanf(std::min(v.fov, 2.4f) * .5f) * 2.05f), 2));
   auto inView = [&](vec3 p, float R) {
     const vec3 d = p - v.eye;
     const float x = dot(d, look), L = len(d);

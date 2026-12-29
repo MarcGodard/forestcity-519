@@ -27,6 +27,8 @@
 static Display *D;
 static Window W;
 static GLXContext C;
+static GLXFBConfig F;
+static VisualID V;
 static Atom aDelete, aState, aFull, aClip, aText, aHere;
 std::string platPasted;
 static XIC ic;
@@ -205,6 +207,7 @@ bool platOpen(const char *title) {
     return 0;
   });
   C = mk ? mk(D, cfg, nullptr, True, ca) : nullptr;
+  F = cfg, V = vi->visualid;
   XFree(vi);
   if (!C || !glXMakeCurrent(D, W, C)) {
     fprintf(stderr, "OpenGL 4.1 is not available on this computer.\n");
@@ -254,6 +257,43 @@ void platFull() {
   e.xclient.data.l[0] = 2;  // toggle
   e.xclient.data.l[1] = (long)aFull;
   e.xclient.data.l[3] = 1;
+  XSendEvent(D, DefaultRootWindow(D), False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
+}
+void platBeat(bool on) {
+  if (!D) return;
+  if (auto si = (PFNGLXSWAPINTERVALEXTPROC)glXGetProcAddressARB((const GLubyte *)"glXSwapIntervalEXT")) si(D, W, on);
+}
+void platCurrent() {
+  if (C && glXGetCurrentContext() != C) glXMakeCurrent(D, W, C);
+}
+void platGraphics(void *o[5]) { o[0] = D, o[1] = (void *)V, o[2] = F, o[3] = (void *)W, o[4] = C; }
+const char *platGraphicsExtension() { return nullptr; }
+// Asks the desktop to lay the full screen over every monitor. Those of a driver that joins them (Surround, Eyefinity) are one already.
+void platSpan(bool on) {
+  if (!D) return;
+  int n = 0, side[4] = {};  // top, bottom, left, right
+  XRRMonitorInfo *m = XRRGetMonitors(D, DefaultRootWindow(D), True, &n);
+  if (!m) return;
+  int here = 0;
+  Window ch;
+  int wx = 0, wy = 0;
+  XTranslateCoordinates(D, W, DefaultRootWindow(D), W_ / 2, H_ / 2, &wx, &wy, &ch);
+  for (int i = 0; i < n; i++) {
+    if (wx >= m[i].x && wx < m[i].x + m[i].width && wy >= m[i].y && wy < m[i].y + m[i].height) here = i;
+    if (m[i].y < m[side[0]].y) side[0] = i;
+    if (m[i].y + m[i].height > m[side[1]].y + m[side[1]].height) side[1] = i;
+    if (m[i].x < m[side[2]].x) side[2] = i;
+    if (m[i].x + m[i].width > m[side[3]].x + m[side[3]].width) side[3] = i;
+  }
+  XRRFreeMonitors(m);
+  if (n < 2) return;
+  XEvent e{};
+  e.xclient.type = ClientMessage;
+  e.xclient.window = W;
+  e.xclient.message_type = XInternAtom(D, "_NET_WM_FULLSCREEN_MONITORS", False);
+  e.xclient.format = 32;
+  for (int i = 0; i < 4; i++) e.xclient.data.l[i] = on ? side[i] : here;
+  e.xclient.data.l[4] = 1;
   XSendEvent(D, DefaultRootWindow(D), False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
 }
 bool platWhole() {

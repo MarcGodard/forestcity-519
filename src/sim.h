@@ -10,6 +10,7 @@ struct Sim {
   bool over = false;               // that mirror is laid over the picture
   bool seat = false;               // this picture is taken from behind the wheel
   bool scope = false;              // or through the sight of his armour: own turret and gun only throw their shadow
+  bool vr = false;                 // this picture is taken by the head of the player himself, see vr.h
   int shift = 0;                   // gears asked for since the last tick
   int blink = 0;                   // VL_LEFT or VL_RIGHT
   bool turned = false;             // the wheel has gone the way of the signal: coming back it cancels it

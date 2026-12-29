@@ -2373,7 +2373,7 @@ void main(){ float R=.5/uOpenAt.x,own=top(q),low=own; for(int y=-3;y<=3;y++)for(
 )GLSL";
 static const char *FS_AO = R"GLSL(
 in vec2 q; out vec4 o; uniform sampler2D uZ; uniform mat4 uP;
-vec3 pos(vec2 u){ u=floor(u*uRes); float z=texture(uZ,(u+.5)/uRes).r; u=(u+.25)/uRes; return vec3((u*2.-1.)*z/vec2(uP[0][0],uP[1][1]),-z); }      // rebuilt where the depth was taken, else flat ground shades itself in bands
+vec3 pos(vec2 u){ u=floor(u*uRes); float z=texture(uZ,(u+.5)/uRes).r; u=(u+.25)/uRes; return vec3((u*2.-1.+uP[2].xy)*z/vec2(uP[0][0],uP[1][1]),-z); }      // rebuilt where the depth was taken, else flat ground shades itself in bands
 void main(){ vec3 p=pos(q); if(-p.z>120.){ o=vec4(1); return; } vec2 e=1./uRes; vec3 a=pos(q+vec2(e.x,0))-p,b=p-pos(q-vec2(e.x,0)),c=pos(q+vec2(0,e.y))-p,d=p-pos(q-vec2(0,e.y)); if(a.z<-.012&&b.z>.012){ o=vec4(1.,-p.z/120.,0.,1.); return; }      // a blade of grass or a wire: ground to its left and right, no wall that shades it
   vec3 dx=abs(a.z)<abs(b.z)?a:b,dy=abs(c.z)<abs(d.z)?c:d; vec3 n=normalize(cross(dx,dy));
   float R=.80, occ=0.; vec2 g=mod(gl_FragCoord.xy,4.); float ph=(g.x+g.y*4.)*.3927+mod(g.x*7.+g.y*3.,5.); float sr=min(R*uP[1][1]*.5/max(-p.z,.3),.16);
@@ -2393,7 +2393,7 @@ in vec2 q; out vec4 o; uniform sampler2D uTex; void main(){ vec2 e=1./vec2(textu
 )GLSL";
 static const char *FS_POST = R"GLSL(
 in vec2 q; out vec4 o; uniform sampler2D uTex,uBloom,uAO,uZ,uMeter; uniform sampler2DMS uDepth; uniform vec3 uSunS; uniform vec3 uBal; uniform float uVhs,uDof,uFocus,uFade,uSat,uNear,uFar;
-uniform vec2 uInner;
+uniform vec2 uInner; uniform vec4 uLens;      // of a headset or a side screen: x 1: no darker rim, y: how much the view is narrowed, zw: where straight ahead is
 float lin(vec2 u){ ivec2 sz=ivec2(uInner); float z=texelFetch(uDepth,clamp(ivec2(u*vec2(sz)),ivec2(0),sz-1),0).r*2.-1.; return 2.*uNear*uFar/(uFar+uNear-z*(uFar-uNear)); }
 vec3 scene(vec2 u){ vec3 c=textureLod(uTex,u,0.).rgb; return c*mix(1.,texture(uAO,u).r,.90-.55*smoothstep(.35,1.4,lum(c)*uExp)); }        // occlusion mostly dims ambient light
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
@@ -2414,7 +2414,8 @@ void main(){ vec2 u=q; float t=uTime;
   c=mix(c,c*c*(3.-2.*c),.24*(1.-.45*uNight)); c*=mix(mix(vec3(1.005,1.,.995),vec3(.97,1.,1.05),uNight),vec3(1.035,1.0,.945),smoothstep(.12,.80,l)); c+=vec3(.012,.008,.004)*(1.-l)*(1.-uNight); const float RIM=.50;
 #endif
   c*=mix(uBal,vec3(1.),uNight);
-  vec2 vq=q-.5; c*=1.-dot(vq,vq)*(RIM+.22*uVhs); 
+  vec2 vq=q-.5; c*=1.-dot(vq,vq)*(RIM+.22*uVhs)*(1.-uLens.x); if(uLens.y>0.) c*=1.-uLens.y*smoothstep(.27,.50,length((q-uLens.zw)*vec2(uRes.x/uRes.y,1.)));
+ 
   if(uVhs>.01){ float ln=.5+.5*sin(q.y*uRes.y*PI*.5); c*=1.-.05*uVhs*ln; c=mix(c,c*vec3(1.03,1.,.95)+vec3(.012,.010,.022),uVhs); c+=(h21(gl_FragCoord.xy+floor(t*30.)*7.)-.5)*.045*uVhs; }
   c+=(h21(gl_FragCoord.xy+fract(t)*91.)-.5)*.012; o=vec4(c*uFade,1.); }
 )GLSL";
@@ -3146,6 +3147,39 @@ struct View {
   int tailCam = -1;  // vehicle carrying the reversing camera
   uint32_t trailerGen = 0;  // still in the shot while the camera returns to the tractor
 };  // live: the camera behind the player. What moves in between it and keep, or the point low metres below, is drawn thin
+// One of several pictures of the same moment: an eye of a headset, or one of three screens, see screens.h and vr.h. l, r, d, u: tangents of the angles to its edges, seen from eye along fwd.
+struct Facet {
+  vec3 eye, fwd, right, up;
+  float l = -1, r = 1, d = -1, u = 1;
+  GLuint fb = 0;
+  int x = 0, y = 0, w = 0, h = 0;  // where it goes. All of one moment are of one size
+  GLuint mask = 0;                 // triangles of what the glass of a headset never shows, corners as in l to u
+  int maskN = 0;
+  mat4 P(float n, float f) const {
+    mat4 m = mPersp(1, 1, n, f);
+    m.m[0] = 2 / (r - l), m.m[5] = 2 / (u - d), m.m[8] = (r + l) / (r - l), m.m[9] = (u + d) / (u - d);
+    return m;
+  }
+  mat4 V() const { return mLook(eye, eye + fwd, up); }
+};
+static float gWide = 0;  // the picture reaches further to the sides than the angle in View says, for a headset or three screens: tangent of its rim, else 0
+// The writing over the picture hangs in the world as a sheet of glass, seen from the head: what it says about a place has to stand before that place.
+static struct Sheet {
+  bool on = false;    // in this picture
+  bool clear = false;  // what is written goes on glass and not on the picture: alpha has to come out right
+  mat4 VP;
+  bool at(vec3 p, float W, float H, float &x, float &y) const {
+    const float *m = VP.m, w = m[3] * p.x + m[7] * p.y + m[11] * p.z + m[15];
+    if (w < .1f) return false;
+    const vec3 c = xform(VP, p);
+    x = (c.x / w * .5f + .5f) * W, y = (.5f - c.y / w * .5f) * H;
+    return true;
+  }
+  void blend() const {
+    if (clear) glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    else glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  }
+} gSheet;
 struct Puddle {
   float x, z, r, sq;
 };
@@ -3490,6 +3524,7 @@ struct Targets {
   int W = 0, H = 0, made = 0;
   static const int BL = 5;
   Target hdr, refl, zT, ssrT, aoT, aoB, airT, bloom[BL];
+  Target also[2];  // hdr of the second and third lens: drops on glass look into the picture before, which has to be their own
 };
 
 #include "night.inc"
@@ -3603,17 +3638,17 @@ struct Renderer : Targets {
   }
   Prog rearP;
   Target eyeT;
-  GLuint seenQ[3] = {};  // whether something mirrored in the last pictures: most dry ones have nothing, and need none of that work
+  GLuint seenQ[3][3] = {};  // for each lens: whether something mirrored in the last pictures: most dry ones have nothing, and need none of that work
   int seenAt = 0;
-  bool seenOn[3] = {}, mirrors = true, asked = false;
+  bool seenOn[3][3] = {}, mirrors = true, asked = false;
   bool glassLooks = false;  // drops or snow on a windshield, which look into the smaller copies of the picture before
-  void look() {
-    if (!seenQ[0]) glGenQueries(3, seenQ);
-    GLuint &q = seenQ[seenAt];
-    if (seenOn[seenAt]) {
+  void look(int lens = 0, int of = 1) {
+    GLuint &q = seenQ[lens][seenAt];
+    if (!q) glGenQueries(1, &q);
+    if (seenOn[lens][seenAt]) {
       GLuint64 any = 1;
       glGetQueryObjectui64v(q, GL_QUERY_RESULT, &any);  // three pictures old, so nobody waits
-      mirrors = any;
+      mirrors = any || (lens && mirrors);
     }
     full(ssrT);
     glColorMask(0, 0, 0, 0);
@@ -3622,7 +3657,8 @@ struct Renderer : Targets {
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glEndQuery(GL_ANY_SAMPLES_PASSED);
     glColorMask(1, 1, 1, 1);
-    seenOn[seenAt] = true, seenAt = (seenAt + 1) % 3;
+    seenOn[lens][seenAt] = true;
+    if (lens == of - 1) seenAt = (seenAt + 1) % 3;
   }
   std::vector<Targets> kept;  // the sets for the other steps
   bool plenty = false;        // of memory on the card: else no more than two of them
@@ -4268,7 +4304,7 @@ struct Renderer : Targets {
   GLuint msFb = 0, msCol = 0, msDep = 0;
   int msW = 0, msH = 0;
   void samples(int w, int h) {
-    if (msFb && msW >= w && msH >= h && (float)msW * msH < 1.3f * w * h) return;
+    if (msFb && msW >= w && msH >= h && (roam || (float)msW * msH < 1.3f * w * h)) return;
     LAP("Renderer::samples");
     if (msFb) glDeleteFramebuffers(1, &msFb), glDeleteTextures(1, &msCol), glDeleteTextures(1, &msDep);
     w += 8, h += 8;  // each step of the sharpness rounds a little differently
@@ -4285,17 +4321,29 @@ struct Renderer : Targets {
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D_MULTISAMPLE, msDep, 0);  // a texture, so the post passes can read depth without a resolve
   }
   static constexpr int PIECES = 7;
+  std::vector<Facet> lenses;  // none: one picture through the camera of View. The first is the one that counts for light and exposure
+  int outX = 0;              // where in the window the picture begins that a View makes
+  bool more = false;         // another lens comes after this one
+  bool head = false;         // the lenses are his own eyes: shoulders and walls come nearer to them than to any camera
+  float narrow = 0;          // how much less he sees at the rim, against the sickness of a headset
+  int most = 1;              // lenses there may be from now on
+  bool roam = false;         // a headset goes to and fro between two sizes: what has been made is kept
+  int pieces() const { return PIECES + most - 1; }
   // Makes piece t.made. Each is cleared at once: the driver finds the memory only when something is drawn into it.
   static void piece(Targets &t) {
     const int w = t.W, h = t.H, hw = std::max(1, w / 2), hh = std::max(1, h / 2);
     glColorMask(1, 1, 1, 1), glDepthMask(GL_TRUE), glDisable(GL_SCISSOR_TEST);
     switch (t.made++) {
       case 0:
-        t.hdr = makeTarget(w, h, GL_RGBA16F, false);
+      case 7:
+      case 8: {
+        Target &q = t.made == 1 ? t.hdr : t.also[t.made - 8];
+        q = makeTarget(w, h, GL_RGBA16F, false);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 5);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glGenerateMipmap(GL_TEXTURE_2D);
         break;
+      }
       case 1: t.airT = makeTarget(hw, hh, GL_R11F_G11F_B10F, false); break;
       case 2: t.refl = makeTarget(hw, hh, GL_RGBA16F, true); break;
       case 3:
@@ -4320,7 +4368,7 @@ struct Renderer : Targets {
     glClearColor(0, 0, 0, 0), glClear(GL_COLOR_BUFFER_BIT);
   }
   static void wipe(Targets &t) {
-    for (Target *q : {&t.hdr, &t.refl, &t.zT, &t.ssrT, &t.aoT, &t.aoB, &t.airT}) freeTarget(*q);
+    for (Target *q : {&t.hdr, &t.refl, &t.zT, &t.ssrT, &t.aoT, &t.aoB, &t.airT, &t.also[0], &t.also[1]}) freeTarget(*q);
     for (auto &b : t.bloom) freeTarget(b);
     t = Targets();
   }
@@ -4344,8 +4392,8 @@ struct Renderer : Targets {
     Targets *t = setOf(w, h);
     if (!t && !plenty && kept.size() > 1) wipe(kept.front()), kept.erase(kept.begin());
     if (!t) kept.emplace_back(), t = &kept.back(), t->W = w, t->H = h;
-    if (t->made < PIECES) piece(*t);
-    return t->made == PIECES;
+    if (t->made < pieces()) piece(*t);
+    return t->made >= pieces();
   }
   // Asked for before every picture.
   void prepare(int w, int h) {
@@ -4358,20 +4406,25 @@ struct Renderer : Targets {
   }
   void resize(int w, int h) {
     if (!eyeT.fb) eyeT = makeTarget(1, 1, GL_RGBA16F, false), lastHour = -9;
-    if (made < PIECES || !near_(*this, w, h)) {
+    if (made < pieces() || !near_(*this, w, h)) {
       LAP("Renderer::resize");
       Targets &now = *this, *t = setOf(w, h);
-      if (t && t->made == PIECES && made == PIECES) {
+      if (t && t->made >= pieces() && made >= pieces()) {
         std::swap(now, *t);
         glBindFramebuffer(GL_READ_FRAMEBUFFER, t->hdr.fb), glBindFramebuffer(GL_DRAW_FRAMEBUFFER, hdr.fb);
         glBlitFramebuffer(0, 0, t->W, t->H, 0, 0, W, H, GL_COLOR_BUFFER_BIT, GL_LINEAR);  // drops on glass look into the picture before
         glBindTexture(GL_TEXTURE_2D, hdr.tex), glGenerateMipmap(GL_TEXTURE_2D);
+      } else if (roam && kept.size() < 12) {
+        if (W && !near_(now, w, h)) kept.push_back(now), now = Targets(), t = setOf(w, h);
+        if (t) std::swap(now, *t), kept.erase(kept.begin() + (t - kept.data()));
+        W = w, H = h;
+        while (made < pieces()) piece(now);
       } else {  // another window
         for (auto &q : kept) wipe(q);
         kept.clear();
         wipe(now);
         W = w, H = h;
-        while (made < PIECES) piece(now);
+        while (made < pieces()) piece(now);
       }
     }
     samples((int)ceilf(w / scale) + 2, (int)ceilf(h / scale) + 2);
@@ -4999,11 +5052,21 @@ struct Renderer : Targets {
     vec3 fwd = norm(v.at - v.eye), upv = v.up;
     if (v.roll != 0) upv = qrot(qaxis(fwd, v.roll), upv);
     mat4 Vm = mLook(v.eye, v.at, upv), VP = P * Vm;
+    const vec3 ahead = fwd;  // of all lenses together. What belongs to the moment and not to a lens is worked out from here and from v.eye: light, shadows, levels of detail
+    vec3 eye = v.eye;
+    const int many = std::max(1, (int)lenses.size());
+    const bool lensed = !lenses.empty();
+    const auto lens = [&](int i) {  // from here on P, Vm, VP, eye and fwd are those of this one
+      if (!lensed) return;
+      const Facet &q = lenses[i];
+      P = q.P(nearZ, farZ), Vm = q.V(), VP = P * Vm, eye = q.eye, fwd = q.fwd, upv = q.up;
+    };
+    lens(0);
     environment();
     lampLights(v.eye);
     night.eyes(v.eye, lights, heavens(), std::max(sat(gEnv.rain * 1.4f), smooth(.45f, 1, gEnv.cloud)), sat(gEnv.fog), len(v.eye - lastEye) > 12 || fabsf(gEnv.hour - lastHour) > .2f);
     night.step(heavens());
-    airLights(v.eye, fwd);
+    airLights(v.eye, ahead);
     gridLights(v.eye);
     lights.clear();
     // which shadow maps need work: the sun moves in steps of a thirtieth of a degree, the big maps take turns
@@ -5019,7 +5082,7 @@ struct Renderer : Targets {
     for (int c = 0; c < CASC; c++) {
       Casc &k = cs[c];
       float g = SNAP[c];
-      vec3 a = c == 0 ? focus : v.eye + flat(fwd) * (c == 1 ? 16.f : c == 2 ? 40.f : 0.f);
+      vec3 a = c == 0 ? focus : v.eye + flat(ahead) * (c == 1 ? 16.f : c == 2 ? 40.f : 0.f);
       if (c) a = {floorf(a.x / g + .5f) * g, c == 1 ? floorf(a.y / 6) * 6 : 0.f, floorf(a.z / g + .5f) * g};
       k.age++;
       bool moved = len(a - k.at) > .01f, far = len(a - k.at) > R[c] * .4f;
@@ -5040,7 +5103,7 @@ struct Renderer : Targets {
     const bool looked = glassLooks;  // in the picture before
     const bool river = pack || v.eye.x < -150 || v.eye.x > 1500 || v.eye.y > 25;
     const bool ask = !raining && river && !lite;
-    if (ask && (!asked || len(v.eye - lastEye) > 12)) mirrors = true, seenOn[0] = seenOn[1] = seenOn[2] = false;  // a cut, or the first picture after rain: the answers are about another place
+    if (ask && (!asked || len(v.eye - lastEye) > 12)) mirrors = true, memset(seenOn, 0, sizeof seenOn);  // a cut, or the first picture after rain: the answers are about another place
     asked = ask;
     const bool had = mirrors;  // look() may change it after the water is drawn, and the two must agree
     fr.year.w = pack && (raining || (!lite && had) || looked) && !Cost::without(Cost::SCREEN);
@@ -5050,24 +5113,36 @@ struct Renderer : Targets {
     fr.openK = {openAt.x, openAt.z, openUse < 0 ? 0 : 1 / 384.f, 0};
     for (int i = 0; i < 8; i++) fr.hor[i] = {hor[i * 4], hor[i * 4 + 1], hor[i * 4 + 2], hor[i * 4 + 3]};
     fr.rainP = {fr.envA.x * smooth(.2f, .45f, v.vhs) * .9f, pack ? 1.f : 0.f, gEnv.white, 0};
-    const float plane = mirrorPlane(v.eye, fwd);
-    int rc[4];
-    const bool mirror = mirrorRect(VP, v.eye, rc) && !lite;
+    const float plane = mirrorPlane(v.eye, ahead);
     mat4 M;
     M.m[5] = -1;
     M.m[13] = 2 * plane;
-    mat4 RVP = P * Vm * M;
-    vec3 rcam{v.eye.x, 2 * plane - v.eye.y, v.eye.z};
-    const float px = 2 * tanf(v.fov * .5f) / H * (lite ? 2.8f : 1.6f), crude = lite ? 6.f : 3.f;
+    struct Part {  // what each lens has of its own before anything is drawn
+      Cull view{mat4(), true};
+      int rc[4];
+      bool mirror;
+      mat4 RVP;
+      vec3 rcam;
+      std::vector<Batch> inMain, inMirror, inThin[3];
+    };
+    static Part part_[3];
+    const auto mirrored = [&](Part &q) {
+      q.mirror = mirrorRect(VP, eye, q.rc) && !lite;
+      q.RVP = P * Vm * M;
+      q.rcam = {eye.x, 2 * plane - eye.y, eye.z};
+    };
+    mirrored(part_[0]);
+    bool mirror = part_[0].mirror;
+    const float px = (lensed ? lenses[0].u - lenses[0].d : 2 * tanf(v.fov * .5f)) / H * (lite ? 2.8f : 1.6f), crude = lite ? 6.f : 3.f;
     auto TX = [crude](int c) { return R[c] / SM * crude; };
-    const Cull view(VP, true);
+    Cull view(VP, true);
     laps.to("render: hang (veil of walls)");
-    hang(view, VP, v.eye);
+    hang(view, VP, eye);
     if (skin.used) {
       stamp("lights and visibility");
       laps.to("render: pose people");
       // Skip the pose too if the walls hide it from every view and it casts no shadow.
-      if (packed && !mirror && !rear.on && roofShade)
+      if (packed && !mirror && !rear.on && roofShade && !lensed)
         for (size_t i = 0; i < skin.used; i++) {
           auto &j = skin.job[i];
           vec3 c = j.mesh.c;
@@ -5082,11 +5157,23 @@ struct Renderer : Targets {
     }
     laps.to("render: pick (instances per view)");
     sortInsts();
-    std::vector<Batch> inMain = pick(view, v.eye, px, 0, 1e9f, &veil, 0), inMirror, inSh[3], inThin[3];
+    std::vector<Batch> inSh[3];
     bool any = false;
     for (auto &q : insts) any |= q.thin > 0;
-    if (any)
-      for (int k = 0; k < 3; k++) inThin[k] = pick(view, v.eye, px, 0, 1e9f, nullptr, k + 1);
+    for (int i = 0; i < many; i++) {
+      Part &q = part_[i];
+      if (i) lens(i), mirrored(q), hang(view = Cull(VP, true), VP, eye);
+      q.view = view;
+      q.inMain = pick(view, v.eye, px, 0, 1e9f, &veil, 0), q.inMirror.clear();
+      for (int k = 0; k < 3; k++) q.inThin[k] = any ? pick(view, v.eye, px, 0, 1e9f, nullptr, k + 1) : std::vector<Batch>();
+      if (i + 1 < many || i) std::swap(veil, veils[i]);
+    }
+    if (many > 1) lens(0), view = part_[0].view;
+    const auto unseen = [&](vec3 c, float r) {
+      for (int i = 0; i < many; i++)
+        if (!part_[i].view.out(c, r)) return false;
+      return true;
+    };
     const bool back = rear.on && !lite;
     const bool carWings = rear.seat && !rear.sides;
     mat4 BVP[3];
@@ -5101,7 +5188,7 @@ struct Renderer : Targets {
       const int wing = rear.sides ? rearT.w / 2 : rear.seat ? rearT.w / 4 : 0;
       for (int k = 0; k < 3; k++) {
         const auto &g = rear.glass[k];
-        if (!g.present || (rear.seat && view.out(g.eye, rear.sides ? .38f : .22f))) continue;
+        if (!g.present || (rear.seat && unseen(g.eye, rear.sides ? .38f : .22f))) continue;
         rearX[k] = k == 0 ? 0 : k == 1 ? rearT.w - wing : wing;
         rearW[k] = k == 2 ? rearT.w - 2 * wing : wing;
         const float aspect = k == 2 ? (float)rearW[k] / rearT.h : .31f / rearUp;
@@ -5115,10 +5202,11 @@ struct Renderer : Targets {
         inRear[k] = pick(Cull(BVP[k], true), g.eye, small ? .012f : bpx, 0, small ? 125 : 320);
       }
     }
-    if (mirror) inMirror = pick(Cull(RVP, true), rcam, px * 3, 0, 130);
+    for (int i = 0; i < many; i++)
+      if (Part &q = part_[i]; q.mirror) q.inMirror = pick(Cull(q.RVP, true), q.rcam, px * 3, 0, 130);
     bool reuseFar = false;
     if (lit) {
-      bool hall = concourse.x > 0 && !mirror && !rear.on;
+      bool hall = concourse.x > 0 && !mirror && !rear.on && !lensed;
       // A view through the doors needs very few shadows from the lot.
       bool enclosed = hall && std::count_if(veil.lo.begin(), veil.lo.end(), [](float z) { return z > 1.f / 40; }) > int(veil.lo.size() * .8f);
       // Reuse a clipped map only for the same view.
@@ -5250,10 +5338,15 @@ struct Renderer : Targets {
     auto drawSky = [&](const mat4 &vp, vec3 cam, float w, float h) {
       common(sky, cam, w, h);
       const float *m = vp.m;  // right, up and ahead out of its rows: by way of the inverse and places on the map a narrow view, and the moon in it, would come in steps
-      const vec3 X{m[0], m[4], m[8]}, Y{m[1], m[5], m[9]}, Z{m[3], m[7], m[11]}, dir[3] = {X / dot(X, X), Y / dot(Y, Y), Z};
+      const vec3 X{m[0], m[4], m[8]}, Y{m[1], m[5], m[9]}, Z{m[3], m[7], m[11]};
+      vec3 dir[3] = {X / dot(X, X), Y / dot(Y, Y), Z};
+      if (lensed) {  // its middle need not be straight ahead
+        const float k = 1 / dot(X, cross(Y, Z));
+        dir[0] = cross(Y, Z) * k, dir[1] = cross(Z, X) * k, dir[2] = cross(X, Y) * k;
+      }
       sky.v3("uDir[0]", dir[0]), sky.v3("uDir[1]", dir[1]), sky.v3("uDir[2]", dir[2]);
       const bool main = &vp == &VP, rear = !main && back && (&vp == BVP || &vp == BVP + 1 || &vp == BVP + 2);
-      const float half = rear ? rearUp : tanf(v.fov * .5f);
+      const float half = rear ? rearUp : lensed ? (lenses[0].u - lenses[0].d) / 2 : tanf(v.fov * .5f);
       night.inSky(sky, heavens(), 2 * half / h);
       glBindVertexArray(emptyVao);
       glDepthMask(GL_FALSE);
@@ -5327,6 +5420,20 @@ struct Renderer : Targets {
     for (auto &q : fades)
       if (!q.rest)
         for (auto *m : q.m) all.erase(std::find(all.begin(), all.end(), m));
+    for (int turn = 0; turn < many; turn++) {
+    Part &own = part_[turn];
+    auto &inMain = own.inMain, &inMirror = own.inMirror;
+    auto &inThin = own.inThin;
+    const mat4 &RVP = own.RVP;
+    const vec3 rcam = own.rcam;
+    const int *rc = own.rc;
+    if (lensed) lens(turn), view = own.view, mirror = own.mirror;
+    if (many > 1) std::swap(veil, veils[turn]);
+    if (turn) glEnable(GL_DEPTH_TEST), glDepthMask(GL_TRUE), glDisable(GL_BLEND), std::swap(hdr, also[turn - 1]);
+    if (turn) {  // the last steps of the one before took these places
+      tex(TU_REFL, GL_TEXTURE_2D, noise), tex(TU_E, GL_TEXTURE_2D, roofTex);
+      if (castT) tex(TU_B, GL_TEXTURE_2D_ARRAY, castT);
+    }
     if (mirror) {  // mirrored scene for the puddles; only the part of the screen that shows them is worth drawing
       full(refl);
       glEnable(GL_SCISSOR_TEST);
@@ -5349,7 +5456,7 @@ struct Renderer : Targets {
       tex(TU_REFL, GL_TEXTURE_2D, refl.tex);
     }
     stamp("mirrored scene");
-    if (back) {
+    if (back && !turn) {
       tex(TU_REAR, GL_TEXTURE_2D, 0);
       full(rearT);
       glClearColor(0, 0, 0, 0);
@@ -5386,18 +5493,26 @@ struct Renderer : Targets {
     glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
     glEnable(GL_MULTISAMPLE);
     if (back) tex(TU_REAR, GL_TEXTURE_2D, rearT.tex);
-    if (rear.on && rear.seat) glEnable(GL_DEPTH_CLAMP);  // roof and pillar beside his head are nearer than the near plane where the picture is wide
+    if ((rear.on && rear.seat) || head) glEnable(GL_DEPTH_CLAMP);  // roof and pillar beside his head are nearer than the near plane where the picture is wide
     see(view, all, v.eye, px, 0, 1e9f, &veil);
+    if (lensed && lenses[turn].maskN) {
+      const Facet &q = lenses[turn];
+      if (!maskP.id) maskP = makeProg("mask", "layout(location=0) in vec2 aP; uniform vec4 uAt; void main(){ gl_Position=vec4(aP*uAt.xy+uAt.zw,-1.,1.); }", "out vec4 o; void main(){ o=vec4(0.); }", "", false, false);
+      maskP.use();
+      glUniform4f(maskP.u("uAt"), 2 / (q.r - q.l), 2 / (q.u - q.d), -(q.r + q.l) / (q.r - q.l), -(q.u + q.d) / (q.u - q.d));
+      glBindVertexArray(q.mask);
+      glDrawArrays(GL_TRIANGLES, 0, q.maskN);
+    }
     laps.to("render: submit depth only");
     if (!Cost::without(Cost::FIRST)) {  // the city alone, depth only and a hair further off, walls first: what is hidden is not painted at all. A quarter less work downtown
       glColorMask(0, 0, 0, 0);
-      first(VP, v.eye, false);
+      first(VP, eye, false);
       // Leaves, fences and signs: first which points of which samples they cover, by the same reckoning as ever, then colour for exactly those, see opaque().
       // A crown is many leaves deep, and every one of them used to be lit.
       if (!Cost::without(Cost::LEAVES)) {
         stamp("main: depth only");
         glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-        solid(cover, VP, v.eye, fw, fh);
+        solid(cover, VP, eye, fw, fh);
         solidSides(FM_CUT, false);
         play(FM_CUT), play(inMain, FM_CUT);
         glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
@@ -5407,7 +5522,7 @@ struct Renderer : Targets {
       // At packed tables the same pixel can cross several coats, faces and layers of hair.
       if (packed && bodyCover.id) {
         glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
-        solid(bodyCover, VP, v.eye, fw, fh);
+        solid(bodyCover, VP, eye, fw, fh);
         solidSides(FM_BODY, false);
         play(FM_BODY), play(inMain, FM_BODY);
         glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
@@ -5418,7 +5533,7 @@ struct Renderer : Targets {
       stamp("main: depth only");
     }
     laps.to("render: submit main view");
-    opaque(scene, VP, v.eye, fw, fh, inMain);
+    opaque(scene, VP, eye, fw, fh, inMain);
     stamp("last of the solid things");
     if (!fades.empty()) {
       static const GLbitfield some[] = {0, 1, 9, 11, 15};
@@ -5427,7 +5542,7 @@ struct Renderer : Targets {
         const GLbitfield b = some[(int)(q.k * 4 + .5f)];
         glSampleMaski(0, q.rest ? 15 & ~b : b);
         see(view, q.m, v.eye, px, 0, 1e9f, &veil);
-        opaque(scene, VP, v.eye, fw, fh, {});
+        opaque(scene, VP, eye, fw, fh, {});
       }
       glDisable(GL_SAMPLE_MASK);
     }
@@ -5444,36 +5559,36 @@ struct Renderer : Targets {
     };
     thinly([&](const std::vector<Batch> &b) {
       see(view, {}, v.eye, px);
-      opaque(scene, VP, v.eye, fw, fh, b);
+      opaque(scene, VP, eye, fw, fh, b);
     });
     stamp("fades and thin");
     laps.to("render: submit glass and rest");
-    drawSky(VP, v.eye, fw, fh);
+    drawSky(VP, eye, fw, fh);
     stamp("stars");
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
     see(view, Cost::without(Cost::GLASS) ? std::vector<const GpuMesh *>() : glassy, v.eye, px, 0, 1e9f, &veil);
-    common(scene[FM_PANE], v.eye, fw, fh);
+    common(scene[FM_PANE], eye, fw, fh);
     scene[FM_PANE].m("uVP", from(VP));
-    scene[FM_PANE].v3("uFrom", v.eye);
+    scene[FM_PANE].v3("uFrom", eye);
     play(FM_PANE);
     play(inMain, FM_PANE);
     thinly([&](const std::vector<Batch> &b) { play(b, FM_PANE); });
     stamp("glass");
     glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
-    drawParts(VP, v.eye, fw, fh);
+    drawParts(VP, eye, fw, fh);
     if (lampN && fr.envA.x > .22f) {
-      common(lampP, v.eye, fw, fh);
+      common(lampP, eye, fw, fh);
       lampP.m("uVP", VP);
       glEnable(GL_PROGRAM_POINT_SIZE);
       glBindVertexArray(lampVao);
       glDrawArrays(GL_POINTS, 0, lampN);
       glDisable(GL_PROGRAM_POINT_SIZE);
     }
-    wires(from(VP), v.eye, fw, fh);
+    wires(from(VP), eye, fw, fh);
     if (gEnv.rain > .02f) {
-      common(rainP, v.eye, fw, fh);
+      common(rainP, eye, fw, fh);
       rainP.m("uVP", VP);
       glUniform4fv(rainP.u("uCab"), 3, &cab[0].x);
       tex(TU_A, GL_TEXTURE_2D, wetTex);
@@ -5481,8 +5596,9 @@ struct Renderer : Targets {
       glBindVertexArray(emptyVao);
       glDrawArrays(GL_TRIANGLES, 0, 6 * (gEnv.white > .5f ? 17000 : 17000 + 6000 + 1800));
     }
-    glassLooks = false;
-    if (wetGlass) tex(TU_A, GL_TEXTURE_2D, hdr.tex), wetGlass(from(VP), v.eye, fw, fh);
+    if (!turn) glassLooks = false;
+    more = turn + 1 < many;
+    if (wetGlass) tex(TU_A, GL_TEXTURE_2D, hdr.tex), wetGlass(from(VP), eye, fw, fh);
     stamp("particles, wires, rain");
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
@@ -5492,7 +5608,7 @@ struct Renderer : Targets {
     tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msCol);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     // post
-    vec3 sp = v.eye + sun * 100.f;
+    vec3 sp = eye + sun * 100.f;
     const float *m = VP.m;
     float cw = m[3] * sp.x + m[7] * sp.y + m[11] * sp.z + m[15];
     vec3 c = xform(VP, sp);
@@ -5508,18 +5624,24 @@ struct Renderer : Targets {
     tex(TU_B, GL_TEXTURE_2D, zT.tex);
     tex(TU_A, GL_TEXTURE_2D, hdr.tex);
     const float th = tanf(v.fov * .5f);
-    const vec3 rt = norm(cross(fwd, upv)), rgt = rt * (th * W / H), top = cross(rt, fwd) * th;
+    const vec3 rt = norm(cross(fwd, upv));
+    vec3 rgt = rt * (th * W / H), top = cross(rt, fwd) * th, mid = fwd;
+    if (lensed) {
+      const Facet &q = lenses[turn];
+      mid = fwd + rt * ((q.r + q.l) / 2) + cross(rt, fwd) * ((q.u + q.d) / 2);
+      rgt = rt * ((q.r - q.l) / 2), top = cross(rt, fwd) * ((q.u - q.d) / 2);
+    }
     auto rays = [&](Prog &p) {
-      p.v3("uFwd", fwd);
+      p.v3("uFwd", mid);
       p.v3("uRight", rgt);
       p.v3("uUp", top);
     };
-    if (ask) look();
+    if (ask) look(turn, many);
     if ((raining || (ask && had) || glassLooks || looked) && !Cost::without(Cost::SCREEN)) {  // wet streets and open water mirror what is on the screen
       tex(TU_A, GL_TEXTURE_2D, hdr.tex);
       glGenerateMipmap(GL_TEXTURE_2D);
       full(ssrT);
-      common(ssr, v.eye, (float)ssrT.w, (float)ssrT.h);
+      common(ssr, eye, (float)ssrT.w, (float)ssrT.h);
       ssr.m("uVP", VP);
       rays(ssr);
       tri();
@@ -5536,7 +5658,7 @@ struct Renderer : Targets {
     beams = damp(beams, lite ? 0.f : 1.f, 2.5f, clampf(gTime - lastT, 0, .1f));  // the last resort takes them away, but not from one picture to the next
     if (!air_.empty() && (!lite || beams > .02f)) {
       full(airT);
-      common(air, v.eye, (float)airT.w, (float)airT.h);
+      common(air, eye, (float)airT.w, (float)airT.h);
       rays(air);
       glUniform4fv(air.u("uL"), (GLsizei)air_.size(), &air_[0].x);
       air.i("uN", (int)air_.size() / 3);
@@ -5552,7 +5674,7 @@ struct Renderer : Targets {
       glDisable(GL_BLEND);
       tex(TU_A, GL_TEXTURE_2D, hdr.tex);
     }
-    {
+    if (!turn) {  // one exposure for all
       const bool cut = len(v.eye - lastEye) > 12 || fabsf(gEnv.hour - lastHour) > .2f;
       const float dt = clampf(gTime - lastT, 0, .1f);
       lastEye = v.eye;
@@ -5573,11 +5695,11 @@ struct Renderer : Targets {
     stamp("beams, meter");
     if (!Cost::without(Cost::SHADE)) {
     full(aoT);
-    common(ao, v.eye, (float)aoT.w, (float)aoT.h);
+    common(ao, eye, (float)aoT.w, (float)aoT.h);
     ao.m("uP", P);
     tri();
     full(aoB);
-    common(blur, v.eye, (float)aoT.w, (float)aoT.h);
+    common(blur, eye, (float)aoT.w, (float)aoT.h);
     tex(TU_A, GL_TEXTURE_2D, aoT.tex);
     blur.v3("uSunS", ss);
     tri();
@@ -5600,10 +5722,14 @@ struct Renderer : Targets {
     }
     glDisable(GL_BLEND);
     stamp("bloom");
+    if (lensed) outFb = lenses[turn].fb, outW = lenses[turn].w, outH = lenses[turn].h;
+    const int outX = lensed ? lenses[turn].x : this->outX, outY = lensed ? lenses[turn].y : 0;
     glBindFramebuffer(GL_FRAMEBUFFER, outFb);
-    glViewport(0, 0, outW, outH);
+    glViewport(outX, outY, outW, outH);
     glBindVertexArray(emptyVao);
-    common(post, v.eye, (float)outW, (float)outH);
+    common(post, eye, (float)outW, (float)outH);
+    if (const Facet *q = lensed ? &lenses[turn] : nullptr) glUniform4f(post.u("uLens"), 1, narrow, -q->l / (q->r - q->l), -q->d / (q->u - q->d));
+    else glUniform4f(post.u("uLens"), 0, 0, 0, 0);
     tex(TU_A, GL_TEXTURE_2D, hdr.tex);
     tex(TU_D, GL_TEXTURE_2D, bloom[0].tex);
     tex(TU_E, GL_TEXTURE_2D, aoB.tex);
@@ -5619,9 +5745,9 @@ struct Renderer : Targets {
     post.v2("uInner", (float)W, (float)H);
     tri();
     glDisable(GL_DEPTH_CLAMP);
-    if (back && rear.over) {
+    if (back && rear.over && !turn) {
       const int h = (int)(outH * .125f), w = (int)(h * 4.4f);
-      glViewport((outW - w) / 2, outH - h - (int)(outH * .016f), w, h);
+      glViewport(outX + (outW - w) / 2, outY + outH - h - (int)(outH * .016f), w, h);
       common(rearP, v.eye, (float)w, (float)h);
       tex(TU_A, GL_TEXTURE_2D, rearT.tex);
       rearP.f("uFade", v.fade), rearP.f("uSnow", rear.snow);
@@ -5632,13 +5758,18 @@ struct Renderer : Targets {
       glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
       tri();
       glDisable(GL_BLEND);
-      glViewport(0, 0, outW, outH);
+      glViewport(outX, outY, outW, outH);
     }
     stamp("last pass");
+    if (turn) std::swap(hdr, also[turn - 1]);
+    if (many > 1) std::swap(veil, veils[turn]);
+    }
     roofShade = nullptr;
     rear.on = false;
     clockStop();
   }
+  Veil veils[3];  // one for each lens
+  Prog maskP;
   vec3 bal{1, 1, 1};  // colour balance by day; the golden light of New York is not everywhere
   vec3 roofAt{1e9f, 0, 0};
   int roofVer = -1;

@@ -268,5 +268,5 @@ inline void Windshields::draw(const mat4 &view, vec3 eye, float w, float h) {  /
     glBindVertexArray(q.m->vao);
     for (auto &c : q.m->ch) glDrawElements(GL_TRIANGLES, (GLsizei)c.n[0], GL_UNSIGNED_INT, (void *)(size_t)(c.first[0] * 4));
   }
-  list.clear();
+  if (!R.more) list.clear();
 }

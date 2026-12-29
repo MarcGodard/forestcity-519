@@ -71,7 +71,7 @@ struct Bench {
   void picture(const View &v, int w, int h) {
     const bool on = Cost::on;
     game.mix();
-    game.draw(v, dt, 0, w, h, std::min(1.f, sqrtf(4.2e6f / ((float)w * h))) * R.scale);
+    seen(v, dt, w, h, std::min(1.f, sqrtf(4.2e6f / ((float)w * h))) * R.scale);
     Flight f;
     {
       LAP("card: flush");

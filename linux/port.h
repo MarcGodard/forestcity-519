@@ -141,3 +141,9 @@ void platPaste();            // asks for the clipboard; PE_PASTE when it has com
 extern std::string platPasted;
 char platLabel(int letter);  // 0..25 by US position, what keyboard prints there, 0: unknown
 double platNow();
+// For src/headset.h and src/screens.h
+void platBeat(bool on);                // whether handing over a picture waits for the screen
+void platCurrent();                    // the game's own context again, if somebody took it away
+void platGraphics(void *o[5]);         // Linux: display, visual, FB config, drawable, context. Windows: device and rendering context
+const char *platGraphicsExtension();   // what OpenXR needs besides for a context without a window, or null
+void platSpan(bool on);                // the whole screen means all of them

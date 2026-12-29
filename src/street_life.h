@@ -5006,7 +5006,7 @@ struct Life {
   // Everybody in view, from a snapshot. The nearest get every detail; how near counts by their size on the screen.
   void draw(MB &b, const Snap &s, const View &v) {
     const vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f);
-    const float ty = tanf(v.fov * .5f), tx = ty * R.W / std::max(1, R.H), zoom = ty / tanf(.5f);
+    const float fy = tanf(v.fov * .5f), ty = std::max(fy, gWide), tx = std::max(fy * R.W / std::max(1, R.H), gWide), zoom = fy / tanf(.5f);
     struct D {
       float d;
       int i;

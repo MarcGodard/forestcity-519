@@ -329,7 +329,7 @@ struct UI {
     glViewport(0, 0, pw, ph);
     glDisable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    gSheet.blend();
     R.ui.use();
     R.ui.v2("uScr", W, H);
     Renderer::tex(TU_A, GL_TEXTURE_2D, R.font);

@@ -924,6 +924,8 @@ struct Game {
     } else if (mode == PLAY && rep) {
       startReplay();
       if (mode != REPLAY) wantRep = 1.8f;
+    } else if (cam_ && mode == PLAY && visor.kind != Visor::SCREEN) {
+      visor.recentre();  // his own eyes are the only camera
     } else if (cam_ && mode == PLAY) {
       cam.mode = (cam.mode + 1) % 3;
       mcam.mode = (mcam.mode + 1) % (hero.mode == PM_CAR ? 4 : 3);
@@ -937,6 +939,7 @@ struct Game {
     }  // Z in the air is kept until the landing
   }
   // Advances the replay or the world by dt and returns the camera for this frame. The test harness calls this too.
+  bool filmed = false;  // another camera than the one that follows him has the picture
   View advance(float dt, bool fixed = false) {
     View v;
     bool was = mode == REPLAY;
@@ -968,7 +971,8 @@ struct Game {
       if (mode == PLAY) {
         if (shopping.visitT > 0) shopping.visitT = std::max(0., shopping.visitT - dt);
         float g = Front::gainOf(front.gain);
-        mcam.look(in.mx * g, in.my * (front.invert ? -g : g));
+        if (visor.kind == Visor::SCREEN) mcam.look(in.mx * g, in.my * (front.invert ? -g : g));
+        else visor.steer(in, g, dt);
       }
       if (mode == PLAY && beam.step(dt)) beamed();
       if (mode != PAUSE && !was) acc += dt;
@@ -990,13 +994,16 @@ struct Game {
         mcam.yaw = cam.yaw;
         mcam.init = true;
       } else {
+        const int own = mcam.mode;
+        if (visor.live && visor.fits(shown, false) == Visor::SEAT) mcam.mode = 3;  // behind the wheel, whatever C has chosen
         v = mcam.update(shown, cd);
+        mcam.mode = own;
         cam.yaw = mcam.yaw;
       }
       if (mode == TITLE) v = front.fly(dt), sim.seat = sim.glass = sim.scope = false;
+      const vec3 e = v.eye;
       if (mode == PAUSE) estate.film(v);
       if (mode == PLAY) {
-        const vec3 e = v.eye;
         missions.film(v);
         estate.film(v);
         fair.film(v);
@@ -1007,6 +1014,7 @@ struct Game {
         LAP("frame: Saves::step");
         saves.step(dt);
       }
+      filmed = len(v.eye - e) > .05f || highScore.on || estate.watching() || estate.dining() || tale::plays.whole();
     }
     if (!(fine(v.eye) && fine(v.at) && fabsf(v.fov) < 4)) {
       cam = ChaseCam();
@@ -1033,7 +1041,61 @@ struct Game {
     dt = std::min(dt, .05f);
     View v = advance(dt);
     mix();
-    draw(v, dt, fb, pw, ph, scale);
+    if (visor.live && !trouble.want) headset(v, dt, pw, ph);
+    else draw(v, dt, fb, pw, ph, scale);
+  }
+  // The same picture for a headset: through his own eyes with the writing on a sheet of glass, or all of it on a large screen. See vr.h.
+  void headset(View v, float dt, int pw, int ph) {
+    const int w = Headset::SW, h = Headset::SH;
+    const bool menu = mode == PAUSE && !front.staged();
+    const bool eyes = visor.place(shown, v, filmed || (mode != PLAY && !menu), mode == PAUSE || mode == TITLE, dt);
+    R.narrow = visor.narrow, R.head = eyes, R.roam = true, R.most = 2, sim.vr = eyes, views.now = false;
+    if (eyes) {
+      v.fade *= 1 - places.dark();
+      for (int i = 0; i < 2; i++) R.lenses[i].fb = visor.set.take(i);
+      scene(v, dt, 0, visor.set.w, visor.set.h, R.scale);
+      R.lenses.clear(), gWide = 0;
+      const GLuint fb = visor.set.take(2);
+      Pane::wipe(fb, 0, 0, w, h, 0);
+      gSheet.on = gSheet.clear = true;
+      front.paint(mode == PLAY, false, shown, v, dt, fb, w, h);
+      gSheet.on = gSheet.clear = false;
+    } else
+      show(v, dt, visor.set.take(2), w, h, R.scale);
+    if (mode != PLAY && front.mouse.x >= 0 && mode != REPLAY) {  // the pointer of the window is not there
+      ink.begin(visor.set.at(2), w, h);
+      const vec2 m = front.mouse;
+      ink.poly({m, m + vec2{0, 25}, m + vec2{7, 19}, m + vec2{17, 18}}, Ink::C(0x000000));
+      ink.poly({m + vec2{1.5f, 3.5f}, m + vec2{1.5f, 21}, m + vec2{6, 16.5f}, m + vec2{13, 16.3f}}, Ink::C(0xffffff));
+      ink.flush();
+    }
+    visor.finish(pw, ph);
+    sim.vr = R.head = false, R.narrow = 0;
+  }
+  // Three screens side by side in one window. Pages with a stage stay on the middle one.
+  void three(const View &v_, float dt, GLuint fb, int pw, int ph, float scale, bool bare) {
+    const int w = pw / 3;
+    View v = v_;
+    v.fade *= 1 - places.dark();
+    R.most = 3;
+    if (!bare && (mode == TITLE || mode == PAUSE) && front.staged()) {
+      Pane::wipe(fb, 0, 0, pw, ph, 1);
+      R.outX = w;
+      stage(v, dt, fb, w, ph, scale);
+      R.outX = 0;
+    } else {
+      views.lenses(v, pw, ph, sim.seat);
+      for (Facet &q : R.lenses) q.fb = fb;
+      if (3 * w < pw) Pane::wipe(fb, 3 * w, 0, pw - 3 * w, ph, 1);
+      gWide = Views::reach(), gSheet.VP = R.lenses[0].P(R.nearZ, R.farZ) * R.lenses[0].V();
+      scene(v, dt, fb, w, ph, scale);
+      R.lenses.clear(), gWide = 0, gSheet.on = true;
+    }
+    gSheet.clear = true;
+    front.paint(mode == PLAY || (bare && mode == PAUSE), mode == REPLAY, shown, v, dt, visor.pane.take(w, ph), w, ph);
+    gSheet.on = gSheet.clear = false;
+    visor.pane.lay(visor.pane.tex, fb, w, 0, w, ph, true);
+    glViewport(0, 0, pw, ph);
   }
   // Straight down like an aerial photograph, so many metres high, north up: ground, roads and paint alone. What stands over 5.5 m is in front of the near plane.
   void chartOf(vec3 at, float metres, int pw, int ph) {
@@ -1067,16 +1129,21 @@ struct Game {
   }
   void show(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
     const bool bare = trouble.want && (trouble.street || front.named());  // the street without the page over it
+    if (!visor.live) R.most = 1, R.roam = false;
+    if (views.now = !visor.live && !fb && views.fits(pw, ph); views.now) return three(v, dt, fb, pw, ph, scale, bare);
     if (bare) scene(v, dt, fb, pw, ph, scale);
-    else if ((mode == TITLE || mode == PAUSE) && front.page == Front::GAMES) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale, true, gamesPage.who());
-    else if ((mode == TITLE || mode == PAUSE) && front.page == Front::THINGS && (!thingsPage.tab || thingsPage.self())) personPage.scene(hero.p, fb, pw, ph, scale, true, &player.look);
-    else if ((mode == TITLE || mode == PAUSE) && front.page == Front::PERSON) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale);
-    else if (mode == PAUSE && front.page == Front::CUSTOM && customShop.mine()) customShop.scene(hero.p, fb, pw, ph, scale);
-    else scene(v, dt, fb, pw, ph, scale);
+    else stage(v, dt, fb, pw, ph, scale);
     if (Cost::without(Cost::OVER)) return;
     LAP("draw: HUD (front.paint)");
     front.paint(mode == PLAY || (bare && mode == PAUSE), mode == REPLAY, shown, v, dt, fb, pw, ph);
     R.stamp("HUD");
+  }
+  void stage(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
+    if ((mode == TITLE || mode == PAUSE) && front.page == Front::GAMES) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale, true, gamesPage.who());
+    else if ((mode == TITLE || mode == PAUSE) && front.page == Front::THINGS && (!thingsPage.tab || thingsPage.self())) personPage.scene(hero.p, fb, pw, ph, scale, true, &player.look);
+    else if ((mode == TITLE || mode == PAUSE) && front.page == Front::PERSON) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale);
+    else if (mode == PAUSE && front.page == Front::CUSTOM && customShop.mine()) customShop.scene(hero.p, fb, pw, ph, scale);
+    else scene(v, dt, fb, pw, ph, scale);
   }
   // Whoever looks out of a vehicle, at the wheel or as a passenger, sits dry; on two wheels nobody does.
   void cabin(vec3 eye) {
@@ -1099,7 +1166,7 @@ struct Game {
     Cost::Laps laps;
     laps.to("draw: ads, edge, lanterns");
     sim.over = sim.glass && !R.lite && !sim.seat;  // from the seat he sees the mirrors on the car
-    gBehind = sim.glass && shown.mode == PM_CAR && !R.lite;
+    gBehind = (sim.glass && shown.mode == PM_CAR && !R.lite) || gWide > 8;
     ads.frame(v, (float)pw / std::max(1, ph), net.on(), gEnv.day);
     for (float y : {0.f, -1.6f, 1.6f})
       if (W.mallAt(v.at + vec3{0, y, 0})) W.hallAt = gTime;

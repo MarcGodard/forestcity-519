@@ -9,6 +9,7 @@ cp build/pack-linux/forest-city "$D/"; strip "$D/forest-city"
 [ -e build/radio/linux/radio ] || bash scripts/build-radio.sh linux
 cp build/radio/linux/radio "$D/"
 bash scripts/radio-licence.sh linux > "$D/RADIO LICENCE.txt"
+bash scripts/build-openxr.sh linux "$D"  # for a VR headset
 cp -r cities ads "$D/"; cp -r linux/fonts "$D/linux/"; cp LICENSE "$D/LICENSE.txt"; rm -f "$D/cities/people.rigs"
 cp scripts/read-me-linux.txt "$D/READ ME FIRST.txt"
 tar -C build/pack -czf build/pack/Forest-City-Linux.tar.gz Forest-City-Linux

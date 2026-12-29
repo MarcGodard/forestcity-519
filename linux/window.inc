@@ -31,6 +31,7 @@ struct Window {
   void leave() {
     report.leave(false);
     platStill();
+    visor.leave();
     saves.quit();  // first: the line may be slow
     clips.leave();
     account.quit();
@@ -100,7 +101,10 @@ struct Window {
     pace.screen(platHz());
     front.whole = speed.full = platWhole();
   }
+  bool beat = true, span = false;  // the picture is handed over on the beat of the screen; the whole screen means all of them
   void show() {
+    if (const bool own = !visor.set.running() || visor.set.fake; own != beat) platBeat(beat = own);
+    if (!beat) return platSwap();  // the headset has the beat
     double t = now();
     const double due = t + pace.wait(t);
     if (due > t) {
@@ -112,12 +116,17 @@ struct Window {
     pace.shown(t, now());
   }
   void picture() {
+    const bool vr = visor.begin(now());  // waits for the beat of a headset, if there is one
     const double t0 = now();
     const float dt = pace.step(t0);
+    if (views.three != span) platSpan(span = views.three);
     if (front.turn) front.turn = false, platFull();
     place();
     if (held.pad(dt, platActive())) touched = t0;
     game.frame(dt, 0, pw, ph, scale * R.scale);
+    if (vr) R.least = .55f, R.budget = visor.set.period * 830;  // the rest is for the program of the headset
+    else if (visor.set.running()) visor.set.show(false, false, {}, quat(), {}, false);
+    if (vr) return visor.set.show(false, false, {}, quat(), {}, false), show();  // ends the picture if the window had it after all
     if (!R.dozing) pace.cost((float)(now() - t0) * 1000, R.gpuMs), pace.tell(front.sharp != 1, front.sharp == 2);
     speed.picture(t0, (now() - t0) * 1000, R.gpuMs, game.mode == Game::PLAY && !R.dozing, pw, ph, pace.hz);
     show();
@@ -149,7 +158,8 @@ struct Window {
   // "season k", "day 2027 1 20", "clean k" (see Take::clean), or name w h hour x metres z 0 top straight down, or name w h hour x y z yaw - for the camera behind the player standing there. "play ..." plays a script: see play.inc.
   void shots(const char *list) {
     int W0 = 1600, H0 = 900;
-    if (!platHidden(5120, 2400)) {
+    const bool vr = getenv("GRIDLOCK_VR");  // in a window after all, for the program of a real headset or of Monado
+    if (vr ? !platOpen("Forest City") : !platHidden(5120, 2400)) {
       fprintf(stderr, "no hidden OpenGL\n");
       exit(1);
     }
@@ -158,12 +168,16 @@ struct Window {
     saves.open(keep ? keep : "");
     net.open(keep ? keep : "");
     rims.open(keep ? keep : "");
+    views.open(keep ? keep : "");
+    views.vr = vr;
     saves.told = true;  // no banner about it in the pictures
     weather.still = 1;
     if (report.able()) report.window();
     game.init();
     if (report.able()) report.arrived();
     fprintf(stderr, "ready after %.1f s\n", now() - t0);
+    for (int i = 0; vr && i < 400 && !visor.begin(now()); i++) visor.set.show(false, false, {}, quat(), {}, false), platSwap(), usleep(30000);
+    visor.set.show(false, false, {}, quat(), {}, false);
     front.leave();
     game.mode = Game::PLAY;
     Take::full();
@@ -362,6 +376,7 @@ struct Window {
     saves.open(Saves::folder());
     net.open(Saves::folder());
     rims.open(Saves::folder());
+    views.open(Saves::folder());
     game.init([this](float k) { loading(k); });
     game.warm(0, pw, ph, scale, [this](float k) { loading(.95f + .05f * k); });
     game.in = Input();
@@ -382,10 +397,10 @@ struct Window {
         if (platActive() && inside(x, y, 0)) grab(true);
       }
       if (menus != m0) labels();
-      const bool here = platActive(), see = platVisible();
+      const bool worn = visor.set.running(), here = platActive(), see = platVisible() || worn;
       ears.away = !here || (hidden > 0 && now() - hidden > 1);
       if (!here) away();
-      R.dozing = !see || !here || (game.mode == Game::PAUSE && now() - touched > 15);
+      R.dozing = !worn && (!see || !here || (game.mode == Game::PAUSE && now() - touched > 15));
       if (see) {
         hidden = 0;
         if (R.dozing) usleep(40000);
