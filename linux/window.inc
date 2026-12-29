@@ -159,7 +159,7 @@ struct Window {
   void shots(const char *list) {
     int W0 = 1600, H0 = 900;
     const bool vr = getenv("GRIDLOCK_VR");  // in a window after all, for the program of a real headset or of Monado
-    if (vr ? !platOpen("Forest City") : !platHidden(5120, 2400)) {
+    if (vr ? !platOpen("Forest City") : !platHidden(5120, 3840)) {
       fprintf(stderr, "no hidden OpenGL\n");
       exit(1);
     }
@@ -173,6 +173,8 @@ struct Window {
     saves.told = true;  // no banner about it in the pictures
     weather.still = 1;
     if (report.able()) report.window();
+    FILE *f = fopen(list, "r");
+    Take::filmSigns(f);
     game.init();
     if (report.able()) report.arrived();
     fprintf(stderr, "ready after %.1f s\n", now() - t0);
@@ -181,7 +183,6 @@ struct Window {
     front.leave();
     game.mode = Game::PLAY;
     Take::full();
-    FILE *f = fopen(list, "r");
     char line[4400], name[200], pit[40];
     while (f && fgets(line, sizeof line, f)) {
       if (Take::line(line)) continue;
