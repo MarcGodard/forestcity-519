@@ -2724,9 +2724,9 @@ void main(){ float a0=texelFetch(uTex,ivec2(gl_FragCoord.xy)*2,0).a,m=mir(a0);  
   o=vec4(c*m,m); }
 )GLSL";
 static const char *FS_SSRMIX = R"GLSL(
-in vec2 q; out vec4 o; uniform sampler2D uTex,uSsr,uZ;
+in vec2 q; out vec4 o; uniform sampler2D uSsr,uZ; uniform sampler2DMS uDepth;      // uDepth: the picture before its samples were joined. The joined one is being drawn into, and what a card reads there is anybody's guess
 float mir(float a){ return a>2.?clamp(a-4.,0.,1.):min(a,1.); }      // how strongly it mirrors; the scene adds 4 where it is open water
-void main(){ float m=mir(textureLod(uTex,q,0.).a); if(m<.004) discard; vec2 e=1./vec2(textureSize(uSsr,0)); float z=texture(uZ,q).r; vec4 s=vec4(0.); float w=1e-4; for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec2 u=q+(vec2(x,y)-1.5)*e; vec4 t=texture(uSsr,u); float k=step(.004,t.a)/((1.+abs(texture(uZ,u).r-z)*.6)*(1.+lum(t.rgb)*uExp*.35)); s+=t*k; w+=k; } o=vec4(s.rgb/max(s.a,1e-4)*m*m,0.); }
+void main(){ float a=0.,sq=0.; bool sea=false; for(int i=0;i<4;i++){ float t=texelFetch(uDepth,ivec2(gl_FragCoord.xy),i).a,k=t>2.?clamp(t-4.,0.,1.):min(t,1.); sea=sea||t>2.; a+=t; sq+=k*k; } float m=mir(sea?4.+sqrt(sq*.25):a*.25); if(m<.004) discard; vec2 e=1./vec2(textureSize(uSsr,0)); float z=texture(uZ,q).r; vec4 s=vec4(0.); float w=1e-4; for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec2 u=q+(vec2(x,y)-1.5)*e; vec4 t=texture(uSsr,u); float k=step(.004,t.a)/((1.+abs(texture(uZ,u).r-z)*.6)*(1.+lum(t.rgb)*uExp*.35)); s+=t*k; w+=k; } o=vec4(s.rgb/max(s.a,1e-4)*m*m,0.); }
 )GLSL";
 // Only to count: is there anything in the picture that mirrors it?
 static const char *FS_PROBE = R"GLSL(
@@ -6043,10 +6043,12 @@ struct Renderer : Targets {
       glBindFramebuffer(GL_FRAMEBUFFER, hdr.fb);
       glViewport(0, 0, W, H);
       tex(TU_D, GL_TEXTURE_2D, ssrT.tex);
+      tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msCol);
       ssrMix.use();
       glEnable(GL_BLEND);
       glBlendFuncSeparate(GL_ONE, GL_ONE, GL_ZERO, GL_ONE);
       tri();
+      tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msDep);
       glDisable(GL_BLEND);
     }
     stamp("screen reflections");
