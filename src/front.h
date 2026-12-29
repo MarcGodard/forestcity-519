@@ -80,6 +80,7 @@ struct Tally {  // since the game was started
 struct Front {
   enum Page { HOME, KEYS, OPTIONS, STATS, CHART, ONLINE, CLIPS, UPDATE, PERSON, WHEEL, BANK, GAMES, PHONE, THINGS, CUSTOM, TALES, ASK, SENT, WRONG, VIEWS } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
+  bool above = false;  // sel counts the row of a new version, which comes on top while he is choosing: see onTop()
   float t = 0, pageT = 0;
   bool travel = false;  // to cities().at
   bool renew = false;   // closes to put in the new version
@@ -219,6 +220,7 @@ struct Front {
     if (title && page == HOME && !later && report.asks()) go(ASK), opt = -1;  // neither answer is suggested
     if (title) gEnv.day = startDay, update.title();
     if (title && update.phase == Update::SET) quit = renew = true;
+    onTop();
     gEnv.season = Env::seasonOf(gEnv.day);
     const bool rosy = !title && gear.on(Gear::ROSE);
     weather.step(dt, sky, rosy, title || tally.secs < 1800);
@@ -385,8 +387,12 @@ struct Front {
       o.insert(o.begin(), {{"CONTINUE", 6}, {"NEW GAME", 7}, {"SAVED GAMES", 15}});
     else
       o.insert(o.begin(), {"PLAY", 7});
-    if (update.offer()) o.push_back({"UPDATE", 13});  // last: it comes while he is choosing, and nothing may move under his hand
+    if (update.offer()) o.insert(o.begin(), {"UPDATE", 13});
     return o;
+  }
+  // It comes while he is choosing: what he had chosen stays chosen. Its place at the title is always kept free, so nothing moves under his hand.
+  void onTop() {
+    if (const bool now = title && update.offer(); now != above) above = now, sel = std::max(0, sel + (now ? 1 : -1));
   }
   // Every pack in cities/, and New York for whoever started there: it is kept for later work and only opens by name (see chooseCity). Another city means another world: the program starts itself anew with it.
   struct Cities {
@@ -500,7 +506,7 @@ struct Front {
     page = WRONG, pageT = 0;
   }
   void openPause() {
-    title = false;
+    title = above = false;
     direct = false;
     sel = 0;
     go(HOME);
@@ -1112,7 +1118,8 @@ struct Front {
   void titleMenu() {
     const auto it = items();
     const float x = titleX(), w = titleWidth();
-    const float gap = update.offer() ? 10.f : 0.f, row = std::min(59.f, (ink.H - 308 - gap) / it.size());
+    const bool offer = update.offer();
+    const float gap = 12, row = std::min(59.f, (ink.H - 308 - gap) / (it.size() + !offer));
     {
       Ink::Dim d(ink, smooth(0, .4f, t));
       logo(x, 119, std::min(ink.W - 2 * x, 654.f));
@@ -1125,7 +1132,7 @@ struct Front {
       const int id = it[i].second;
       const bool on = i == sel;
       const bool fresh = id == 13;  // a new version: the one amber thing on this page, a little apart and breathing, so that nobody takes it for one more setting
-      const float y = 247 + row * i + (fresh ? gap : 0), mid = y + (row - 5) * .5f;
+      const float y = 247 + (fresh ? 0 : gap + row * (i + !offer)), mid = y + (row - 5) * .5f;
       const vec4 fg = C(fresh ? Ink::NIGHT : on ? FOREST : WHITE);
       Ink::Dim d(ink, smooth(.22f + i * .04f, .46f + i * .04f, t));
       if (fresh) {

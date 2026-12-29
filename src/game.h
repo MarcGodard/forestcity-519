@@ -754,6 +754,7 @@ struct Game {
     for (auto &q : front.items())
       if (q.second == 11) break;
       else front.sel++;
+    front.above = front.title && update.offer();
     front.page = Front::ONLINE, front.pageT = 0, front.opt = front.ask = 0;  // not go(): that would call the server, and throw him out elsewhere
     memset(in.hit, 0, sizeof in.hit);
   }
