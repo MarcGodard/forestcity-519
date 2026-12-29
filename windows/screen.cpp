@@ -138,6 +138,7 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b) {
       if (LOWORD(b) == HTCLIENT) return SetCursor(grabbed ? nullptr : LoadCursorW(nullptr, IDC_ARROW)), TRUE;
       break;
     case WM_SYSCOMMAND:
+      if ((a & 0xfff0) == SC_MAXIMIZE) return put(PE_FULL), 0;  // the large button and a double click on the title
       if ((a & 0xfff0) == SC_KEYMENU || (a & 0xfff0) == SC_SCREENSAVE || (a & 0xfff0) == SC_MONITORPOWER) return 0;  // Alt opens no menu under the player's hands
       break;
     case WM_MOUSEMOVE:

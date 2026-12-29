@@ -29,7 +29,7 @@ static Window W;
 static GLXContext C;
 static GLXFBConfig F;
 static VisualID V;
-static Atom aDelete, aState, aFull, aClip, aText, aHere;
+static Atom aDelete, aState, aFull, aMaxV, aMaxH, aClip, aText, aHere;
 std::string platPasted;
 static XIC ic;
 static bool typing = false;
@@ -177,7 +177,7 @@ bool platOpen(const char *title) {
   XSetWindowAttributes a{};
   a.colormap = XCreateColormap(D, RootWindow(D, S), vi->visual, AllocNone);
   a.background_pixel = 0;
-  a.event_mask = KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | FocusChangeMask | StructureNotifyMask |
+  a.event_mask = KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | FocusChangeMask | PropertyChangeMask | StructureNotifyMask |
                  VisibilityChangeMask;
   W = XCreateWindow(D, RootWindow(D, S), 0, 0, w, h, 0, vi->depth, InputOutput, vi->visual, CWColormap | CWBackPixel | CWEventMask, &a);
   W_ = w;
@@ -194,6 +194,8 @@ bool platOpen(const char *title) {
   aDelete = XInternAtom(D, "WM_DELETE_WINDOW", False);
   aState = XInternAtom(D, "_NET_WM_STATE", False);
   aFull = XInternAtom(D, "_NET_WM_STATE_FULLSCREEN", False);
+  aMaxV = XInternAtom(D, "_NET_WM_STATE_MAXIMIZED_VERT", False);
+  aMaxH = XInternAtom(D, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
   aClip = XInternAtom(D, "CLIPBOARD", False);
   aText = XInternAtom(D, "UTF8_STRING", False);
   aHere = XInternAtom(D, "FOREST_CITY_PASTE", False);
@@ -296,16 +298,42 @@ void platSpan(bool on) {
   e.xclient.data.l[4] = 1;
   XSendEvent(D, DefaultRootWindow(D), False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
 }
-bool platWhole() {
+static bool whole(bool &large) {  // large: as big as the desktop lets a window be
   Atom type;
   int form;
   unsigned long n = 0, more = 0;
   unsigned char *p = nullptr;
-  bool on = false;
+  bool on = false, v = false, h = false;
   if (XGetWindowProperty(D, W, aState, 0, 32, False, XA_ATOM, &type, &form, &n, &more, &p) == Success && p && form == 32)
-    for (unsigned long i = 0; i < n; i++) on |= ((Atom *)p)[i] == aFull;
+    for (unsigned long i = 0; i < n; i++) on |= ((Atom *)p)[i] == aFull, v |= ((Atom *)p)[i] == aMaxV, h |= ((Atom *)p)[i] == aMaxH;
   if (p) XFree(p);
+  large = v && h;
   return on;
+}
+bool platWhole() {
+  bool large;
+  return whole(large);
+}
+// Whoever makes the window as large as it gets wants the full screen. First back to its own size, or leaving the full screen would lead here again. Not in the first
+// moments of the window and right after the full screen: then the desktop does it, not he.
+static bool grown() {
+  static bool was = false, full = false;
+  static double calm = -1;
+  bool large = false;
+  const bool on = whole(large), just = large && !was && !on;
+  if (on || full || calm < 0) calm = platNow() + 1.5;
+  was = large, full = on;
+  if (!just || platNow() < calm) return false;
+  XEvent e{};
+  e.xclient.type = ClientMessage;
+  e.xclient.window = W;
+  e.xclient.message_type = aState;
+  e.xclient.format = 32;
+  e.xclient.data.l[1] = (long)aMaxV;
+  e.xclient.data.l[2] = (long)aMaxH;
+  e.xclient.data.l[3] = 1;
+  XSendEvent(D, DefaultRootWindow(D), False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
+  return true;
 }
 static void take(XEvent &e) {
   auto put = [](PlatEv t, int c = 0, bool d = false, float x = 0, float y = 0) { Q.push_back({t, c, d, x, y}); };
@@ -396,6 +424,9 @@ static void take(XEvent &e) {
       W_ = e.xconfigure.width;
       H_ = e.xconfigure.height;
       put(PE_PLACE);
+      break;
+    case PropertyNotify:
+      if (e.xproperty.atom == aState && grown()) put(PE_FULL);
       break;
     case MapNotify: mapped = true; break;
     case UnmapNotify: mapped = false; break;
