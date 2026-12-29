@@ -1,0 +1,32 @@
+# A place in the city drawn on Apple graphics, for faults that only show there. Pictures and numbers go to the branch ci-look.
+name: look
+on:
+  push:
+    branches: [mac-look]
+permissions:
+  contents: write
+jobs:
+  look:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          system_profiler SPDisplaysDataType | head -20
+          bash scripts/build-flags.sh
+          clang++ -std=c++17 -O1 -w -I. -include build/version.h tools/mac_look.cpp -o look -framework Cocoa -framework OpenGL -framework CoreText -framework CoreGraphics -framework AudioToolbox -framework Security -lz 2> err.txt || { echo "::error title=compile::$(grep -E 'error:|Undefined|"_' err.txt | head -30 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"; exit 1; }
+      - run: |
+          set +e; mkdir out
+          for y in 0 90; do
+            ./look -83 -528 $y 17.17 29 > log$y.txt 2>&1 & p=$!; ( sleep 600; kill -9 $p ) 2>/dev/null & wait $p; echo "ended $?" >> log$y.txt
+            for f in *.ppm; do [ -f $f ] && sips -s format jpeg $f --out out/$y-${f%.ppm}.jpg > /dev/null 2>&1 || python3 - $f out/$y-${f%.ppm}.png <<'P'
+          import sys,zlib,struct
+          b=open(sys.argv[1],'rb').read(); i=b.index(b'255\n')+4; w,h=map(int,b[:i].split()[1:3]); d=b[i:]
+          r=b''.join(b'\0'+d[y*w*3:(y+1)*w*3] for y in range(h))
+          c=lambda t,x: struct.pack('>I',len(x))+t+x+struct.pack('>I',zlib.crc32(t+x))
+          open(sys.argv[2],'wb').write(b'\x89PNG\r\n\x1a\n'+c(b'IHDR',struct.pack('>IIBBBBB',w,h,8,2,0,0,0))+c(b'IDAT',zlib.compress(r,6))+c(b'IEND',b''))
+          P
+            done; rm -f *.ppm; cp log$y.txt out/
+          done
+          echo "::notice title=look::$(cat log0.txt | tail -75 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          cd out && git init -q -b ci-look && git add . && git -c user.name=build -c user.email=build@localhost commit -qm "pictures of a test run" && git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" ci-look
