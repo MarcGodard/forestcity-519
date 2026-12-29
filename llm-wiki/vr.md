@@ -64,7 +64,18 @@ Measure with `tools/tour.py vr` and `tools/tour.py three` when nobody plays; the
 - `tools/vr_test.sh` in the image of `tools/vr_test.Dockerfile`: the real path through the loader, GLX and Monado, whose window
   shows what the glass would. `GRIDLOCK_VR=1` lets takes run in a window for that.
 
+What was looked at on 2026-12-28, all in software: seat, bus, foot, aiming, board, motorcycle, crash, rain, night, map, phone,
+options, replay, title in both eyes; Monado's own window with the head turning; Monado ending under way; no runtime, a broken manifest, a
+runtime without its service and one that crashes. With both off, three takes (one 5120 x 1440, one at night in the rain) were the same to
+the last point as before the change.
+
+## Headsets on Linux with a GTX 1080 (December 2026)
+
+[VR on Linux](https://vronlinux.org/docs/hardware/) rates standalone headsets that stream (Quest 2, 3, 3S, Pro, Pico 4) best: WiVRn, ALVR or Steam Link.
+[Its page on cards](https://vronlinux.org/docs/hardware/graphics-cards/) calls the GTX 10 series acceptable, reprojection partial, driver 565 or newer, and says the
+Valve Index does not work with it. NVIDIA's 580 drivers are the last for these cards. Streaming also takes some of the card for making the film.
+
 ## Not known without a real headset
 
-Whether size, seat height and distance feel right; comfort; SteamVR and Meta Quest Link, which were never tried; the mask of hidden corners (Monado has none);
+Whether size, seat height and distance feel right; comfort; SteamVR, WiVRn and Meta Quest Link, which were never tried; the mask of hidden corners (Monado has none);
 frame times; Windows as a whole beyond compiling. Motion controllers are not read. Canted displays are handled but untried.
