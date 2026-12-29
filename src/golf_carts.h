@@ -102,6 +102,8 @@ struct GolfCarts {
     q.car = cars.spawn(VK_CART, p + vec3{0, .03f, 0}, yaw, VM_SIM, BAGGED);
     if (q.car < 0) return;
     Vehicle &v = cars.v[q.car];
+    const auto works = [](const Look &l) { return (l.wear & (WR_BELT | WR_BADGE | WR_VEST | WR_APRON | WR_BRASS | WR_POUCH | WR_PATCH)) != 0; };
+    for (int k = 0; k < 40 && (works(CarArt::crewLook(v.gen, DR_CIVIL)) || works(CarArt::crewLook((v.gen * 2654435761u >> 11) % (CarArt::CREW - 1) * 31 + 5, DR_CIVIL))); k++) v.gen = ++cars.gens;  // nobody golfs in the vest or apron of his job
     v.driver = DR_CIVIL, v.engine = true, q.gen = v.gen;
     run.push_back(q);
   }
