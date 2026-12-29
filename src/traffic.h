@@ -510,6 +510,10 @@ inline void Traffic::townSpots() {
     o.p = {t.p.x, gTown.height(t.p.x, t.p.y), t.p.y};
     o.yaw = t.yaw;
     o.kind = k.is("kind", "tank") ? VK_TANK : k.is("kind", "lav") ? VK_LAV : -1;
+    if (o.kind == VK_TANK && rollerSite(o.p.x, o.p.z)) {
+      o.p.y = gTown.lift(o.p) + CURB + Kit::ROLLER_PAD;
+      o.yaw -= PI;  // The baked vehicle point faces into the park. The tank looks back towards Central Avenue.
+    }
     o.locked = false;
     if (o.kind >= 0) spot.push_back(o);
   }
@@ -1594,6 +1598,7 @@ inline bool Traffic::set(Spot &k) {  // a parked car becomes real, unless someth
   }
   const int i = cars.spawn(k.kind, p, k.yaw, VM_PARKED, k.col);
   if (i < 0) return false;
+  if (k.kind == VK_TANK && rollerSite(p.x, p.z)) cars.v[i].q = qaxis({0, 1, 0}, -k.yaw);  // level slab above the sloping lawn
   cars.v[i].gen = k.id;
   if (k.gone > 0) holes.healed(k.id, k.gone + 900);  // another car than the one that was shot at here
   cars.v[i].locked = k.locked, cars.v[i].kept = k.kept;

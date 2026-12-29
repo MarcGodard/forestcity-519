@@ -266,6 +266,7 @@ static bool lowWall(const Solid &q, float y, float most = .72f) {
   for (float u : {-q.hx, 0.f, q.hx}) up = std::max(up, q.top(u) - terrainY(q.cx + u * q.cs, q.cz + u * q.sn, y));
   return up > .1f && up < most;
 }
+static bool batter(int house, vec3 p, vec3 n, float w, float h, float power, int by);
 struct Contacts {
   std::vector<Hit> hit;
   std::vector<int> near;
@@ -339,6 +340,21 @@ struct Contacts {
     h.wide = wide;
     hit.push_back(h);
   }
+  // The hull lattice ends above the lower run of the tracks and extends past
+  // the sprockets. Follow the actual shoe path around both ends, even on a slope.
+  static void crushMarker(const Shell &s, const Solid &q) {
+    for (const vec3 &a : TankArt::path().p)
+      for (int i = -6; i <= 6; i++) {
+        const float z = i * (TANK_Z + .2f) / 6;
+        const bool belly = fabsf(z) < TANK_Z - .22f;  // the stone end-on fits between the tracks
+        const vec3 p = s.world({a.x, belly ? std::max(a.y, .44f) : a.y, z});
+        float u, v;
+        const float shoe = .04f;
+        if (p.y + shoe < q.y0 || p.y - shoe > q.yb || !q.local(p.x, p.z, u, v, shoe)) continue;
+        batter(q.house, p, {0, 1, 0}, 0, 0, 1000, cars.culprit(*s.c));
+        return;
+      }
+  }
   // Contacts of a body with the land and everything standing on it.
   void world(Shell &s) {
     const Hull &h = *s.h;
@@ -362,6 +378,10 @@ struct Contacts {
     float R = h.R;
     vec3 c = (s.lo + s.hi) * .5f;
     W.near(c.x, c.z, R, [&](int i, const Solid &q) {
+      if (s.c->kind == VK_TANK && q.house >= 0 && q.house == W.rollerId) {
+        if (q.y0 <= s.hi.y && q.yb >= s.lo.y - .6f) near.push_back(i);
+        return false;
+      }
       if (q.y0 > s.hi.y || std::max(q.ya, q.yb) < s.lo.y) return false;
       vec2 r = q.reach();
       if (q.cx + r.x < s.lo.x || q.cx - r.x > s.hi.x || q.cz + r.y < s.lo.z || q.cz - r.y > s.hi.z) return false;
@@ -372,6 +392,10 @@ struct Contacts {
       W.near(c.x, c.z, 16, [&](int i, const Solid &q) { return q.rim == 1 ? rim[1] = i, true : false; });
     for (int id : near) {
       const Solid &q = W.sol[id];
+      if (s.c->kind == VK_TANK && q.house >= 0 && q.house == W.rollerId) {
+        crushMarker(s, q);
+        continue;
+      }
       if (q.rim == 2 || (q.rim && within)) {
         rim[q.rim] = id;
         continue;
@@ -1276,7 +1300,6 @@ bool Contacts::knock(Shell &s, int id, int from) {
   topple(pi, h.p, h.n, v, vc, cars.culprit(*s.c));
   return true;
 }
-static bool batter(int house, vec3 p, vec3 n, float w, float h, float power, int by);
 // What stands on playgrounds falls when something goes off as near as R.
 static void raked(vec3 at, float R, int by) {
   std::set<int> hit;
@@ -1300,7 +1323,15 @@ static bool batter(int house, vec3 p, vec3 n, float w, float h, float power, int
   holes.struck(house);
   Rng &r = debris.r;
   if (const auto *k = Wrecks::piece(house)) {
-    for (int i = 0; i < 9; i++) {  // chips of plastic and board
+    if (k->stone) {
+      const vec3 at = k->p + vec3{0, .68f, 0};
+      fx.burst(at, {0, 1, 0}, 36, 3.2f, {.43f, .42f, .39f}, 1, .056f, Fx::DROP, 9.8f, .9f);
+      fx.burst(at, {0, .6f, 0}, 12, 2.6f, {.52f, .34f, .15f}, 1, .032f, Fx::DROP, 9.8f, .75f);
+      fx.dust(at, {0, .6f, 0}, 1.5f);
+      noiseAt(SX_CRASH, at, 1, .75f);
+      return true;
+    }
+    for (int i = 0; i < 9; i++) {
       const vec3 d = r.dir(), at = k->p + vec3{d.x * k->r * .7f, r.r(.4f, 1.8f), d.z * k->r * .7f};
       static const vec3 hue[] = {{.25f, .55f, .62f}, {.85f, .72f, .45f}, {.30f, .38f, .50f}, {.55f, .35f, .25f}};
       debris.add(PR_BRICKS, at, qaxis(norm(d), r.r(0, 6)), {0, .15f, 0}, {.24f, .14f, .11f}, 8, n * r.r(1, 5) + vec3{d.x * 4, r.r(2, 7), d.z * 4}, r.dir() * 9.f, hue[i & 3], -1);
@@ -1344,7 +1375,9 @@ static bool batter(int house, vec3 p, vec3 n, float w, float h, float power, int
 bool Contacts::breach(Shell &s, int id, int from) {
   Vehicle &c = *s.c;
   const float m = c.s().mass;
-  const auto *piece = Wrecks::piece(W.sol[id].house);
+  const int house = W.sol[id].house;
+  const auto *piece = Wrecks::piece(house);
+  if (piece && piece->stone) return false;  // only tracks can crush it
   if (m < 5000 && !(piece && piece->light && m > 600)) return false;
   float v = 0;
   int b = -1;
@@ -1352,7 +1385,6 @@ bool Contacts::breach(Shell &s, int id, int from) {
     if (const float x = -dot(s.vel(hit[i].p), hit[i].n); fabsf(hit[i].n.y) < .5f && (b < 0 || x > v)) v = x, b = i;
   if (b < 0) return false;
   const Hit h = hit[b];
-  const int house = W.sol[id].house;
   const bool tank = c.kind == VK_TANK;
   float power, w, tall;
   if (piece) power = tank ? 1000 : (v - 5) * 2.2f, w = tall = 0;
@@ -5396,7 +5428,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     }
     if (k == VK_PLANE && char_ <= .85f) R.inst(&A.air[2], X * mTrans(PLANE_PROP + vec3{.12f, 0, 0}) * mQuat(qaxis({1, 0, 0}, o.ex[3])));
     if (k == VK_TANK) {
-      if (nameless(k, o.col)) R.inst(&A.tank[5], X, coat);
+      R.inst(&A.tank[nameless(k, o.col) ? 5 : 6], X, coat);
       if (Z < 60) drawTank(o, X, coat, sim.scope && at == s.veh);
       else R.inst(&A.tank[0], X * mTrans(TANK_RING) * mQuat(qaxis({0, 1, 0}, -o.ex[0])), coat);
     }
