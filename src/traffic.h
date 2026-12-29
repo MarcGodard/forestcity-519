@@ -1737,12 +1737,12 @@ inline void Traffic::parked(vec3 c) {
       stray.pop_back();
       continue;
     }
-    if (alone && !v.wrecked && !(v.broken >> VP_WHEEL_FL & 15) && t > 14 && d < 120 && hero.heat <= 0 && still && v.health > .35f && (!car || v.up().y > .6f) && len(v.p - hero.p) > 4 && v.kind != VK_TRAILER && fetch(v.id)) {
+    if (alone && !v.wrecked && !(v.broken >> VP_WHEEL_FL & 15) && t > 14 && d < 120 && hero.heat <= 0 && still && v.health > .35f && (!car || v.up().y > .6f) && len(v.p - hero.p) > 4 && v.kind != VK_TRAILER && v.kind != VK_CART && fetch(v.id)) {
       stray[i] = stray.back();
       stray.pop_back();
       continue;
     }
-    if (alone && car && !bad && v.health > .35f && t > (stray[i].soon ? 40 : 75) && len(v.p - hero.p) > 9 && hero.heat <= 0 && still && inLane(v)) {
+    if (alone && car && !bad && v.kind != VK_CART && v.health > .35f && t > (stray[i].soon ? 40 : 75) && len(v.p - hero.p) > 9 && hero.heat <= 0 && still && inLane(v)) {
       v.driver = DR_CIVIL;  // nobody came by to fetch it: whoever left it is back
       if (adopt(v.id, true)) {
         v.in = VehCtl();
@@ -3315,7 +3315,7 @@ inline bool Traffic::rejoin(Agent &a, bool loose) {
   return true;
 }
 inline bool Traffic::adopt(int car, bool steer) {
-  if (car < 0 || !cars.v[car].on || cars.v[car].driver < DR_CIVIL || slot[car] || cars.v[car].kind == VK_TRAILER) return false;
+  if (car < 0 || !cars.v[car].on || cars.v[car].driver < DR_CIVIL || slot[car] || cars.v[car].kind == VK_TRAILER || cars.v[car].kind == VK_CART) return false;  // no lane would hold a cart to its 24 km/h
   for (auto &a : ag)
     if (!a.on) {
       Vehicle &c = cars.v[car];

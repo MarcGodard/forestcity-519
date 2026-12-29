@@ -39,6 +39,9 @@
           if (bad || no || fabsf(up) > .28f) fprintf(stderr, "golfscan %.1f %.1f class %d%s grade %.2f\n", p[i].x, p[i].y, (int)k, no ? " held" : "", up);
         }
       }
+    int shut = 0;
+    for (int i = 0; i < (int)Golf::ways().size(); i++) shut += !golfCarts.good(i);
+    fprintf(stderr, "golfscan: %d of %d paths left out\n", shut, (int)Golf::ways().size());
     fprintf(stderr, "golfscan: %d points, %d on water, road or deck, %d held by a tree, post or wall, %d steep\n", all, wet, held, steep);
     return true;
   }

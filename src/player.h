@@ -1432,13 +1432,14 @@ struct Player {
     const float side_ = homeSide(c), go_ = in.along();
     const vec3 F = norm(flat(c.fwd()));
     atPump = gTime, Keys::claim(), gKeys.act = false;
-    if (was < 0) blend(.2f), snd.play(SX_DOOR, .5f), hero.weapon = WP_FISTS, c.lane = -1, stuckT = 0;
+    if (was < 0) blend(.2f), hero.weapon = WP_FISTS, c.lane = -1, stuckT = 0;
+    if (was < 0 && doors(c)) snd.play(SX_DOOR, .5f);
     push_ = at;
     if (go_ != 0) c.idle = 0;  // else it comes to rest like any other
     c.mode = VM_SIM, c.engine = false, c.pushed = c.his = true;
     c.in = VehCtl();
     c.in.thr = go_, c.in.steer = in.across(), c.in.hand = go_ == 0;
-    c.door = std::min(.8f, std::max(0.f, c.door) + dt * 3.6f);
+    if (doors(c)) c.door = std::min(.8f, std::max(0.f, c.door) + dt * 3.6f);
     const float v = c.speed();
     hv = flat(carVel(c, hero.p));
     hero.p += hv * dt + flat(to - hero.p) * std::min(1.f, 9 * dt);
@@ -1856,7 +1857,7 @@ struct Player {
     const bool two = twoWheels(c);
     const float D = two ? .36f : .60f;
     vec3 sp = doorSpot(c, side);
-    if (!two) c.door = side * homeSide(c) * smooth(0, .16f, stT);
+    if (doors(c)) c.door = side * homeSide(c) * smooth(0, .16f, stT);
     hero.p = lerp(c.p, sp, smooth(.12f, D, stT));
     hero.p.y = lerp(c.p.y, sp.y, smooth(.1f, D, stT));
     vec3 o = c.right() * side;
@@ -1895,7 +1896,7 @@ struct Player {
       vec3 d = c.at({c.s().seat.x, c.s().cy + c.s().half.y + .45f, 0}) - sk.j[J_PELVIS];
       for (auto &q : sk.j) q += d;
     }
-    if (!two) {
+    if (doors(c)) {
       c.door = s * homeSide(c);
       snd.play(SX_DOOR, .8f);
       closing = i;

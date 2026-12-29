@@ -70,7 +70,7 @@ struct Garages {
   bool busy() const { return at >= 0; }
   void step(float dt) {
     if (!gTown.on) return;
-    if (const Kit::Garage *s = Kit::shed(); s && len2(flat(hero.p - s->p)) < 150 * 150) {
+    if (const Kit::Garage *s = Kit::shed(); s && len2(flat(hero.p - s->p)) < 150 * 150 && !gWrecks.of(Kit::shedHouse).down) {
       if (shedUp.empty()) shedUp.push_back(open(*s) ? 1.f : 0.f);
       std::swap(look, shedLook), doors(*s, shedUp, dt), std::swap(look, shedLook);
     }

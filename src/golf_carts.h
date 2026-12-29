@@ -50,13 +50,28 @@ struct GolfCarts {
       s += L;
     }
   }
+  std::vector<int8_t> known;  // of each path: 1 a cart gets along it both ways, 0 it does not, -1 not asked yet
+  bool good(int i) {
+    if (known.empty()) known.assign(Golf::ways().size(), -1);
+    if (known[i] < 0) {
+      known[i] = 1;
+      for (int e = 0; e < 2 && known[i]; e++) {
+        std::vector<vec2> p;
+        append(p, i | e << 16, 0);
+        for (size_t k = 0; k + 1 < p.size() && known[i]; k++)
+          if (const vec2 d = p[k + 1] - p[k]; ::len(d) > .3f && !Golf::fits(p[k], atan2f(d.y, d.x))) known[i] = 0;
+      }
+    }
+    return known[i];
+  }
   bool extend(Run &q) {  // the next path at the end of the last one. False: there is none
     const Golf::Way &w = Golf::ways()[q.way & 0xffff];
     const int e = q.way >> 16 ? 0 : 1;
-    int n = 0;
-    while (n < 4 && w.next[e][n] >= 0) n++;
+    int n = 0, to[4];
+    for (int k : w.next[e])
+      if (k >= 0 && good(k & 0xffff)) to[n++] = k;
     if (!n) return false;
-    q.way = w.next[e][r.i(n)];
+    q.way = to[r.i(n)];
     append(q.path, q.way, 0);
     return true;
   }
@@ -142,7 +157,10 @@ struct GolfCarts {
       if ((q.back -= dt) <= 0) turnBack(q, p, {c.fwd().x, c.fwd().z});
       return;
     }
-    if (q.stuck > 3) return void(q.back = 1.6f);
+    if (q.stuck > 3 || q.wait > 6 + (q.gen & 3)) {  // two who meet do not wait equally long
+      q.back = 1.6f, q.wait = 0;
+      return;
+    }
     const float v = c.speed(), ahead = 2.4f + .45f * fabsf(v);
     while (q.path.size() < 12 && !q.end)
       if (!extend(q)) q.end = true;
@@ -162,6 +180,7 @@ struct GolfCarts {
     c.in.brk = want <= 0 ? 1 : v > want + .5f ? sat((v - want) * .4f) : 0;
   }
   void step(float dt) {
+    next -= dt;  // before anything returns: with no cart about the rest runs once a second
     if (!gTown.on || (run.empty() && (look += dt) < 1)) return;
     static vec3 was{1e9f, 0, 0};
     const vec3 c = hero.p;
@@ -174,7 +193,7 @@ struct GolfCarts {
       const auto &all = Golf::ways();
       if (open)
         for (int i = 0; i < (int)all.size(); i++)
-          if (all[i].len > 12 && all[i].lo.x < c.x + FAR_ && all[i].hi.x > c.x - FAR_ && all[i].lo.y < c.z + FAR_ && all[i].hi.y > c.z - FAR_) near_.push_back(i);
+          if (all[i].len > 12 && all[i].lo.x < c.x + FAR_ && all[i].hi.x > c.x - FAR_ && all[i].lo.y < c.z + FAR_ && all[i].hi.y > c.z - FAR_ && good(i)) near_.push_back(i);
       fresh = sudden ? 3 : std::max(0, fresh - 1);
     }
     for (size_t i = 0; i < run.size();) {
@@ -190,7 +209,7 @@ struct GolfCarts {
       if (q.car < 0) run.erase(run.begin() + i);
       else i++;
     }
-    if ((next -= dt) > 0 || !open || near_.empty() || (int)run.size() >= std::min(MOST, 1 + (int)near_.size() / 4)) return;
+    if (next > 0 || !open || near_.empty() || (int)run.size() >= std::min(MOST, 1 + (int)near_.size() / 4)) return;
     next = fresh ? .1f : 2.5f;
     put(c, fresh > 0);
   }

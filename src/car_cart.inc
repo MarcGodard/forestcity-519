@@ -73,7 +73,7 @@ void cart() {
   for (float z : {-.265f, .265f}) {  // two cushions and their backs, pale vinyl with a darker edge
     m.st = vinyl;
     m.roundBox({-.16f, .675f, z}, {.27f, .045f, .255f}, hi ? .035f : .01f);
-    m.X = mTrans({-.415f, .93f, z}) * mQuat(qaxis({0, 0, 1}, .16f));
+    m.X = mTrans({-.375f, .93f, z}) * mQuat(qaxis({0, 0, 1}, .16f));
     m.roundBox({}, {.045f, .20f, .25f}, hi ? .035f : .01f);
     if (hi) {
       m.st = seam;

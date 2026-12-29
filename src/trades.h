@@ -163,6 +163,7 @@ struct Trades {
         if (c->id != hero.veh && as < 0 && d > 300) c->mission = false, lent[i] = Missions::Slot();
         continue;
       }
+      if (!L[i].map && !c && gWrecks.of(Kit::shedHouse).down) continue;  // its garage lies in ruins
       if (!c && lent[i].i >= 0 && d < 250) continue;
       if (!c && (lent[i] = Missions::Slot(), d < 145 && d > 12))
         if (const int k = put(L[i].kind, p, L[i].yaw * PI / 180, rgb(L[i].col)); k >= 0) lent[i] = {k, cars.v[k].gen};
