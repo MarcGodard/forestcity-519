@@ -5,12 +5,14 @@
 - **People** in the street have new arms, hands, faces, hair and clothes.
 - **Race your friends** at the speedway or through the city to a pin on the map, or drive laps against a friend's best one.
 - **On trial: steering wheels, VR headsets and three screens.** All three are in the options. We have not tried them with a real wheel or headset yet, so tell us how it goes.
+- **Skateboard:** brake to a stop and keep holding S, and you roll backwards.
 - **Golf carts:** golfers drive them on the cart paths in season, and you can take one.
 - **Malls:** seats, trays and menus in the food courts, popcorn, and a market, a furniture store and a sports store at White Oaks. You can grind the upper railing.
 - **Fences** of nine kinds, many with gates.
 - **More of the real London:** Byron library, Trinity Church, Mechanics Institute, Fire Station 4, Sagi, Encore, Che and others.
 - **Tanks** go through noise walls at the second heavy blow, and wear the paint of the spray shop.
 - **Neighbours:** the lady you help across the street watches for cars, and drivers stop for her.
+- **Make the window as large as it gets** and the game goes full screen. F11 brings the window back.
 - **A new version** shows as one amber button on top of the title menu.
 - **Smaller things:** open train track shakes your car, the guard rail over Adelaide Street keeps off the tracks, half as many pigeons.
 
