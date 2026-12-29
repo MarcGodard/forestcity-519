@@ -238,7 +238,7 @@ void main(){
     vec3 up=envAt(vec3(0.,1.,0.),.4,vP.y),lit=mix(up*.85+uSunCol*.08,veil,.15)*(uMine>.5?.80:1.); lit=mix(lit,vec3(lum(lit)),.75)*(.9+.2*n); c=mix(c,vec4(lit,1.),m); }
   if(uSalt>.01&&c.a<.9){ // salt: a grey film, thinner and in fine arcs where the blades have been, thickest on the rear window
     float g=.75+.35*ns(p*vec2(1.7,.9))+.15*texture(uNoise,p*9.).b,a=front?(arc(p)?.045+.05*smoothstep(.45,.75,ns(vec2(length(p-uB0[0].xy)*14.,.7))):.30+.18*smoothstep(.35,.0,p.y)):side?.13+.12*smoothstep(1.35,.85,vB.y):.34; a*=uSalt*g*(1.-.6*wet)*(uMine>.5?.75:1.); vec3 l=envAt(vec3(0.,1.,0.),.4,vP.y)*.42+uSunCol*.05; l=mix(l,vec3(lum(l)),.6); c=mix(vec4(l,1.)*a+c*(1.-a),c,c.a); }
-  if(c.a<.003) discard; oC=c; }
+  c=sound(c); if(c.a<.003) discard; oC=c; }
 )GLSL";
 
 inline void Windshields::init() { p = makeProg("windshield", VS_SCENE, FS_SHIELD, "#define COLOUR\n#define P_BASE\n"); }

@@ -401,6 +401,9 @@ vec3 envAt(vec3 d,float rough,float y){
 vec3 envSea(vec3 d,float rough,float y){ if(!PACK) return envAt(d,rough,y); return mix(vec3(.052,.060,.038)*uPal[16].w,skyCol(vec3(d.x,abs(d.y),d.z)),smoothstep(.02-rough*.2,.09+rough*.4,d.y+.02*sin(atan(d.z,d.x)*23.))); }
 // Aerial perspective: a light, height-dependent haze. A kilometre of street stays readable; rain and fog thicken it.
 float hazeAmt(vec3 p){ vec3 v=p-uCam; float d=length(v),k=v.y/uFog.y,h=exp(-max(uCam.y,0.)/uFog.y)*(abs(k)>.001?(1.-exp(-k))/k:1.); return 1.-exp(-d*uFog.x*h-uFog.z*(1.-exp(-d/170.))*min(h,1.)); }
+// No number, or an endless one? Asked of its bits: compilers may assume that there is no such thing and leave out x!=x and every comparison made for it, and on Apple chips they do.
+bool odd(float x){ return (floatBitsToUint(x)&0x7f800000u)==0x7f800000u; }
+vec4 sound(vec4 c){ return odd(c.r)||odd(c.g)||odd(c.b)||odd(c.a)?vec4(0.):c; }      // one odd dot in the picture is enough: the windows of cars look into the picture before, so it comes back larger each time, and the bloom makes a lamp of it
 vec3 fogged(vec3 c,vec3 p){ return mix(c,hazeCol(p-uCam),min(hazeAmt(p),.97)); }
 // ---- lamps, headlights, sirens, neon. Each cell of a map-aligned grid lists the lights that reach it, strongest first ----
 void lamps(vec3 p,vec3 n,vec3 v,float rough,float wrap,inout vec3 dif,inout vec3 spe){
@@ -605,7 +608,7 @@ const bool hi=true;
 vec4 out_(vec3 c,float a){ int e=(vId>>27)&3; return vec4(0.,0.,0.,uEdgeK.x>0.&&e>0?a*(1.-gone(vP.xz,max(abs(dFdx(vE.xz)),abs(dFdy(vE.xz))))):a); }
 #define out_ outLit
 #endif
-vec4 out_(vec3 c,float a){ c=c.r+c.g+c.b<1e20?min(c,vec3(48.)):vec3(0.); if(uEdgeK.x>0.){ int e=(vId>>27)&3; float g=e>0?gone(vP.xz,max(abs(dFdx(vE.xz)),abs(dFdy(vE.xz)))):0.; if(g>0.){ c=mix(c,wire(vP,vE,e,vUV),g); return vec4(mix(fogged(c,vP),c,g*uEdgeK.y*.8),a*(1.-g)); } } return vec4(fogged(c,vP),a); }      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture. The test comes first: min() turns no number into 48 on some drivers, and those pixels shone white
+vec4 out_(vec3 c,float a){ if(odd(a)) a=0.; c=!odd(c.r+c.g+c.b)&&c.r+c.g+c.b<1e20?min(c,vec3(48.)):vec3(0.); if(uEdgeK.x>0.){ int e=(vId>>27)&3; float g=e>0?gone(vP.xz,max(abs(dFdx(vE.xz)),abs(dFdy(vE.xz)))):0.; if(g>0.){ c=mix(c,wire(vP,vE,e,vUV),g); return vec4(mix(fogged(c,vP),c,g*uEdgeK.y*.8),a*(1.-g)); } } return vec4(fogged(c,vP),a); }      // what leaves the shader: neither a glint near infinity nor a sliver of a triangle with no direction may get into the smaller copies of the picture. The test comes first: min() turns no number into 48 on some drivers, and those pixels shone white
 float ns(vec2 p){return texture(uNoise,p).r;}
 // Northbound. A passing train and the reflection of the high bridge.
 vec3 northbound(vec2 uv,float start){
@@ -2699,7 +2702,7 @@ in float vS; in vec3 vC; out vec4 o; uniform float uK; void main(){ o=vec4(vC*(u
 // of which it covers a corner, and such edges flicker as one moves. Alpha of water has 4 added, so its mean with the shore means nothing: what mirrors is averaged
 // without the 4 (squared, as FS_SSRMIX uses it) and the 4 comes back. Else a dotted line of black and white runs round every water and all that stands before it. Glass and smoke before water pull alpha below 4: that mirrors nothing.
 static const char *FS_JOIN = R"GLSL(
-out vec4 o; uniform sampler2DMS uDepth; void main(){ vec3 c=vec3(0.); float a=0.,s=0.,sq=0.; bool sea=false; for(int i=0;i<4;i++){ vec4 t=texelFetch(uDepth,ivec2(gl_FragCoord.xy),i); float w=1./(1.+min(max(t.r,max(t.g,t.b))*uExp,3.)),m=t.a>2.?clamp(t.a-4.,0.,1.):min(t.a,1.); sea=sea||t.a>2.; c+=t.rgb*w; a+=t.a; sq+=m*m; s+=w; } o=vec4(c/s,sea?4.+sqrt(sq*.25):a*.25); }
+out vec4 o; uniform sampler2DMS uDepth; void main(){ vec3 c=vec3(0.); float a=0.,s=0.,sq=0.; bool sea=false; for(int i=0;i<4;i++){ vec4 t=sound(texelFetch(uDepth,ivec2(gl_FragCoord.xy),i)); float w=1./(1.+min(max(t.r,max(t.g,t.b))*uExp,3.)),m=t.a>2.?clamp(t.a-4.,0.,1.):min(t.a,1.); sea=sea||t.a>2.; c+=t.rgb*w; a+=t.a; sq+=m*m; s+=w; } o=vec4(c/s,sea?4.+sqrt(sq*.25):a*.25); }
 )GLSL";
 static const char *FS_LINZ = R"GLSL(
 out vec4 o; uniform sampler2DMS uDepth; uniform mat4 uP; void main(){ o=vec4(uP[3][2]/(texelFetch(uDepth,ivec2(gl_FragCoord.xy)*2,0).r*2.-1.+uP[2][2])); }        // half-size view depth
@@ -2721,12 +2724,12 @@ void main(){ float a0=texelFetch(uTex,ivec2(gl_FragCoord.xy)*2,0).a,m=mir(a0);  
   for(int i=0;i<26;i++){ vec3 w=p+R*t; vec4 h=uVP*vec4(w,1.); if(h.w<.1) break; vec2 u=h.xy/h.w*.5+.5; if(min(u.x,u.y)<0.||max(u.x,u.y)>1.) break; float zz=textureLod(uZ,u,0.).r,dz=h.w-zz; if(dz>0.&&dz<.6+(t-s0)*1.5){ hit=true; L=t; break; } hid=hid||dz>0.; s0=t; t=t*grow+.10; if(t>900.) break; }
   if(hit){ float a=s0,b=L; for(int i=0;i<5;i++){ float mt=(a+b)*.5; vec4 h=uVP*vec4(p+R*mt,1.); vec2 u=h.xy/h.w*.5+.5; if(h.w>textureLod(uZ,u,0.).r) b=mt; else a=mt; } vec4 h=uVP*vec4(p+R*b,1.); vec2 u=h.xy/h.w*.5+.5; vec2 e=smoothstep(vec2(0.),vec2(.06,.10),min(u,1.-u)); float sp=rg*b/(z+b*.6)*uRes.y*1.5; float ml=clamp(log2(max(sp,1.)),0.,5.); vec3 k=textureLod(uTex,u+(r.yx-.5)*exp2(ml)*.6/uRes,ml).rgb; float l=lum(k)*uExp; k*=min(1.+uNight*4.5*smoothstep(.06,.5,l),mix(6.,1.5,smoothstep(.01,.10,rg))/max(l,1e-3)); c=mix(c,k,e.x*e.y); }        // signs are far brighter than a picture can show: their reflections say so
   else if(hid) c*=mix(.85,.40,uNight);           // lost behind something close: most likely a dark wall, not open sky
-  o=vec4(c*m,m); }
+  o=sound(vec4(c*m,m)); }
 )GLSL";
 static const char *FS_SSRMIX = R"GLSL(
 in vec2 q; out vec4 o; uniform sampler2D uSsr,uZ; uniform sampler2DMS uDepth;      // uDepth: the picture before its samples were joined. The joined one is being drawn into, and what a card reads there is anybody's guess
 float mir(float a){ return a>2.?clamp(a-4.,0.,1.):min(a,1.); }      // how strongly it mirrors; the scene adds 4 where it is open water
-void main(){ float a=0.,sq=0.; bool sea=false; for(int i=0;i<4;i++){ float t=texelFetch(uDepth,ivec2(gl_FragCoord.xy),i).a,k=t>2.?clamp(t-4.,0.,1.):min(t,1.); sea=sea||t>2.; a+=t; sq+=k*k; } float m=mir(sea?4.+sqrt(sq*.25):a*.25); if(m<.004) discard; vec2 e=1./vec2(textureSize(uSsr,0)); float z=texture(uZ,q).r; vec4 s=vec4(0.); float w=1e-4; for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec2 u=q+(vec2(x,y)-1.5)*e; vec4 t=texture(uSsr,u); float k=step(.004,t.a)/((1.+abs(texture(uZ,u).r-z)*.6)*(1.+lum(t.rgb)*uExp*.35)); s+=t*k; w+=k; } o=vec4(s.rgb/max(s.a,1e-4)*m*m,0.); }
+void main(){ float a=0.,sq=0.; bool sea=false; for(int i=0;i<4;i++){ float t=sound(texelFetch(uDepth,ivec2(gl_FragCoord.xy),i)).a,k=t>2.?clamp(t-4.,0.,1.):min(t,1.); sea=sea||t>2.; a+=t; sq+=k*k; } float m=mir(sea?4.+sqrt(sq*.25):a*.25); if(m<.004) discard; vec2 e=1./vec2(textureSize(uSsr,0)); float z=texture(uZ,q).r; vec4 s=vec4(0.); float w=1e-4; for(int y=0;y<4;y++)for(int x=0;x<4;x++){ vec2 u=q+(vec2(x,y)-1.5)*e; vec4 t=texture(uSsr,u); float k=step(.004,t.a)/((1.+abs(texture(uZ,u).r-z)*.6)*(1.+lum(t.rgb)*uExp*.35)); s+=t*k; w+=k; } o=sound(vec4(s.rgb/max(s.a,1e-4)*m*m,0.)); }
 )GLSL";
 // Only to count: is there anything in the picture that mirrors it?
 static const char *FS_PROBE = R"GLSL(
@@ -2738,7 +2741,7 @@ static const char *FS_AIR = R"GLSL(
 in vec2 q; out vec4 o; uniform sampler2D uZ; uniform vec3 uRight,uUp,uFwd; uniform vec4 uL[45]; uniform int uN; uniform float uDens;
 void main(){ float z=min(texelFetch(uZ,ivec2(gl_FragCoord.xy),0).r,900.); vec3 d=uFwd+uRight*(q.x*2.-1.)+uUp*(q.y*2.-1.); float k=length(d),D=z*k; d/=k; vec3 s=vec3(0.);
   for(int i=0;i<uN;i++){ vec4 A=uL[i*3]; vec3 B=uL[i*3+1].rgb,l=A.xyz-uCam; float b=dot(l,d),h=sqrt(max(dot(l,l)-b*b,0.)+.06),g=(atan((D-b)/h)+atan(b/h))/h; if(A.w>0.){ vec3 e=d*clamp(b,0.,D)-l; float c=dot(e,uL[i*3+2].xyz)/(length(e)+1e-3); g*=smoothstep(A.w-.05,1.,c)*1.6+.05; } s+=B*max(g-.02,0.); }
-  o=vec4(min(s*uDens,vec3(6.)),1.); }
+  o=sound(vec4(min(s*uDens,vec3(6.)),1.)); }
 )GLSL";
 static const char *FS_COPY = R"GLSL(
 in vec2 q; out vec4 o; uniform sampler2D uTex; void main(){ o=vec4(texture(uTex,q).rgb,0.); }
@@ -2754,7 +2757,7 @@ in vec2 q; out vec4 o; uniform sampler2D uTex,uZ; uniform float uRate; void main
 #define GREY .185
 #define NIGHT .074
 #endif
-  float want=exp2(clamp((log2(mix(GREY,NIGHT,uNight))-s/w)*mix(PACK?.50:.42,.30,uNight),-.55,mix(PACK?1.:.55,.70,uNight))); if(!(want>.05&&want<20.)) want=1.; float m=s/w; if(!(abs(m)<50.)) m=0.; o=vec4(want,m,0.,clamp(uRate,0.,1.)); }
+  float want=exp2(clamp((log2(mix(GREY,NIGHT,uNight))-s/w)*mix(PACK?.50:.42,.30,uNight),-.55,mix(PACK?1.:.55,.70,uNight))); if(odd(want)||!(want>.05&&want<20.)) want=1.; float m=s/w; if(odd(m)||!(abs(m)<50.)) m=0.; o=vec4(want,m,0.,clamp(uRate,0.,1.)); }
 )GLSL";
 // How much sky stands over a place, between houses and under trees. Told from a picture of all that stands, taken from above: the angle up to the roofs in twelve directions.
 // r: share of the light of the whole sky that comes down to the ground, g: metres above it from which the sky is open, b: height of the ground
