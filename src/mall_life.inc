@@ -88,6 +88,8 @@
       n.want = r.r(.9f, 1.48f);
       n.stopT = r.r(3, 15);
       if (mode == M_ACT) n.fuss = r.r(5, 15);
+      // Customers dress for summer. Staff keep their uniforms.
+      n.look.part = role == CUSTOMER || role == DINER ? PART_INDOORS : PART_DRESSED;
       n.look.hold = 0;
       if (role == CUSTOMER) {
         if (open && !p.gamesRoom(pt) && !p.cinemaRoom(pt) && r.chance(.55f)) {

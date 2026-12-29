@@ -2210,8 +2210,11 @@ struct Life {
     const bool market=fabsf(p.x+57)<113 && fabsf(p.z-115)<109;
     const bool campus=hypotf(p.x+1918,p.z+2745)<575 || hypotf(p.x-3950,p.z+3130)<392;
     Rng lot=ownDice(l,13312577u);
-    if (campus && l.age<.44f && lot.chance(.88f)) l.part=PART_CAMPUS;
-    else if (market && gEnv.hour<16 && l.age>.21f && lot.chance(.44f)) l.part=PART_MARKET;
+    if (campus && l.age<.44f && lot.chance(.88f)) {
+      l.part=PART_CAMPUS;
+      // Choose before the seat or a walking companion rules out a bag.
+      if (!sitting && !l.bag && lot.chance(.72f)) l.bag=lot.chance(.74f) ? 1 : 4;
+    } else if (market && gEnv.hour<16 && l.age>.21f && lot.chance(.44f)) l.part=PART_MARKET;
     else if (sitting && l.age>.64f) l.part=PART_PARK;
     else if (!sitting && fabsf(p.x)<503 && fabsf(p.z+156)<415 && gEnv.hour>7 && gEnv.hour<18 && lot.chance(.38f)) l.part=PART_OFFICE;
   }
@@ -2451,7 +2454,7 @@ struct Life {
     n.on = true;
     n.id = ++ids & 0x7fff;
     n.look = randomLook(r);
-    if (n.look.bag == 2 || n.look.bag == 3) n.look.bag = 0;
+    if (mode == M_SIT || n.look.bag == 2 || n.look.bag == 3) n.look.bag = 0;
     n.p = n.home = n.goal = p;
     n.yaw = n.face = yaw;
     n.dir = yawDir(yaw);
@@ -2486,7 +2489,7 @@ struct Life {
         n.fan = ps[k].fan;
         for (int t = 0; party && t < 20 && ((n.look.hatT > 5 && n.look.hatT < 9) || n.look.wear & (WR_BELT | WR_BADGE | WR_VEST | WR_APRON | WR_BRASS | WR_TIE)); t++) n.look = randomLook(r);  // nobody comes from work in a cook's hat
         n.look.hold = 0;
-        if (n.look.bag == 2 || n.look.bag == 3) n.look.bag = 0;
+        if (n.mode == M_SIT || n.look.bag == 2 || n.look.bag == 3) n.look.bag = 0;
         n.b = (float)(k % 3);
         n.lk = gWardrobe.put(n.look);
       }
@@ -2543,7 +2546,6 @@ struct Life {
         if (i < 0) return;
         Npc &n = npc[i];
         localDress(n.look,s.p,true);
-        n.look.bag = n.look.bag == 1 ? 0 : n.look.bag;
         n.site = (int)k;
         s.who = i;
         n.t = r.r(30, 160);
@@ -3534,6 +3536,7 @@ struct Life {
   }
   void sit(Npc &n, const Site &s) {
     n.mode = M_SIT;
+    if (n.look.bag) n.look.bag = 0, n.lk = gWardrobe.put(n.look);
     n.p = s.p;
     n.yaw = n.face = s.yaw;
     n.a = 0;
@@ -5154,7 +5157,7 @@ struct Life {
     for (int k = 0; k < n; k++) {
       const NpcS &o = s.npc[q[k].i];
       bool inside = !W.arcades.empty() && W.mallAt(o.p);
-      const Look &l = inside ? gWardrobe[o.look] : gWardrobe.out(o.look);
+      const Look &l = gWardrobe.out(o.look);
       int lod = q[k].d < 8.5f && k < 7 ? 0 : q[k].d < 25 && k < 30 ? 1 : 2;
       static Footwork feet[NPC_N];
       Footwork &step = feet[q[k].i];

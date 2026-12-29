@@ -62,7 +62,7 @@ struct Shopping {
   static void equip(Look &l) {  // what of his gear is to be seen
     if (gear.on(Gear::ROSE)) l.glasses = 6;
     if (gear.on(Gear::COAT)) l.topT = 5, l.longS = true, l.open = l.stripes = false, l.pat = 0, l.top = rgb(0x24364a), l.top2 = rgb(0xd07a2c), l.wear = (l.wear & ~(WR_SHORTS | WR_HOOD | WR_SCARF)) | WR_GLOVES, l.glove = rgb(0x1c1d21);
-    if (gear.on(Gear::BOOTS)) l.shoeT = 2, l.shoe = rgb(0x3a2a1c), l.sole = rgb(0x17171a), l.wear &= ~WR_SHORTS;
+    if (gear.on(Gear::BOOTS)) l.sculpt.footwear = 0, l.shoeT = 2, l.shoe = rgb(0x3a2a1c), l.sole = rgb(0x17171a), l.wear &= ~WR_SHORTS;
     if (gear.on(Gear::PACK)) l.bag = 1, l.bagC = rgb(0x4a5a34);
     if (gear.on(Gear::SHINE)) l.wear |= WR_VEST;
     if (gear.on(Gear::RADIO)) l.phones = true;

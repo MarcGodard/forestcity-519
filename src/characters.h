@@ -1330,7 +1330,7 @@ static vec3 torso(float v, bool fem) {
     }
   return {t[10][1], t[10][2], t[10][3]};
 }
-static vec3 legColour(const Look &L) { return !L.skirt ? L.pants : L.topT == 4 || L.stripes ? L.skin : L.trim; }  // under a skirt; there the trim is a tie or stripes
+static vec3 legColour(const Look &L) { return !L.skirt ? L.pants : L.topT == 4 || L.stripes || (L.wear & WR_TIE) ? L.skin : L.trim; }
 static int lodFor(float dist) { return dist < 12 ? 0 : dist < 34 ? 1 : 2; }  // which level of detail suits a person this far from the camera
 #include "figures.h"
 static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // lod 0 near, 1 middle, 2 far

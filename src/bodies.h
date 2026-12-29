@@ -558,6 +558,15 @@ struct Figure {
     }
     return any;
   }
+  static int armWeight(const BodyKit::Part &p, int i) {
+    int arm = 0;
+    for (int j = 4*i; j < 4*i+4; ++j) {
+      const int b = p.bone[j];
+      if ((b >= BodyKit::B_CLAV && b < BodyKit::B_THIGH && (b - BodyKit::B_CLAV) % 6) || b >= BodyKit::B_CAP)
+        arm += p.w[j];
+    }
+    return arm;
+  }
   // A taut strap bridges the hollows between folds. Take the outline at each height, sleeves excluded.
   static void straps(const Laid &g, const BodyKit::Part &P, vec3 *p, bool apron) {
     const bool pack=P.name=="backpack";
@@ -571,13 +580,7 @@ struct Figure {
     for (int i=0;i<g.P->np[g.q];i++) {
       const vec3 a=g.p[i];
       if (a.y<.930f || a.y>1.447f) continue;
-      int arm=0;
-      for (int j=4*i;j<4*i+4;j++) {
-        int b=g.P->bone[j];
-        if ((b>=BodyKit::B_CLAV && b<BodyKit::B_THIGH && (b-BodyKit::B_CLAV)%6) || b>=BodyKit::B_CAP)
-          arm+=g.P->w[j];
-      }
-      if (arm>68) continue;
+      if (armWeight(*g.P,i)>68) continue;
       const float h=(a.y-.97f)/.03f;
       for (int row=std::max(0,int(h)-1);row<=std::min(rows-1,int(h)+2);row++) {
         const float penalty=.005f*(row-h)*(row-h);
@@ -1123,6 +1126,9 @@ struct Figure {
           const float weight[]={1-hang,hang*(1-rise),hang*rise,0};
           weights(o,p0+i,joint,weight);
         }
+      // Only the work clothes have the armhole marked in the bake.
+      const bool fittedVest = w.a == 7 && P.kind == BodyKit::K_CLOTH &&
+          P.name.find("_tee") == P.name.npos && P.name.find("_sweater") == P.name.npos && P.name.find("_parka") == P.name.npos;
       for (int i = 0; i < nv; i++) {
         const int k = P.pi[i];
         const float open = powf(P.ao[k] / 255.f, .8f), ao = P.kind == BodyKit::K_EYES ? 1 : P.kind == BodyKit::K_SKIN ? .73f + .27f * open : .42f + .58f * open;
@@ -1153,7 +1159,7 @@ struct Figure {
         }
         if ((w.a==7 || w.a==15) && P.kind==BodyKit::K_CLOTH) {
           const vec3 a=P.p[k];
-          const float out=.120f*smooth(.095f,.84f,P.zone[k]/255.f);
+          const float out=.120f*smooth(.095f,.84f,(fittedVest ? armWeight(P,k) : P.zone[k])/255.f);
           v.uv={a.z+.5f+(a.z>0 ? out : -out),a.y-.75f};
           v.c[3]=MB::b8(.5f+2*a.x);
         }

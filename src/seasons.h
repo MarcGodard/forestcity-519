@@ -178,7 +178,6 @@ static Look workday(Look l, float t) {
     l.top2=rgb(r.chance(.5f) ? 0xbdbbb2 : 0x373842);
     l.shoeT=0;
     l.shoe=pickOf({0xbab9b0,0x22242b,0x78797d,0x6a4440},r.f());
-    if (!l.bag && r.chance(.72f)) l.bag=r.chance(.74f) ? 1 : 4;
     l.bagC=pickOf({0x23262a,0x454751,0x343240,0x675944},r.f());
   } else if (part==PART_OFFICE) {
     l.topT=cut<.35f ? 4 : 0;

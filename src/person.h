@@ -153,7 +153,6 @@ struct Person {
     if (t == 10) l.wear |= WR_TIE;
     if (v[SCARF] && canScarf()) l.wear |= WR_SCARF;
     if (t == 1 || l.open || (l.wear & WR_SCARF)) l.top2 = c(TOP2);
-    if (t == 6 || t == 8 || t == 10) l.trim = c(TOP2);
     l.bag = v[BAG] == 2 ? 4 : v[BAG];
     if (l.bag) l.bagC = c(BAGC);
     if (g >= 5) l.legT = g - 4;
@@ -163,12 +162,13 @@ struct Person {
     l.shoeT = v[SHOE], l.shoe = c(SHOEC);
     if (l.shoeT) l.sole = rgb(0x17171a);
     l.hatT = hats[hat()], l.capBack = hat() == 3, l.hat = c(HATC);
-    if (l.skirt) l.trim = t == 6 || t == 8 || t == 10 ? l.trim : l.skin;
+    if (t == 6 || t == 8 || t == 10) l.trim = c(TOP2);  // legColour keeps tie dye off the legs
+    else if (l.skirt) l.trim = l.skin;
     return l;
   }
   // The hair he has now, wherever it is from.
-  void hairOf(const Look &l) {
-    style(l.hairT), beard(l.beard), v[GREY] = 1;
+  void hairOf(const Look &l, bool dyed) {
+    style(l.hairT), beard(l.beard), v[GREY] = dyed ? 1 : 0;
     float best = 1e9f;
     for (int i = 0; i < count(HAIRC); i++)
       if (const float d = len(rgb(hairs()[i]) - l.hair); d < best) best = d, tint(i);
