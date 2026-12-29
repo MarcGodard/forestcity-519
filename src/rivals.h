@@ -676,7 +676,7 @@ struct Rivals {
     if (room.phase == "grid" && !wait && timed()) {
       wait = 1, counted = 9;
       gDash.pin = {room.to.x, 0, room.to.y}, gDash.pinOn = true;
-      ask("ready"), gDash.say("ON THE STREET", "First to the pin. Your brakes are on until the green", 0xffd23a, 5);
+      ask("ready"), gDash.say("ON THE STREET", "First to the pin. Your brakes are on until the green", 0xffd23a, 2.8f);
     }
     if (!(room.go > 0)) return;
     const double T = now();
@@ -973,6 +973,7 @@ struct Rivals {
       std::vector<std::pair<float, const Member *>> l;
       for (auto &q : room.m) l.push_back({toGo(q), &q});
       std::sort(l.begin(), l.end(), [](const auto &a, const auto &b) { return (a.first < 0 ? 1e9f : a.first) < (b.first < 0 ? 1e9f : b.first); });
+      hud.aside = 238;
       ink.box(26, 28, 230, 40 + 20.f * l.size(), 8, C(0x101418, .72f));
       ink.text(FN_CAPS, 15, 38, 46, C(0xffd23a), "TO THE PIN");
       if (now() > room.go) ink.text(FN_CAPS, 15, 244, 46, C(0xf4f3ee), fmt("%.0f s", (now() - room.go) * .001), 1);
