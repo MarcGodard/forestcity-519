@@ -1,7 +1,7 @@
 // A line of a GRIDLOCK_SHOTS list for races among friends (src/rivals.h), included by play.inc. Several games on one server, each with its own list, saves and $GRIDLOCK_TOKEN:
 //   rivals role laps cars secs log word...  role: host opens a race and starts it, join comes into the first one it hears of, solo laps against the clock, watch only stands about. In real time, driven by the
 //   driver of the game. log: a file for where every car is drawn and where it is, or -. Words: n=2 the host waits for so many; rub=26 two cars side by side at 26 m/s that lean on each other; pin=x,z through town to there; leave=30 breaks the line so many seconds after green, quit=30 leaves in good order,
-//   stall=30,4 stands still for 4 s; again=2 so many races; fps=60; skill=0.9; wide=1 keeps beside the line; pic=name,20,mode a picture then, camera of the game or (mode 1) from above; ghost=1 solo against the first of the board;
+//   stall=30,4 stands still for 4 s; menu=30,9 is in the menu for 9 s; cut=30 his line breaks and comes back, together with menu while he is in it; again=2 so many races; fps=60; skill=0.9; wide=1 keeps beside the line; pic=name,20,mode a picture then, camera of the game or (mode 1) from above; ghost=1 solo against the first of the board;
 //   page=name,t the phone with the page of the races
 //   wheelfeel grip secs  a lap as with a steering wheel, without the help keys get: how far the hands turn, how the front tyres slip and what the motor of the wheel does
 struct RivalTake {
@@ -61,7 +61,9 @@ struct RivalTake {
     out = strcmp(log, "-") ? fopen(log, "w") : nullptr;
     const float fps = word(l, "fps", 60), quit = word(l, "quit", 1e9f), leave = word(l, "leave", 1e9f);
     const float rub = word(l, "rub", 0);
-    float stallT = 0, pinZ = 0;
+    float stallT = 0, pinZ = 0, menuT = 0;
+    const float cut = word(l, "cut", 1e9f), menu = word(l, "menu", 1e9f, &menuT);
+    double menuTill = 0;
     const float stall = word(l, "stall", 1e9f, &stallT);
     const float pinX = word(l, "pin", 0, &pinZ);
     int n = (int)word(l, "n", 1), again = (int)word(l, "again", 1);
@@ -86,7 +88,8 @@ struct RivalTake {
       while (Net::real() < t0 + i / fps) usleep(300);
       if (Net::real() - (t0 + i / fps) > .05) i = (long)((Net::real() - t0) * fps);
       const double a = Net::real();
-      if (front.settle || game.mode == Game::PAUSE) front.settle = 0, estate.asked = true, front.go(Front::HOME), game.mode = Game::PLAY;
+      if (Net::real() < menuTill) game.mode = Game::PAUSE;
+      else if (front.settle || game.mode == Game::PAUSE) front.settle = 0, estate.asked = true, front.go(Front::HOME), game.mode = Game::PLAY;
       game.advance(1 / fps, true);
       const double b = Net::real();
       if (rivals.st == Rivals::RUN) busy += b - a, frames++, slow = std::max(slow, b - a);
@@ -131,6 +134,8 @@ struct RivalTake {
       if (i % 2 == 0) cars_();
       if (T > leave) fprintf(stderr, "rivals: gone at %.1f\n", T), fflush(nullptr), _exit(0);
       if (T > quit && m.id) rivals.ask("leave"), fprintf(stderr, "rivals: leaves at %.1f\n", T);
+      if (T > menu && !stalled) stalled = true, menuTill = Net::real() + menuT, fprintf(stderr, "rivals: into the menu\n");
+      if (static bool cut_ = false; !cut_ && (T > cut || (menuTill > 0 && Net::real() > menuTill - menuT + cut - menu))) cut_ = true, net.wire.hang(), net.phase = Net::OFF, net.again = true, net.lostT = net.clock, net.retry = net.clock + 5, net.clear(), fprintf(stderr, "rivals: line cut\n");
       if (T > stall && !stalled) stalled = true, usleep((useconds_t)(stallT * 1e6));
       const auto shot = [&](const std::string &name, int mode) {
         View v = game.advance(1 / fps, true);

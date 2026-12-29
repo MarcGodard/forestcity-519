@@ -522,7 +522,7 @@ struct Rivals {
     }
     if (Speedway::Entry *e = speedway.me(); e && e->car >= 0) speedway.enter(e->car);
     counted = 9, outT = cleanT = 0, owes = true;
-    gDash.say("THE GRID", fmt("%d laps. Lefts only", room.laps), 0xffd23a, 3);
+    gDash.say("THE GRID", fmt("%d laps. Lefts only", room.laps), 0xffd23a, 2.4f);
   }
   void shed() {  // the race is over: beside the track, until the next one
     st = SHED;
@@ -914,7 +914,7 @@ struct Rivals {
       for (auto &q : open) o.push_back({JOIN, "JOIN " + q.name, q.street ? fmt("through town, %d in it", q.n) : fmt("%d laps, %d in it", q.laps, q.n), fmt("%d", q.id)});
     if (st != LAPS) o.push_back({NEW, "PUT A RACE TOGETHER", "your contacts hear of it"});
     if (st != LAPS) o.push_back({CLOCK, "LAPS AGAINST THE CLOCK", "alone on the track"});
-    for (size_t i = 0; i < best.size(); i++) o.push_back({LAP, fmt("%zu  ", i + 1) + (best[i].ref.empty() ? "YOU" : best[i].name), secs(best[i].ms) + ", " + Friends::since(best[i].at), best[i].ref, i ? "" : "BEST LAPS: CHOOSE ONE TO RACE IT"});
+    for (size_t i = 0; i < best.size(); i++) o.push_back({LAP, fmt("%zu  ", i + 1) + (best[i].ref.empty() ? "YOU" : best[i].name), "race it: " + secs(best[i].ms) + ", " + Friends::since(best[i].at), best[i].ref, i ? "" : "BEST LAPS: CHOOSE ONE TO RACE IT"});
     o.push_back({UP, "BACK"});
     return o;
   }

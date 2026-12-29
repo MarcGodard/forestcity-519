@@ -199,7 +199,8 @@ the driver of the game, each car's place in its own game against where another g
 
 Wheel: with the help of the keys off, full lock is 24 degrees at the front wheels, and at the limit the hands turn 65 to 75
 degrees with a wheel of 900. The motor was at its end (0.96 of 1) from 1 degree of slip on, so through all of a
-turn the hands felt the same; now it has a share of its own for racing tyres (`Sim::share`). Tested with `wheelfeel`,
+turn the hands felt the same; now it has a share of its own for racing tyres (`Sim::share`): 0.3 below 1 degree of slip, 0.6
+to 2, 0.7 to 3, and less again once the front slides. Tested with `wheelfeel`,
 numbers only: nobody has held a real wheel in it.
 
 Not done: leagues and seasons, voice in a race beyond what there is, spectators (others in the world see the cars at 20 Hz as
