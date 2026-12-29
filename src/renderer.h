@@ -2408,7 +2408,7 @@ void main(){ vec2 u=q; float t=uTime;
   c=mix(c,c*c*(3.-2.*c),.24*(1.-.45*uNight)); c*=mix(mix(vec3(1.005,1.,.995),vec3(.97,1.,1.05),uNight),vec3(1.035,1.0,.945),smoothstep(.12,.80,l)); c+=vec3(.012,.008,.004)*(1.-l)*(1.-uNight); const float RIM=.50;
 #endif
   c*=mix(uBal,vec3(1.),uNight);
-  vec2 vq=q-.5; c*=1.-dot(vq,vq)*(RIM+.22*uVhs)*(1.-uLens.x); if(uLens.y>0.) c*=1.-uLens.y*smoothstep(.20,.36,length((q-uLens.zw)*vec2(uRes.x/uRes.y,1.)));
+  vec2 vq=q-.5; c*=1.-dot(vq,vq)*(RIM+.22*uVhs)*(1.-uLens.x); if(uLens.y>0.) c*=1.-uLens.y*smoothstep(.27,.50,length((q-uLens.zw)*vec2(uRes.x/uRes.y,1.)));
  
   if(uVhs>.01){ float ln=.5+.5*sin(q.y*uRes.y*PI*.5); c*=1.-.05*uVhs*ln; c=mix(c,c*vec3(1.03,1.,.95)+vec3(.012,.010,.022),uVhs); c+=(h21(gl_FragCoord.xy+floor(t*30.)*7.)-.5)*.045*uVhs; }
   c+=(h21(gl_FragCoord.xy+fract(t)*91.)-.5)*.012; o=vec4(c*uFade,1.); }
@@ -4317,6 +4317,7 @@ struct Renderer : Targets {
   static constexpr int PIECES = 7;
   std::vector<Facet> lenses;  // none: one picture through the camera of View. The first is the one that counts for light and exposure
   int outX = 0;              // where in the window the picture begins that a View makes
+  bool more = false;         // another lens comes after this one
   float narrow = 0;          // how much less he sees at the rim, against the sickness of a headset
   int most = 1;              // lenses there may be from now on
   bool roam = false;         // a headset goes to and fro between two sizes: what has been made is kept
@@ -5589,6 +5590,7 @@ struct Renderer : Targets {
       glDrawArrays(GL_TRIANGLES, 0, 6 * (gEnv.white > .5f ? 17000 : 17000 + 6000 + 1800));
     }
     if (!turn) glassLooks = false;
+    more = turn + 1 < many;
     if (wetGlass) tex(TU_A, GL_TEXTURE_2D, hdr.tex), wetGlass(from(VP), eye, fw, fh);
     stamp("particles, wires, rain");
     glDisable(GL_BLEND);

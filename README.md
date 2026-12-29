@@ -169,6 +169,23 @@ Linux only so far. Plug it in, then Options, Steering wheel, **Set up step by st
 
 On foot use the keyboard. Settings are kept in `controllers.txt` beside the saved games. If the game says it may not read the wheel, your user needs access to `/dev/input`.
 
+### With a VR headset
+
+Windows and Linux, new and still being tried: it was built with a simulated headset, not yet with a real one. The game speaks [OpenXR](https://www.khronos.org/openxr/) with OpenGL, which SteamVR, Meta Quest Link and Monado take. Start the program of your headset, then **Options, Headset, three screens, VR headset**. There is nothing to choose on a Mac. Off, which it is until you turn it on, it does nothing at all.
+
+- **At the wheel** you sit in the car and look around with your head. Steering wheel, controller and keys work as ever. **C** makes the middle where you look now; seat height and distance can be set by the centimetre. The horizon stays level on hills unless you want to tilt with the car.
+- **On foot** you see through your own eyes and walk where you look. The mouse or the right stick turns you by 30 degrees, by 45 or smoothly, and the rim of the view darkens while you run. A large screen instead is one option away.
+- **On the skateboard and two wheels** the game plays on a large screen before you. Through your eyes is for people who are never sick.
+- Films, replays, crashes, sports and the title always play on the large screen: no camera but your head ever moves your view. Map, phone, menus and dials hang before you as a sheet of glass.
+
+If the game goes down while the headset starts, VR is off at the next start.
+
+### With three screens
+
+**Options, Headset, three screens, Three screens** draws each of three monitors side by side with its own perspective, the writing on the middle one. Give it the width of a picture, the distance of your eyes, the angle of the side screens and their frames. Behind the wheel things then have their true size, or as wide a view as ever if you prefer. The window has to span all three: full screen (F11) does while the option is on, also with Surround and Eyefinity. One wide screen stays as it is.
+
+These settings are kept in `views.txt` beside the saved games.
+
 The bar under your health is your name in town. Crime pulls it down. Sitting in at a church (press **E** anywhere near one and you walk in), walking an old lady over the road, bringing a box from the grocer (**T** at the door) to the food bank and honest work pull it up. You dress the part, from punk to a suit and tie.
 
 Shops keep their real hours where the map knows them, and the door says so: until when it is open, or when it opens, and **E** at a closed one reads the whole week. Alone, shops without known hours keep the usual ones of their kind; online they are always open.
@@ -214,4 +231,5 @@ Not covered by the MIT licence:
 - **Radio**: the packages for players hold a small build of [ffmpeg](https://ffmpeg.org) (`scripts/build-radio.sh`) that receives the real stations, a program of its own under the LGPL. Its source lies beside every release as `radio-source.tar.xz`.
 - **Voices** (`cities/voices.sounds`): what people say in the street, made with ElevenLabs. Part of the game, to be passed on only with it, not on its own. The game runs without the file.
 
+- **VR**: the packages for Windows and Linux hold the [OpenXR loader](https://github.com/KhronosGroup/OpenXR-SDK) of the Khronos Group (`scripts/build-openxr.sh`, unchanged, Apache License 2.0), and `src/openxr_api.inc` is cut out of its headers (Apache 2.0 or MIT).
 - **Fonts** (`linux/fonts`) keep their own licences: SIL OFL, and Apache 2.0 for Permanent Marker and Luckiest Guy. All of them, with the texts: `linux/fonts/LICENCES.txt`.

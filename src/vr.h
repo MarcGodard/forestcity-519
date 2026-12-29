@@ -16,11 +16,11 @@ struct Headset {  // on a Mac no program of a headset speaks OpenXR
     quat q;
     float l = -1, r = 1, d = -1, u = 1;
   } eye[2];
-  int w = 1, h = 1, maskN[2] = {};
+  int w = 1, h = 1, fullW = 1, fullH = 1, maskN[2] = {};
   GLuint mask[2] = {};
   static const int SW = 1920, SH = 1080;
   float period = 1 / 90.f;
-  bool moved = false, fake = false;
+  bool moved = false, fake = false, linear = false;
   std::string why, name;
   bool open() const { return false; }
   bool running() const { return false; }
@@ -57,13 +57,14 @@ struct Visor {
   float sheetYaw = 0;
   bool menu = false;
   int shown_ = 0;
-  bool tried = false;
+  bool tried = false, eyes_ = false;  // eyes_: as it was in the picture before
 
   static quat about(float yaw) { return qaxis({0, 1, 0}, -yaw); }  // x ahead becomes yawDir(yaw)
 
   // Before every picture of the window. True while a headset wants pictures.
   bool begin(double now) {
-    live = eyes = false;
+    const bool eyes_was = eyes;
+    live = eyes = false, eyes_ = eyes_was;
     if (!views.vr) return set.rest(), tried = false;
     if (!set.open()) {
       const bool guard = !tried;
@@ -76,8 +77,16 @@ struct Visor {
     }
     live = set.wait();
     if (live && ++shown_ == 90 && views.busy) views.busy = 0, views.save();
-    if (live) where();
+    if (live) where(), soften();
     return live;
+  }
+  // The renderer follows the card down to a bit over half the points each way. A card that is still late then draws a smaller corner of the picture, down to a quarter of all points before that.
+  float share = 1, late = 0;
+  void soften() {
+    if (set.fake) return;
+    late = eyes_ && !R.dozing && R.scale < R.least + .02f && R.gpuMs > set.period * 900 ? late + set.period : std::max(0.f, late - .3f * set.period);
+    if (late > 1.5f && share > .51f) share = std::max(.5f, share * .87f), late = 0;
+    set.w = (int)(set.fullW * share) & ~1, set.h = (int)(set.fullH * share) & ~1;
   }
   void leave() {
     if (views.busy) views.busy = 0, views.save();
@@ -134,7 +143,7 @@ struct Visor {
     }
     dark = std::max(0.f, dark - dt / .35f);
     const float sp = len(flat(s.vel));
-    narrow = damp(narrow, views.narrow && (kind == FOOT || kind == RIDE) ? .92f * smooth(1.5f, 5, sp) : 0.f, 4, dt);
+    narrow = damp(narrow, views.narrow && (kind == FOOT || kind == RIDE) ? .88f * smooth(2.5f, 7, sp) : 0.f, 4, dt);
     vec3 base;
     quat B;
     if (kind == SEAT) {
@@ -211,10 +220,10 @@ struct Visor {
   // To the headset, and a copy into the window.
   void finish(int pw, int ph) {
     if (eyes) {
-      const float a = .84f, b = std::min(1.f, a * set.w * ph / (std::max(1, pw) * (float)set.h));
-      pane.lay(set.picture(0), 0, 0, 0, pw, ph, false, {a, b});
+      const float a = .84f, b = std::min(1.f, a * set.w * ph / (std::max(1, pw) * (float)set.h)), sx = (float)set.w / set.fullW, sy = (float)set.h / set.fullH;
+      pane.lay(set.picture(0), 0, 0, 0, pw, ph, false, {a * sx, b * sy}, {.5f * sx, .5f * sy}, set.linear);
     }
-    pane.lay(set.picture(2), 0, 0, 0, pw, ph, eyes);
+    pane.lay(set.picture(2), 0, 0, 0, pw, ph, eyes, {1, 1}, {.5f, .5f}, set.linear);
     set.show(eyes, true, zeroP + qrot(about(zeroYaw), sheetP), qmul(about(zeroYaw), sheetQ), sheetS, eyes);
   }
 };

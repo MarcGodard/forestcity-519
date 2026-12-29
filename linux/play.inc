@@ -212,7 +212,7 @@
 static void seen(const View &v, float dt, int w, int h, float points) {
   if (!views.vr) return game.draw(v, dt, 0, w, h, points);
   if (visor.begin(now())) game.headset(v, dt, w, h);
-  else game.draw(v, dt, 0, w, h, points);
+  else visor.set.show(false, false, {}, quat(), {}, false), game.draw(v, dt, 0, w, h, points);
   if (!visor.set.fake) return platSwap();
   if (w < h * 5 / 2) return;
   Pane::wipe(0, 0, 0, w, h, 1);
@@ -2195,7 +2195,7 @@ struct Take {
       Headset &q = visor.set;
       if (!q.fake) q.fake = true, views.vr = 1, visor.recentre();
       const quat head = qmul(qmul(qaxis({0, 1, 0}, -c.n[0] * PI / 180), qaxis({0, 0, 1}, c.n[1] * PI / 180)), qaxis({1, 0, 0}, c.n[2] * PI / 180));
-      if (!q.w || c.n[6] > 0) q.w = c.n[6] > 0 ? (int)c.n[6] : 1440, q.h = q.w * 11 / 10;
+      if (!q.w || c.n[6] > 0) q.w = c.n[6] > 0 ? (int)c.n[6] : 1440, q.h = q.w * 11 / 10, q.fullW = q.w, q.fullH = q.h;
       for (int i = 0; i < 2; i++) q.eye[i] = {vec3{c.n[3], c.n[4], c.n[5]} * .01f + qrot(head, {0, 0, i ? .032f : -.032f}), head, i ? -.92f : -1.28f, i ? 1.28f : .92f, -1.28f, 1.05f};  // about what a Quest 3 shows
       if (visor.again) visor.where();  // the middle is where the first one looks
     } else if (c.what == "screens") {  // screens=i,v: line i of Views::all() is v

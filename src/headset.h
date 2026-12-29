@@ -15,6 +15,8 @@ struct Headset {
     float l = -1, r = 1, d = -1, u = 1;  // tangents
   } eye[2];
   int w = 0, h = 0;                          // of the picture for one eye
+  int fullW = 0, fullH = 0;                  // as large as the runtime would like it. What is drawn may be a corner of that
+  bool linear = false;                       // the pictures are kept as sRGB
   static const int SW = 1920, SH = 1080;     // of the sheet
   float period = 1 / 90.f;                   // seconds between two pictures
   bool moved = false;                        // its own idea of the middle has changed
@@ -220,6 +222,7 @@ struct Headset {
     w = std::min((int)size[0].recommendedImageRectWidth, cap), h = std::min((int)size[0].recommendedImageRectHeight, std::max(1024, (int)size[0].maxImageRectHeight));
     if (!use || CreateReferenceSpace(session, &s, &space) < 0 || !chainOf(chain[0], w, h, use) || !chainOf(chain[1], w, h, use) || !chainOf(chain[2], SW, SH, use))
       return close(), again = 1e18, no("The headset gave the game nothing to draw into.");
+    fullW = w, fullH = h, linear = use == GL_SRGB8_ALPHA8;
     masks();
     settle();
     why.clear(), moved = true;

@@ -110,10 +110,10 @@ struct Pane {
     glClearColor(0, 0, 0, a), glClear(GL_COLOR_BUFFER_BIT);
     glDisable(GL_SCISSOR_TEST);
   }
-  // Lays a picture into that part of fb; k: so much of its width and height, from the middle.
-  void lay(GLuint what, GLuint to, int x, int y, int w, int h, bool glass, vec2 k = {1, 1}) {
-    if (!prog.id) prog = makeProg("sheet", "uniform vec4 uAt; out vec2 vU; void main(){ vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1); vU=(p-.5)*uAt.xy+.5; gl_Position=vec4(p*2.-1.,0.,1.); }",
-                                  "in vec2 vU; out vec4 o; uniform sampler2D uPic; void main(){ o=texture(uPic,vU); }", "", false, false);
+  // Lays a picture into that part of fb. k: so much of its width and height, m: from around there. linear: the card turns its colours into light as it reads them, and here they have to be colours again.
+  void lay(GLuint what, GLuint to, int x, int y, int w, int h, bool glass, vec2 k = {1, 1}, vec2 m = {.5f, .5f}, bool linear = false) {
+    if (!prog.id) prog = makeProg("sheet", "uniform vec4 uAt; out vec2 vU; void main(){ vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1); vU=(p-.5)*uAt.xy+uAt.zw; gl_Position=vec4(p*2.-1.,0.,1.); }",
+                                  "in vec2 vU; out vec4 o; uniform sampler2D uPic; uniform float uLin; void main(){ o=texture(uPic,vU); if(uLin>.5) o.rgb=mix(o.rgb*12.92,1.055*pow(max(o.rgb,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,o.rgb)); }", "", false, false);
     if (!vao) glGenVertexArrays(1, &vao);
     glBindFramebuffer(GL_FRAMEBUFFER, to);
     glViewport(x, y, w, h);
@@ -121,7 +121,7 @@ struct Pane {
     if (glass) glEnable(GL_BLEND), glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
     else glDisable(GL_BLEND);
     prog.use(), prog.i("uPic", TU_A);
-    glUniform4f(prog.u("uAt"), k.x, k.y, 0, 0);
+    glUniform4f(prog.u("uAt"), k.x, k.y, m.x, m.y), prog.f("uLin", linear);
     Renderer::tex(TU_A, GL_TEXTURE_2D, what);
     glBindVertexArray(vao);
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);

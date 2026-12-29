@@ -176,6 +176,8 @@ struct Window {
     game.init();
     if (report.able()) report.arrived();
     fprintf(stderr, "ready after %.1f s\n", now() - t0);
+    for (int i = 0; vr && i < 400 && !visor.begin(now()); i++) visor.set.show(false, false, {}, quat(), {}, false), platSwap(), usleep(30000);
+    visor.set.show(false, false, {}, quat(), {}, false);
     front.leave();
     game.mode = Game::PLAY;
     Take::full();
