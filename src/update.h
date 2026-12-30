@@ -430,7 +430,10 @@ struct Update {
   bool offer() const { return phase != NONE; }
   std::string brief() const {
     const int p = phase;
-    return p == THERE || p == SORRY ? "New version " + version + " is ready. Update now?" : p == LOADING ? fmt("Loading, %d %%", (int)(share() * 100)) : p == NONE ? "" : "One moment ...";
+    if (p == THERE) return "Version " + version + " is ready";
+    if (p == SORRY) return "Update failed";
+    if (p == LOADING) return fmt("Downloading, %d %%", (int)(share() * 100));
+    return p == NONE ? "" : "Installing...";
   }
   float share() const { return line.all ? (float)line.have / line.all : 0; }
   float megabytes() const { return line.all / 1e6f; }

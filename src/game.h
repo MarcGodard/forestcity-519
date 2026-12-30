@@ -751,10 +751,10 @@ struct Game {
       mode = TITLE;
       front.title = true, front.leg = -1, front.sel = 0;
     }
+    front.above = front.title && update.offer();
     for (auto &q : front.items())
       if (q.second == 11) break;
       else front.sel++;
-    front.above = front.title && update.offer();
     front.page = Front::ONLINE, front.pageT = 0, front.opt = front.ask = 0;  // not go(): that would call the server, and throw him out elsewhere
     memset(in.hit, 0, sizeof in.hit);
   }
@@ -764,7 +764,7 @@ struct Game {
     w.ctx = mode == TITLE || mode == PAUSE ? front.page == Front::CHART ? Pads::CHART : Pads::MENU : mode == REPLAY ? (int)Pads::TAPE : (casino.at >= 0 || mallWork.panel || highScore.on) ? (int)Pads::CASINO : Hud::guide(hero.mode, hero.veh);
     w.phone = mode == PLAY && handset.choosing();
     w.cabinet = mode == PLAY && highScore.on;
-    w.person = w.ctx == Pads::MENU && front.page == Front::PERSON;
+    w.person = w.ctx == Pads::MENU && (front.page == Front::PERSON || front.page == Front::THINGS || front.page == Front::CUSTOM);
     if (w.ctx == Pads::BOARD) w.air = sk8.st == SK_AIR, w.loose = sk8.st != SK_GROUND || sk8.manual, w.bumper = sk8.tow >= 0 || sk8.towCan >= 0;
     if (hero.veh < 0) return w;
     w.gears = sim.on && sim.manual;
@@ -1049,7 +1049,7 @@ struct Game {
   // The same picture for a headset: through his own eyes with the writing on a sheet of glass, or all of it on a large screen. See vr.h.
   void headset(View v, float dt, int pw, int ph) {
     const int w = Headset::SW, h = Headset::SH;
-    const bool menu = mode == PAUSE && !front.staged();
+    const bool menu = mode == PAUSE && !front.preview();
     const bool eyes = visor.place(shown, v, filmed || (mode != PLAY && !menu), mode == PAUSE || mode == TITLE, dt);
     R.narrow = visor.narrow, R.head = eyes, R.roam = true, R.most = 2, sim.vr = eyes, views.now = false;
     if (eyes) {
@@ -1074,25 +1074,38 @@ struct Game {
     visor.finish(pw, ph);
     sim.vr = R.head = false, R.narrow = 0;
   }
-  // Three screens side by side in one window. Pages with a stage stay on the middle one.
-  void three(const View &v_, float dt, GLuint fb, int pw, int ph, float scale, bool bare) {
+  void wideScene(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
     const int w = pw / 3;
-    View v = v_;
+    views.lenses(v, pw, ph, sim.seat);
+    for (Facet &q : R.lenses) q.fb = fb;
+    if (3 * w < pw) Pane::wipe(fb, 3 * w, 0, pw - 3 * w, ph, 1);
+    gWide = Views::reach(), gSheet.VP = R.lenses[0].P(R.nearZ, R.farZ) * R.lenses[0].V();
+    scene(v, dt, fb, w, ph, scale);
+    R.lenses.clear(), gWide = 0;
+  }
+  // Keep the same view behind the live portrait without drawing the city twice.
+  Pane backdrop;
+  void portrait(View v, float dt, GLuint fb, int pw, int ph, float scale) {
+    if (!backdrop.tex || backdrop.w != pw || backdrop.h != ph) {
+      const GLuint bg = backdrop.take(pw, ph);
+      if (mode == TITLE) v.fade = 1;
+      if (views.now) wideScene(v, dt, bg, pw, ph, scale);
+      else scene(v, dt, bg, pw, ph, scale);
+    }
+    backdrop.lay(backdrop.tex, fb, 0, 0, pw, ph, false);
+    const bool games = front.page == Front::GAMES, gearPage = front.page == Front::THINGS;
+    if ((games && !gamesPage.who()) || (gearPage && (thingsPage.sure || (thingsPage.tab && !thingsPage.self())))) return;
+    const int side = std::max(64, ph * 7 / 10);
+    if (front.page == Front::CUSTOM) return customShop.scene(hero.p, front.portrait.take(side, side), side, side, scale);
+    personPage.scene(mode == TITLE ? front.focus : hero.p, front.portrait.take(side, side), side, side, scale, games || gearPage, games ? gamesPage.who() : gearPage ? &player.look : nullptr);
+  }
+  // Three screens side by side in one window. Pages with a stage stay on the middle one.
+  void three(View v, float dt, GLuint fb, int pw, int ph, float scale, bool bare) {
+    const int w = pw / 3;
     v.fade *= 1 - places.dark();
     R.most = 3;
-    if (!bare && (mode == TITLE || mode == PAUSE) && front.staged()) {
-      Pane::wipe(fb, 0, 0, pw, ph, 1);
-      R.outX = w;
-      stage(v, dt, fb, w, ph, scale);
-      R.outX = 0;
-    } else {
-      views.lenses(v, pw, ph, sim.seat);
-      for (Facet &q : R.lenses) q.fb = fb;
-      if (3 * w < pw) Pane::wipe(fb, 3 * w, 0, pw - 3 * w, ph, 1);
-      gWide = Views::reach(), gSheet.VP = R.lenses[0].P(R.nearZ, R.farZ) * R.lenses[0].V();
-      scene(v, dt, fb, w, ph, scale);
-      R.lenses.clear(), gWide = 0, gSheet.on = true;
-    }
+    if (!bare && (mode == TITLE || mode == PAUSE) && front.preview()) portrait(v, dt, fb, pw, ph, scale);
+    else wideScene(v, dt, fb, pw, ph, scale), gSheet.on = true;
     gSheet.clear = true;
     front.paint(mode == PLAY || (bare && mode == PAUSE), mode == REPLAY, shown, v, dt, visor.pane.take(w, ph), w, ph);
     gSheet.on = gSheet.clear = false;
@@ -1132,20 +1145,19 @@ struct Game {
   void show(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
     const bool bare = trouble.want && (trouble.street || front.named());  // the street without the page over it
     if (!visor.live) R.most = 1, R.roam = false;
+    if (backdrop.tex && (bare || !front.preview() || (mode != TITLE && mode != PAUSE))) {
+      for (Pane *p : {&backdrop, &front.portrait}) {
+        glDeleteTextures(1, &p->tex), glDeleteFramebuffers(1, &p->fb);
+        p->tex = p->fb = 0;
+      }
+    }
     if (views.now = !visor.live && !fb && views.fits(pw, ph); views.now) return three(v, dt, fb, pw, ph, scale, bare);
-    if (bare) scene(v, dt, fb, pw, ph, scale);
-    else stage(v, dt, fb, pw, ph, scale);
+    if (!bare && (mode == TITLE || mode == PAUSE) && front.preview()) portrait(v, dt, fb, pw, ph, scale);
+    else scene(v, dt, fb, pw, ph, scale);
     if (Cost::without(Cost::OVER)) return;
     LAP("draw: HUD (front.paint)");
     front.paint(mode == PLAY || (bare && mode == PAUSE), mode == REPLAY, shown, v, dt, fb, pw, ph);
     R.stamp("HUD");
-  }
-  void stage(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
-    if ((mode == TITLE || mode == PAUSE) && front.page == Front::GAMES) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale, true, gamesPage.who());
-    else if ((mode == TITLE || mode == PAUSE) && front.page == Front::THINGS && (!thingsPage.tab || thingsPage.self())) personPage.scene(hero.p, fb, pw, ph, scale, true, &player.look);
-    else if ((mode == TITLE || mode == PAUSE) && front.page == Front::PERSON) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale);
-    else if (mode == PAUSE && front.page == Front::CUSTOM && customShop.mine()) customShop.scene(hero.p, fb, pw, ph, scale);
-    else scene(v, dt, fb, pw, ph, scale);
   }
   // Whoever looks out of a vehicle, at the wheel or as a passenger, sits dry; on two wheels nobody does.
   void cabin(vec3 eye) {

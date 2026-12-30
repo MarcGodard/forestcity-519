@@ -5,6 +5,7 @@
 //   each turned by turn degrees more or less; pose 0 stands, 1 in mid stride, 2 sits, 3 runs, 4 cowers, 5 hands up, 6 lies; n 0: nobody. hat, hold, kit: see Look, Hold, KitBits; -1 as they come. sex 1: women, 0: men. react, cheer: see NpcS; a: how far they have sat down, 0..1
 // In a city pack y counts from the ground at x, z, here and for pictures.
 // script: words TIME:WHAT or FROM-TO:WHAT, in seconds. WHAT is keys (w+shift, f, space; a single time is a tap) or one of
+//   menu=page,title,variant,saves,offer,detail,disk  sample pages in menus.inc    menuoffer=1  sample a contact request    menureport=stage  see a report or a sample reply    menuprefs  write and reload test options    checkslot=index,name  saved name or empty slot    aimrow=id,fraction  point at a button   checkmenu=page,row,value  check the last picture and its buttons (optional row and value, see menus.inc)
 //   look=dx,dy  mouse, points a second        v=speed   pushes the player or his vehicle along its nose, m/s
 //   put=kind,ahead,right,yaw,speed  a vehicle beside the player; speed > 0 gives it a rider; put=11,a,r,y,0,1 the army's tank    ride=kind,w  a new vehicle under the player, w: which writing a truck has, 1 to 4, 2 the movers
 //   ride=10,0,name  bus with a particular destination, by its name number in the city pack
@@ -234,7 +235,7 @@
 static bool rivalLine(const char *l);  // rivals.inc, at the end
 // Without a headset there is a make-believe one, see the word vr. In a picture more than two and a half times as wide as it is high both eyes and the sheet of writing stand side by side.
 static void seen(const View &v, float dt, int w, int h, float points) {
-  if (!views.vr) return game.draw(v, dt, 0, w, h, points);
+  if (!views.vr || trouble.want) return game.draw(v, dt, 0, w, h, points);
   if (visor.begin(now())) game.headset(v, dt, w, h);
   else visor.set.show(false, false, {}, quat(), {}, false), game.draw(v, dt, 0, w, h, points);
   if (!visor.set.fake) return platSwap();
@@ -530,6 +531,7 @@ struct Take {
 #include "stroll.inc"
 #include "burgle.inc"
 #include "stamps.inc"
+#include "menus.inc"
 #include "malls.inc"
   static void nudge(int id, float v) {
     cars.v[id].v = cars.v[id].fwd() * v;
@@ -537,6 +539,23 @@ struct Take {
   }
   void act(const Cue &c) {
     const float *n = c.n;
+    if (c.what == "menu") return menuSample(n);
+    if (c.what == "menuoffer" && net.wire.state == Wire::IDLE && front.page == Front::PHONE) {
+      friends.asks = n[0] ? "NewPlayer" : "", friends.askAt = Net::real();
+      return;
+    }
+    if (c.what == "menureport") {  // sample a reply without sending anything
+      if (front.page == Front::WRONG) trouble.stage = (Trouble::Stage)std::clamp((int)n[0], 0, (int)Trouble::LOST);
+      else trouble.want = true, trouble.street = false;
+      return;
+    }
+    if (c.what == "aimrow") return menuAim((int)n[0], n[1]);
+    if (c.what == "menuprefs") return menuPrefs();
+    if (c.what == "checkslot") return menuSave((int)n[0], c.text.substr(c.text.find(',') + 1));
+    if (c.what == "checkmenu") {
+      const int commas = (int)std::count(c.text.begin(), c.text.end(), ',');
+      return menuCheck((int)n[0], commas ? (int)n[1] : -1, commas > 1 ? (int)n[2] : -1);
+    }
     if (tales(c) || oak(c) || golfWord(c)) return;
     if (c.what == "v") {
       if (hero.veh >= 0) nudge(hero.veh, n[0]);
@@ -1122,7 +1141,7 @@ struct Take {
     } else if (c.what == "paste") {
       account.paste(c.text);
     } else if (c.what == "click") {
-      for (auto &q : front.spots)
+      for (auto &q : Menu::spots)
         if (q.id == ((int)n[0] == 99 ? 99 : c.text.find(',') + 1 ? 1000 + 32 * (int)n[0] + (int)n[1] : 300 + (int)n[0])) front.mouse = {q.x + q.w * .5f, q.y + q.h * .5f}, front.moved = front.click = true;
     } else if (c.what == "type") {
       net.type();
@@ -1701,13 +1720,19 @@ struct Take {
       saves.quit();
       fprintf(stderr, "quit: %d writes, page %d, mode %d\n", saves.writes, (int)front.page, (int)game.mode);
     } else if (c.what == "legend") {
-      for (auto &r : chart.rows)
-        if (r.icon == (int)n[0]) chart.cur = {chart.rowX + 60, r.y}, chart.steer(0, {0, 0}, 0, 0, chart.cur, true, false, true, false);
-      if (n[1] > 0) {  // the map dragged, let go over that switch
-        const vec2 to = chart.cur, at{300, 300};
-        chart.off ^= 1L << (int)n[0];  // as it was before the click above
-        chart.steer(0, {0, 0}, 0, 0, at, true, true, false, false), chart.steer(0, {0, 0}, 0, 0, to, true, true, false, false), chart.steer(0, {0, 0}, 0, 0, to, true, false, true, false);
-      }
+      for (auto &r : Menu::spots)
+        if (r.id == 200 + (int)n[0]) {
+          Input none;
+          if (n[1] > 0) {  // drag the land and let go over the switch
+            front.mouse = {ink.W * .5f, ink.H * .5f}, front.moved = front.press = true;
+            front.steer(none, 0);
+          }
+          front.mouse = {r.x + r.w * .5f, r.y + r.h * .5f}, front.moved = true;
+          if (front.press) front.steer(none, 0);
+          front.press = false, front.click = true;
+          front.steer(none, 0);
+          break;
+        }
       fprintf(stderr, "map: off %lx need %lx\n", chart.off, chart.need);
     } else if (c.what == "live") {
       if (game.mode != Game::PAUSE) game.mode = Game::PAUSE, front.openMap(true);
@@ -3380,6 +3405,7 @@ struct Take {
     int snaps = 0;
     bool quick = false, scriptPad = false;
     uint32_t heldButtons = 0;
+    bool menuLeft = false;
     Held mouse;
     for (auto &c : cue) snaps += c.what == "snap", quick |= c.what == "snap" && c.n[0] > 0;
     for (int i = 0, shot = 0; test ? bench.t < secs : i < secs * 60; i++) {
@@ -3408,6 +3434,7 @@ struct Take {
       float filmD = 13, filmH = 6.5f, filmR = 0;
       for (Cue &c : cue) {
         if (t < c.a - 1e-4f || (c.done && t >= c.b)) continue;
+        if (menuMiss && c.what != "menu" && c.what != "plug") continue;
         if (c.what == "padtest") {
           padtest = true;
         } else if (c.what == "pad") {
@@ -5316,6 +5343,18 @@ struct Take {
           act(c);
         c.done = true;
       }
+      if (game.mode == Game::TITLE || game.mode == Game::PAUSE) {
+        // Outside the phone the same arrows and mouse go to the menu, as in window.inc.
+        for (int k = 0; k < 4; ++k) want[K_UP + k] |= want[K_NAVU + k];
+        want[K_PAUSE] |= want[K_BACK];
+        front.wheel += in.wheel;
+        const bool left = clicks & 1;
+        if (left && !menuLeft) front.press = true;
+        if (!left && front.press) front.click = true, front.press = false;
+        menuLeft = left;
+        if (clicks & 2) front.right = true;
+        clicks = 0;
+      } else menuLeft = false;
       for (int src : {SRC_LEFT, SRC_RIGHT}) {
         const bool down = clicks & (src == SRC_LEFT ? 1 : 2);
         if (down != mouse.on[src]) {

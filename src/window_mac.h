@@ -82,7 +82,7 @@ struct Window {
     if (game.mode == Game::REPLAY) game.endReplay();
     away();
     front.sel = (int)front.items().size() - 1;
-    front.asked = true;
+    front.go(Front::QUITTING);
     return false;
   }
   bool active() const { return msg<signed char>(app, "isActive"); }

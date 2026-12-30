@@ -401,68 +401,6 @@ struct Friends {
     if (ok && n) click(1.8f), act(r[at]);
     return false;
   }
-  template <class F>
-  void draw(float x, float y, float w, float h, F &&spot) const {
-    const auto C = [](unsigned c, float a = 1) { return Ink::C(c, a); };
-    ink.fit(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), who.empty() ? "CONTACTS" : who, w - 160);
-    ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
-    float q = y + 86;
-    const auto say = [&](const std::string &s, unsigned c) {
-      for (auto &l : ink.fold(FN_BODY, 18, s, w - 60)) ink.text(FN_BODY, 18, x + 28, q, C(c), l), q += 25;
-    };
-    const auto r = rows();
-    drawn = r;
-    if (!on()) say(net.phase == Net::LOBBY || net.phase == Net::IN ? "This server has no phone book yet." : "There is no line to the others just now.", Ink::PAPER);
-    else if (sure >= 0) say(question(), Ink::PAPER);
-    else if (who.empty() && card.empty()) say("Nobody yet. Stand next to another player and press E, or choose him here while he is near: if he says yes as well, you are in each other's phone. It is the phone of the game: no real phone number is asked for.", Ink::PAPER);
-    else if (by(ref)) ink.text(FN_BODY, 17, x + w - 124, y + 24, C(Ink::DUST), where(*by(ref)), 1);
-    else if (in(gone, ref)) say("No contact any more. For a week you can still block and report " + who + ", and what " + who + " has written to you goes along.", Ink::PAPER);
-    else if (!who.empty() && !racing && !shut(who))
-      for (auto &h : heard)
-        if (h.name == who) say("\"" + h.text + "\"", Ink::PAPER);
-    const bool thread = on() && by(ref) && sure < 0 && !more;
-    if (thread) {  // the rows stay at the bottom, the texts above them
-      const float low = y + h - 18 - 42 * r.size();
-      if (!note.empty()) ink.fit(FN_BODY, 17, x + 28, low - 12, C(good ? 0x7af08a : 0xff8a6a), note, w - 60);
-      talk(x + 28, y + 70, w - 56, low - (note.empty() ? 6 : 28));
-      q = low;
-    }
-    if (!note.empty() && !thread) say(note, good ? 0x7af08a : 0xff8a6a);
-    if (!thread) q += 4;
-    // As many rows as there is room for, with the one he is on among them.
-    const float end = y + h - 14, step = 42;
-    const int n = (int)r.size();
-    int from = std::max(0, std::min(at, n - 1));
-    for (float room = end - q - step; from > 0 && (room -= step + (r[from - 1].head.empty() ? 0 : 26)) >= 0;) from--;
-    for (int i = from; i < n; i++) {
-      if (!r[i].head.empty()) {
-        if (q + 26 + step > end) break;
-        ink.text(FN_CAPS, 14, x + 30, q + 12, C(Ink::DUST), r[i].head, -1), q += 26;
-      }
-      if (q + step > end) break;
-      if (r[i].does == WRITE && writing()) field(x + 18, q, w - 36);
-      else row(r[i], i == at, x + 18, q, w - 36, spot, i);
-      if (r[i].does == SEND && i == at)
-        for (int k : {0, 1}) ink.icon(IC_CHEV, x + w - (k ? 34 : 72 + ink.width(FN_BODY, 16.5f, r[i].b)), q + 18.5f, 12, C(Ink::NIGHT), Ink::Fx(), (k ? 1 : -1) * PI / 2);
-      q += step;
-    }
-  }
-  // The texts, the last one at the bottom, as many as fit.
-  void talk(float x, float top, float w, float low) const {
-    if (said.empty()) return void(ink.text(FN_BODY, 17, x, top + 16, Ink::C(Ink::DUST), "No texts yet. They are kept for 30 days."));
-    float y = low;
-    for (auto t = said.rbegin(); t != said.rend(); ++t) {
-      const auto l = ink.fold(FN_BODY, 17, t->text, w * .62f);
-      float b = 0;
-      for (auto &s : l) b = std::max(b, ink.width(FN_BODY, 17, s));
-      const float h = 21.f * l.size() + 11, W = b + 24, X = t->mine ? x + w - W : x;
-      if (y - h < top) break;
-      ink.box(X, y - h, W, h, 10, Ink::C(t->mine ? 0x2f5a40 : 0x34313b));
-      for (size_t i = 0; i < l.size(); i++) ink.text(FN_BODY, 17, X + 12, y - h + 16 + 21.f * i, Ink::C(Ink::PAPER), l[i]);
-      ink.text(FN_BODY, 13, t->mine ? X - 8 : X + W + 8, y - 12, Ink::C(Ink::DUST), since(t->at), t->mine ? 1 : -1);
-      y -= h + 5;
-    }
-  }
   static void field(float x, float q, float w) {  // the end of what he types, when it is too long
     ink.box(x, q, w, 37, 8, Ink::C(0x121016), {0, 0, 0, -1}, 2, Ink::C(Ink::CAB));
     std::string s = net.typed;
@@ -481,16 +419,6 @@ struct Friends {
       s += "...";
     }
     ink.text(f, sz, x, y, c, s, 1);
-  }
-  template <class F>
-  static void row(const Row &r, bool on, float x, float q, float w, F &&spot, int i) {
-    const vec4 fg = Ink::C(on ? Ink::NIGHT : r.dim ? Ink::DUST : Ink::PAPER);
-    const float m = q + 18.5f, a = x + (r.dot ? 38 : 16);
-    ink.box(x, q, w, 37, 8, Ink::C(on ? Ink::CAB : 0x24222a));
-    if (r.dot) ink.disc(x + 21, m, 6, Ink::C(r.dot));
-    ink.fit(FN_CAPS, 18, a, m + .5f, fg, r.a, w * .5f - 20);
-    clip(FN_BODY, 16.5f, x + w - (r.does == SEND && on ? 40 : 16), m, Ink::C(on ? Ink::NIGHT : Ink::DUST), r.b, w * .5f - 30);
-    spot(x, q, w, 37, i);
   }
 };
 static Friends friends;

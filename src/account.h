@@ -20,7 +20,9 @@ struct Account {
   Secret pass, code;
   bool show = false, terms = false, listed = true;
   bool own = false, fresh = false;  // CODE: he has to choose a password there; the account has just been made
-  int at = 0;
+  int at = 0, codeRow = 0;
+  Page codeFrom = NONE;
+  int browserRow = -1;  // opened from Sign in
   bool live = false;  // the page is before him, so the keys are for it
 
   bool open() const { return page != NONE && (net.phase == Net::OFF || net.phase == Net::NAMING); }
@@ -30,32 +32,33 @@ struct Account {
   bool ticked(int id) const { return id == SHOW ? show : id == TERMS ? terms : listed; }
   std::vector<Row> rows() const {
     switch (page) {
-      case CREATE: return {{EMAIL, "EMAIL"}, {PASS, "PASSWORD"}, {SHOW, "Show the password"}, {TERMS, "I accept the terms of service"}, {READ, "READ THE TERMS"}, {GO, "CREATE ACCOUNT"}};
+      case CREATE: return {{EMAIL, "EMAIL"}, {PASS, "PASSWORD"}, {SHOW, "Show password"}, {TERMS, "I accept the terms of service"}, {READ, "READ THE TERMS"}, {GO, "CREATE ACCOUNT"}};
       case CODE:
-        if (own) return {{SHORT, "CODE"}, {PASS, "NEW PASSWORD"}, {SHOW, "Show the password"}, {GO, "GO ON"}, {AGAIN, "SEND A NEW CODE"}};
-        return {{SHORT, "CODE"}, {GO, "GO ON"}, {AGAIN, "SEND A NEW CODE"}};
-      case ENTRY: return {{EMAIL, "EMAIL"}, {PASS, "PASSWORD"}, {SHOW, "Show the password"}, {GO, "SIGN IN"}, {FORGOT, "FORGOT IT: SEND ME A CODE"}, {BROWSER, "SIGN IN WITH THE BROWSER"}};
-      case NAME: return {{CALLED, "NAME"}, {LISTED, "Show me in the list of players on the website"}, {GO, "GO ON"}};
+        if (own) return {{SHORT, "CODE"}, {PASS, "NEW PASSWORD"}, {SHOW, "Show password"}, {GO, "CONTINUE"}, {AGAIN, "SEND A NEW CODE"}};
+        return {{SHORT, "CODE"}, {GO, "CONTINUE"}, {AGAIN, "SEND A NEW CODE"}};
+      case ENTRY: return {{EMAIL, "EMAIL"}, {PASS, "PASSWORD"}, {SHOW, "Show password"}, {GO, "SIGN IN"}, {FORGOT, "SEND A PASSWORD RESET CODE"}, {BROWSER, "SIGN IN WITH BROWSER"}};
+      case NAME: return {{CALLED, "NAME"}, {LISTED, "List my name on the website"}, {GO, "CONTINUE"}};
       default: return {};
     }
   }
   const char *title() const {
-    return page == CREATE ? "CREATE YOUR ACCOUNT" : page == CODE ? "LOOK INTO YOUR MAIL" : page == NAME ? "WHAT SHALL WE CALL YOU?" : "SIGN IN";
+    return page == CREATE ? "CREATE ACCOUNT" : page == CODE ? "CHECK YOUR EMAIL" : page == NAME ? "CHOOSE A PLAYER NAME" : "SIGN IN";
   }
   std::string text() const {
     if (waiting) return "One moment ...";
     switch (page) {
-      case CREATE: return "It is free. We mail you a code to be sure the address is yours. A password has 8 to 128 characters.";
+      case CREATE: return "We will email you a code. Choose a password with 8 to 128 characters.";
       case CODE:
-        return fresh ? "We have sent a code to " + email + ". No code in that mail? Then this address has an account already: send a new code, or go back and sign in."
-                     : (own ? "If " + email + " has an account, a code is on its way there. Choose a new password with it, of 8 to 128 characters." : "If " + email + " has an account, a new code is on its way there. Older ones no longer work.");
-      case NAME: return "Everybody sees this name, so your real one is not needed. Three to twenty letters or numbers.";
-      default: return "With your account of forestcity519.ca. You stay signed in on this computer.";
+        return fresh ? "Check " + email + " for a code. If you already have an account, request a new code or go back and sign in."
+                     : (own ? "If " + email + " has an account, we sent a code. Enter it and choose a new password with 8 to 128 characters." : "If " + email + " has an account, we sent a new code. Older codes no longer work.");
+      case NAME: return "Everyone can see this name. Use 3 to 20 letters or numbers. You can use a nickname.";
+      default: return "Use your forestcity519.ca account. You will stay signed in on this computer.";
     }
   }
 
   // ---- going from page to page ----
   void turn(Page p, const std::string &s = "", bool wrong = false) {
+    if (p == CODE && page != CODE) codeFrom = page, codeRow = at;
     page = p, at = 0, note = s, bad = wrong;
     show = false;
   }
@@ -69,8 +72,10 @@ struct Account {
     if (page == NAME) net.leave();
     if (page == CODE) {
       code.wipe();
-      if (fresh && !own) return turn(CREATE);
-      return entry();
+      if (codeFrom == CREATE) turn(CREATE);
+      else entry();
+      at = codeRow;
+      return;
     }
     close();
   }
@@ -79,7 +84,7 @@ struct Account {
     if (page == NAME && net.phase == Net::NAMING) net.leave();
     clean();
     turn(NONE);
-    live = false;
+    browserRow = -1, live = false;
   }
   void quit() {  // the program ends, and no thread may outlive what it writes to
     close();
@@ -90,6 +95,7 @@ struct Account {
 
   // ---- once a picture ----
   void frame() {
+    if (net.phase != Net::SIGNIN && net.phase != Net::CALLING) browserRow = -1;
     if (waiting && !web.busy()) waiting = false, web.hang(), landed();
     if (net.asks) {
       net.asks = false, session.clear();
@@ -240,8 +246,10 @@ struct Account {
     else if (id == LISTED) listed = !listed;
     else if (id == READ) {
       if (!Net::show(Web::site() + "/terms/")) no("The browser could not be opened. The terms are on forestcity519.ca/terms.", READ);
-    } else if (id == BROWSER) close(), net.call();
-    else if (id == AGAIN || id == FORGOT) {
+    } else if (id == BROWSER) {
+      const int row = at;
+      close(), browserRow = row, net.call();
+    } else if (id == AGAIN || id == FORGOT) {
       if (address()) work(true, [this] { mail(); });
     } else if (page == NAME) {
       while (!name.empty() && name.back() == ' ') name.pop_back();
@@ -249,7 +257,7 @@ struct Account {
       else note.clear(), net.christen(name, listed);
     } else if (page == CREATE) {
       if (!address() || !chosen()) return;
-      if (!terms) return (void)no("An account needs your yes to the terms of service.", TERMS);
+      if (!terms) return (void)no("Accept the terms of service to create an account.", TERMS);
       work(false, [this] { sign(); });
     } else if (page == CODE) {
       code.trim();
@@ -343,7 +351,7 @@ struct Account {
         {"too-many-login-attempts", "Too many tries. Wait ten minutes, then try again."},
         {"too-many-requests", "Too many tries. Wait a quarter of an hour, then try again."},
         {"invalid-email-address", "No mail can be sent to that address. Is it spelled right?"},
-        {"terms-required", "An account needs your yes to the terms of service."},
+        {"terms-required", "Accept the terms of service to create an account."},
         {"account-blocked", "This account is blocked."},
         {"sso-required", "This account signs in another way. Use the browser for that."},
         {"admin-sign-in-wrong-host", "This account signs in another way. Use the browser for that."},
@@ -365,7 +373,7 @@ struct Account {
       else {
         if (page == ENTRY) pass.wipe(), own = true;
         fresh = false;
-        turn(CODE, "The code is in the newest mail.");
+        turn(CODE, "Use the code in the latest email.");
       }
     } else if (end == CHOOSE) {
       code.take(pass);

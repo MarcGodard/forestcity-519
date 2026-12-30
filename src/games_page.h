@@ -5,7 +5,7 @@ struct GamesPage {
   enum Does { PLAY, RENAME, COPY, DELETE, BACK, KEEP, DO_IT };
   enum Out { STAY, LEAVE, GO };
   bool full = false;  // he wants a new game and there is no place: one has to go
-  int row = 0, at = 0;  // the place; the button under it
+  int row = 0, at = 0, top = 0;  // the place; the button under it
   bool typing = false, bad = false, playing = false;  // playing: from the pause
   std::string typed, note, busy;                      // busy: what ends when he takes another game now
   std::string name[Saves::PLACES], home[Saves::PLACES];
@@ -13,7 +13,7 @@ struct GamesPage {
   bool fresh = false;  // GO: a new game in this place
 
   void open(bool playing_, bool full_, const std::string &busy_) {
-    mode = LIST, at = 0, playing = playing_, full = full_, typing = bad = fresh = false, busy = busy_;
+    mode = LIST, at = top = 0, playing = playing_, full = full_, typing = bad = fresh = false, busy = busy_;
     note.clear();
     if (playing) saves.flush();  // so that his own row says how it is now
     saves.again();
@@ -23,28 +23,38 @@ struct GamesPage {
     personPage.yaw = -.35f, personPage.zoom = 0;
   }
   void close() { typing = false; }
+  // Before the first save the slot on disk can still be empty or hold the old game.
+  Saves::Place live;
+  const Saves::Place &place(int i) const { return saves.pending(i) ? live : saves.place[i]; }
   void read() {
+    if (saves.pending(saves.slot)) live = {true, false, saves.take()};
     for (int i = 0; i < Saves::PLACES; i++) {
-      const SaveData &d = saves.place[i].d;
-      if (!saves.place[i].has) continue;
+      if (!place(i).has) continue;
+      const SaveData &d = place(i).d;
       name[i] = Saves::called(d), home[i] = Saves::where(d);
       Karma k;
       k.set(d.karma);
       look[i] = dressed(d.person, d.outfit, d.hair, k.step_);
     }
   }
-  const Saves::Place &here() const { return saves.place[row]; }
+  const Saves::Place &here() const { return place(row); }
   const Look *who() const { return here().has ? &look[row] : nullptr; }
   struct Button {
     std::string s, more;
     int does;
   };
   std::vector<Button> buttons() const {
-    if (mode == SURE) return {{"KEEP IT", "", KEEP}, {full ? "START A NEW GAME HERE" : "DELETE IT", "", DO_IT}};
-    if (mode == REALLY) return {{"NO, KEEP IT", "", KEEP}, {full ? "YES, LET IT GO" : "YES, DELETE IT", "", DO_IT}};
-    if (mode == TYPE) return {{"DONE", "", DO_IT}, {"LEAVE IT AS IT WAS", "", KEEP}};
-    if (saves.runs(row)) return {{"GO ON", "you are playing it", PLAY}, {"NAME IT", "", RENAME}, {"COPY", saves.vacant() < 0 ? "no place is free" : "to a free place", COPY}, {"BACK", "", BACK}};
-    return {{"PLAY", playing ? "the game you are in is saved first" : "", PLAY}, {"NAME IT", "", RENAME}, {"COPY", saves.vacant() < 0 ? "no place is free" : "to a free place", COPY}, {"DELETE", "", DELETE}, {"BACK", "", BACK}};
+    if (mode == SURE || mode == REALLY)
+      return {{"KEEP GAME", "", KEEP}, {full ? "REPLACE GAME" : "DELETE GAME", "", DO_IT}};
+    if (mode == TYPE) return {{"SAVE NAME", "", DO_IT}, {"CANCEL", "", KEEP}};
+    const bool here = saves.runs(row);
+    const char *info = here ? "Playing now" : !playing ? "" :
+                       saves.pending(saves.slot) ? "Leaves your unsaved game" : "Saves your current game first";
+    std::vector<Button> b{{here ? "RESUME" : "PLAY", info, PLAY},
+                          {"RENAME", "", RENAME}, {"COPY", saves.vacant() < 0 ? "No free slots" : "To a free slot", COPY}};
+    if (!here) b.push_back({"DELETE", "", DELETE});
+    b.push_back({"BACK", "", BACK});
+    return b;
   }
   static std::string lines(const SaveData &d, const std::string &home) {
     const long b = d.bank[0] + d.bank[1];
@@ -52,13 +62,14 @@ struct GamesPage {
     return "$" + commas(d.cash) + (b ? ", $" + commas(b) + " in the bank" : "") + ", " + home + (n ? fmt(", %d car", n) + (n > 1 ? "s" : "") : "") + ", " + Saves::time_(d.secs) + " played";
   }
   std::string words() const {
-    if (mode == TYPE) return "What do you want to call it?";
-    if (mode == SURE) return full ? "The new game takes the place of this one. Gone would be: " + lines(here().d, home[row]) + "." : "Delete this game? Gone would be: " + lines(here().d, home[row]) + ".";
-    if (mode == REALLY) return "Really? You cannot get it back in the game.";
-    return lines(here().d, home[row]) + ". Last played " + Saves::date(here().d.played) + "." + (playing && !saves.runs(row) ? busy : "");
+    if (mode == TYPE) return "Leave the name blank to use your home and start date.";
+    if (mode == REALLY) return name[row] + (full ? " will be lost when you start a new game." : " will be deleted.") + " You cannot undo this.";
+    return name[row] + ". " + lines(here().d, home[row]) +
+           (saves.pending(row) ? ". Waiting for the first save." : ". Last played " + Saves::date(here().d.played) + ".") +
+           (mode == CARD && playing && !saves.runs(row) ? busy : "");
   }
   void say(const std::string &s, bool bad_ = false) { note = s, bad = bad_; }
-  void to(Mode m) { mode = m, at = 0, typing = m == TYPE; }
+  void to(Mode m) { mode = m, at = top = 0, typing = m == TYPE; }
 
   Out act(int does) {
     const bool was = mode == TYPE;
@@ -67,16 +78,19 @@ struct GamesPage {
     if (does == RENAME) typed = here().d.title, to(TYPE);
     else if (does == COPY) {
       const int j = saves.vacant();
-      if (j < 0) return say("All five places are taken. Delete a game first.", true), STAY;
+      if (j < 0) return say("All five slots are full. Delete a game first.", true), STAY;
       if (!saves.copy(row, Net::plain(name[row], 60) + " (copy)")) return say("It could not be written.", true), STAY;
-      read(), row = j, to(LIST), say("There it is.");
+      read(), row = j, to(LIST), say("Game copied.");
     } else if (does == DELETE) to(SURE);
     else if (does == BACK) to(LIST);
-    else if (does == KEEP) to(full ? LIST : CARD);
-    else if (was) {
+    else if (does == KEEP) {
+      const bool card = was || !full;
+      to(card ? CARD : LIST);
+      if (card) at = was ? 1 : 3;
+    } else if (was) {
       while (!typed.empty() && typed.back() == ' ') typed.pop_back();
       if (!saves.rename_(row, typed)) say("It could not be written.", true);
-      read(), to(CARD);
+      read(), to(CARD), at = 1;
     } else if (mode == SURE) to(REALLY);
     else if (full) return fresh = true, GO;
     else if (!saves.drop(row)) to(CARD), say("It could not be deleted.", true);
@@ -114,61 +128,71 @@ struct GamesPage {
     }
     const auto b = buttons();
     const int n = (int)b.size();
+    if (esc && mode == REALLY) return click(1.3f), to(SURE), STAY;
     if (esc) return click(1.3f), act(mode == CARD ? BACK : KEEP);
     if (dy || (dx && mode != CARD)) at = (at + (dy ? dy : dx) + n) % n, click(1.6f);
     if (over >= 10 && over < 10 + n) at = over - 10;
     if (hit >= 10 && hit < 10 + n) at = hit - 10, ok = true;
     return ok ? click(1.8f), act(b[at].does) : STAY;
   }
-  template <class F>
-  void draw(float x, float y, float w, float h, F &&spot) const {
-    const auto C = [](unsigned c, float a = 1) { return Ink::C(c, a); };
-    ink.plate(x, y, w, h, .88f, 12);
-    float q = y + 32;
-    ink.fit(FN_STEN, 25, x + 28, q, C(Ink::CAB), mode == LIST ? full ? "ALL FIVE PLACES ARE TAKEN" : "THE GAMES YOU PLAY ALONE" : name[row], w - 56);
-    ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
-    q = y + 70;
-    if (mode == LIST) {
-      if (full) ink.fit(FN_BODY, 18, x + 28, q + 12, C(Ink::PAPER), "Which one makes room for the new game?", w - 56), q += 30;
-      const float rh = std::min(70.f, (y + h - 30 - q) / Saves::PLACES);
-      for (int i = 0; i < Saves::PLACES; i++, q += rh) {
-        const Saves::Place &p = saves.place[i];
+  void draw(float x, float y, float w, float h) {
+    const bool list = mode == LIST;
+    const auto b = list ? std::vector<Button>() : buttons();
+    const std::string title = list ? full ? "ALL SLOTS FULL" : "SAVED GAMES" :
+                              mode == CARD ? fmt("SLOT %d", row + 1) : typing ? "RENAME GAME" :
+                              mode == REALLY ? full ? "REPLACE IT FOR GOOD?" : "DELETE IT FOR GOOD?" :
+                              full ? "REPLACE GAME?" : "DELETE GAME?";
+    const std::string info = list ? full ? "Which game should the new one replace?" : "" : words();
+    const float bottom = note.empty() ? 13 : 26 + 24 * ink.fold(FN_BODY, 18, note, w - 48).size();
+    const float head = 74 + 24 * ink.fold(FN_BODY, 18, info, w - 48).size() + (info.empty() ? 0 : 12);
+    const float step = list ? std::min(68.f, (h - head - bottom) / Saves::PLACES) : 45;
+    const int count = (int)b.size();
+    const int shown = list ? Saves::PLACES : std::clamp((int)((h - head - bottom) / step) - typing, 1, count);
+    h = head + step * (shown + typing) + bottom;
+    ink.plate(x, y, w, h, .94f, 10);
+    Menu::heading(x, y, w, title);
+    Menu::text(x, y + 72, w, info);
+    float q = y + head;
+    if (list) {
+      for (int i = 0; i < Saves::PLACES; i++, q += step) {
+        const auto &p = place(i);
         const bool on = i == row;
-        const vec4 fg = C(on ? Ink::NIGHT : Ink::PAPER), soft = C(on ? 0x4a3c10 : 0xc9c2ae);
-        ink.box(x + 18, q + 2, w - 36, rh - 5, 8, C(on ? Ink::CAB : 0x24222a));
-        spot(x + 18, q, w - 36, rh, i);
-        ink.text(FN_STEN, 28, x + 46, q + rh * .5f, fg, fmt("%d", i + 1), 0);
+        const auto fg = Ink::C(on ? Menu::DARK : Menu::WHITE), sub = Ink::C(on ? Menu::DARK : Menu::SOFT);
+        const float mid = q + (step - 5) * .5f;
+        Menu::row(400 + i, x + 18, q, w - 36, step - 5, on, fmt("%d", i + 1));
         if (!p.has) {
-          ink.text(FN_CAPS, 18, x + 74, q + rh * .5f, p.bad ? C(0xff8a6a) : soft, p.bad ? "CANNOT BE READ" : "FREE: A NEW GAME");
+          ink.text(FN_CAPS, 20, x + 66, mid, p.bad && !on ? Ink::C(Menu::CORAL) : fg, p.bad ? "CANNOT READ GAME" : "NEW GAME");
           continue;
         }
-        const std::string when = saves.runs(i) ? "playing" : Saves::date(p.d.played);
-        ink.text(FN_BODY, 16, x + w - 32, q + rh * .33f, soft, when, 1);
-        ink.fit(FN_CAPS, 19, x + 74, q + rh * .33f, fg, name[i], w - 130 - ink.width(FN_BODY, 16, when));
-        ink.fit(FN_BODY, 16, x + 74, q + rh * .69f, soft, "$" + commas(p.d.cash + p.d.bank[0] + p.d.bank[1]) + ",  " + home[i] + ",  " + Saves::time_(p.d.secs), w - 110);
+        const std::string when = saves.runs(i) ? "Playing now" : Saves::date(p.d.played);
+        ink.text(FN_BODY, 16, x + w - 34, mid - 11, sub, when, 1);
+        const float room = w - 114 - ink.width(FN_BODY, 16, when);
+        std::string label = name[i];
+        if (ink.width(FN_BODY, 18, label) > room) {
+          const auto parts = ink.fold(FN_BODY, 18, label, room - 16);
+          label = parts.empty() ? "" : parts.front() + "...";
+        }
+        ink.fit(FN_BODY, 18, x + 66, mid - 11, fg, label, room);
+        ink.fit(FN_BODY, 16, x + 66, mid + 11, sub, "$" + commas(p.d.cash + p.d.bank[0] + p.d.bank[1]) + ",  " + home[i] + ",  " + Saves::time_(p.d.secs), w - 100);
       }
     } else {
-      q += 18;
-      for (auto &l : ink.wrap(FN_BODY, 19, words(), w - 60)) ink.text(FN_BODY, 19, x + 28, q, C(Ink::PAPER), l), q += 26;
-      q += 14;
-      if (mode == TYPE) {
-        ink.box(x + 18, q - 14, w - 36, 42, 8, C(0x121016), {0, 0, 0, -1}, 2, C(Ink::CAB));
-        const float e = ink.width(FN_BODY, 21, typed);
-        ink.text(FN_BODY, 21, x + 32, q + 7, C(typed.empty() ? Ink::DUST : Ink::PAPER), typed.empty() ? "no name: home and date" : typed);
-        if (fmod(Net::real(), 1) < .55) ink.box(x + 34 + e, q - 5, 2, 24, 0, C(Ink::CAB));
-        q += 52;
+      if (typing) {
+        ink.box(x + 18, q, w - 36, 40, 6, Ink::C(Menu::DARK), {0, 0, 0, -1}, 2, Ink::C(Menu::MINT));
+        size_t from = 0;
+        while (from < typed.size() && ink.width(FN_BODY, 20, typed.substr(from)) > w - 80)
+          ink.letter(FN_BODY, typed, from), ++from;
+        const float e = ink.text(FN_BODY, 20, x + 34, q + 20, Ink::C(Menu::WHITE), typed.substr(from));
+        if (fmod(Net::real(), 1) < .55) ink.box(x + 36 + e, q + 8, 2, 24, 0, Ink::C(Menu::MINT));
+        q += step;
       }
-      int i = 0;
-      for (auto &b : buttons()) {
-        const bool on = i == at;
-        ink.box(x + 18, q, w - 36, 40, 8, C(on ? Ink::CAB : 0x24222a));
-        ink.text(FN_CAPS, 19, x + 34, q + 20.5f, C(on ? Ink::NIGHT : Ink::PAPER), b.s);
-        ink.text(FN_BODY, 17, x + w - 34, q + 20, C(on ? Ink::NIGHT : Ink::DUST), b.more, 1);
-        spot(x + 18, q - 1, w - 36, 42, 10 + i++);
-        q += 46;
+      float room = w - 36;
+      const int end = Menu::window(x + 18, q, room, step * shown - 5, count, at, top, step);
+      for (int i = top; i < end; i++, q += step) {
+        const bool danger = b[i].does == DELETE || (!typing && b[i].does == DO_IT);
+        Menu::row(410 + i, x + 18, q, room, 40, i == at, b[i].s, b[i].more, danger ? Menu::DANGER : Menu::ACTION);
       }
     }
-    if (!note.empty()) ink.fit(FN_BODY, 17, x + 30, y + h - 16, C(bad ? 0xff8a6a : 0x7af08a), note, w - 60);
+    if (!note.empty()) Menu::text(x, q + 6, w, note, bad ? Menu::CORAL : Menu::MINT);
   }
 };
 static GamesPage gamesPage;
