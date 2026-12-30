@@ -1832,6 +1832,7 @@ static World W;
 static bool indoorsAt(vec3 p) {
   if (!gTown.on) return false;
   if (Grounds::domeAt(p) || W.mallAt(p)) return true;  // too wide for that
+  if (const TownClass on = gTown.at(p.x, p.z); on == TC_ROAD || on == TC_WALK || on == TC_DECK) return false;  // King Street under the mall has walls and a lid too
   if (W.ray(p, {0, 1, 0}, 30) > 29.9f) return false;  // the nave of a cathedral
   int gaps = 0;  // one: the door
   for (int i = 0; i < 8 && gaps < 2; i++) {
