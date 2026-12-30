@@ -1012,7 +1012,7 @@ struct Town {
         const vec3 a = r.p[i], b = r.p[i + 1];
         const vec2 q{a.x, a.z}, d{b.x - a.x, b.z - a.z};
         const float t = clampf(dot(p - q, d) / std::max(.01f, dot(d, d)), 0, 1), y = lerp(a.y, b.y, t);
-        if (y > .15f && len(p - q - d * t) < r.hw + 2.6f) return up({p.x, y, p.y}, r.atop).y - lift(p.x, p.y);
+        if (y > .15f && len(p - q - d * t) < r.hw + (r.town() ? 2.6f : 1.6f)) return up({p.x, y, p.y}, r.atop).y - lift(p.x, p.y);
       }
     }
     return 0;

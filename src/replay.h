@@ -1899,7 +1899,7 @@ struct ModeCam {
       ChaseCam::aside(eye, flat(d) * -1.f, rt);
       eye.y = std::max(eye.y, std::max(g, w));
       const float want = beside(eye, rt, fov);
-      slid = init ? damp(slid, want, fabsf(want) > fabsf(slid) ? 28.f : 5.f, dt) : want;  // quickly out of a wall, slowly back
+      slid = init ? damp(slid, want, fabsf(want) > fabsf(slid) || want * slid < 0 ? 28.f : 5.f, dt) : want;  // quickly out of a wall, slowly back
       eye += rt * slid;
       if (vs) eye.y = std::max(eye.y, overSignals(eye));
       if (vs && !bike) {  // pushed up against his own car, by a wall or whoever stands behind: over it, not into it
