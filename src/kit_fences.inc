@@ -151,6 +151,7 @@
     using F = TownTile::Fence;
     const auto clear = [&](vec2 p) {
       if (doorstep(p) || oddClear(p) || Mall::approach(p)) return false;
+      if (const float up = gTown.roadOver(p); up > .15f && up < 2.4f) return false;  // it would stick out of the asphalt of a bridge or its ramp
       for (auto &q : gTown.patios) {
         const vec2 d = p - q.p;
         if (fabsf(dot(d, q.out)) < q.depth * .5f + 1.35f && fabsf(cross2(d, q.out)) < q.width * .5f + 1.35f) return false;
@@ -182,7 +183,7 @@
       const float L = len(d), yaw = atan2f(d.y, d.x);
       if (L < .12f) continue;
       if (q.kind & (F::WICKET | F::DOUBLE)) {
-        if (const vec2 c = (q.a + q.b) * .5f; !clear(c) || gTown.at(c.x, c.y) == TC_DECK) continue;
+        if (!clear((q.a + q.b) * .5f)) continue;
         yardGate(style, q.a, q.b, q.kind & F::DOUBLE, q.kind & F::OPEN);
         ends.push_back({q.a, style, yaw});
         ends.push_back({q.b, style, yaw});
@@ -193,7 +194,7 @@
       for (int i = 0; i < n; i++) {
         const vec2 a = q.a + d * (float(i) / n), b = q.a + d * (float(i + 1) / n), p = (a + b) * .5f;
         const TownClass on = gTown.at(p.x, p.y);
-        if (on == TC_WALK || on == TC_PATH || on == TC_ROAD || on == TC_DECK || !clear(p)) {  // DECK: a yard under a bridge, its fence would stand on top
+        if (on == TC_WALK || on == TC_PATH || on == TC_ROAD || !clear(p)) {
           if (row) ends.push_back({a, style, yaw});
           row = false;
           continue;

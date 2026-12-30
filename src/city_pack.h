@@ -1002,6 +1002,21 @@ struct Town {
     if (slope) *slope = *slope - g;
     return y - d;
   }
+  // How far a raised road or its sidewalk lies above the ground here, 0: none does.
+  float roadOver(vec2 p) const {
+    if (roadsIn.empty() || p.x < x0 || p.y < z0 || p.x >= x1 || p.y >= z1) return 0;
+    for (int id : roadsIn[(size_t)iz(p.y) * nx + ix(p.x)]) {
+      const TownRoad &r = road[id];
+      if (r.tunnel() || !r.high()) continue;
+      for (size_t i = 0; i + 1 < r.p.size(); i++) {
+        const vec3 a = r.p[i], b = r.p[i + 1];
+        const vec2 q{a.x, a.z}, d{b.x - a.x, b.z - a.z};
+        const float t = clampf(dot(p - q, d) / std::max(.01f, dot(d, d)), 0, 1), y = lerp(a.y, b.y, t);
+        if (y > .15f && len(p - q - d * t) < r.hw + 2.6f) return up({p.x, y, p.y}, r.atop).y - lift(p.x, p.y);
+      }
+    }
+    return 0;
+  }
   vec3 onLand(vec3 p) const { return {p.x, p.y + land(p.x, p.z), p.z}; }
   float lift(vec3 p) const { return lift(p.x, p.z); }
   float waterAt(float x, float z) const { return grid(hill, x, z) - grid(deep, x, z); }

@@ -3611,6 +3611,7 @@ struct Env {
   float water = 0;      // of wet, what everybody in one world agrees on: ice follows from it
   vec3 ice;             // how far ice has formed where water lies: x on bridges, y on roads, z on those that are salted. See Weather::freeze, Snow::ice
   bool rose = false;    // seen through pink glasses
+  float pink = 0;       // how much of their colour is on the picture: none in a room, where he takes them off
   float late() const { return season == WINTER ? -2.1f : season == SUMMER ? .5f : season == SPRING ? -.4f : 0; }  // hours the sun sets later than in autumn, and rises earlier
   float dec() const { return season == WINTER ? -20.f : season == SUMMER ? 23.f : season == SPRING ? 8.f : 15.f; }
   float slept = 0;  // minutes gone by at a stroke, until the phone has taken note
@@ -3927,7 +3928,6 @@ struct Targets {
 
 #include "night.inc"
 
-static bool indoorsAt(vec3 p);  // world_stream.h
 struct Renderer : Targets {
   Night night;
   static const int SM = 2048, CASC = 4, GRID = 96, LMAX = 480, DMAX = 160, KITS = 40 /* customized cars in one picture */, KITROWS = 5;
@@ -6133,7 +6133,7 @@ struct Renderer : Targets {
     tex(TU_D, GL_TEXTURE_2D, bloom[0].tex);
     tex(TU_E, GL_TEXTURE_2D, aoB.tex);
     post.v3("uSunS", ss);
-    post.v3("uBal", gEnv.rose && !indoorsAt(v.eye) ? bal * vec3{1.06f, .97f, 1.01f} : bal);
+    post.v3("uBal", gEnv.rose ? bal * lerp(vec3{1, 1, 1}, vec3{1.06f, .97f, 1.01f}, gEnv.pink) : bal);
     post.f("uVhs", v.vhs);
     post.f("uDof", v.dof);
     post.f("uFocus", v.focus);

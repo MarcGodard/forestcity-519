@@ -238,6 +238,7 @@ struct Front {
     gEnv.season = Env::seasonOf(gEnv.day);
     const bool rosy = !title && gear.on(Gear::ROSE);
     weather.step(dt, sky, rosy, title || tally.secs < 1800);
+    gEnv.pink = damp(gEnv.pink, rosy && !indoorsAt(Missions::game_head()) ? 1.f : 0.f, 2, dt);  // where he stands, not the camera, which dips under awnings; and never at a stroke
     shopping.weather();
   }
   // New York starts in the October it was built for, a town today; from there the days pass.

@@ -232,6 +232,7 @@
 //   date=y,m,d,h  that day, at that hour (0: the same)    heaven=k,m  k: 1 a satellite, 2 meteors, 4 northern lights, whatever the night; m: the faintest magnitude he sees    stands  how dark it is for the eye, stands=1 and where sun, moon and planets are (give a span)
 //   tales=-1  checks every story    tale=key,n  before the person of chapter n    talenote=key,note,value    talelog=1  what the chapter does, every second (give a span)    taleshops=a  every door that sells that    talelot=x,z,r  the nearest open lot    taleplay=k  goes through whatever chapter by itself: E, jumps to the goals, takes option k (give a span)    talecars=kind  every car of that kind about    talebook=1  which stories are on    talewait=key  the days until its next chapter go by    taledent=.3  dents his car, or the nearest    talego=1  to where the step wants him: see llm-wiki/stories.md
 //   ledges=r  the low walls within r m
+//   deckfence=1  every yard fence of the map that would stick out of a bridge or its ramp
 //   tallwall=m,kind,side  the tank (or that kind) m metres from the nearest noise wall, facing it    tallshot  a shell on that panel    talllog  what became of it (give a span)
 //   mallrail=k,v,a  beside the longest railing on this floor of the mall, k 1 on the board along it at v m/s and a degrees towards it, 0 on foot facing it
 //   linewalk=1  check the supports of all the city after settling, including across tile boundaries
@@ -1040,7 +1041,9 @@ struct Take {
         ::W.stream(A.spot({0, 0}), {0, 0, 0}, true);
         vec3 p = A.spot({(A.c.x0 + A.c.x1) * .5f, 0});
         p.y = A.base + CURB + Kit::Church::FL + 1.6f;
-        of++, indoorsAt(p) ? in_++ : (miss("church not a room", p), 0);
+        int shut = 0;  // the three walls that made a room before
+        for (vec3 e : {vec3{1, 0, 0}, vec3{-1, 0, 0}, vec3{0, 0, 1}, vec3{0, 0, -1}}) shut += ::W.ray(p, e, 30) < 29.9f;
+        of++, indoorsAt(p) ? in_++ : (miss(shut > 2 && ::W.ray(p, {0, 1, 0}, 30) < 29.9f ? "church not a room, was one before" : "church not a room, nor before", p), 0);
         p = A.spot(A.c.door[0].p + A.c.door[0].n * 3.5f), p.y = ::W.ground(p.x, p.z, p.y + 1).y + 1.6f;
         before++, indoorsAt(p) ? (miss("before a church", p), out++) : 0;
       }
@@ -1056,6 +1059,24 @@ struct Take {
         ::W.stream(p, {0, 0, 0}, true);
         roads++, indoorsAt(p) ? (miss("a street", p), street++) : 0;
       }
+      int shops = 0, under = 0, lid = 0, was = 0, nth = 0;
+      for (int k = 0; k < gTown.nz; k++)
+        for (int i = 0; i < gTown.nx; i++)
+          for (auto &h : gTown.get(i, k).house)
+            for (auto &q : h.shop) {
+              Shopping::Door d;
+              if (!q.sells || nth++ % 40 || !Shopping::doorOf(h, q, d) || d.mall) continue;
+              ::W.stream(d.p, {0, 0, 0}, true);
+              for (float a : {.6f, 1.2f, 2.f}) {
+                vec3 p = d.p + yawDir(d.yaw) * a;
+                p.y = ::W.ground(p.x, p.z, d.p.y + 1).y + 1.6f;
+                const bool over = ::W.ray(p, {0, 1, 0}, 30) < 29.9f;
+                int shut = 0;  // the three walls that made a room before
+                for (vec3 e : {vec3{1, 0, 0}, vec3{-1, 0, 0}, vec3{0, 0, 1}, vec3{0, 0, -1}}) shut += ::W.ray(p, e, 30) < 29.9f;
+                shops++, lid += over, was += over && shut > 2, indoorsAt(p) ? (miss("before a shop", p), under++) : 0;
+              }
+            }
+      fprintf(stderr, "rooms: %d of %d wrong before a shop (%d before), %d with something overhead\n", under, shops, was, lid);
       fprintf(stderr, "rooms: %d of %d inside, %d of %d wrong before the door, %d of %d wrong on a street\n", in_, of, out, before, street, roads);
     } else if (c.what == "trackside") {
       trackside(n);
@@ -3373,6 +3394,21 @@ struct Take {
         if (const Prop &q = ::W.props[by[k].second]; true) fprintf(stderr, "pole %s at %.1f %.1f, %.0f m off\n", PROPS[q.kind].name, q.p.x, q.p.z, by[k].first);
       if (n[1] > 0 && !by.empty()) topple(by[0].second, ::W.props[by[0].second].p + vec3{0, .5f, 0}, vec3{-1, 0, 0}, n[1], {n[1], 0, 0}, DR_PLAYER);
       fprintf(stderr, "pole: %zu wires down\n", wires.all.size());
+    } else if (c.what == "deckfence") {  // every yard fence of the map that would stick out of a bridge or its ramp, in the whole city
+      int all = 0;
+      for (int i = 0; i < gTown.nx; i++)
+        for (int j = 0; j < gTown.nz; j++)
+          for (auto &q : gTown.get(i, j).fence) {
+            const int k = std::max(1, (int)(len(q.b - q.a) / .5f));
+            int on = 0;
+            for (int m = 0; m <= k; m++) {
+              const vec2 p = q.a + (q.b - q.a) * (float(m) / k);
+              const float up = gTown.roadOver(p);
+              on += up > .15f && up < 2.4f;
+            }
+            if (on > 1) all++, fprintf(stderr, "deckfence %.0f %.0f to %.0f %.0f, kind %d, %.1f m on the deck\n", q.a.x, q.a.y, q.b.x, q.b.y, q.kind, on * .5f);
+          }
+      fprintf(stderr, "deckfence: %d\n", all);
     } else if (c.what == "ledges") {  // where the low walls within n[0] m stand, and how many of them lie in rubble
       std::vector<std::pair<float, const Prop *>> by;
       int down = 0;

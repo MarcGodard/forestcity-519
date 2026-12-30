@@ -1828,14 +1828,18 @@ struct World {
   }
 };
 static World W;
-// A room: a lid overhead and something solid on three sides. An awning, a bridge or a parkade by the street is none.
+// A room: a lid overhead, and to all sides but one either a wall at hand or more of the lid. Under an awning the sky is a step away, under a bridge the view is open.
 static bool indoorsAt(vec3 p) {
   if (!gTown.on) return false;
   if (Grounds::domeAt(p) || W.mallAt(p)) return true;  // too wide for that
   if (W.ray(p, {0, 1, 0}, 30) > 29.9f) return false;  // the nave of a cathedral
-  int shut = 0;
-  for (vec3 d : {vec3{1, 0, 0}, vec3{-1, 0, 0}, vec3{0, 0, 1}, vec3{0, 0, -1}}) shut += W.ray(p, d, 30) < 29.9f;
-  return shut > 2;
+  int gaps = 0;  // one: the door
+  for (int i = 0; i < 8 && gaps < 2; i++) {
+    const vec3 d = yawDir(i * PI / 4);
+    const float far = W.ray(p, d, 60);
+    gaps += far > 59.9f || (far > 2.4f && W.ray(p + d * 2.3f, {0, 1, 0}, 30) > 29.9f);
+  }
+  return gaps < 2;
 }
 // ---- what just happened ------------------------------------------------------
 // Systems tell each other things through this list. Events raised during one tick can be read by everyone until the end of the next.
