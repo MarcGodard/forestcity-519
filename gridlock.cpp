@@ -241,7 +241,7 @@
 #include "src/front.h"
 #include "src/game.h"
 #include "src/film.h"
-#ifdef __linux__
+#ifdef PORTED
 #include "src/devwatch.h"
 #endif
 

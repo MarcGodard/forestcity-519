@@ -94,12 +94,13 @@ struct DevWatch {
     if (!f || pw < 16 || ph < 16) return;
     const int high = std::max(8, std::min(1280, W * ph / pw));
     if (!fbo || high != h) {
-      if (!fbo) glGenFramebuffers(1, &fbo), glGenRenderbuffers(1, &tex), glGenBuffers(BUFS, pbo);
+      if (!fbo) glGenFramebuffers(1, &fbo), glGenTextures(1, &tex), glGenBuffers(BUFS, pbo);
       h = high, n = 0;
-      glBindRenderbuffer(GL_RENDERBUFFER, tex);
-      glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, W, h);
+      glActiveTexture(GL_TEXTURE0), glBindTexture(GL_TEXTURE_2D, tex);
+      glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, W, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
       glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-      glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, tex);
+      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
       for (GLuint b : pbo) glBindBuffer(GL_PIXEL_PACK_BUFFER, b), glBufferData(GL_PIXEL_PACK_BUFFER, W * h * 4, nullptr, GL_STREAM_READ);
       for (auto &s : back) s = Small();
     }
