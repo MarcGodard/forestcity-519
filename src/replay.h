@@ -1455,6 +1455,14 @@ struct ModeCam {
     if (f < 1) m = std::min(m, f * L - .25f);
     return std::max(m, .10f);
   }
+  // Beside a wall the edge of a wide picture reaches through it, and one looks out from behind its face. How far to the right the lens has to go: the feelers of
+  // room() leave space for a picture of 16 to 9, one of 32 to 9 is twice as wide.
+  static float beside(vec3 e, vec3 rt, float fov) {
+    const float need = R.nearZ * tanf(fov * .5f) * R.W / std::max(1, R.H) + .07f;
+    const float l = W.ray(e, rt * -1.f, need), r = W.ray(e, rt, need);
+    return l < need && r < need ? (r - l) * .5f : l < need ? need - l : r - need;
+  }
+  float slid = 0;
   float parked(vec3 o, vec3 d, float L, int skip) const {
     float t = L;
     for (auto &c : cars.v)
@@ -1890,6 +1898,9 @@ struct ModeCam {
             w = waterY(eye.x, eye.z) + .22f;
       ChaseCam::aside(eye, flat(d) * -1.f, rt);
       eye.y = std::max(eye.y, std::max(g, w));
+      const float want = beside(eye, rt, fov);
+      slid = !init || fabsf(want) > fabsf(slid) || want * slid < 0 ? want : damp(slid, want, 5, dt);  // at once out of a wall, slowly back
+      eye += rt * slid;
       if (vs) eye.y = std::max(eye.y, overSignals(eye));
       if (vs && !bike) {  // pushed up against his own car, by a wall or whoever stands behind: over it, not into it
         auto above = [&](const VehS &c) {
@@ -1901,7 +1912,7 @@ struct ModeCam {
         above(*vs);
         if (trailer >= 0) above(s.veh_[trailer]);
       }
-      at = p0 + vec3{0, vs ? .12f + tall * .1f : .06f, 0} - d * .5f;
+      at = p0 + rt * slid + vec3{0, vs ? .12f + tall * .1f : .06f, 0} - d * .5f;
       if (all < pitch) {
         const vec3 l = at - eye;
         const float w = std::max(.01f, len(flat(l))), up = std::min(1.45f, atan2f(l.y, w) + pitch - all);
