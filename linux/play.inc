@@ -235,6 +235,7 @@
 //   date=y,m,d,h  that day, at that hour (0: the same)    heaven=k,m  k: 1 a satellite, 2 meteors, 4 northern lights, whatever the night; m: the faintest magnitude he sees    stands  how dark it is for the eye, stands=1 and where sun, moon and planets are (give a span)
 //   tales=-1  checks every story    tale=key,n  before the person of chapter n    talenote=key,note,value    talelog=1  what the chapter does, every second (give a span)    taleshops=a  every door that sells that    talelot=x,z,r  the nearest open lot    taleplay=k  goes through whatever chapter by itself: E, jumps to the goals, takes option k (give a span)    talecars=kind  every car of that kind about    talebook=1  which stories are on    talewait=key  the days until its next chapter go by    taledent=.3  dents his car, or the nearest    talego=1  to where the step wants him: see llm-wiki/stories.md
 //   ledges=r  the low walls within r m
+//   alight=s  the nearest tank or LAV burns, for s seconds more    climbing=1  how far he is with getting into it or out
 //   deckfence=1  every yard fence of the map that would stick out of a bridge or its ramp
 //   tallwall=m,kind,side  the tank (or that kind) m metres from the nearest noise wall, facing it    tallshot  a shell on that panel    talllog  what became of it (give a span)
 //   mallrail=k,v,a  beside the longest railing on this floor of the mall, k 1 on the board along it at v m/s and a degrees towards it, 0 on foot facing it
@@ -3435,6 +3436,13 @@ struct Take {
             if (on > 1) all++, fprintf(stderr, "deckfence %.0f %.0f to %.0f %.0f, kind %d, %.1f m on the deck\n", q.a.x, q.a.y, q.b.x, q.b.y, q.kind, on * .5f);
           }
       fprintf(stderr, "deckfence: %d\n", all);
+    } else if (c.what == "alight") {  // the nearest tank or LAV burns for n[0] seconds more
+      Vehicle *best = nullptr;
+      for (auto &v : cars.v)
+        if (v.on && armoured(v.kind) && (!best || len(v.p - hero.p) < len(best->p - hero.p))) best = &v;
+      if (best) best->ablaze = n[0];
+    } else if (c.what == "climbing") {
+      fprintf(stderr, "climbing t %.2f mode %d stage %d at %.2f in %d hp %.2f x %.2f y %.2f z %.2f\n", gTime, (int)hero.mode, (int)player.stage, player.stT, hero.veh, hero.hp, hero.p.x, hero.p.y, hero.p.z);
     } else if (c.what == "ledges") {  // where the low walls within n[0] m stand, and how many of them lie in rubble
       std::vector<std::pair<float, const Prop *>> by;
       int down = 0;
