@@ -5114,11 +5114,12 @@ inline void Garage::draw(const Snap &s, const View &vw, bool portable) {
     const bool kitted = o.kit > 0 && KitArt::takes(o.kind);
     const Custom &kit = gKits.at(kitted ? o.kit : 0);
     const float D = near[e].first, Z = D * zoom;
-    const bool display = dealerCar(o.gen) && at != s.veh && o.driver < 0 && !o.engine && !o.lights && !o.broken && o.dent < 0 && !o.door && !kitted;
-    if (display && Z > 18) {
+    const bool display = dealerCar(o.gen) && at != s.veh && o.driver < 0 && !o.engine && !o.lights && !o.broken && o.dent < 0 && o.burn <= 0 && !o.door && !kitted;
+    if (display && Z > 28) {
       R.thin = 0;
+      if (D < 90) fx.under(o, D);
       const auto &a = carArt.lot[o.kind];
-      R.inst(Z > 68 && a.n ? &a : Z > 33 ? &carArt.far[o.kind] : &carArt.mids[o.kind], mTrans(o.p) * mQuat(o.q), {o.col.x, o.col.y, o.col.z, 1});
+      R.inst(Z > 110 && a.n ? &a : Z > 60 ? &carArt.far[o.kind] : &carArt.mids[o.kind], mTrans(o.p) * mQuat(o.q), {o.col.x, o.col.y, o.col.z, 1});
       continue;
     }
     const int k = o.kind;
