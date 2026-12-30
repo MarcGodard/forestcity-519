@@ -397,6 +397,13 @@ Decided by the owner on 2026-12-25:
   (b) the server and voice with 10 to 20 made-up players at once, for hours, before the release. (c) updates from 0.3 to 0.4 on Windows and Mac tried by the owner.
 - After the long test, 0.5: racing with wheels, three screens and friends, stunt of the day and Squirrel, jobs that come without an update, bigger planes (moved up from 0.6). Then Steam, VR,
   film references. Set by the agent on 2026-12-25 after he asked what is in 0.5 now.
+- A reason to come back (owner, 2026-12-29, after an article on game loops): these four come BEFORE more work on realism, once stunt of the day and the bigger planes are done.
+  1. Ranks that open doors. Today `src/stamps.h` gives 5 percent more breath and an extra pocket. Instead: better jobs, the bus yard, the airfield, a race team.
+  2. A small business to buy: people to hire, a front that changes on the street. The big one, and what money is for: nine hours of play leave some $95,000 and little to want.
+  3. Today in London, a card on the phone: one job, one event, one place a day, the stunt of the day beside it.
+  4. A quiet next goal when a game is opened, such as what is missing for a house he looked at. The smallest.
+  Not wanted: XP bars, streaks for coming daily, grinding. Real shops are not for sale, the businesses to buy are invented.
+  Ask of each new thing: is it fun for five minutes without a reward; does it give something he wants to use tomorrow; is London more real by it, or less; does he know what to do next.
 - From a friend who played 0.3 (2026-12-25), for 0.4: signals on the far side by OTM Book 12, cars per street by the City's daily counts, small streets quieter, signs by OTM (all branch `traffic`). Speed
   limits and the bus timetable are the City's and the transit agency's open data already. Dundas Street between downtown and Lyle rougher: closed fronts, posters, murals and tags on blank walls, worn
   walks, buzzing neon, people out late, a cruiser passing more often. With respect: nobody homeless or sick as a joke, no shelter marked, no real shop shown as run down or shady. No machete and nobody made
