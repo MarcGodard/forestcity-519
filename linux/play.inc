@@ -4168,10 +4168,11 @@ struct Take {
           }
         } else if (c.what == "stroll") {
           strolls = &c;
-          static std::vector<std::array<vec3, 2>> was, off;
+          struct Contact { vec3 point{}; bool planted = false; };
+          static std::vector<std::array<Contact, 2>> was;
           static double slid = 0, went = 0;
           static std::vector<Footwork> feet;
-          if (i == 0 || was.size() != gShown.size()) was.assign(gShown.size(), {}), off = was, feet.assign(gShown.size(), {}), slid = went = 0;
+          if (!c.done || was.size() != gShown.size()) was.assign(gShown.size(), {}), feet.assign(gShown.size(), {}), slid = went = 0;
           const float pace = std::max(0.f, c.n[0] + (t - c.a) * c.n[6]);
           for (size_t k = 0; k < gShown.size(); k++) {
             NpcS &o = gShown[k].n;
@@ -4188,14 +4189,15 @@ struct Take {
             if (!measureWalk) continue;
             Skel s = walkSkel(o.p, o.yaw, o.phase, v, 0, 0, false, l, o.id);
             feet[k].fit(s, o, l, t);
-            const float duty = recordedWalk.on ? RecordedWalk::contact(RecordedWalk::running(v), stride / l.scale) : std::min(.62f, .84f / stride);
-            for (int q = 0; q < 2; q++) {  // the lower of heel and ball, while it is on the ground
-              const vec3 an = s.j[q ? J_ANR : J_ANL], so = s.j[q ? J_SOR : J_SOL], f = norm(s.j[q ? J_TOER : J_TOEL] - an), heel = so - f * (.06f * l.scale), ball = so + f * (.13f * l.scale), at = heel.y < ball.y ? heel : ball;
-              vec3 &w = was[k][q];
-              vec3 &sum = off[k][q];  // over the whole time it stands: from one picture to the next there is only what a float cannot tell so far from the origin
-              if (const float c = o.phase / TAU + (q ? 0 : .5f); c - floorf(c) > .03f && c - floorf(c) < duty - .02f) sum += len(at - w) < .08f ? flat(at - w) : vec3{}, went += d;
-              else slid += len(sum), sum = {};
-              w = at;
+            for (int q = 0; q < 2; q++) {
+              const vec3 an = s.j[q ? J_ANR : J_ANL], f = norm(s.j[q ? J_TOER : J_TOEL] - an);
+              // Undo the roll about heel, ball and toe to measure the same point throughout support.
+              const vec2 roll = shoeRoll(f.y, len(flat(f)));
+              Contact &w = was[k][q];
+              const vec3 point = flat(an) - norm(flat(f)) * (roll.x * l.scale);
+              const bool planted = an.y - o.p.y - roll.y * l.scale <= .003f;
+              if (planted && w.planted) slid += len(point - w.point), went += d;
+              w = {point, planted};
             }
           }
           if (measureWalk && went > 0 && i % 60 == 0) fprintf(stderr, "stroll: planted feet slide %.1f %% of the way\n", 100 * slid / went);

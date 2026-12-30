@@ -63,6 +63,10 @@ struct Mall {
     vec2 a, b;  // open stair runs from low to high
     float half;
     enum Kind { WELL, STEPS, PAIR, VOID_ROOM } kind;
+    int steps(float height) const { return int(ceilf(height / (kind == PAIR ? .204f : .17f))); }
+    static float beltHeight(float left, float tread, float width, float height) {
+      return .032f + height * sat((left + .62f * tread) / width);
+    }
   };
   std::vector<Gallery> galleries;
   void gallery(vec2 a, vec2 b, float half, Gallery::Kind kind = Gallery::WELL) {

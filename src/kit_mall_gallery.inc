@@ -50,7 +50,7 @@
     vec3 o = xform(m.X, {w * .5f, 0, 0});
     float angle = atan2f(m.X.m[2], m.X.m[0]);
     solid(SOL_WEDGE, o, {w / 2, 0, b}, angle, o.y - .02f, o.y, o.y + h, SF_CONCRETE);  // tiles; a belt hums like metal but does not ring under a shoe
-    int n = int(ceilf(h / (moving ? .204f : .17f)));
+    int n = g.steps(h);
     float tread = w / n, riser = h / n;
     if (moving) {
       // A steel comb at either end hides the return.
@@ -125,7 +125,7 @@
       m.X = p.along(g.a, g.b);
       m.X.m[13] += p.base;
       float w = len(g.b - g.a) * p.scale;
-      int n = (int)ceilf(p.roof / .204f);
+      int n = g.steps(p.roof);
       float tread = w / n;
       float phase = p.open(Mall::HALL) ? fmodf(time * Mall::beltSpeed, tread) : 0;
       for (float s : {-1.f, 1.f}) {
@@ -135,7 +135,7 @@
           float left = i * tread - phase * s;
           float x = std::max(-.54f, left), r = std::min(w + .54f, left + tread);
           if (r <= x) continue;
-          float y = .032f + p.roof * sat((left + .62f * tread) / w);
+          float y = g.beltHeight(left, tread, w, p.roof);
           m.st = insideMall(0x494955);
           if (y > low) m.quad({x, low, a}, {x, low, b}, {x, y, b}, {x, y, a});
           float lip = std::min(x + .029f, r);

@@ -34,7 +34,7 @@ struct Player {
   };
   Look look = skaterLook();
   Skel sk, loc, from;
-  float mixT = 1, mixD = 0;
+  float mixT = 1, mixD = 0, runMix = 0, walkPace = 0;
   Rng r{5150};  // sk: this tick's body; loc: the same in the frame of the player; from: what we are blending away from
   Act act = A_MOVE;
   const Clip *clip = nullptr;
@@ -109,7 +109,7 @@ struct Player {
     plat = -1;
     phase = 0;
     footL = footR = 0;
-    lean = acc = 0;
+    lean = acc = runMix = walkPace = 0;
   }
   void toFoot(vec3 p, float yaw) {
     mode(PM_FOOT);
@@ -707,6 +707,7 @@ struct Player {
       return;
     }
     if (pushing(in, dt)) return;
+    const float prior = len(hv);
     vec3 w = wish(in);
     arms(in, dt);
     if (hero.mode != PM_FOOT) return;
@@ -777,7 +778,16 @@ struct Player {
     float gait = len(hv);
     walkOn(dt);
     if (hero.mode != PM_FOOT || meetCars()) return;
-    phase += gait * dt * TAU / strideOf(gait);
+    // At full acceleration the walk to run window lasts only two ticks.
+    const float speed = len(hv), goal = wl > .1f ? top : 0;
+    const float next = speed + clampf((speed - prior) * (.08f / std::max(dt, .001f)), std::min(0.f, goal - speed), std::max(0.f, goal - speed));
+    const float targetRun = runWeight(next);
+    if (runMix == 0 && targetRun == 0)
+      walkPace += clampf(speed - walkPace, -6.f * dt, 6.f * dt);
+    else if (runMix == 1 || runMix == targetRun)
+      walkPace = std::min(goal, 1.8f);
+    runMix += clampf(targetRun - runMix, -5.f * dt, 6.f * dt);
+    phase += gait * dt * TAU / moveStride(look, gait);
     step_(gait);
     float wy = waterY(hero.p.x, hero.p.z);
     if (wy > hero.p.y + 1.15f) {
@@ -802,7 +812,7 @@ struct Player {
   }
   void step_(float v) {
     float a = phase / PI;
-    if (act == A_MOVE && v > .8f && floorf(a) != floorf(a - v * DT * 2 / strideOf(v))) {
+    if (act == A_MOVE && v > .8f && floorf(a) != floorf(a - v * DT * 2 / moveStride(look, v))) {
       Ground g = W.ground(hero.p.x, hero.p.z, hero.p.y + .1f);
       float wet = waterY(hero.p.x, hero.p.z) > hero.p.y ? 1.f : 0;
       const bool white = Snow::lies() && Snow::foot(hero.p, hero.yaw, (int)floorf(a) & 1, 1);
@@ -1337,8 +1347,13 @@ struct Player {
   static bool twoWheels(const Vehicle &c) { return c.s().cls != VC_CAR; }
   static bool doors(const Vehicle &c) { return !twoWheels(c) && c.kind != VK_CART; }
   float homeSide(const Vehicle &c) const { return c.s().door.z < 0 ? -1.f : 1.f; }
-  vec3 doorLocal(const Vehicle &c, float sd) const {
+  vec3 doorLocal(const Vehicle &c, float sd, bool approach = false) const {
     const VehSpec &s = c.s();
+    if (armoured(c.kind)) {
+      const HullAccess a(c.kind, sd);
+      return {a.approach(), 0, sd * (a.edge + .44f)};
+    }
+    if (c.kind == VK_PLANE && !approach) return {0, 0, sd * 1.15f};  // step ahead of the wheel while opening
     return twoWheels(c) ? vec3{s.seat.x + .05f, 0, sd * (s.half.z * .5f + .42f)} : vec3{s.door.x - .42f, 0, sd * (s.half.z + .34f)};
   }
   vec3 doorSpot(const Vehicle &c, float sd) const {
@@ -1447,7 +1462,7 @@ struct Player {
     hero.v = hv;
     hero.yaw = lerpAng(hero.yaw, atan2f(F.z, F.x), std::min(1.f, 9 * dt));
     lean = 0, acc = damp(acc, go_ * .5f, 6, dt), idleT = 0, idleClip = -1;
-    phase += fabsf(v) * dt * TAU / strideOf(fabsf(v));
+    phase += fabsf(v) * dt * TAU / moveStride(look, fabsf(v));
     step_(fabsf(v));
     const auto &f = carArt.info[c.kind];
     const float a = c.door * 1.12f, kx = gFit[c.kind].x;
@@ -1465,6 +1480,7 @@ struct Player {
     float h = homeSide(c);
     vec3 a = doorSpot(c, h), b = doorSpot(c, -h);
     bool fa = roomAt(a, i), fb = roomAt(b, i);
+    if (armoured(c.kind) && !fa && !fb) return;
     side = h;
     swapped = false;
     if (!fa && fb)
@@ -1475,7 +1491,7 @@ struct Player {
     stickUp = false;
     stage = S_WALK;
     stT = 0;
-    sitD = twoWheels(c) ? .40f : side == h ? .48f : .74f;  // from the other side he has to slide across
+    sitD = armoured(c.kind) ? climbD : twoWheels(c) ? .40f : side == h ? .48f : .74f;  // from the other side he has to slide across
     mode(PM_ENTER);
     act = A_MOVE;
     aiming = false;
@@ -1504,7 +1520,7 @@ struct Player {
       c.door = 0;
       if (c.driver > 0 && oldMode == VM_RAIL && c.lane >= 0)
         c.mode = VM_RAIL;
-      else if (c.driver < 0 && stage != S_OUT)
+      else if (c.driver < 0 && stage != S_OUT && !armoured(c.kind))
         c.mode = oldMode;
     }
     target = -1;
@@ -1555,6 +1571,13 @@ struct Player {
   }
   vec3 handle(const Vehicle &c, float open) const {
     const VehSpec &s = c.s();
+    if (highCab(c.kind)) {
+      vec3 p = carArt.info[c.kind].handle;
+      p.z = side * (fabsf(p.z) + .07f);
+      if (flies(c.kind)) return c.at(p + AirArt::slide(c.kind == VK_HELI, side, open));
+      const vec3 h = carArt.pivot[c.kind][side < 0 ? VP_DOOR_FL : VP_DOOR_FR];
+      return c.at(h + qrot(qaxis({0, 1, 0}, side * 1.12f * open), p - h));
+    }
     float a = open * 1.12f * side;
     const float kx = gFit[c.kind].x;
     vec3 hinge{s.door.x + .52f * kx, s.cy + .10f, side * s.half.z}, h{-.92f * kx, 0, .02f * side};
@@ -1579,6 +1602,178 @@ struct Player {
     if (p.y < c.p.y - .5f) p.y = c.p.y;
     return sized(solveBody(poseBody(p, yaw, k, look)), p, look.scale);
   }
+  static bool highCab(int k) {
+    return longNose(k) || k == VK_PUMPER || k == VK_TRUCK || k == VK_BUS || flies(k);
+  }
+  Skel boarding(const Vehicle &c) const {
+    const int k = c.kind;
+    const bool out = stage == S_OUT, air = flies(k), bus = k == VK_BUS, semi = longNose(k);
+    const bool window = bus && side < 0;
+    // Zero as the first foot takes the weight. Exit has less time on the ground.
+    const float t = out ? .48f - 1.24f * stT : stage == S_OPEN ? stT - .36f : .48f * sat(stT / sitD);
+    const float load = stage == S_OPEN && c.driver > 0 ? 0 : smooth(-.19f, .02f, t);
+    const float lift = smooth(-.03f, .26f, t), turn = smooth(.04f, .34f, t);
+    const float across = smooth(window ? .21f : bus ? -.03f : .08f, .48f, t);
+    const vec3 X = c.fwd(), U = c.up(), N = c.right() * -side, F = norm(lerp(N, X, turn)), R = cross(F, U);
+    vec3 spot = stage == S_OPEN ? hero.p : out ? doorSpot(c, side) : st0;
+    const float sc = look.scale, s = c.s().half.z;
+    const vec2 gap = busOpening(true);
+    const float x = window ? c.s().seat.x : bus ? (gap.x + gap.y) * .5f : k == VK_HELI ? .93f : k == VK_PLANE ? -.04f : c.s().door.x;
+    const float step = semi ? .725f : k == VK_PUMPER ? .50f : k == VK_HELI ? .105f : k == VK_PLANE ? .585f : .44f;
+    const float rise = window ? .80f : air ? .32f : step;
+    const float lean = .10f + .16f * load + (window ? .66f : bus ? .10f : .45f) * lift;
+    BodyIn b;
+    b.up = U;
+    b.hipR = b.shR = R;
+    b.spine = U * cosf(lean) + F * sinf(lean);
+    b.look = norm(F - U * (.18f + .17f * load));
+    b.shW = look.fem ? .158f : .185f;
+    b.girth = look.bulk;
+    b.pelvis = lerp(spot + U * ((.948f - .09f * load) * sc), c.at({x, rise + .86f * sc, side * (s + .11f)}), lift);
+    if (window) b.pelvis += N * (.20f * lift);
+    if (!bus && !air) b.pelvis -= X * (.11f * load * (1 - lift));
+    auto targetAt = [&](vec3 p) { return b.pelvis + (p - b.pelvis) / sc; };
+    const float reach = out ? smooth(-.25f, -.07f, t) : smooth(-.36f, -.23f, t);
+    for (int q = 0; q < 2; q++) {
+      const float sign = q ? 1.f : -1.f, dx = sign * side;
+      const bool front = dx > 0;
+      vec3 foot = spot + X * (dx * .125f);
+      if (front) {
+        const float z = k == VK_HELI ? 1.13f : k == VK_PLANE ? .92f : s + (bus ? -.14f : .04f);
+        const float fx = k == VK_PLANE ? -.13f : k == VK_TRUCK ? 1.87f : x + .06f;
+        foot = lerp(foot, c.at({fx, step, side * z}), load) + U * (.32f * load * (1 - load));
+      } else {
+        foot += U * ((rise + .12f) * lift) + X * (.12f * lift);
+      }
+      if (window) {
+        const float tuck = smooth(front ? -.04f : .02f, front ? .23f : .29f, t);
+        foot = lerp(spot + X * (dx * .13f), c.at({x - .18f, 1.40f, -1.04f + .13f * sign}), tuck);
+        foot -= N * (.31f * 4 * tuck * (1 - tuck));
+      } else if (air) {
+        const float fold = smooth(front ? .075f : .02f, .30f, t);
+        foot = lerp(foot, c.at({x + .14f, k == VK_HELI ? .74f : .94f, side * (s + .20f + sign * side * .11f)}), fold);
+      }
+      vec3 &ankle = q ? b.anR : b.anL;
+      ankle = targetAt(foot) + U * ANKLE;
+      (q ? b.toeR : b.toeL) = ankle + F * .15f;
+      (q ? b.upR : b.upL) = U;
+      (q ? b.kneeR : b.kneeL) = F + R * (sign * (.22f + .45f * load));
+      vec3 brace = c.at({x + (front ? .30f : -.38f), 1.37f + .40f * lift, side * s});
+      if (bus) brace = c.at({front ? gap.y : gap.x, 1.38f, side * 1.29f});
+      if (window) brace = c.at({x + dx * .31f, 1.39f, -1.29f});
+      if (!front && k == VK_PUMPER) brace = c.at({3.125f, 1.53f, side * 1.35f});
+      if (front && !bus && !out && stage == S_OPEN && t < 0)
+        brace = lerp(handle(c, fabsf(c.door)), brace, smooth(air ? -.22f : -.14f, 0, t));
+      const vec3 ahead = b.pelvis + (R * (sign * .24f) + F * .53f + U * .30f) * sc;
+      brace = lerp(brace, ahead, smooth(.025f, .21f, t));
+      const vec3 relaxed = b.pelvis + R * (sign * .25f) - U * .105f + F * .10f;
+      const float w = front ? reach : smooth(-.21f, .03f, t);
+      (q ? b.haR : b.haL) = lerp(relaxed, targetAt(brace), w);
+      (q ? b.elbR : b.elbL) = R * (.65f * sign) - U - F * .18f;
+      (q ? b.pmR : b.pmL) = N * (.105f * w);
+    }
+    Skel up = sized(solveBody(b), b.pelvis, sc);
+    if (across <= 0) return up;
+    return blendSkel(up, seated(c, look), across);
+  }
+  static constexpr float climbD = 2.4f;
+  float climbTime() const { return stage == S_OUT ? climbD - stT : stT; }
+
+  void climbHull(Vehicle &c, vec3 spot, float dt) {
+    const bool out = stage == S_OUT;
+    const float t = climbTime(), sc = look.scale;
+    if (c.wrecked || c.up().y < .60f || len(c.v) > 6.5f || len(c.w) > 2.5f) {
+      thrown(c.v + c.right() * (side * 2) + c.up(), c.w, target);
+      return;
+    }
+    if (!out && t < .28f) {
+      st0 += c.v * dt;
+      spot = lerp(st0, spot, smooth(0, .23f, t));
+    }
+    const HullAccess a(c.kind, side);
+    const float load = smooth(.10f, .29f, t), pull = smooth(.26f, .69f, t), step = smooth(.58f, 1.08f, t);
+    const float over = smooth(.94f, 1.40f, t), across = smooth(1.29f, 1.85f, t), lower = smooth(1.70f, 2.25f, t);
+    const float edge = a.edge + .465f - .14f * pull - .12f * step;
+    const float z = lerp(lerp(edge, a.edge - .29f, over), fabsf(a.lid.z), across);
+    const float y = lerp(c.local(spot).y + .93f * sc - .065f * load, .63f + .81f * sc, pull) +
+                    .55f * step + (a.deck - 1.18f - .19f * sc) * over - .13f * across;
+    const float x = lerp(a.approach(), a.lid.x, smooth(.61f, 1.47f, t));
+    vec3 p = c.at({x, lerp(y, a.lid.y - .86f * sc, lower), side * z});
+    hero.p = lerp(spot, p - c.up() * (.93f * sc), load);
+    const float yaw = c.yaw() - side * PI * .5f * (1 - smooth(1.32f, 1.86f, t));
+    hero.yaw = out ? yaw : hero.yaw + clampf(wrapPi(yaw - hero.yaw), -10 * dt, 10 * dt);
+    c.in = VehCtl();
+    c.in.hand = true;
+    c.in.brk = len(c.v) > .5f ? 1 : 0;
+    if (c.mode == VM_PARKED && t > .30f) c.mode = VM_SIM;
+    c.door = -side * smooth(1.03f, 1.36f, t) * smooth(climbD, 2.22f, t);
+    if (stT >= (out ? .08f : 1.03f) && stT - dt < (out ? .08f : 1.03f)) snd.play(SX_DOOR, .55f);
+    if (stT >= climbD) {
+      if (out) leaving();
+      else takeWheel();
+      snd.play(SX_DOOR, .5f, 0, .85f);
+    }
+  }
+
+  Skel onHull(const Vehicle &c) const {
+    const HullAccess a(c.kind, side);
+    const float t = climbTime(), sc = look.scale, turn = smooth(1.32f, 1.86f, t), drop = smooth(1.70f, 2.25f, t);
+    const vec3 U = c.up(), N = c.right() * -side, X = c.fwd();
+    const vec3 f = norm(lerp(N, X, turn)), r = cross(f, U);
+    const float lean = .08f + .30f * smooth(.06f, .31f, t) + .67f * smooth(.62f, 1.12f, t) - .93f * smooth(1.25f, 1.93f, t);
+    BodyIn b;
+    b.pelvis = hero.p + U * (.93f * sc);
+    b.shW = look.fem ? .158f : .185f;
+    b.girth = look.bulk;
+    b.up = U;
+    b.spine = U * cosf(lean) + f * sinf(lean);
+    b.look = norm(f + U * (.40f - 1.18f * smooth(.46f, 1.10f, t) + .65f * turn));
+    b.shR = b.hipR = r;
+    // Undo body size at fixed contacts before the two-bone solve.
+    const vec3 street = t < .72f ? doorSpot(c, side) : c.p;
+    auto targetAt = [&](vec3 p) { return b.pelvis + (p - b.pelvis) / sc; };
+    auto at = [&](float dx, float y, float z) { return c.at({a.lid.x + dx, y, z * side}); };
+    for (int q = 0; q < 2; q++) {
+      const float sign = q ? 1.f : -1.f, dx = sign * side;
+      const bool first = a.rear ? dx > 0 : dx < 0;
+      const float up = first ? smooth(.10f, .34f, t) : smooth(.35f, .72f, t);
+      const float roof = first ? smooth(.74f, 1.24f, t) : smooth(1.02f, 1.51f, t);
+      const float in = first ? smooth(1.49f, 1.85f, t) : smooth(1.30f, 1.74f, t);
+      const float sink = smooth(first ? 1.82f : 1.61f, first ? 2.15f : 2.02f, t);
+      vec3 foot = street + X * (dx * .15f);
+      const bool tank = c.kind == VK_TANK;
+      const vec3 rung = first ? c.at({a.wheel, tank ? .565f : .73f, side * (tank ? 1.32f : 1.56f)})
+                              : c.at({a.approach() + dx * .16f, 1.185f, side * (a.edge + .12f)});
+      foot = lerp(foot, rung, up) +
+             (U * .08f - N * .12f) * (4 * up * (1 - up));
+      foot = lerp(foot, at(dx * .155f, a.deck + .02f, a.edge - .15f), roof) +
+             (U * .20f - N * (first ? .40f : .22f)) * (4 * roof * (1 - roof));
+      foot = lerp(foot, c.at(a.lid) + c.right() * (sign * .10f), in) + U * (.18f * 4 * in * (1 - in) - .55f * sink);
+      foot = lerp(foot, c.at(a.lid) + c.right() * (sign * .10f) - U * (1.58f * sc) + X * .22f, drop);
+      const vec3 sole = norm(lerp(N, X, in));
+      vec3 &ankle = q ? b.anR : b.anL;
+      ankle = targetAt(foot) + U * ANKLE;
+      (q ? b.toeR : b.toeL) = ankle + sole * .15f;
+      (q ? b.upR : b.upL) = U;
+      (q ? b.kneeR : b.kneeL) = f + r * (sign * (.72f + .32f * up - .92f * in));
+      const float grip = smooth(.02f, first ? .235f : .28f, t), high = smooth(first ? .36f : .55f, first ? .61f : .79f, t);
+      const float rim = smooth(first ? .80f : 1.11f, first ? 1.08f : 1.42f, t);
+      vec3 wrist = c.at({a.approach() + dx * .22f, a.rail, side * (a.edge + .14f)});
+      wrist = lerp(wrist, at(dx * .255f, a.deck + .065f, a.edge - .06f), high) + U * (.10f * 4 * high * (1 - high));
+      vec3 brace = c.at(a.lid) + X * (dx * .28f) - N * .16f + U * .075f;
+      if (first && t < 1.52f) {
+        const vec3 lip = a.lid + (a.rear ? vec3{.2f, .06f, .28f} : vec3{-.22f, .09f, side * .135f});
+        brace = lerp(c.at(xform(a.open(fabsf(c.door)), lip)), brace, smooth(1.24f, 1.52f, t));
+      }
+      wrist = lerp(wrist, brace, rim);
+      wrist = lerp(wrist, c.at(a.lid) + c.right() * (sign * .33f) + U * .065f + X * .045f, turn);
+      const vec3 rest = r * (sign * .255f) - U * .07f + f * (.12f + .17f * turn);
+      (q ? b.haR : b.haL) = lerp(b.pelvis + rest, targetAt(wrist), grip * smooth(2.23f, 1.98f, t));
+      (q ? b.elbR : b.elbL) = r * sign - f * .45f - U * (.52f * (1 - high));
+      (q ? b.pmR : b.pmL) = norm(lerp(N, -U, high)) * lerp(.105f, .07f, high);
+    }
+    return sized(solveBody(b), b.pelvis, sc);
+  }
   void entering(const Input &in, float dt) {
     if (target < 0 || !cars.v[target].on || len(cars.v[target].p - hero.p) > 14) {
       target = -1;
@@ -1588,7 +1783,7 @@ struct Player {
     Vehicle &c = cars.v[target];
     stT += dt;
     const bool two = twoWheels(c), occ = c.driver > 0;
-    vec3 dl = doorLocal(c, side), sp = c.at(dl);
+    vec3 dl = doorLocal(c, side, stage == S_WALK), sp = c.at(dl);
     sp.y = floorAt(sp, c.p.y + .75f);
     float face = atan2f(c.p.z - sp.z, c.p.x - sp.x);
     {
@@ -1599,6 +1794,16 @@ struct Player {
     if (!push) stickUp = true;  // a stick still held from the way there is no change of mind
     bool cancel = in.hit[K_ENTER] || in.hit[K_OLLIE] || (in.pad ? push && stickUp : in.hit[K_UP] || in.hit[K_DOWN] || in.hit[K_LEFT] || in.hit[K_RIGHT]);
     hero.v = c.v;
+    if (armoured(c.kind)) {
+      if (stage != S_OUT && (stage == S_WALK || stT < .28f) && (in.hit[K_ACT] || cancel)) {
+        giveUp();
+        return;
+      }
+      if (stage == S_IN || stage == S_OUT) {
+        climbHull(c, sp, dt);
+        return;
+      }
+    }
     if (stage != S_OUT && stage != S_IN && stage != S_WALK && len(c.v) > 4.5f) {
       giveUp();
       return;
@@ -1624,6 +1829,10 @@ struct Player {
           stT = 0;
           return;
         }
+        if (armoured(c.kind)) {
+          giveUp();
+          return;
+        }
         stage = S_IN;
         stT = 0;
         st0 = hero.p;
@@ -1642,7 +1851,10 @@ struct Player {
       float left = len(w), all = len(flat(sp - hero.p));
       if (left > .01f) w = w / left;
       hv = hv - flat(c.v);
-      steerBody(w, std::min(4.6f, 1.2f + all * 5) + std::min(2.f, len(c.v)), dt, false);
+      if (armoured(c.kind) && all < .80f) {
+        hero.yaw += clampf(wrapPi(face - hero.yaw), -9 * dt, 9 * dt);
+        hv = w * std::min(2.8f, all * 9);
+      } else steerBody(w, std::min(4.6f, 1.2f + all * 5) + std::min(2.f, len(c.v)), dt, false);
       float gait = len(hv);
       hv += flat(c.v);
       ground = true;
@@ -1668,14 +1880,14 @@ struct Player {
         act = A_MOVE;
         ground = true;
       }
-      phase += gait * dt * TAU / strideOf(gait);
-      if (all < .34f || (all < .8f && stT > 2.8f)) {
+      phase += gait * dt * TAU / moveStride(look, gait);
+      if (armoured(c.kind) ? all < .16f : all < .34f || (all < .8f && stT > 2.8f)) {
         st0 = hero.p;
         hv = {0, 0, 0};
         stT = 0;
-        stage = !doors(c) ? (occ ? S_PULL : S_IN) : c.locked && !occ ? S_SMASH : S_OPEN;
+        stage = armoured(c.kind) ? S_IN : !doors(c) ? (occ ? S_PULL : S_IN) : c.locked && !occ ? S_SMASH : S_OPEN;
         if (stage == S_OPEN) snd.play(SX_DOOR, .8f);
-        blend(.14f);
+        blend(armoured(c.kind) ? .24f : .14f);
       }
       return;
     }
@@ -1721,7 +1933,7 @@ struct Player {
         stT = 0;
         st0 = hero.p;
         stage = occ ? S_PULL : S_IN;
-        blend(.10f);
+        if (occ || !highCab(c.kind)) blend(.10f);
       }
     } else if (stage == S_PULL) {
       float tj = two ? .16f : .30f;
@@ -1786,7 +1998,7 @@ struct Player {
   }
   // Which side is clear to step out on: 0 when neither.
   float exitSide(const Vehicle &c) const {
-    float h = homeSide(c);
+    float h = armoured(c.kind) ? side : homeSide(c);
     for (float s : {h, -h}) {
       vec3 p = doorSpot(c, s);
       if (roomAt(p, c.id) && fabsf(p.y - c.p.y) < 1.4f && W.clear(c.at({c.s().seat.x, c.s().cy, 0}), p + vec3{0, .8f, 0})) return s;
@@ -1849,7 +2061,10 @@ struct Player {
     hero.veh = -1;
     c.driver = DR_NONE;
     hero.yaw = c.yaw();
-    if (doors(c)) snd.play(SX_DOOR, .7f);
+    if (armoured(c.kind)) {
+      sitD = climbD;
+      climbHull(c, doorSpot(c, side), 0);
+    } else if (doors(c)) snd.play(SX_DOOR, .7f);
     gEvents.push(EV_EXIT, c.p, 0, i, 0);
   }
   void leaving() {
@@ -1857,11 +2072,11 @@ struct Player {
     const bool two = twoWheels(c);
     const float D = two ? .36f : .60f;
     vec3 sp = doorSpot(c, side);
-    if (doors(c)) c.door = side * homeSide(c) * smooth(0, .16f, stT);
+    if (doors(c) && !armoured(c.kind)) c.door = side * homeSide(c) * smooth(0, .16f, stT);
     hero.p = lerp(c.p, sp, smooth(.12f, D, stT));
     hero.p.y = lerp(c.p.y, sp.y, smooth(.1f, D, stT));
     vec3 o = c.right() * side;
-    hero.yaw = lerpAng(c.yaw(), atan2f(o.z, o.x), .35f * smooth(.2f, D, stT));
+    if (!armoured(c.kind)) hero.yaw = lerpAng(c.yaw(), atan2f(o.z, o.x), .35f * smooth(.2f, D, stT));
     hero.v = c.v;
     c.in.brk = len(c.v) > .5f ? 1 : 0;
     if (stT < D) return;
@@ -1896,7 +2111,7 @@ struct Player {
       vec3 d = c.at({c.s().seat.x, c.s().cy + c.s().half.y + .45f, 0}) - sk.j[J_PELVIS];
       for (auto &q : sk.j) q += d;
     }
-    if (doors(c)) {
+    if (doors(c) && !armoured(c.kind)) {
       c.door = s * homeSide(c);
       snd.play(SX_DOOR, .8f);
       closing = i;
@@ -2526,6 +2741,8 @@ struct Player {
     m.speed = len(hv);
     m.lean = lean;
     m.acc = acc;
+    m.tired = smooth(.24f, 0, hero.stamina);
+    m.carrying = hero.weapon == WP_BAT;
     m.crouch = std::max(sneaking ? .8f : 0, dip);
     if ((aiming || push_ >= 0) && m.speed > .1f) m.dir = wrapPi(atan2f(hv.z, hv.x) - hero.yaw);
     const float grip = hero.weapon || deckOut ? 1.f : 0;
@@ -2595,22 +2812,35 @@ struct Player {
       return o;
     }
     if (idleClip >= 0 && act == A_MOVE && leverW < .02f) return poseBody(b, hero.yaw, keyAt(idler(), actT), look, grip);
-    BodyIn o = moveBody(b, hero.yaw, m, look, clock);
+    const bool changing = hero.mode == PM_FOOT && act == A_MOVE && push_ < 0 && !aiming;
+    const float weight = changing ? runMix : runWeight(m.speed);
+    const float run = ground && plat < 0 ? weight * smooth(1.2f, .25f, fabsf(m.dir)) : 0;
+    RunFloor floor;
+    if (run > 0) {
+      floor.sample(hero.p, F);
+      m.floor = &floor;
+    }
+    // Undo the lag of the camera base for a foot fixed to the ground.
+    BodyIn o = moveBody(b - U * (run * visY / look.scale), hero.yaw, m, look, clock, weight, changing ? walkPace : -1);
     float gl = 0, gr = 0;
-    if (ground && plat < 0) {
+    if (run > 0) {
+      gl = dot(floor.slope, o.anL - b);
+      gr = dot(floor.slope, o.anR - b);
+    } else if (ground && plat < 0) {
       auto at = [&](vec3 q) { return clampf(W.ground(q.x, q.z, hero.p.y + .36f).y - hero.p.y, -.30f, .36f); };
       gl = at(o.anL);
       gr = at(o.anR);
     }
     footL = damp(footL, gl, 20, dt);
     footR = damp(footR, gr, 20, dt);
-    o.anL.y += footL;
-    o.toeL.y += footL;
-    o.anR.y += footR;
-    o.toeR.y += footR;
-    o.pelvis.y += std::min(0.f, std::min(footL, footR)) * .85f;
-    o.haL.y += std::min(0.f, std::min(footL, footR)) * .85f;
-    o.haR.y += std::min(0.f, std::min(footL, footR)) * .85f;  // each foot finds its own stair or slope
+    o.anL.y += footL * (1 - run);
+    o.toeL.y += footL * (1 - run);
+    o.anR.y += footR * (1 - run);
+    o.toeR.y += footR * (1 - run);
+    const float low = std::min(0.f, std::min(footL, footR)) * .85f * (1 - run);
+    o.pelvis.y += low;
+    o.haL.y += low;
+    o.haR.y += low;
     if (slope.y < .72f && ground) {
       o.pelvis += U * -.16f;
       o.spine = norm(o.spine - flat(slope) * .35f);
@@ -2625,6 +2855,9 @@ struct Player {
           if (longArm()) {
             vec3 rt = cross(F, U), g = o.pelvis + F * .24f + U * .16f + rt * .08f;
             reachTo(o, q, q ? g : g + F * .16f - rt * .16f + U * .05f, -U + (q ? rt : -rt), 1, q ? rt * -.112f : U * .11f);
+          } else if (m.carrying && weight > 0) {
+            gripAlong(o, 1, norm(F - U * .35f));
+            o.pmR = norm(lerp(o.pmR, -cross(F,U) * .112f, weight)) * .112f;
           } else if (len(o.pmR) < .1f)
             gripAlong(o, 1, norm(F + U * (swings() ? -.35f : -.9f)));
         }
@@ -2740,6 +2973,8 @@ struct Player {
     sk = world(l);
   }
   Skel doorway(const Vehicle &c) const {  // reaching for the handle, pulling the driver out, sliding in, climbing out
+    if (armoured(c.kind)) return onHull(c);
+    if (highCab(c.kind) && (stage == S_OPEN || stage == S_IN || stage == S_OUT)) return boarding(c);
     const bool two = twoWheels(c);
     Move m;
     BodyIn b = moveBody(hero.p, hero.yaw, m, look, clock);
@@ -2787,7 +3022,8 @@ struct Player {
       put = !pack || hero.mode != PM_BIKE;
     else if (hero.mode != PM_RAGDOLL)
       put = false;
-    if (!board || !gear.on(Gear::DECK) || put || hero.mode == PM_BOARD || hero.mode == PM_SPORT || (hero.mode == PM_ENTER && (stage == S_IN || (stage == S_OUT && stT < .35f)))) return false;
+    if (!board || !gear.on(Gear::DECK) || put || hero.mode == PM_BOARD || hero.mode == PM_SPORT) return false;
+    if (hero.mode == PM_ENTER && (stage == S_IN || (stage == S_OUT && stT < (target >= 0 && armoured(cars.v[target].kind) ? climbD : .35f)))) return false;
     const vec3 *j = sk.j;
     vec3 up = norm(j[J_CHEST] - j[J_PELVIS]), rt = norm(j[J_SHR] - j[J_SHL]), f = norm(cross(up, rt));
     // The rail is tangent to the four curled fingers. The tail also kicks up.
@@ -2965,7 +3201,7 @@ struct Player {
       HandsetWorld::draw(b, s.sk, s.phoneLift, s.phoneFold);
       return;
     }
-    if (s.mode == PM_CAR && s.veh >= 0 && noCabin(s.veh_[s.veh].kind)) return;  // inside
+    if (s.mode == PM_CAR && s.veh >= 0 && hiddenDriver(s.veh_[s.veh])) return;  // inside
     const vec3 over = v.eye - s.sk.j[J_HEAD];
     if (sim.vr) {  // out of his own eyes: himself without a head, and what he holds
       if (s.mode != PM_FOOT) return;
@@ -5167,8 +5403,8 @@ void Police::draw(MB &b, const Snap &s, const View &v) {
     float L = len(d);
     if (L > 130 || (dot(d, f) < -3 && L > 14)) continue;
     const Look &k = faces[n.id & 63];
-    Skel q = npcSkel(n, k, s);
-    if (L < 25) footing(q, n, k, L < 8.5f);
+    Skel q = npcSkel(n, k, s, L < 25);
+    if (L < 25 && n.speed < 2.5f) footing(q, n, k, L < 8.5f);
     if (L < 8.5f) eyesOf(n, q, s);
     Player::itemGrip(n.item);
     const vec3 aim = n.pose == PK_AIM ? yawDir(n.yaw) * cosf(n.a) + vec3{0, sinf(n.a), 0} : vec3{};

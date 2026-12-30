@@ -19,84 +19,14 @@ struct RecordedWalk {
     vec3 v[COUNT];
     float weight = 0, run = 0;
   };
-  static float running(float speed) { return smooth(1.65f, 2.85f, speed); }
-  static float contact(float run, float stride) { return lerp(.62f, std::min(.62f, .81f / stride), run); }
-  Pose sample(const Look &l, float phase, float weight, float speed) const {
-    Pose pose{};
-    if (!on || weight <= 0) return pose;
-    pose.weight = weight;
-    pose.run = running(speed);
-    const float fast = smooth(3.3f, 5.6f, speed);
-    const int walk = (l.age > .72f ? 2 : (l.seed / 7 + 1) & 1) * 2 + l.fem;
-    float t = phase * 40;
-    int i = (int)t % 40;
-    auto add = [&](int take, float gain) {
-      if (gain <= 0) return;
-      const auto &a = frames[take][i], &b = frames[take][(i + 1) % 40];
-      for (int k = 0; k < COUNT; k++) {
-        auto axis = [&](int j) { return lerp((float)a[k][j], (float)b[k][j], t - floorf(t)) * (gain / 16384.f); };
-        pose.v[k] += vec3{axis(0), axis(1), axis(2)};
-      }
-    };
-    add(walk, 1 - pose.run);
-    add(6 + l.fem, pose.run * (1 - fast));
-    add(8 + l.fem, fast);
-    return pose;
-  }
-
-  static void body(const Pose &pose, BodyIn &b, vec3 p, vec3 F, const Look &l, const Bearing &bg, float phase, float stride) {
-    const float a = pose.weight;
-    if (a <= 0) return;
-    const vec3 U{0, 1, 0}, R = cross(F, U);
-    auto world = [&](int i) { const vec3 t = pose.v[i]; return F * t.x + U * t.y + R * t.z; };
-    const vec3 hip = pose.v[HIPS];
-    const float run = pose.run, duty = contact(run, stride);
-    vec3 pelvis = p + F * (hip.x + .008f) + U * (.926f + hip.y - .009f * bg.stoop - .024f * run) + R * (hip.z * bg.sway);
-    b.hipR = norm(lerp(b.hipR, world(BELT), a));
-    b.shR = norm(lerp(b.shR, world(SHOULDERS), a));
-    b.spine = norm(lerp(b.spine, norm(world(BACK) + F * (.045f + bg.lean + .17f * bg.stoop - .03f * l.belly)), a));
-    b.look = norm(b.look + world(GAZE) * a);
-    for (int q = 0; q < 2; q++) {
-      const float sign = q ? 1.f : -1.f;
-      float c = phase + (q ? 0 : .5f);
-      c -= floorf(c);
-      const vec3 shoe = pose.v[SHOE + SIDE * q];
-      // Roll on the heel, then on the ball. The two pivots have fixed world
-      // positions until toe off. The source recordings slide a little here.
-      float x = (.5f * duty - c) * stride - .055f, lift = 0, side = sign * lerp(l.fem ? .062f : .082f, .052f, run) * bg.wide;
-      if (c > duty) {
-        float u = (c - duty) / (1 - duty), swing = sinf(PI * u);
-        // Limit the backswing on a long airborne stride. The shoe still
-        // travels the whole distance between push-off and landing.
-        float travel = stride * (1 - duty), slope = lerp(travel, std::min(travel, .82f), run);
-        x += (travel - slope) * u + (stride * duty + slope) * u * u * (3 - 2 * u);
-        side += swing * clampf(shoe.z, -.045f, .045f);
-        // A shoe in midair in the recording may still be on the road here.
-        // Spread the rise across the swing, especially on a change of pace.
-        float clear = clampf(shoe.y, 0, .14f + .26f * run);
-        lift = bg.lift * swing * (.018f + clear * (.98f - .20f * swing));
-      }
-      float pitch = clampf(shoe.x, -1.26f, .46f);
-      if (c < duty) {
-        float t = .62f * c / duty;
-        pitch = std::max(0.f, pitch) * smooth(.15f, .03f, t) + std::min(0.f, pitch) * smooth(.32f, .46f, t);
-      }
-      // Roll off the ball before lifting a running foot. Otherwise the
-      // straight trailing leg pulls the hips down again just after toe off.
-      float roll = smooth(.55f * duty, duty, c) * smooth(duty + .23f, duty, c);
-      pitch = lerp(pitch, std::min(pitch, -.96f), roll * run);
-      vec3 flatF = norm(F + R * (sign * bg.toe)), d = flatF * cosf(pitch) + U * sinf(pitch), up = U * cosf(pitch) - flatF * sinf(pitch);
-      vec3 an = p + F * x + R * side + U * lift + (flatF - d) * (pitch < 0 ? .13f : -.06f) + up * ANKLE;
-      vec3 &ankle = q ? b.anR : b.anL, &toe = q ? b.toeR : b.toeL, &sole = q ? b.upR : b.upL, &knee = q ? b.kneeR : b.kneeL;
-      ankle = lerp(ankle, an, a), toe = lerp(toe, an + d * .15f, a), sole = norm(lerp(sole, up, a));
-      knee = lerp(knee, world(KNEE + SIDE * q), a);
-      // Lower the hips smoothly when either leg would reach full extension.
-      const vec3 delta = pelvis + b.hipR * (sign * .095f) - U * .03f - an;
-      const float reach = THIGH + SHIN - .006f;
-      float gap = delta.y - sqrtf(std::max(.01f, reach * reach - delta.x * delta.x - delta.z * delta.z));
-      pelvis.y -= .5f * (gap + sqrtf(gap * gap + .000225f));
-    }
-    b.pelvis = lerp(b.pelvis, pelvis, a);
+  // The file has knee directions but no bend angles. Keep the small eye movements.
+  vec3 gaze(const Look &l, float phase) const {
+    if (!on) return {};
+    const int take = (l.age > .72f ? 2 : (l.seed / 7 + 1) & 1) * 2 + l.fem;
+    const float t = phase * 40;
+    const int i = (int)t % 40;
+    const auto &a = frames[take][i][GAZE], &b = frames[take][(i + 1) % 40][GAZE];
+    return {0, lerp(float(a[1]), float(b[1]), t - i) / 16384, lerp(float(a[2]), float(b[2]), t - i) / 16384};
   }
 
   static void arm(const Pose &pose, const BodyIn &b, vec3 F, int q, const Bearing &bg, float fat, vec3 &h, vec3 &el, vec3 &pm) {

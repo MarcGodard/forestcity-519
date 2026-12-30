@@ -5331,10 +5331,13 @@ inline void Garage::draw(const Snap &s, const View &vw, bool portable) {
       continue;
     }
     const bool rearInLid = Hang::hatch(k) || k == VK_VAN;
-    const int swung = fabsf(o.door) > .01f ? (o.door > 0 ? VP_DOOR_FL : VP_DOOR_FR) : -1;
+    const int swung = k == VK_BUS ? (o.door < -.01f ? VP_DOOR_FL : -1) : fabsf(o.door) > .01f ? (o.door > 0 ? VP_DOOR_FL : VP_DOOR_FR) : -1;
     auto place = [&](int i) {
       if (k == VK_MINIVAN && i == VP_DOOR_RR && o.ex[6] > 0) return X * Hang::slide(o.ex[6], 1);
       if (i == swung) {
+        if (k == VK_BUS) return X * mTrans(driverWindow(-o.door));
+        if (flies(k)) return X * mTrans(AirArt::slide(k == VK_HELI, -sgn(o.door), fabsf(o.door)));
+        if (armoured(k)) return X * HullAccess(k, -sgn(o.door)).open(fabsf(o.door));
         vec3 h = A.pivot[k][i];
         return X * mTrans(h) * mQuat(qaxis({0, 1, 0}, -1.12f * o.door)) * mTrans(-h);
       }
@@ -5375,9 +5378,14 @@ inline void Garage::draw(const Snap &s, const View &vw, bool portable) {
       }
     }
     // The doors of a bus fold in to either side: the pair of leaves is drawn once for each, half as wide.
-    const auto leaf = [&](int i) { return !bl ? 0 : i == VP_DOOR_FR ? bl->door[0] : i == VP_DOOR_RR ? bl->door[1] : 0.f; };
+    const auto leaf = [&](int i) {
+      if (k != VK_BUS) return 0.f;
+      if (i == VP_DOOR_FR) return std::max(o.door, bl ? bl->door[0] : 0.f);
+      return i == VP_DOOR_RR && bl ? bl->door[1] : 0.f;
+    };
     const auto fold = [&](int i, int e, float w) {
-      const float x = i == VP_DOOR_FR ? e ? 5.74f : 4.70f : e ? -1.20f : -2.46f;
+      const vec2 ends = busOpening(i == VP_DOOR_FR);
+      const float x = e ? ends.y : ends.x;
       mat4 half;
       half.m[0] = .5f;
       return X * mTrans({x, 0, 1.27f}) * mQuat(qaxis({0, 1, 0}, (e ? -1.45f : 1.45f) * w)) * half * mTrans({-x, 0, -1.27f});
