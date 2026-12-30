@@ -19,6 +19,83 @@ struct AirArt {
       for (int i = 0; i < 4; i++) both(m, at(a, ac, S_[i], k), at(b, bc, S_[i], k), at(b, bc, S_[i + 1], k), at(a, ac, S_[i + 1], k));
     for (int i = 0; i < 4; i++) both(m, at(b, bc, S_[i], 1), at(b, bc, S_[i], -1), at(b, bc, S_[i + 1], -1), at(b, bc, S_[i + 1], 1));
   }
+  struct Cabin {
+    float x, end, z, sill, belt, top;
+    Cabin(bool heli) {
+      x = heli ? .27f : -.56f;
+      end = heli ? 1.69f : .52f;
+      z = heli ? 1.025f : .59f;
+      sill = heli ? .65f : .88f;
+      belt = heli ? 1.45f : 1.34f;
+      top = heli ? 2.04f : 1.96f;
+    }
+    // Clip both sides of the shell before adding the gear and wings.
+    void cut(Mesh &m) const {
+      std::vector<uint32_t> faces;
+      faces.swap(m.i);
+      for (size_t j = 0; j < faces.size(); j += 3) {
+        uint32_t a[8] = {faces[j], faces[j + 1], faces[j + 2]};
+        int n = 3;
+        for (int k = 0; k < 4 && n; k++) {
+          auto dist = [&](vec3 p) { return k == 0 ? p.x - x : k == 1 ? end - p.x : k == 2 ? p.y - sill : top - p.y; };
+          uint32_t keep[8], inside[8];
+          int u = 0, v = 0;
+          for (int i = 0; i < n; i++) {
+            uint32_t l = a[i], r = a[(i + 1) % n];
+            float d = dist(m.v[l].p), e = dist(m.v[r].p);
+            if (d <= 0) keep[u++] = l;
+            if (d >= 0) inside[v++] = l;
+            if (d * e < 0) {
+              Vtx q = m.v[l];
+              q.p = lerp(q.p, m.v[r].p, d / (d - e));
+              q.n = norm(lerp(q.n, m.v[r].n, d / (d - e)));
+              keep[u++] = inside[v++] = (uint32_t)m.v.size();
+              m.v.push_back(q);
+            }
+          }
+          for (int i = 2; i < u; i++) m.i.insert(m.i.end(), {keep[0], keep[i - 1], keep[i]});
+          n = v;
+          std::copy(inside, inside + n, a);
+        }
+      }
+    }
+  };
+  static vec3 slide(bool heli, float side, float w) {
+    const Cabin c(heli);
+    return {-(c.end - c.x + .03f) * w, 0, side * .12f * smooth(0, .25f, w)};
+  }
+  static vec3 door(Mesh &hull, Mesh &panel, vec3 &pivot, bool heli, float side) {
+    const Cabin cab(heli);
+    const float x = cab.x, end = cab.end, z = cab.z, sill = cab.sill, belt = cab.belt, top = cab.top;
+    pivot = {end, belt, z * side};
+    MB m(&panel), h(&hull);
+    h.st = S(0x181a1e, M_PLAIN, .95f);
+    const float out = side * z;
+    const vec3 a{x, sill, out}, b{end, sill, out}, c{end, top, out}, d{x, top, out};
+    const vec3 in{0, 0, -out};
+    both(h, a, b, b + in, a + in);
+    both(h, c, d, d + in, c + in);
+    both(h, a, d, d + in, a + in);
+    both(h, b, c, c + in, b + in);
+    if (side < 0) both(h, a + in, b + in, c + in, d + in);
+    h.box({x + .36f, sill + .095f, out * .46f}, {.26f, .085f, .21f});
+    h.box({x + .11f, sill + .36f, out * .46f}, {.07f, .30f, .21f});
+    auto band = [&](float y0, float y1, Finish finish) {
+      const float w = out + side * .012f;
+      m.st = finish;
+      both(m, {x, y0, w}, {end, y0, w}, {end, y1, w}, {x, y1, w});
+    };
+    band(sill, belt, S(heli ? 0xe8641c : 0xeceae4, M_CARPAINT, .28f));
+    band(belt, top, S(0x121b25, M_CARPAINT, .09f));
+    const vec3 latch{end - .32f, belt - .085f, side * (z + .04f)};
+    m.st = S(0x25272a, M_METAL, .35f);
+    m.box(latch, {.075f, .014f, .022f});
+    if (!heli) {
+      h.st = S(0x555862, M_METAL, .45f);
+      h.box({-.25f, .565f, .86f * side}, {.22f, .02f, .12f});
+    }
+    return latch;
+  }
   static void plane(Mesh &o, bool fine) {
     MB m(&o);
     const vec3 white = rgb(0xeceae4), red = rgb(0xa82a24);
@@ -27,12 +104,13 @@ struct AirArt {
     m.loft(body, 8, fine ? 18 : 8, true, .8f);
     m.st = S(0x10161c, M_CARPAINT, .06f);  // cabin glass under the wing
     m.ball({.12f, 1.76f, 0}, {.98f, .36f, .50f}, fine ? 16 : 8, fine ? 8 : 5);
+    if (fine) Cabin(false).cut(o);
     m.st = S(white, M_CARPAINT, .3f);
     for (float z : {-1.f, 1.f}) {
       wing(m, {.62f, WING_Y, 0}, 1.60f, {.50f, WING_Y + .16f, z * WING_TIP}, 1.12f, .10f);
       wing(m, {-4.45f, 1.60f, 0}, .95f, {-4.62f, 1.60f, z * 1.72f}, .62f, .045f);
       m.st = S(0xb8bcc0, M_CARPAINT, .35f);
-      m.cyl({.15f, 1.0f, z * .50f}, {.10f, WING_Y - .02f, z * 2.6f}, .045f, .045f, 6, false);  // strut
+      m.cyl({.71f, 1.0f, z * .50f}, {.66f, WING_Y - .02f, z * 2.6f}, .045f, .045f, 6, false);  // strut
       m.cyl({-.45f, .92f, z * .42f}, {-.55f, .30f, z * 1.18f}, .05f, .04f, 6, false);          // leg
       m.st = S(0x1c1c1e, M_RUBBER, .9f);
       m.cyl({-.55f, .27f, z * 1.12f}, {-.55f, .27f, z * 1.30f}, .27f, .27f, fine ? 16 : 8);
@@ -48,7 +126,8 @@ struct AirArt {
     m.ball({2.02f, 1.32f, 0}, {.22f, .15f, .15f}, 10, 6);
     if (!fine) return;
     m.st = S(red, M_CARPAINT, .3f);
-    for (float z : {-1.f, 1.f}) m.bbox({-1.4f, 1.18f, z > 0 ? .50f : -.575f}, {1.1f, 1.26f, z > 0 ? .575f : -.50f});
+    for (float z : {-1.f, 1.f})
+      for (vec2 x : {vec2{-1.4f, -.56f}, vec2{.52f, 1.1f}}) m.bbox({x.x, 1.18f, z > 0 ? .50f : -.575f}, {x.y, 1.26f, z > 0 ? .575f : -.50f});
     m.st = S(0xff2a1a, M_GLOW, .5f, 2);
     m.ball({.1f, WING_Y + .16f, -WING_TIP}, {.08f, .05f, .05f}, 6, 4);
     m.st = S(0x20e050, M_GLOW, .5f, 2);
@@ -74,6 +153,7 @@ struct AirArt {
     m.st = S(0x0a0f16, M_CARPAINT, .06f);
     m.ball({1.45f, 1.52f, 0}, {1.12f, .66f, .82f}, fine ? 18 : 8, fine ? 10 : 5);
     for (float z : {-1.f, 1.f}) both(m, {.75f, 1.45f, z * 1.012f}, {-.75f, 1.52f, z * 1.01f}, {-.75f, 1.98f, z * .86f}, {.75f, 1.95f, z * .84f});
+    if (fine) Cabin(true).cut(o);
     m.st = S(top, M_CARPAINT, .3f);
     m.box({-.35f, 2.42f, 0}, {.85f, .24f, .36f});
     m.box({-6.25f, 2.9f, 0}, {.32f, .72f, .035f});

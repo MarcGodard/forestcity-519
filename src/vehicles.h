@@ -107,6 +107,44 @@ static inline bool nameless(int kind, vec3 col) { return kind == VK_TANK && (len
 static inline bool shelled(int kind) { return kind < VK_SPORTBIKE || kind >= VK_LAV; }  // made of the meshes of CarArt, not of BikeArt
 static inline bool noCabin(int kind) { return (kind >= VK_TANK && kind <= VK_PLANE) || kind == VK_LAV || kind == VK_TRAILER; }  // nobody is seen inside, and nothing of the usual car is drawn
 enum VehClass { VC_CAR, VC_MOTO, VC_BICYCLE };
+// The LAV has an engine on the right. On that side use the troop hatch.
+struct HullAccess {
+  vec3 lid, hinge;
+  float edge, deck, rail, wheel;
+  bool rear;
+  HullAccess(int kind, float side) {
+    const bool lav = kind == VK_LAV;
+    rear = lav && side > 0;
+    lid = rear ? vec3{-2.60f, 2.18f, .37f} : lav ? LavArt::glacis(1.52f, -.66f) + norm(vec3{.22f, 1, 0}) * .113f : vec3{1.52f, 1.983f, side * .56f};
+    hinge = lid + (rear ? vec3{0, 0, -.34f} : lav ? vec3{.30f, -.066f, 0} : vec3{.29f, 0, 0});
+    wheel = rear ? LAV_AX[3] : lav ? LAV_AX[1] : 1.09f;
+    edge = lav ? 1.585f : 1.31f;
+    deck = rear ? 2.15f : lav ? 2.07f : 1.90f;
+    rail = lav ? 1.78f : 1.62f;
+  }
+  float approach() const { return lerp(lid.x, wheel, .60f); }
+  mat4 open(float w) const {
+    return mTrans(hinge) * mQuat(qaxis(rear ? vec3{1, 0, 0} : vec3{0, 0, 1}, -1.92f * w)) * mTrans(-hinge);
+  }
+  void build(Mesh &body, Mesh &door, int kind, float side) const {
+    const bool lav = kind == VK_LAV;
+    MB m(&door);
+    m.st = lav ? LavArt::coat(.92f) : TankArt::coat();
+    const vec3 up = lav && !rear ? norm(vec3{.22f, 1, 0}) : vec3{0, 1, 0};
+    if (rear) m.roundBox(lid, {.66f, .035f, .34f}, .02f);
+    else m.cyl(lid, lid + up * .042f, .305f, .29f, 18);
+    MB b(&body);
+    b.st = lav ? LavArt::iron() : TankArt::iron();
+    const float x = approach();
+    b.tube({{x - .32f, rail, side * edge}, {x - .32f, rail, side * (edge + .085f)},
+            {x + .32f, rail, side * (edge + .085f)}, {x + .32f, rail, side * edge}}, .022f, 6);
+    b.box({x, 1.16f, side * (edge - .025f)}, {.32f, .025f, .155f});
+    if (lav) {
+      for (float d : {-.26f, .26f}) b.box({x + d, 1.27f, side * (edge - .08f)}, {.02f, .13f, .04f});
+    }
+  }
+};
+
 struct VehSpec {
   const char *name;
   VehClass cls;
@@ -257,6 +295,11 @@ static const float TOW = KINGPIN.x + 5.20f;                            // from t
 
 // A city pack's bus is today's forty-foot one, longer at both ends than the one New York has. Before anything is built from the table.
 static constexpr float BUS_MORE = .55f;
+static vec3 driverWindow(float w) { return {-(gTown.on ? 1.15f : 1.26f) * w, 0, -.04f * smooth(0, .12f, w)}; }
+static vec2 busOpening(bool front) {
+  if (front) return gTown.on ? vec2{4.70f, 5.74f} : vec2{4.42f, 5.22f};
+  return gTown.on ? vec2{-2.46f, -1.20f} : vec2{-.62f, .62f};
+}
 static void fitBus() {
   VehSpec &s = VEH[VK_BUS];
   s.half.x = 5.65f + BUS_MORE;
@@ -898,7 +941,7 @@ enum CarLit {
 struct CarModel {  // everything one kind of vehicle is made of, at one level of detail, in body axes
   Mesh body, part[VP_N], pane[VP_N], dpane[4], guts, lit[LT_N], livery[4];
   Shield shield;
-  vec3 pivot[VP_N];
+  vec3 pivot[VP_N], handle;
   mat4 plate[2];
   int plateOn[2] = {-1, -1};
   vec3 helm, head{2.4f, .65f, .7f}, tail{-2.5f, .75f, .7f};
@@ -926,6 +969,7 @@ struct CarModel {  // everything one kind of vehicle is made of, at one level of
       for (auto &v : m.v) v.p.x += x;
     for (vec3 &g : glass) if (g.y != 0) g.x += x;
     for (vec3 &p : pivot) p.x += x;
+    handle.x += x;
     for (mat4 &m : plate) m.m[12] += x;
     dial.m[12] += x, helm.x += x, head.x += x, tail.x += x;
     shield.move(x);
@@ -940,6 +984,7 @@ struct CarModel {  // everything one kind of vehicle is made of, at one level of
     for (Mesh &m : livery) fit(m, k);
     for (vec3 &g : glass) g = g * k;
     for (vec3 &p : pivot) p = p * k;
+    handle = handle * k;
     for (mat4 &m : plate) fit(m, k);
     const vec2 g = fit(dial, k);
     dialS = {dialS.x * g.x, dialS.y * g.y};
@@ -1165,6 +1210,7 @@ struct CarBuild {
     const float g = .0035f;
     jamb(e0);
     jamb(e1);
+    if (!f && hi) o.handle = xform(on(sh.uOf(handleX), handleY), {-.004f, .008f, .014f});
     pair(o.part[f ? VP_DOOR_RL : VP_DOOR_FL], o.part[f ? VP_DOOR_RR : VP_DOOR_FR], [&](Pen &k) {
       auto at = [&](float a, float v, float off) {
         vec2 q = shut([&](float w) { return lerp(e0(w) + g, e1(w) - g, a); }, v, .003f);
@@ -3571,12 +3617,14 @@ struct CarBuild {
             {x0, x0 + pw, x1 - pw, x1}, {h0, h0 + .02f, h1 - .02f, h1}, [&](float x, float h) { return G(x, h, 0); }, 0,
             [](int i_, int j_) { return i_ == 1 && j_ == 1; });
         k.m.st = town ? S(0x101214, M_PLAIN, .35f) : S(0x7a7e82, M_METAL, .4f, 0, .6f);
-        k.grid({x0 + pw, x1 - pw}, {h1 - (town ? .25f : .19f), h1 - (town ? .22f : .175f)}, [&](float x, float h) { return G(x, h, -.004f); });
+        const bool driver = q_ < 0 && j == m - 1;
+        if (!driver) k.grid({x0 + pw, x1 - pw}, {h1 - (town ? .25f : .19f), h1 - (town ? .22f : .175f)}, [&](float x, float h) { return G(x, h, -.004f); });
         Mesh pt;
         Pen pk(&pt);
         pk.m.st = pane;
         pk.grid(lin(x0 + pw, x1 - pw, 3), lin(h0 + .02f, h1 - .02f, 3), [&](float x, float h) { return G(x, h, .008f); });
-        addMesh(o.pane[q_ > 0 ? VP_GLASS_RT : VP_GLASS_L], pt, q_ < 0);
+        if (driver) addMesh(o.dpane[0], pt, true);
+        else addMesh(o.pane[q_ > 0 ? VP_GLASS_RT : VP_GLASS_L], pt, q_ < 0);
       }
     }
     k.m.st = paint;
@@ -3971,7 +4019,7 @@ struct CarBuild {
   void bus() {
     const CarDef &c = sh.d;
     hasLid[0] = hasLid[1] = false;
-    const std::vector<vec2> doors = town ? std::vector<vec2>{{-2.46f, -1.20f}, {4.70f, 5.74f}} : std::vector<vec2>{{-.62f, .62f}, {4.42f, 5.22f}};
+    const std::vector<vec2> doors{busOpening(false), busOpening(true)};
     setHelm(.34f, .40f);
     o.helmTilt = 1.05f;
     o.helmR = .25f;
@@ -4392,12 +4440,16 @@ struct CarBuild {
   void build() {
     if (kind == VK_TANK) {
       TankArt::hull(o.body, hi);
+      if (hi)
+        for (float s : {-1.f, 1.f}) HullAccess(kind, s).build(o.body, o.part[s < 0 ? VP_DOOR_FL : VP_DOOR_FR], kind, s);
       o.head = {2.3f, 1.44f, .98f};
       o.tail = {-2.7f, 1.3f, 1.0f};
       return;
     }
     if (kind == VK_LAV) {
       LavArt::hull(o.body, hi);
+      if (hi)
+        for (float s : {-1.f, 1.f}) HullAccess(kind, s).build(o.body, o.part[s < 0 ? VP_DOOR_FL : VP_DOOR_FR], kind, s);
       static const int at[] = {LT_HEAD_L, LT_HEAD_R, LT_TAIL, LT_BRAKE, LT_IND_L, LT_IND_R, LT_REV};
       if (hi)
         for (int k = 0; k < 7; k++) LavArt::lamp(o.lit[at[k]], k);
@@ -4411,6 +4463,14 @@ struct CarBuild {
     }
     if (flies(kind)) {
       kind == VK_HELI ? AirArt::heli(o.body, hi) : AirArt::plane(o.body, hi);
+      if (hi)
+        for (float sd : {-1.f, 1.f}) {
+          const int d = sd < 0 ? VP_DOOR_FL : VP_DOOR_FR;
+          o.handle = AirArt::door(o.body, o.part[d], o.pivot[d], kind == VK_HELI, sd);
+        }
+      o.helm = s.seat + vec3{.35f, .27f, 0};
+      o.floorY = kind == VK_HELI ? .82f : .93f;
+      o.roofY = 2.04f;
       o.head = kind == VK_HELI ? vec3{2.3f, .5f, .2f} : vec3{1.9f, 1.05f, .2f};
       o.tail = {-4.5f, 1.8f, .1f};
       return;
@@ -4797,7 +4857,7 @@ struct CarArt {
     int plateOn[2];
     mat4 dial;
     vec2 dialS;
-    vec3 glass[3];  // as in CarModel
+    vec3 glass[3], handle;  // as in CarModel
     vec3 pull[2][2];  // where a hook goes on low at nose and tail, beside the plate; the second with that bumper gone
   } info[VK_N];
   // The outermost point there is a hand above the lowest edge: what a cable from ahead reaches without touching the paint.
@@ -5151,7 +5211,7 @@ struct CarArt {
           shard[k][i].upload(printed(a, i < 2, CarSigns::shard));
         }
       }
-      info[k] = {m.helm, m.head, m.tail, m.helmR, m.helmTilt, m.floorY, m.roofY, {m.plate[0], m.plate[1]}, {m.plateOn[0], m.plateOn[1]}, m.dial, m.dialS, {m.glass[0], m.glass[1], m.glass[2]}};
+      info[k] = {m.helm, m.head, m.tail, m.helmR, m.helmTilt, m.floorY, m.roofY, {m.plate[0], m.plate[1]}, {m.plateOn[0], m.plateOn[1]}, m.dial, m.dialS, {m.glass[0], m.glass[1], m.glass[2]}, m.handle};
       for (int e = 0; e < 4; e++) info[k].pull[e & 1][e >> 1] = pullAt(m, k, e & 1, e >> 1);
     }
     {
@@ -5547,6 +5607,7 @@ static Skel fareSkel(const VehS &o, bool back) {
   for (auto &j : k.j) j = o.p + qrot(o.q, j);
   return k;
 }
+static bool hiddenDriver(const VehS &c) { return noCabin(c.kind) && !(flies(c.kind) && fabsf(c.door) > .01f); }
 static Skel driverSkel(const VehS &o) {
   auto f = carArt.info[o.kind];
   vec3 seat = VEH[o.kind].seat;
@@ -5877,7 +5938,7 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
     if (hauls(z.kind, z.col)) z.ex[1] = (t < .5f ? x : y).ex[1], z.ex[2] = (t < .5f ? x : y).ex[2];  // names, not numbers
     if (z.kind == VK_PUMPER) z.ex[0] = lerpAng(x.ex[0], y.ex[0], t), z.ex[6] = lerpAng(x.ex[6], y.ex[6], t), z.ex[8] = y.ex[8];
     if (tows(z.kind, z.col)) z.ex[2] = (t < .5f ? x : y).ex[2];
-    if (armoured(z.kind)) z.ex[0] = lerpAng(x.ex[0], y.ex[0], t);  // the turret passes straight behind
+    if (armoured(z.kind)) z.ex[0] = lerpAng(x.ex[0], y.ex[0], t), z.door = lerp(x.door, y.door, t);  // the turret passes straight behind
     z.rpm = lerp(x.rpm, y.rpm, t);
     z.burn = lerp(x.burn, y.burn, t);
   }
@@ -8957,12 +9018,17 @@ struct Ragdoll {
 
 // ---- the pose of a passer-by, a policeman or anybody else in Snap::npc -----------
 // COWER and HANDSUP: a is how far into it, 0..1. RUN: b > 0 throws the arms up in panic. AIM: a pitch of the gun, b recoil 0..1. PUNCH: a seconds into it, b 0
-// jab, 1 cross, 2 hook, 3 kick, 4 bat. FALLEN: lying still, a varies it. The phase of anyone faster than a walk advances by speed * dt * TAU / strideOf(speed).
-static Skel npcSkel(const NpcS &n, const Look &l, const Snap &s) {
+// jab, 1 cross, 2 hook, 3 kick, 4 bat. FALLEN: lying still, a varies it. See cycleOf for the distance per stride.
+static Skel npcSkel(const NpcS &n, const Look &l, const Snap &s, bool nearFeet = false) {
   static const Clip *hits[] = {&CL_JAB, &CL_CROSS, &CL_HOOK, &CL_KICK, &CL_BAT};
   Move m;
   m.phase = n.phase;
   m.speed = n.speed;
+  RunFloor floor;
+  if (nearFeet && n.speed >= 2.5f && (n.pose == PK_RUN || n.pose == PK_NONE || n.pose == PK_AIM)) {
+    floor.sample(n.p, yawDir(n.yaw));
+    m.floor = &floor;
+  }
   switch (n.pose) {
     case PK_RAGDOLL: {
       int i = (int)(n.a + .5f);
@@ -8982,17 +9048,8 @@ static Skel npcSkel(const NpcS &n, const Look &l, const Snap &s) {
       return clipSkel(n.p, n.yaw, *hits[std::max(0, std::min(4, (int)(n.b + .5f)))], n.a, l, 1);
     case PK_SIT:
       return walkSkel(n.p, n.yaw, n.phase, 0, n.react, n.cheer, true, l, n.id, n.item & 15);
-    case PK_RUN: {
-      if (recordedWalk.on)
-        return walkSkel(n.p, n.yaw, n.phase, n.speed, n.react, n.cheer, false, l, n.id, n.item & 15, sat(n.b) * smooth(2, 2.85f, n.speed));
-      BodyIn b = moveBody(n.p, n.yaw, m, l, s.t);
-      if (n.b > .05f)
-        for (int q = 0; q < 2; q++) {
-          vec3 f = yawDir(n.yaw), o = cross(f, vec3{0, 1, 0}) * (q ? 1.f : -1.f), sh = shoulderAt(b, q);
-          reachTo(b, q, sh + f * .16f + vec3{0, .34f + .05f * sinf(s.t * 14 + q * 2 + n.id), 0} + o * .10f, o - vec3{0, .5f, 0}, n.b);
-        }
-      return sized(solveBody(b), n.p, l.scale);
-    }
+    case PK_RUN:
+      return walkSkel(n.p, n.yaw, n.phase, n.speed, n.react, n.cheer, false, l, n.id, n.item & 15, sat(n.b) * smooth(2, 2.85f, n.speed), false, m.floor);
     case PK_AIM: {
       m.crouch = n.cheer;
       BodyIn b = moveBody(n.p, n.yaw, m, l, s.t);
@@ -9003,5 +9060,5 @@ static Skel npcSkel(const NpcS &n, const Look &l, const Snap &s) {
     default:
       break;
   }
-  return walkSkel(n.p, n.yaw, n.phase, n.speed, n.react, n.cheer, false, l, n.id, n.item & 15);
+  return walkSkel(n.p, n.yaw, n.phase, n.speed, n.react, n.cheer, false, l, n.id, n.item & 15, 0, false, m.floor);
 }

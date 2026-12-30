@@ -82,7 +82,9 @@ struct TankArt {
     for (float q : {-1.f, 1.f}) {
       m.st = coat();
       m.roundBox({1.70f, 1.80f, q * .56f}, {.34f, .17f, .30f}, .07f);  // hoods over driver and co-driver
-      m.cyl({1.52f, 1.96f, q * .56f}, {1.52f, 1.99f, q * .56f}, .25f, .25f, 14);
+      m.cyl({1.52f, 1.94f, q * .56f}, {1.52f, 1.98f, q * .56f}, .32f, .31f, 18);
+      m.st = S(0x090b0a, M_PLAIN, 1);
+      m.cyl({1.52f, 1.98f, q * .56f}, {1.52f, 1.983f, q * .56f}, .28f, .28f, 18);
       m.st = S(0x101418, M_METAL, .1f, 0, .4f);
       m.box({2.03f, 1.84f, q * .56f}, {.02f, .035f, .13f});
       m.st = coat(.9f);

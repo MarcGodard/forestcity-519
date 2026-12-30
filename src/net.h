@@ -625,7 +625,9 @@ struct Net {
     if (hero.dead) return;
     placed = true, hid = false;
     Packer o;
-    const vec3 p = s.pos;
+    // A bus origin is farther from its driver's hands than the joint limit.
+    const int boarding = s.mode == PM_ENTER && player.stage != Player::S_WALK ? player.target : -1;
+    const vec3 p = boarding >= 0 && Player::highCab(cars.v[boarding].kind) ? s.sk.j[J_PELVIS] : s.pos;
     o.u8(1), o.f32(p.x), o.f32(p.y), o.f32(p.z), o.u8(s.mode == PM_RIDE || s.mode == PM_SPORT ? PM_FOOT : s.mode);
     o.u32((uint32_t)(uint64_t)(clock * 1000));
     o.i16(wrapPi(s.heading) * 10000);
@@ -637,6 +639,10 @@ struct Net {
     if (in) last = s.veh, lastGen = cars.v[last].gen;
     if (last >= 0 && (!cars.v[last].on || cars.v[last].gen != lastGen || cars.v[last].wrecked || cars.v[last].guest || len(cars.v[last].p - p) > 120)) last = -1;
     int c = in ? s.veh : last >= 0 && estate.veiled(cars.v[last].p) ? -1 : last;  // nor the car he has left at the house
+    if (boarding >= 0) {
+      const Vehicle &v = cars.v[boarding];
+      if ((armoured(v.kind) || Player::highCab(v.kind)) && !estate.veiled(v.p)) c = boarding;
+    }
     int line_ = -1;  // he rides: the bus as his car, and in its paint, which is always the same, by which trip others know it. An older game draws one more bus with him in it
     if (const Buses::Run *q = s.mode == PM_RIDE && riding.on ? riding.bus() : nullptr)
       if (const Vehicle *v = Riding::car(*q); v && q->to()) c = v->id, line_ = q->to()->trip & 4095;
@@ -758,7 +764,8 @@ struct Net {
       for (int j = 0; j < 4; j++) x.susp[j] = lerp(x.susp[j], y.susp[j], k);
       const float aim = lerpAng(x.ex[0], y.ex[0], k), hose = lerpAng(x.ex[6], y.ex[6], k);
       for (int j = 0; j < 10; j++) x.ex[j] = lerp(x.ex[j], y.ex[j], k);
-      if (armoured(x.kind) || x.kind == VK_PUMPER) x.ex[0] = aim;  // the turret passes straight behind
+      if (armoured(x.kind) || x.kind == VK_PUMPER) x.ex[0] = aim;
+      if (armoured(x.kind) || Player::highCab(x.kind)) x.door = lerp(x.door, y.door, k);
       if (x.kind == VK_PUMPER) x.ex[6] = hose, x.ex[8] = y.ex[8];
     }
     return true;
@@ -1087,7 +1094,7 @@ struct Net {
       const float L = len(d);
       if (L > 260 || (L > 6 && dot(d, f) < -3 && !(gBehind && L < 90)) || o.flags & SNF_HIDE) continue;
       if (o.board) R.inst(&life.boardMesh, mTrans(o.boardP) * mQuat(o.boardQ));
-      if (o.inside && noCabin(o.veh.kind)) continue;
+      if (o.inside && hiddenDriver(o.veh)) continue;
       const FaceNow before = gFace;
       const int fold = !o.item && L < 25 ? HandsetWorld::held(o.sk,o.mode == PM_CAR) : -1;
       Player::itemGrip(o.item,fold >= 0 ? 1.f : 0.f,o.mode == PM_CAR);

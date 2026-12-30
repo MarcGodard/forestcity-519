@@ -118,7 +118,12 @@ struct LavArt {
       m.box(top + vec3{-.032f, .12f, 0}, {.003f, .125f, .05f});
       // hatches over the men in the back
       m.st = coat(.92f);
-      m.roundBox({-2.60f, 2.185f, s * .37f}, {.66f, .035f, .34f}, .02f);
+      if (s < 0)
+        m.roundBox({-2.60f, 2.185f, -.37f}, {.66f, .035f, .34f}, .02f);
+      else {
+        m.st = S(0x090b0a, M_PLAIN, 1);
+        m.box({-2.60f, 2.154f, .37f}, {.62f, .005f, .31f});
+      }
       m.st = iron();
       m.cyl({-2.1f, 2.215f, s * .72f}, {-1.95f, 2.215f, s * .72f}, .025f, .025f, 6);
       m.cyl({-3.1f, 2.215f, s * .72f}, {-2.95f, 2.215f, s * .72f}, .025f, .025f, 6);
@@ -145,7 +150,8 @@ struct LavArt {
     const vec3 h = glacis(1.52f, -.66f);
     m.st = coat(.9f);
     m.cyl(h - up * .05f, h + up * .11f, .37f, .35f, 20);
-    m.cyl(h + up * .11f, h + up * .15f, .30f, .28f, 20);
+    m.st = S(0x090b0a, M_PLAIN, 1);
+    m.cyl(h + up * .11f, h + up * .113f, .30f, .30f, 20);
     m.st = glass();
     for (float a : {-.75f, 0.f, .75f}) {
       const vec3 q = h + vec3{cosf(a) * .33f, .10f, sinf(a) * .33f};

@@ -144,7 +144,8 @@ struct Figures {
     else if (scrubs) add(L.fem ? "jeans" : "trousers", L.pants, 6, old);
     else if (jeans || L.fem) add("jeans", L.pants, jeans ? 1 : L.legT == 3 ? 0 : 6, old);
     else add("trousers", L.pants, L.legT == 2 || L.topT == 4 ? 2 : L.legT == 3 || L.stripes ? 0 : 6, old);
-    f.wear.back().tuck = L.topT == 4 ? .801f : L.topT != 3 ? .88f : L.skirt || shorts ? .60f : .70f;  // from just above the hem of a coat
+    f.wear.back().tuck = L.topT == 3 ? (L.fem ? .57f : .607f) : L.topT == 5 || (L.topT == 2 && L.pat == 4) ? .775f :
+                         L.topT == 4 || L.topT == 2 ? (L.fem ? .825f : .852f) : (longS && !shirt) || scrubs ? .872f : .91f;
     if (L.wear & WR_BUNKER) f.wear.back().bands = 2, f.wear.back().puff = .010f;
     if (shorts) f.wear.back().cut = .555f, f.wear.back().puff = L.fem ? .015f : .009f;
     if (!L.skirt && !shorts) {
@@ -164,8 +165,9 @@ struct Figures {
       if (legs.x == L.skin.x && legs.y == L.skin.y) f.wear.push_back({LEGS, L.skin, 0, 0, 1, 0, 1});
       else f.wear.push_back({LEGS, cloth(legs), 0, 0, 1, 0, 1, .001f});
       f.wear.back().lo = .095f;
+      f.wear.back().hi = shorts ? .70f : .677f;
     }
-    // above
+    const size_t firstTop = f.wear.size();
     if (vest) {
       // Lay the vest on the outer garment. Tuck ties inside the closed front.
       const char *cut = L.topT == 2 ? "parka" : L.topT == 3 ? "coat" : L.topT == 4 ? "suit" :
@@ -205,8 +207,7 @@ struct Figures {
     }
     const int outer=(int)f.wear.size()-1;
     if (L.wear & WR_BRASS) f.wear.back().b |= 64;
-    for (auto &w : f.wear)
-      if (const std::string &n = bodyKit.part[w.part].name; n.size() > 2 && (n[1] == '_') && n.find("jeans") == n.npos && n.find("trousers") == n.npos) w.hangs = n == "f_skirt" ? 0 : L.topT ? .026f : .020f;
+    for (size_t i = firstTop; i < f.wear.size(); ++i) f.wear[i].top = true;
     // shoes
     static const int SHOE[] = {bodyKit.find("runner"), bodyKit.find("shoe"), bodyKit.find("boot"),
                                bodyKit.find("trainer"), bodyKit.find("highTop"), bodyKit.find("chelsea")};
@@ -410,7 +411,10 @@ struct Figures {
     const vec3 ha = j[J_HAR], f = norm(flat(hf)), up = norm(j[J_CHEST] - j[J_PELVIS]);
     vec3 h = ha + (hx * .081f + pm * .033f) * L.scale;
     if (const float k = smooth(-.16f, -.02f, dot(ha - j[J_CHEST], up)); k > 0) h = lerp(h, j[J_ELR] + (ha - j[J_ELR]) * .22f - vec3{0, .045f, 0}, k);  // the hand is up: it hangs in the crook of the arm
-    const mat4 X = BodyKit::fr(f, {0, 1, 0}, cross(f, {0, 1, 0}), h);
+    // The bag trails the hand as the other heel comes up.
+    const float trail = clampf((j[J_ANL].y - j[J_ANR].y) * .32f, -.064f, .064f);
+    const vec3 vertical{0,1,0}, axis = norm(vertical + f * trail);
+    const mat4 X = BodyKit::fr(cross(axis,cross(f,vertical)), axis, cross(f,vertical), h);
     const int own = L.seed % 7, nc = fine ? 28 : 12;
     const auto handle = [&](float w, float top, float y, float z, float r, vec3 col) {
       m.X = X, m.st = S(col, M_CLOTH, .8f);

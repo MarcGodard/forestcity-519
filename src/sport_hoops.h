@@ -23,7 +23,9 @@ struct Runner {
     yaw = wrapPi(yaw + clampf(wrapPi(face - yaw), -9 * dt, 9 * dt));
     const float s1 = len(v);
     const float was = ph;
-    ph += s1 * dt * TAU / strideOf(s1);
+    const Look &build = look < 0 ? player.look : sports.looks[look];
+    const float forward = s1 > .15f ? smooth(.36f, .97f, dot(v, f()) / s1) : 0;
+    ph += s1 * dt * TAU / lerp(strideOf(s1), moveStride(build, s1), forward);
     foot = y <= 0 && s1 > 1 && floorf(was / PI) != floorf(ph / PI);
     acc = damp(acc, clampf((s1 - s0) / dt / 22, -1, 1), 8, dt);
     lean = damp(lean, clampf(wrapPi(yaw - y0) / dt * s1 * .015f + dot(d, r()) * .03f, -.22f, .22f), 7, dt);
