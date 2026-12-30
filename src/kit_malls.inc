@@ -1000,7 +1000,7 @@
         m.st = insideMall(0xdedbd5);
         m.quad({b, foot, -.28f}, {a, foot, -.28f}, {a, p.roof, -.28f}, {b, p.roof, -.28f});
         m.st = S(0x807b72, M_STONE, .86f);
-        if (foot < .1f && (!p.rise || (i >= 3 && i <= 12) || i >= 93)) m.bbox({a, 0, -.05f}, {b, .87f, .058f}, 20);
+        if (foot < .1f && (!p.rise || (i >= 3 && i <= 12) || i >= 93)) m.bbox({a, foot, -.05f}, {b, .87f, .058f}, 20);  // down to the end of the wall: townFoot() lies in the same plane as that
       };
       if (p.seed == 37261) citiOutside(m, i, w, fine);
       if (p.seed == 50885) cherryOutside(m, i, w, fine);

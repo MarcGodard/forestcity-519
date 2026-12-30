@@ -182,7 +182,7 @@
       const float L = len(d), yaw = atan2f(d.y, d.x);
       if (L < .12f) continue;
       if (q.kind & (F::WICKET | F::DOUBLE)) {
-        if (!clear((q.a + q.b) * .5f)) continue;
+        if (const vec2 c = (q.a + q.b) * .5f; !clear(c) || gTown.at(c.x, c.y) == TC_DECK) continue;
         yardGate(style, q.a, q.b, q.kind & F::DOUBLE, q.kind & F::OPEN);
         ends.push_back({q.a, style, yaw});
         ends.push_back({q.b, style, yaw});
@@ -193,7 +193,7 @@
       for (int i = 0; i < n; i++) {
         const vec2 a = q.a + d * (float(i) / n), b = q.a + d * (float(i + 1) / n), p = (a + b) * .5f;
         const TownClass on = gTown.at(p.x, p.y);
-        if (on == TC_WALK || on == TC_PATH || on == TC_ROAD || !clear(p)) {
+        if (on == TC_WALK || on == TC_PATH || on == TC_ROAD || on == TC_DECK || !clear(p)) {  // DECK: a yard under a bridge, its fence would stand on top
           if (row) ends.push_back({a, style, yaw});
           row = false;
           continue;
