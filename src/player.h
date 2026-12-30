@@ -3506,7 +3506,7 @@ void Police::stroll(Actor &n, float d, float dt) {
     return len(flat(n.p - q.p - q.d * clampf(dot(n.p - q.p, q.d), 0, q.len)));
   };
   if (n.block < 0 || n.block >= (int)net.link.size() || off(n.block) > 9) {
-    n.block = net.find(n.p, 40);
+    n.block = net.find(n.p, 40, nullptr, true);
     if (n.block < 0) {
       go(n, n.p, 0, dt);
       return;
@@ -3517,7 +3517,7 @@ void Police::stroll(Actor &n, float d, float dt) {
   if (s > q->len - 1.2f) {
     int b = q->rev, c = 0;
     for (int o : net.node[q->b].out)
-      if (o != q->rev && net.link[o].kind != WalkNet::CROSS && r.i(++c) == 0) b = o;
+      if (o != q->rev && net.link[o].kind != WalkNet::CROSS && !(gTown.on && net.link[o].kind == WalkNet::PATH) && r.i(++c) == 0) b = o;
     n.block = b;
     q = &net.link[b];
     s = std::max(0.f, dot(n.p - q->p, q->d));
@@ -4707,7 +4707,7 @@ void Police::dispatch(float dt) {
     }
     if (n < want && !hero.busted) {
       vec3 c = hero.p + turned({1, 0, 0}, r.r(-PI, PI)) * r.r(45, 85);
-      if (const int l = gTown.on ? life.net.find(c, 40) : -1; l >= 0) {
+      if (const int l = gTown.on ? life.net.find(c, 40, nullptr, true) : -1; l >= 0) {
         const auto &w = life.net.link[l];
         const vec3 q = w.p + w.d * clampf(dot(c - w.p, w.d), 0, w.len);
         if (w.kind != WalkNet::CROSS && len(q - hero.p) > 28 && tileReady(q) && ::unseen(q, 28))

@@ -41,6 +41,7 @@
 //   karma=k  sets it    church=m, kitchen=m  so far before the door of the nearest one    lady  puts one at the nearest crosswalk and him beside her
 //   deeds  what the good deeds are doing, twice a second (give a span)
 //   inroad=k,n  part k of n: drives every lane and tells of anything solid but a prop on it, or a wall of a building over it
+//   walkers=r  people and metres of sidewalk, path and crossing within r metres of the player
 //   sidewalks=k,n  part k of n: walks every sidewalk and path and tells what shuts or narrows it, see stroll.inc    walknet  what lies under the ways of people on foot
 //   piece=n,m,yaw  m metres before the n-th piece that can be knocked down on a playground, facing it along yaw; m 0: only tells of it
 //   plays  rolls round every playground on its concrete and up its slide, and tells what would stop a board
@@ -847,6 +848,8 @@ struct Take {
       streets((int)n[0]);
     } else if (c.what == "walknet") {
       walkNet();
+    } else if (c.what == "walkers") {
+      walkers(n[0]);
     } else if (c.what == "sidewalks") {
       stroll((int)n[0], std::max(1, (int)n[1]));
     } else if (c.what == "inroad") {
