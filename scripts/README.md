@@ -52,6 +52,16 @@ Apple's own words for the steps in `read-me-mac.txt`: [macOS 15 and newer](https
 
 `src/update.h`, whose first lines explain the folder `.update`. The address of the feed is `Update::FEED`, and hosts it may load from are in `Fetch::allowed`: both change when updates.sitetra.com takes over. The answer of that service (one `url` and `signature` instead of `platforms`) is understood already, its other file names are not.
 
+## Future city pack hosting
+
+Proposed for later. Use the existing public file storage on forestcity519.ca. Keep installers and signed game updates on GitHub. Players should still be able to start in London offline.
+
+1. Bundle `london-on.city` and its matching `london-on.bus` in one reproducible ZIP. The bus file depends on the map's road network. Include the required map credits and data terms.
+2. Reuse an existing archive when its SHA-256 matches. Otherwise upload a new public file with a digest in its name. Keep old versions for previous releases. Sitetra's regular uploader supports ZIPs. Its MCP upload tickets currently exclude ZIPs, so verify a supported upload path before automating publication.
+3. Download the published file and verify it. Commit its public URL, byte count, full SHA-256 and city format in `assets.lock.json`. Reverting the lock file selects the previous pair.
+4. Have local builds and GitHub Actions cache by digest, verify before extracting and stop on a mismatch. Preserve experimental local bakes. Test a clean checkout, a cached build and rollback.
+5. Verify Linux, macOS and Windows packages include the matching pair and run offline with buses. Only then stop tracking the two generated files and update the build instructions and repository rules.
+
 ## Crash reports
 
 A game that breaks writes a few lines and sends them at its next start to the server of the worlds, which tells the website's error log once per cause (`src/report.h` here, `src/reports.js` in forestcity-519-server). The report has addresses only, like `app+55e613`. To read them:

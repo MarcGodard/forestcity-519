@@ -20,7 +20,7 @@ Whoever goes on: this page, then [project state](project-state.md) for his plans
 
 ## Out
 
-- **0.6**: notes in `scripts/release-notes.md`. Network version still 11 (`src/net.h`, server `src/protocol.js`), so 0.5 and later play together; races need 0.5.2 on both sides. Old saves load.
+- **0.6**: out since 30 December, 12:15; the update is offered in the game too. Notes in `scripts/release-notes.md`. Network version still 11 (`src/net.h`, server `src/protocol.js`), so 0.5 and later play together; races need 0.5.2 on both sides. Old saves load.
   Parking spots count differently since 0.6: a car somebody took in an older game can be another one now.
 - **Squirrel's daily contest is off.** The game has it, the live server does not: its branch `stunt` waits. Without it the clips stay on the player's computer, and nothing says otherwise.
   Every clip needs a person to look at it (`node src/acorn.js waiting|preview|approve|refuse`). Push the branch to the server's `main` when somebody does that every day; the game needs no new version.
@@ -58,7 +58,8 @@ the farthest goes, in sight too. A blast far away does not reach the cars beside
 | `posts` | Pictures and texts of more shops, churches and landmarks for the website, by Astra: worktree `gridlock-02-posts`, `build/postjob` | Fronts and buildings she mended: review, merge, new bake |
 | `voice` | Players speak to each other, calls, radios. Server half: branch `voice` there. See `voice.md` | Never tried with a real microphone. Both need main merged and a new network version |
 | `traffic-next` | Signals on the far side, cars by the City's counts, lines at STOP signs | Started only |
-| `film-tools` | Words the trailer was filmed with, on 0.3 | Bring over when clips are made again |
+| `films` | Words and small changes the films of 30 December were made with, on 0.6 | Bring over when films are made again; `film-tools` is the older one, on 0.3 |
+| `mac-look` | Draws one place on Apple graphics on GitHub's Macs and counts broken numbers | Start it when somebody reports a white glow on 0.5.2 or later |
 | `playtest` | The game step by step without a window, for testers that see only pictures | Findings: [play tests](playtest-findings.md) |
 | `photos` | One commit: the room behind a shop window reaches round the corner | Compare with `windowRoom` in main, probably mostly there |
 
@@ -113,6 +114,8 @@ hidden things are not worth work now. Never measure with a bare `bench` take: wi
 
 ## Later
 
+[Host the baked map outside git](https://github.com/MarcGodard/forestcity-519/blob/main/scripts/README.md#future-city-pack-hosting): every bake adds a 90 MB file to the history.
+
 The first two were put off by the owner on 26 December 2026; the next small update does not wait for them.
 
 - What friends report, from the game (key 0) and the website form. Crash reports need the symbols of the release run, kept on GitHub for 90 days.
@@ -147,4 +150,4 @@ screens and controller; tests on Windows and Mac; a second city.
 5. Commit `updates/stable.json` to `main`. Games see it within about five minutes.
 6. Checksums on the downloads page, see `scripts/README.md`; timeline and count on the versions page.
 
-`final` is the branch between releases. Work happens in worktrees; `scripts/dev/` has the queues for this computer and the VM.
+`final` is the branch between releases (`main`, `next` and `final` are the same commit at 0.6). Work happens in worktrees; `scripts/dev/` has the queues for this computer and the VM.
