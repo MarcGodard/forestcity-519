@@ -2871,10 +2871,10 @@ static BodyIn walkBody(vec3 p, float yaw, const Move &m, const Look &l, const Be
     const bool bag = q && (l.bag == 2 || l.bag == 3);
     const float a = -sign * arm * swing * (1 + sign * bg.odd) * (bag ? .27f : 1.f);
     const float upper = -.16f + .30f * a, lower = upper + .31f + .096f * a + bg.bent;
-    const float angle = .165f + ease + .068f * l.fem + .11f * l.belly + .22f * (l.bulk - 1) + (l.topT == 3 ? .095f : l.topT == 5 ? .061f : 0)
+    const float angle = .100f + ease + .068f * l.fem + .03f * l.belly + .06f * (l.bulk - 1) + (l.topT == 3 ? .095f : l.topT == 5 ? .061f : 0)
                         + (bag ? .096f : l.bag == 4 && !q ? .046f : .017f) + (l.skirt ? .037f : 0);
     const vec3 u = norm(F * sinf(upper) - U * cosf(upper) + out * angle);
-    const vec3 v = norm(F * sinf(lower) - U * cosf(lower) + out * (angle - .060f - .027f * a));
+    const vec3 v = norm(F * sinf(lower) - U * cosf(lower) + out * (angle - .100f - .027f * a));
     (q ? b.haR : b.haL) = shoulderAt(b, q) + u * UARM + v * FARM;
     (q ? b.elbR : b.elbL) = u - v;
   }

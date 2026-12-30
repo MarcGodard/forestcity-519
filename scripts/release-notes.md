@@ -1,3 +1,17 @@
+## New in 0.6
+
+- **People walk like people.** The walk and the run are new for everybody, you included. Clothes stay on the body, and feet no longer slide.
+- **Squirrel:** share a short clip of your best stunt. The best one of the day wins the Golden Acorn. Sharing is off until you turn it on, and a person looks at every clip before others see it.
+- **New menus:** one look for all of them, out to the edges of very wide screens.
+- **More people where London has them:** they walk the river paths and the parks, and the sidewalks are as busy as the real ones.
+- **Streets:** the lines on the major streets were checked against aerial pictures, with medians, turning lanes and arrows. Bus and bicycle lanes run through without gaps.
+- **Car dealers** keep full lots, day and night, with the lamps on.
+- **Tanks:** climb in through the hatch. The tank memorial stands in Victoria Park.
+- **Shops** always sell you something to eat or drink, also when you are not hurt.
+- **The laser tag hall** stands on the right side of Carling Street.
+- **Pigeons** land on roofs, signs and wires instead of flapping in place.
+- **Smaller things:** pink glasses keep their colour under awnings and in malls, a calmer camera beside walls and columns, no more fences across bridges, poles inside the buses where they belong.
+
 ## New in 0.5.2
 
 - **Smoother on fast screens:** after a rough moment the game usually goes back to 120 pictures a second within seconds. It used to stay at 60 for up to three minutes.
