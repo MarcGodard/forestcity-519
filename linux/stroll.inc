@@ -500,9 +500,18 @@ static void lanePaint() {
       }
       const auto &c = l.cut[d];
       for (size_t j = 0; j + 1 < c.size(); j++)
-        if (busLane(r, d, j)) lane(d || (!r.back && !j), 0, [&](size_t k) {
-          fprintf(out, " %.4f %.4f 0", (c[j][k] + c[j + 1][k]) * .5f, clampf(fabsf(c[j][k] - c[j + 1][k]) - .18f, 0, 3.6f));
-        });
+        if (busLane(r, d, j)) {
+          const int side = !r.back && !j ? (r.medianBus ? 2 : 1) : d;
+          const auto &row = londonBus[r.transit[d]];
+          const auto &span = j ? row.curb : row.median;
+          for (auto run : span) {
+            if (!run.end) break;
+            fprintf(out, "V %d %d %d %d\n", i, side, run.start, run.end);
+          }
+          lane(side, 0, [&](size_t k) {
+            fprintf(out, " %.4f %.4f 0", (c[j][k] + c[j + 1][k]) * .5f, clampf(fabsf(c[j][k] - c[j + 1][k]) - .18f, 0, 3.6f));
+          });
+        }
     }
   }
   for (const auto &l : gMap.lane) {
@@ -634,6 +643,7 @@ static void roadLines() {
         fprintf(out, "K %d %d %.3f %.3f %.3f %.5f %.5f", i, d, l.s[k], l.c[k].x, l.c[k].z, l.n[k].x, l.n[k].z);
         for (const auto &q : l.cut[d]) fprintf(out, " %.3f", q[k]);
         for (const auto &q : l.way[d]) fprintf(out, " %.3f", q[k]);
+        if (!l.nose.empty() && r.bay[d]) fprintf(out, " %.3f", fabsf(l.cut[d][0][k] - l.nose[k]));
         fputc('\n', out);
       }
     }
@@ -654,7 +664,9 @@ static void roadLines() {
         }
         if (kind || b - a > .5f || r.mid < 0) {
           const vec3 p = l.point(s, (a + b) * .5f);
-          fprintf(out, "M %d %.1f %.2f %.2f %.2f %.2f %.2f %.2f %d\n", i, s, p.x, p.z, a, b, edge, w, kind);
+          float lo = a, hi = b;
+          if (!l.nose.empty()) (r.bay[0] ? lo : hi) = l.at(l.nose, s);
+          fprintf(out, "M %d %.1f %.2f %.2f %.2f %.2f %.2f %.2f %d %.2f %.2f %d\n", i, s, p.x, p.z, a, b, edge, w, kind, lo, hi, l.island(s));
         }
       }
     }
@@ -670,22 +682,33 @@ static void roadLines() {
         const auto &lane = gMap.lane[id];
         const auto &to = gTown.road[lane.road];
         if (r.high() || r.atop || r.tunnel() || to.high() || to.atop || to.tunnel()) return;
-        float off = 0;
+        float off = 0, shoulder = 0;
         for (float s = .25f; s < lane.len; s += .5f) {
           vec3 f;
           const vec3 p = gMap.at(id, s, &f);
           const int k = gTown.at(p.x, p.z);
-          if (k == TC_ROAD || k == TC_SETT || k == TC_DECK) off = 0;
+          const auto clear = [](int t) { return t == TC_ROAD || t == TC_SETT || t == TC_DECK; };
+          const vec3 wheel = vec3{-f.z, 0, f.x} * .79f;
+          int edge = gTown.at(p.x + wheel.x, p.z + wheel.z);
+          if (clear(edge)) edge = gTown.at(p.x - wheel.x, p.z - wheel.z);
+          if (clear(edge)) shoulder = 0;
+          else if ((shoulder += .5f) == 2.f)
+            fprintf(out, "F %d %d %d %d %.2f %.2f %.1f %d\n", l.road, l.against, slot, lane.link ? id : -1, p.x, p.z, shoulder, edge);
+          if (clear(k)) off = 0;
           else if ((off += .5f) == 1.5f)
             fprintf(out, "W %d %d %d %d %.2f %.2f %.1f %d\n", l.road, l.against, slot, lane.link ? id : -1, p.x, p.z, off, k);
         }
       };
       follow(i);
+      fprintf(out, "I %d %d %d\n", i, inBox(l), traffic.geo[i].left);
+      for (int k : l.bus)
+        if (gMap.lane[k].turn != 2 && (size_t)gMap.lane[k].road < gTown.road.size()) follow(k);
       std::string turns;
       for (int k : l.next) {
         if (traffic.geo[k].shut) continue;
         const auto &q = gMap.lane[k];
         if (q.turn != 2 && (size_t)q.road < gTown.road.size()) follow(k);
+        if (!q.next.empty()) fprintf(out, "J %d %d %d %d %.2f\n", i, k, q.next.front(), q.turn, q.len);
         turns += q.turn == -1 ? 'L' : q.turn == 1 ? 'R' : q.turn == 2 ? 'U' : 'T';
       }
       fprintf(out, "U %d %d %d %d %.2f %d %.2f %s\n", l.road, l.against, slot, i, l.len, l.red, traffic.geo[i].early, turns.empty() ? "-" : turns.c_str());
@@ -713,7 +736,15 @@ static void roadLines() {
             }
             const float miss = std::max(0.f, len(flat(a - b)) - area / std::max(value, .01f));
             const vec3 mid = (a + b) * .5f;
-            fprintf(out, "S %d %c %.2f %.2f %.2f %.2f %.2f %d\n", id, ink, a.x, a.z, b.x, b.z, miss, miss > .05f ? (int)gTown.at(mid.x, mid.z) : -1);
+            const int surface = miss > .05f ? (int)gTown.at(mid.x, mid.z) : -1;
+            int other = surface;
+            if (miss > .5f && surface == TC_ROAD)
+              for (int k = 0; k <= 16; k++) {
+                vec3 p = lerp(a, b, k / 16.f);
+                other = gTown.at(p.x, p.z);
+                if (other != TC_ROAD) break;
+              }
+            fprintf(out, "S %d %c %.2f %.2f %.2f %.2f %.2f %d %d\n", id, ink, a.x, a.z, b.x, b.z, miss, surface, other);
           } else fprintf(out, "A %d %d %d %c %.2f %.2f %.2f %d\n", id, d, lane, ink, value, a.x, a.z, from < m.i.size());
         });
       }

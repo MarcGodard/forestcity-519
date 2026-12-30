@@ -33,6 +33,8 @@ struct TownRoad {
   // one in the middle its own to turn left from? All 0: not known.
   uint8_t left[2] = {0, 0}, right[2] = {0, 0};
   bool bay[2] = {false, false};
+  int leftBranch = -1;  // a separate left turn across the median
+  bool channel = false;
   struct Bike {
     float w = 0, gap = 0;  // of the lane, and of what lies between it and the cars
     int kind = 0;          // 0 none, 1 a white line, 2 a painted buffer, 3 posts
@@ -51,6 +53,18 @@ struct TownRoad {
   float cars() const { return hw - (back ? std::max(taken(0), taken(1)) : (taken(0) + taken(1)) * .5f); }
   std::shared_ptr<const struct TownLine> line;  // where it is painted, see town_lines.h
   std::string arrows[2];                        // on the asphalt where it ends, for those who arrive there that way: a letter for each lane from the left, L T R or B for buses
+  uint16_t transit[2] = {};
+  bool medianBus = false;
+  bool dedicated(int d, size_t i) const {
+    const auto &row = arrows[d];
+    const size_t n = d ? back : fwd;
+    const int extra = bay[d] && row.size() == n + 1 && row.front() == 'L';
+    return i < n && row.size() == n + extra && row[i + extra] == 'B';
+  }
+  bool turnAcrossBus(int d) const {
+    const int n = d ? back : fwd;
+    return right[d] == 1 && n >= 3 && dedicated(d, n - 2);
+  }
   struct Mark {
     float s;  // metres from its start
     int d;    // for those who drive that way, 2: for either
@@ -382,10 +396,14 @@ struct Town {
   std::vector<Path> paths;
   struct Ramp {
     vec2 a, b;
-    int flags;  // 1 paint, 2 studs, 4 twin lines
-    int ride = 0;  // computed at load: side of the ladder for bicycles
+    int flags;  // 1 paint, 2 studs, 4 twin lines, 8 tinted ladder
+    int ride = 0;  // bicycle crossing, cm right of the ladder
   };
   std::vector<std::vector<Ramp>> ramps;
+  void addRamp(const Ramp &q) {
+    for (int j = iz(std::min(q.a.y, q.b.y) - 20); j <= iz(std::max(q.a.y, q.b.y) + 20); j++)
+      for (int i = ix(std::min(q.a.x, q.b.x) - 20); i <= ix(std::max(q.a.x, q.b.x) + 20); i++) ramps[(size_t)j * nx + i].push_back(q);
+  }
   const std::vector<Ramp> &rampsAt(float x, float z) const { return ramps[(size_t)iz(z) * nx + ix(x)]; }
   bool onCrossing(vec2 p, float beyond, bool marked) const {
     for (auto &w : rampsAt(p.x, p.y)) {
@@ -686,8 +704,7 @@ struct Town {
         e = look.find('\n', b);
         Ramp q;
         if (sscanf(look.substr(b, e - b).c_str(), "%d %f %f %f %f", &q.flags, &q.a.x, &q.a.y, &q.b.x, &q.b.y) != 5 || len(q.b - q.a) < 2) continue;
-        for (int j = iz(std::min(q.a.y, q.b.y) - 20); j <= iz(std::max(q.a.y, q.b.y) + 20); j++)
-          for (int i = ix(std::min(q.a.x, q.b.x) - 20); i <= ix(std::max(q.a.x, q.b.x) + 20); i++) ramps[(size_t)j * nx + i].push_back(q);
+        addRamp(q);
       } while (e != std::string::npos && !look.compare(e, 6, "\nramp="));
       look.erase(a, e - a);
     }

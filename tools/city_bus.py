@@ -59,6 +59,51 @@ def lines(root, name):
     return out
 
 
+def markings():
+    """Update the London transit and crossing markings for existing packs."""
+    from pathlib import Path
+    import json
+    root = Path(__file__).resolve().parents[1]
+    data = json.loads((root / "tools/cities/london-on.arrows.json").read_text())
+    lines = ["// python3 tools/city_bus.py --markings"]
+    for x, z, X, Z, row, curb, median in data["transit"]:
+        if not re.fullmatch("[LBM]?T+(BR?)?", row) or len(row) > 7:
+            raise ValueError(row)
+        def spans(runs):
+            if len(runs) > 16:
+                raise ValueError(runs)
+            parts = []
+            prev = 0
+            for start, end, *period in runs:
+                if runs != [[-1, -1]] and (prev == -1 or start < prev or end != -1 and end <= start):
+                    raise ValueError(runs)
+                if period not in ([], [2], [6]):
+                    raise ValueError(period)
+                parts.append(f"{{{start}, {end}, {period[0] if period else 0}}}")
+                prev = end
+            return "{" + ", ".join(parts) + "}"
+        lines.append(f'{{{{{x}, {z}}}, {{{X}, {Z}}}, "{row}", {spans(curb)}, {spans(median)}}},')
+    (root / "src/london_transit.inc").write_text("\n".join(lines) + "\n")
+    lines = ["// python3 tools/city_bus.py --markings", "static const Town::Ramp londonWalks[] = {"]
+    for x, z, X, Z, offset in data["walks"]:
+        lines.append(f"    {{{{{x}, {z}}}, {{{X}, {Z}}}, 1, {offset * 10}}},")
+    lines += ["};", "static const TownCrossride londonCrossrides[] = {"]
+    for x, z, angle, offset, style in data["crossrides"]:
+        if style not in (0, 1, 2) or (offset and not 25 <= abs(offset) <= 120):
+            raise ValueError((x, z, offset, style))
+        lines.append(f"    {{{{{x}, {z}}}, {angle}, {offset * 10}, {style}}},")
+    lines += ["};", "static const TownHatch londonHatch[] = {"]
+    for x, z, X, Z, start, end, width in data["hatch"]:
+        if not 0 <= start <= end or not -1 <= width <= 30 or (width <= 0 and end == start):
+            raise ValueError((start, end, width))
+        lines.append(f"    {{{{{x}, {z}}}, {{{X}, {Z}}}, {start}, {end}, {width}}},")
+    lines.append("};")
+    (root / "src/london_crossrides.inc").write_text("\n".join(lines) + "\n")
+
+
+
 if __name__ == "__main__":
     import sys
+    if sys.argv[1:] == ["--markings"]:
+        sys.exit(markings())
     for s, l in lines(".", sys.argv[1]): print(s, len(l), l[0], l[-1][0])

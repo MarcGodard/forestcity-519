@@ -765,7 +765,12 @@ struct RoadMap {
           v = lead->c;
           for (size_t m = 0; m < v.size(); m++) {
             float o = lead->way[s][l.idx][m];
-            if (l.bay) o = lerp(o, (lead->cut[0][0][m] + lead->cut[1][0][m]) * .5f, bay[s] > 1 ? 1.f : smooth(2, std::min(30.f, lead->len() * .6f), s ? lead->len() - lead->s[m] : lead->s[m]));  // out of the inner lane as it opens
+            if (l.bay) {
+              const float edge = lead->nose.empty() ? lead->cut[!s][0][m] : lead->nose[m];
+              const float line = lead->cut[s][0][m], width = (s ? -1 : 1) * (line - edge);
+              const float start = bay[s] > 1 ? 1.f : smooth(2, std::min(30.f, lead->len() * .6f), s ? lead->len() - lead->s[m] : lead->s[m]);
+              o = lerp(o, (edge + line) * .5f, lead->nose.empty() ? start : start * smooth(.2f, 2.1f, width));
+            }
             v[m] += lead->n[m] * o;
           }
           if (s) std::reverse(v.begin(), v.end());
@@ -1093,6 +1098,7 @@ struct RoadMap {
             continue;
           }
           int t = fabsf(ang) < .62f ? 0 : ang > 0 ? 1 : -1;
+          if (tr && tr->leftBranch >= 0 && t == -1) continue;
           if (tr && t == -1 && !lane[a].bay && home(lane[a].road * 2 + side, lane[b].road * 2 + lane[b].against)) {
             back_.push_back({b, -1});
             continue;
@@ -1120,6 +1126,23 @@ struct RoadMap {
               if (on >= 0 && lane[q.b].road == on >> 1 && lane[q.b].idx == 0) link(a, q.b, nd, 0);
           continue;
         }
+        // The left turn lane continues as a separate bay across the
+        // first carriageway. The lane beside it already goes straight.
+        if (inner >= 0 && !i && shift == -1 && tr->left[side] == 1 && !turnsLeft && open[on] == 1 &&
+            node[nd].signal && node[lane[inner].n1].signal && lane[inner].len < 26) {
+          link(a, inner, nd, 0);
+          continue;
+        }
+        // A channelled right can start almost parallel to the through road.
+        if (tr && on >= 0 && tr->right[side] == 1 && node[nd].signal && laneOf(a) > 1 && !turnsRight) {
+          for (const auto &q : c) {
+            const Lane &out = lane[q.b];
+            if (q.turn || out.road == on >> 1 || out.len >= 26 || !node[out.n1].signal) continue;
+            const auto &r = gTown.road[out.road];
+            if (!r.back && r.fwd == 1 && r.right[0] && na) link(a, q.b, nd, 0);
+          }
+          if (!lane[a].next.empty()) continue;
+        }
         const bool relieved = tr && i == 0 && bayOf[lane[a].road * 2 + side] >= 0 && turnsLeft;  // the one beside him turns left
         for (int pass = 0; pass < 3 && lane[a].next.empty(); pass++)
           for (auto &q : c) {
@@ -1139,15 +1162,26 @@ struct RoadMap {
             }
             if (tr) {
               const int n = side ? tr->back : tr->fwd, l = std::min((int)tr->left[side], n), rt = std::min((int)tr->right[side], n - l);
-              if (q.turn == 0 && i < l && n > l && turnsLeft) ok = false;  // only to turn from, whatever lies ahead
-              if (q.turn == -1 && i < std::max(l, -shift)) ok = lb.idx == std::min(i + entry(lb), laneOf(q.b) - 1);
+              if (q.turn == 0 && i < l && n > l && turnsLeft) ok = false;
+              if (q.turn == 0 && i >= n - rt && n > rt && turnsRight) ok = false;
+              if (q.turn == 1 && rt > 1 && i >= n - rt)
+                ok = lb.idx == std::max(0, laneOf(q.b) - (n - i));
+              // Losing a through lane does not make a second left turn.
+              const int left = l || rt || !tr->arrows[side].empty() ? l : std::max(0, -shift);
+              if (q.turn == -1 && i < left) ok = lb.idx == std::min(i + entry(lb), laneOf(q.b) - 1);
               if (on >= 0 && lb.road == on >> 1) {
                 const TownRoad &to = gTown.road[on >> 1];
                 const int m = on & 1 ? to.back : to.fwd, few = std::min(n, m), first = std::max(0, -shift);  // lanes first .. first + few - 1 go on
                 const int e = std::min(std::max(i, first), first + few - 1) + shift;
                 straight = e;
                 ok = lb.idx == e || (i == 0 && lb.idx < e && shift > 0) || (i == n - 1 && lb.idx > e && m > n);
-                if (i < std::max(l, first) && turnsLeft) ok = false;  // only to turn from
+                if (to.turnAcrossBus(on & 1) && m == n + shift + 1 && i == n - 2 && lb.idx == m - 1 && tr->dedicated(side, n - 1)) ok = true;
+                // Through traffic goes past the near right turn and
+                // beside the far left turn of a divided crossing.
+                if (turnsRight && rt && !l && !tr->bay[side] && n > rt && to.left[on & 1] &&
+                    n - rt == m - to.left[on & 1] && node[to.n0].signal && node[to.n1].signal && to.line && to.line->len() <= 26)
+                  ok = lb.idx == i + to.left[on & 1];
+                if (i < left && turnsLeft) ok = false;  // only to turn from
                 if (over[lane[a].road * 2 + side]) ok = lb.idx == std::min(i + 1, m - 1);
                 if (const int k = past[lane[a].road * 2 + side]) straight = std::min(i, m - 1), ok = lb.idx == straight || (i == k - 1 && lb.idx > i);
                 if (i >= n - rt && turnsRight && n > 1) ok = false;
@@ -1158,6 +1192,9 @@ struct RoadMap {
             if (pass == 1) ok = q.turn != 2 && (q.turn == 1 ? lb.right < 0 : q.turn == -1 ? lb.idx == (tr && i < tr->left[side] ? std::min(i + entry(lb), laneOf(q.b) - 1) : entry(lb)) : straight >= 0 ? lb.idx == straight : lb.right < 0);
             if (relieved && q.turn == -1 && pass == 0) ok = false;
             if (tr && pass == 1 && q.turn == 0 && turnsLeft && i < tr->left[side] && laneOf(a) > tr->left[side]) ok = false;
+            if (tr && pass == 1 && turnsRight && na && tr->right[side] == 1 && laneOf(a) > 1 &&
+                node[nd].signal && node[lane[a].n0].signal && lane[a].len < 26)
+              ok = q.turn == 1 && lb.right < 0;
             if (pass == 2) ok = q.turn == 2 && lb.left < 0;
             if (ok) link(a, q.b, nd, q.turn);
           }
@@ -1465,7 +1502,7 @@ struct RoadMap {
       for (size_t i = l0; i < lane.size(); i++) {
         Lane &l = lane[i];
         l.red = !l.bay && busLane(r, l.against, l.idx);
-        l.counter = l.red && !r.back && !l.idx && r.fwd > 1;
+        l.counter = l.red && !r.back && !r.medianBus && !l.idx && r.fwd > 1;
         if (node[l.n1].signal) l.phase = armPhase[(size_t)(&r - gTown.road.data()) * 2 + !l.against];
       }
     }

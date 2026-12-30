@@ -4863,7 +4863,20 @@ struct Take {
             if (i == (int)(c.a * 60)) by = in_ = rides = home = there = over_ = kept = 0;
             for (const auto &a : traffic.ag) {
               if (!a.on || a.st != Traffic::T_DRIVE || len(flat(a.p - hero.p)) > 250) continue;
-              if (c.n[0] == 2 && a.kind != VK_BMX && !gMap.lane[a.plan[0]].link) {
+              if (gTown.on && c.n[0] == 2 && a.plan[0] >= 0 && len(flat(a.p - hero.p)) < 85) {
+                const int id = a.plan[0];
+                const auto &l = gMap.lane[id];
+                const vec3 wheel = vec3{-a.dir.z, 0, a.dir.x} * (a.kind == VK_BMX ? 0 : a.bus >= 0 ? 1.f : .79f);
+                const auto under = [](vec3 p) { return (int)gTown.at(p.x, p.z); };
+                fprintf(stderr, "motion: %.1f %d %u %c %d %d %d %.2f %.2f %.1f %d %d %d\n", t, (int)(&a - &traffic.ag[0]), a.gen,
+                        a.kind == VK_BMX ? 'V' : a.bus >= 0 ? 'B' : 'C', id, l.link ? traffic.geo[id].from : id, l.turn, a.p.x, a.p.z, a.v,
+                        under(a.p), under(a.p - wheel), under(a.p + wheel));
+              }
+              if (gTown.on && c.n[0] == 2 && a.kind != VK_BMX && a.plan[0] >= 0 && gMap.lane[a.plan[0]].link) {
+                const auto &link = gMap.lane[a.plan[0]];
+                fprintf(stderr, "crossed: %u %d %d %d %d %.1f %.1f %d\n", a.gen, a.bus, a.plan[0], traffic.geo[a.plan[0]].from, link.turn, a.p.x, a.p.z, (int)gTown.at(a.p.x, a.p.z));
+              }
+              if (gTown.on && c.n[0] == 2 && a.kind != VK_BMX && a.plan[0] >= 0 && !gMap.lane[a.plan[0]].link) {
                 const int id = a.plan[0];
                 if (a.v < .5f && gMap.lane[id].n1 >= 0 && gMap.node[gMap.lane[id].n1].signal)
                   fprintf(stderr, "waiting: %d %.2f\n", id, gMap.lane[id].len - traffic.geo[id].early - a.s + VEH[a.kind].half.x);
