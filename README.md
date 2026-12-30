@@ -22,7 +22,7 @@ clang++ -std=c++17 -O2 gridlock.cpp -o forest-city \
 ./forest-city
 ```
 
-The game uses macOS frameworks and needs no extra assets or libraries.
+The game uses macOS frameworks and needs no extra assets or libraries. Choose **Options, Full screen** or press **Command F** to switch to full screen.
 
 ## Run it on Linux
 
@@ -34,7 +34,7 @@ sudo apt install g++ make pkg-config zlib1g-dev libegl-dev libcairo2-dev libfree
 make run
 ```
 
-The first build takes a few minutes. The `linux/` folder stands in for the Apple frameworks, and `linux/fonts` holds openly licensed fonts (SIL OFL, and Apache 2.0 for Permanent Marker and Luckiest Guy; listed in `linux/fonts/LICENCES.txt`) in place of the macOS ones. **F11** switches to full screen.
+The first build takes a few minutes. The `linux/` folder stands in for the Apple frameworks, and `linux/fonts` holds openly licensed fonts (SIL OFL, and Apache 2.0 for Permanent Marker and Luckiest Guy; listed in `linux/fonts/LICENCES.txt`) in place of the macOS ones. Choose **Options, Full screen** or press **F11** to switch to full screen.
 
 ## Cities
 
@@ -154,7 +154,7 @@ Xbox, PlayStation and Switch Pro pads work when they are plugged in or paired, a
 | Left, right on the cross | Phone or retry, next weapon | Turn signals | Left to talk, fill up or start a race. Right for phone |
 | Up on the cross | Camera | Camera | Camera |
 
-Menu pauses. View opens the map: there up and down on the cross go to the switches of the legend, A turns one on or off. On the page CHARACTER LB and RB change between person and clothes, and the right stick turns him. View held makes other buttons mean: A all controls, B back on the wheels, X save a clip, Y replay, LB try again. In a helicopter the triggers climb and sink; in a plane the left stick pulls up and pushes down.
+Menu pauses. View opens the map: there up and down on the cross go to the switches of the legend, A turns one on or off. In **Character**, LB and RB switch tabs and the right stick turns the character. View held makes other buttons mean: A all controls, B back on the wheels, X save a clip, Y replay, LB try again. In a helicopter the triggers climb and sink; in a plane the left stick pulls up and pushes down.
 
 Pads shake with kerbs, slides and crashes. Options, Vibration turns it off. On the Mac they do not shake yet.
 
@@ -164,14 +164,14 @@ Linux only so far. Plug it in, then Options, Steering wheel, **Set up step by st
 
 - how far the wheel turns and at how many degrees the car is at full lock, play around the middle, where pedals begin, a curve for each pedal;
 - **Gear lever**: reverse and up to seven gears, one after the other. With Gearbox on manual the lever or the paddles choose the gear, reverse too, and the brake only brakes. The clutch works by degrees; whether the lever needs it and whether the engine can stall are up to you, both off at first;
-- **Force** and **Try the force**. The wheel pulls only after it was tried once: the game pulls gently and sees which way it goes. It feels the front tyres, kerbs, holes, rough ground and crashes, goes light when they slide or on ice, and lets go when you pause, leave the window or quit;
+- **Force** and **Test force**. The wheel pulls only after it was tried once: the game pulls gently and sees which way it goes. It feels the front tyres, kerbs, holes, rough ground and crashes, goes light when they slide or on ice, and lets go when you pause, leave the window or quit;
 - a button for each thing on the wheel.
 
 On foot use the keyboard. Settings are kept in `controllers.txt` beside the saved games. If the game says it may not read the wheel, your user needs access to `/dev/input`.
 
 ### With a VR headset
 
-Windows and Linux, new and still being tried: it was built with a simulated headset, not yet with a real one. The game speaks [OpenXR](https://www.khronos.org/openxr/) with OpenGL, which SteamVR, Meta Quest Link and Monado take. Start the program of your headset, then **Options, Headset, three screens, VR headset**. There is nothing to choose on a Mac. Off, which it is until you turn it on, it does nothing at all.
+Windows and Linux, new and still being tried: it was built with a simulated headset, not yet with a real one. The game speaks [OpenXR](https://www.khronos.org/openxr/) with OpenGL, which SteamVR, Meta Quest Link and Monado take. Start the program of your headset, then **Options, Headset and screens, VR headset**. There is nothing to choose on a Mac. Off, which it is until you turn it on, it does nothing at all.
 
 - **At the wheel** you sit in the car and look around with your head. Steering wheel, controller and keys work as ever. **C** makes the middle where you look now; seat height and distance can be set by the centimetre. The horizon stays level on hills unless you want to tilt with the car.
 - **On foot** you see through your own eyes and walk where you look. The mouse or the right stick turns you by 30 degrees, by 45 or smoothly, and the rim of the view darkens while you run. A large screen instead is one option away.
@@ -182,7 +182,7 @@ If the game goes down while the headset starts, VR is off at the next start.
 
 ### With three screens
 
-**Options, Headset, three screens, Three screens** draws each of three monitors side by side with its own perspective, the writing on the middle one. Give it the width of a picture, the distance of your eyes, the angle of the side screens and their frames. Behind the wheel things then have their true size, or as wide a view as ever if you prefer. The window has to span all three: full screen (F11) does while the option is on, also with Surround and Eyefinity. One wide screen stays as it is.
+**Options, Headset and screens, Three screens** draws each of three monitors side by side with its own perspective, the writing on the middle one. Give it the width of a picture, the distance of your eyes, the angle of the side screens and their frames. Behind the wheel things then have their true size, or as wide a view as ever if you prefer. The window has to span all three: full screen (F11) does while the option is on, also with Surround and Eyefinity. One wide screen stays as it is.
 
 These settings are kept in `views.txt` beside the saved games.
 

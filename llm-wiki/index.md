@@ -33,6 +33,7 @@ bundle supplies continuity, provenance, and progressive discovery.
 - [Squirrel](squirrel.md) covers stunt detection, private clips, replay cameras and the daily contest.
 - [Delaware Speedway](speedway.md): what is measured and what is guessed, what the
   wider map changes, races among friends as built, with numbers.
+- [Menus](menus.md) covers the title and pause layouts, input and navigation.
 - [VR and three screens](vr.md): how one moment becomes several pictures, comfort rules, what it costs, how to test
   without a headset, what still needs a real one.
 - [Banks of creeks and rivers](banks.md): what is measured, how the pack stores slopes, traps.

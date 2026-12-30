@@ -53,3 +53,27 @@ Lines only, too little known or something else stands there today: Jim Bob Ray's
 arcade at 184 Dundas, the NAC, the Monopoly, Wally World (no source for its place;
 two of its slides went to East Park, says CTV News), the Ridout, Old Victoria
 Hospital, Captain John's, Suzy Wong's.
+
+## Holy Roller in Victoria Park
+
+The [City's return notice](https://london.ca/newsroom/public-service-announcement/holy-roller-set-return-victoria-park-may-31)
+describes the new pad, benches and plaque. The [Veterans Affairs Canada photographs](https://veterans.gc.ca/en/remembrance/memorials/canada/1st-hussars-memorial)
+show the four panels on the restored Sherman. The [London Heritage Awards photographs](https://londonheritageawards.ca/past-award-recipients/2024-award-recipients/)
+show the history board. The plaques in the game have only raised strokes, with no
+inscriptions or emblems. Keep the memorial free of jokes.
+
+The tank and the raised end of the 7.44 by 4.24 m slab face Central Avenue.
+Distances to the seats and evergreens are estimates from the
+[City's aerial photography](https://maps.london.ca/server/rest/services/Aerial2026/MapServer).
+At the owner's request the stone stands closer than in the aerial view, on
+the tank's centre line 1.53 m beyond the raised end. Its shape is an estimate.
+The plaques face out so the tank stands behind them as a visitor reads.
+The lantern on the post between the seats is an interpretation of park lighting.
+[Global News](https://globalnews.ca/news/8916567/man-charged-holy-roller-tank-vandalized-london-police/)
+reported discussions of lighting in 2022. Its precise location is unconfirmed.
+
+The existing vehicle point in the London pack anchors the park work in
+`Kit::townRoller` and the level parking spot in `Traffic::townSpots`. The stone
+has its own damage record in `Wrecks`. A tank crushes it from any side.
+A car still hits solid granite. The paving belongs to the park and the
+panels on the hull travel with the vehicle.

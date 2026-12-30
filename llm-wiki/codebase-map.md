@@ -137,8 +137,9 @@ Trust the files over this table when they disagree.
 | `src/town_places.h` | — | New York's lists of places re-seated on a city pack's pavements |
 | `src/ink.h` | 19 | flat drawing: lettering, icons, plates |
 | `src/hud.h` | 20 | everything drawn over the picture during play |
+| `src/menu.h` | 20 | Shared [menu](menus.md) rows, values, headings and text for title and pause pages |
 | `src/gps.h` | 20b | the next turn over the round map: read off the lanes of the route that `Chart::routing` finds |
-| `src/city_plan.h` | 21 | the whole-city map drawing (M) |
+| `src/city_plan.h` | 21 | the whole-city map drawing (M), legend switches and panel bounds. Map controls and hints are in Front |
 | `src/bank.h` | 21a | the bank: savings and an investment, what a day of the bank is, its page (opened by `Shopping::teller` through `Front::openBank`). Its doors are the bank chains of the pack (`Shopping::bank`, sells `m`); the list in `Bank::all()` is only for the map, made with the script word `bank=-1` |
 | `src/homes.h` | 21b | houses for sale: price, listing card, buying, sleeping there, sold signs, where his car waits; moving to any dwelling from the big map (H) |
 | `src/work.h` | - | places that give work by the shift: where, open when, what they pay; two a day alone, one in 20 real minutes among others. `Work::Shift::until`, `pay` and `Work::rest` also serve the phone. Only a completed shift at a door sets `worked` |
@@ -182,9 +183,9 @@ Trust the files over this table when they disagree.
 | `src/squirrel_art.inc` | 27 | `SquirrelArt` draws the black squirrel and `squirrelCue` briefly offers to stash a find in the HUD. |
 | `src/stunt_score.inc` | 27 | `Stunts::watch` cuts a run on landing. `StuntScore` measures completed moves, rotations, difficult landings and close passes from the small tape. Its other half is `src/stunts.js` on the server. The server checks the layout with `test/tape.js` and `test/pocket.test.js`. |
 | `src/stunts.h` | 27 | `Stunts::record` keeps wheel contacts, visibility and safety checks beside the replay. The script word `stuntcheck` in `linux/play.inc` weighs the full clip and logs a run. |
-| `src/games_page.h` | - | the page SAVED GAMES |
+| `src/games_page.h` | - | the page SAVED GAMES, slot actions and both delete or replace questions |
 | `src/stamp_art.inc` | - | `Stamps::print` has the text and art, `picture` draws a stamp, `show` waits for a free corner of the HUD |
-| `src/things_page.h` | - | the page GEAR (I on foot, or the menu): what is on him, with him and at home, swapping, the album of cards and the stamp book (`book`, `horizon`). Script words `things` and `book` in `linux/play.inc` |
+| `src/things_page.h` | - | the page GEAR (I on foot, or the menu): what is on him, with him and at home, swapping, the album of cards and the stamp book (`book`, `horizon`). The portrait uses the same preview as Character. Script words `things` and `book` in `linux/play.inc` |
 | `src/person_page.h` | - | the page CHARACTER. `swatch` sorts the hair colours. `turn` selects a section with Q and T, pad bumpers or mouse. `current` finds the row and `adjusting` marks a slider. `close` frames the head in the studio, `covered` checks whether to put hair up to see the ears and `change` applies choices and undoes a surprise |
 | `src/account.h` | 26b | creating an account and signing in inside the game: pages, typing, the website's API; hands its session to the server of the worlds. To try it: `dev/site.js` in forestcity-519-server |
 | `src/friends.h` | 26c | contacts and texts on the phone and under Multiplayer, trading numbers beside another player (E, T). The server keeps it all, `src/friends.js` in forestcity-519-server |
@@ -204,8 +205,8 @@ Trust the files over this table when they disagree.
 | `src/handset_local.inc` | 23 | London texts in Contacts. `Handset::post` waits for quiet between jobs. `nextText` draws on a paid trip, a completed shift or `thanks` for a finished story. `loadMail` restores those story notes and clears temporary contacts when a game loads. `openBook`, `tabs`, `playersWaiting` and `directory` separate multiplayer from `localTexts`. `answer` labels the action for `reply`, including pinning the door or opening a new comparison with the same customer first. Script word `mail` in linux/play.inc advances the wait and logs the result |
 | `src/handset_stories.inc` | 23 | Inside Handset. `caller` and `callingStory` read the speaker from `Dash::Line`, `call` draws the outside display. `library` shows the current `chapter` or the `shelf` from `fromStory`. `openStories` and `pickStory` use the order and choices of `Stories::rows` and `steer` |
 | `src/handset_jobs.inc` | 23 | The two job apps inside Handset. `offer` on the cover, `offers` for comparison, `trip` on the tall screen with a second question before cancelling, `route` draws their map with `stroke`, `street` takes the name before the district and `Riding::busName` wraps it at a fixed height, `rating` shows the stars and `colour` picks the app colours |
-| `src/front.h` | 23 | title flight, pause menu, options (`GRIDLOCK_SEASON`), `Tally::step` and `Front::figures` / `stats` for time, travel and records |
-| `src/game.h` | 24 | game loop |
+| `src/front.h` | 23 | title flight, [menus](menus.md) with shared title and pause rows in `mainMenu`, options (`GRIDLOCK_SEASON`), Multiplayer forms, `contactKeys`, `contacts` and `messages` for the menu view of Friends, `Tally::step` and `Front::figures` / `stats` for time, travel and records |
+| `src/game.h` | 24 | game loop. `portrait` keeps a still view behind the live preview for Saved games, Character, Gear and Custom Works, using `wideScene` on three screens |
 | `src/film.h` | 28 | the game started a second time (`GRIDLOCK_CLIP`, a job file) to film a `ClipTape` off screen, sound included, through ffmpeg; framing for upright pictures. Linux only. `Film::runStunt` takes SQ01 from a file or pipe with `--review-stunt` or `--acorn` in linux/window.inc. Both use the same `encode` as a local clip. A new field that a replay reads from outside the `Snap` has to go into `ClipTape` too, and so do the ads that hung (`ClipTape::Hung`): the film is never online |
 | `src/window_mac.h` | — | Cocoa through the Objective-C runtime (macOS only) |
 
@@ -280,6 +281,8 @@ Trust the files over this table when they disagree.
 | `kit_water.inc` | the water places of `water.h` and Engine 86, in real heights; what moves on them is `src/fx_water.inc`, included inside `struct Fx` |
 
 ## Platform layer
+
+- `linux/menus.inc` inside `Take` in `linux/play.inc` supplies sample title and pause pages with `menu`. The script word `aimrow` points at a drawn button. `checkmenu` checks the page and hit areas, with optional row and value checks for settings, wheel setup, account forms, contacts, race setup, saved games, characters, quitting, stories, gear, stamp rewards, bank transfers, Custom Works and reports. The shop checks can verify cash and both copies of the car after leaving. Map checks cover panel bounds, legend switches, the first flat, homes for sale, travel, bus routes, stops and trip choices. `menuoffer` adds or withdraws a sample contact request. `menureport` captures the screen or shows a sample result without sending a report. The optional last argument of `menu` makes a fresh folder under `GRIDLOCK_SAVES` for save tests. `checkslot` checks a name or an empty slot on disk. Title sample `menu=0,1,8,2,0` adds a second City choice for testing the arrows without loading a different pack. Wheel sample `menu=9,1,1,2,1,1` shows a long connection notice on returning to Options. Disk mode 3 starts with nondefault options. `menuprefs` writes them back to the temporary folder and checks them after a reload. A missed target stops further inputs until the next sample.
 
 - macOS: system frameworks, included in `gridlock.cpp`; window in
   `src/window_mac.h`.

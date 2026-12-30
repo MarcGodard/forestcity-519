@@ -19,9 +19,7 @@ static void busUnder(const Chart &c);  // bus_page.h: the lines under the names,
 static void busOver(const Chart &c);
 static bool busPress(const Chart &c);
 static bool busShown();
-static bool forSale();  // homes.h: the house under the cursor has to be bought first
 static bool busCan();
-static void busToggle();
 struct Chart {
   struct V {
     float x, z, nx, nz, w, least, out;
@@ -789,35 +787,22 @@ struct Chart {
   bool hidden(int ic) const { return (off & ~(need & ~quiet)) >> ic & 1; }
   static bool can(int ic) { return ic == LINES || (ic >= 0 && ic <= PATHS && CAN >> ic & 1); }
   bool shown(const Blip &b) const { return b.col == OWN || (!hidden(b.icon) && (!b.open || b.open())); }
-  struct Row {
-    int icon;
-    float y;
-  };
-  std::vector<Row> rows;  // of the legend as drawn last
-  float rowX = 1e9f;
-  int pick = 0;  // the switch a pad has gone to, 0: its cursor is over the land
+  int pick = 0;  // menu target, zero on the land
+  bool choosingHome = false;
+  std::string here;
   void next(int d) {
-    std::vector<int> can;
-    for (auto &r : rows)
-      if (Chart::can(r.icon)) can.push_back(r.icon);
-    const int n = (int)can.size();
+    std::vector<int> ids;
+    for (auto &s : Menu::spots)
+      if (s.id >= 200 && s.id < 300) ids.push_back(s.id);
+    const int n = (int)ids.size();
     if (!n) return;
-    const int i = (int)(std::find(can.begin(), can.end(), pick) - can.begin());
-    pick = can[i == n ? d > 0 ? 0 : n - 1 : (i + d + n) % n];
+    const int i = (int)(std::find(ids.begin(), ids.end(), pick) - ids.begin());
+    pick = ids[i == n ? d > 0 ? 0 : n - 1 : (i + d + n) % n];
   }
-  vec2 picked() const {
-    for (auto &r : rows)
-      if (pick && r.icon == pick) return {rowX + 27, r.y};
-    return {ink.W * .5f, ink.H * .5f};
-  }
-  int row0 = 0;       // the row on which the button went down
-  bool held = false;
-  int rowAt(vec2 c) const {  // the icon of the row under the cursor, 0 none, -1 the legend beside a row
-    if (c.x < rowX || rows.empty() || c.y > rows.back().y + 12) return 0;
-    for (auto &r : rows)
-      if (fabsf(c.y - r.y) < 11.5f && can(r.icon)) return r.icon;
-    return -1;
-  }
+  void centre() { pick = 0, cur = {ink.W * .5f, ink.H * .5f}; }
+  int focus = -1;  // snapshot before rebuilding the targets
+  int pressed = -1;
+  bool held = false, onLand = false;
   // Names of the streets in the round window of a town. One stays at its place on the road for as long as that is in sight, or they would jump about.
   struct Said {
     int road, seg;
@@ -1080,7 +1065,17 @@ struct Chart {
   struct Box {
     float x, y, w, h;
   };
-  std::vector<Box> used;
+  std::vector<Box> used, panels;
+  bool covered() const {
+    if (pick || cur.y < 66 || cur.y >= ink.H - 64) return true;
+    for (auto &b : panels)
+      if (cur.x >= b.x && cur.x < b.x + b.w && cur.y >= b.y && cur.y < b.y + b.h) return true;
+    return false;
+  }
+  void panel(float x, float y, float w, float h) {
+    panels.push_back({x, y, w, h});
+    ink.plate(x, y, w, h, .94f, 8);
+  }
   bool room(float x, float y, float w, float h, bool keep = true) {
     for (auto &b : used)
       if (x < b.x + b.w && b.x < x + w && y < b.y + b.h && b.y < y + h) return false;
@@ -1101,9 +1096,10 @@ struct Chart {
     look = {p.x, p.z};
     magTo = .62f;
     mag = .9f;
-    drag = false;
-    cur = {ink.W * .5f, ink.H * .5f};
-    pick = 0;
+    choosingHome = held = drag = moved = false;
+    flashT = 9;
+    panels.clear();
+    centre();
     if (gDash.goalOn || gDash.pinOn) {  // all of the way in one view
       vec2 lo = look, hi = look;
       for (vec3 q : {gDash.goalOn ? gDash.goal : gDash.pin, gDash.goalOn && gDash.thenOn ? gDash.then : p}) lo = {std::min(lo.x, q.x), std::min(lo.y, q.z)}, hi = {std::max(hi.x, q.x), std::max(hi.y, q.z)};
@@ -1128,11 +1124,11 @@ struct Chart {
     if (len(mv) > 0) {
       look = look + mv * (dt * 620 / mag);
     }
-    const int row = rowAt(cur);
+    const bool land = !covered();
     const bool begins = (press || click) && !held;  // both when it went down and up between two pictures
-    if (begins) row0 = row, moved = false;
+    if (begins) onLand = land, moved = false;
     held = press;
-    if (press && !drag && begins && !row) {
+    if (press && !drag && begins && land) {
       drag = true;
       moved = false;
       grabAt = cur;
@@ -1146,14 +1142,9 @@ struct Chart {
     float hx = ink.W * .5f / mag, hz = ink.H * .5f / mag, x0 = MAP_X0 - 130, x1 = MAP_X1 + 130, z0 = MAP_Z0 - 30, z1 = MAP_Z1 + 30;
     look.x = x1 - x0 < 2 * hx ? (x0 + x1) * .5f : clampf(look.x, x0 + hx, x1 - hx);
     look.y = z1 - z0 < 2 * hz ? (z0 + z1) * .5f : clampf(look.y, z0 + hz, z1 - hz);
-    if (row == LINES && ((click && row0 == row) || ok)) return busToggle(), busShown() ? 1 : 2;
-    if (row > 0 && ((click && row0 == row) || ok)) {
-      const long bit = 1L << row;
-      return hidden(row) ? (off &= ~bit, quiet &= ~bit, 1) : (off |= bit, quiet |= bit, 2);
-    }
-    if (armed && !row && ((click && !moved && !row0) || ok)) return armed = false, beamed = true, beamTo = view().back(cur), 0;
-    if (!row && ((click && !moved && !row0) || ok) && busPress(*this)) return 1;
-    if (!row && ((click && !moved && !row0) || ok)) {
+    if (land && ((click && !moved && onLand) || ok)) {
+      if (armed) return armed = false, beamed = true, beamTo = view().back(cur), 0;
+      if (busPress(*this)) return 1;
       vec2 w = view().back(cur);
       if (gDash.pinOn && len(view().to({gDash.pin.x, gDash.pin.z}) - cur) < 16) {
         gDash.pinOn = false;
@@ -1221,7 +1212,6 @@ struct Chart {
   }
   // Buildings, from where they can be told apart; lighter those one can live in. A tile nobody has asked for yet takes a moment to unpack: two a picture.
   static constexpr float CLOSE = 1.3f;
-  const char *leave = "Back";  // what M does
   void houses() {
     const float hx = ink.W * .5f / mag + 20, hz = ink.H * .5f / mag + 20;
     int fresh = 0;
@@ -1251,27 +1241,34 @@ struct Chart {
     used.clear();
     const float k = mag;
     // panels first, so that names keep clear of them
-    const float lw = 214, lx = W_ - lw - 24;
-    std::vector<std::pair<int, std::string>> leg;
-    std::vector<unsigned> lc;
-    static const char *what[] = {"",         "Destination", "Phone job", "Police", "Vehicle", "Spray shop", "Weapons", "Hospital", "Police station",
-                                 "Side job", "Stunt",       "Money",     "Enemy",  "Friend",  "Skate spot", "House for sale", "Plane", "Helicopter", "Tank", "Sight", "Gas station", "Shift job", "Garage", "Bank", "Player you know", "Story", "Truck job", "Fire station"};
-    static_assert(sizeof what / sizeof *what == BI_N, "a name for every kind");
+    const float lw = 228, lx = W_ - lw - 18;
+    // Keep the key in the same order whichever markers loaded first.
+    struct Key { int icon; const char *name; };
+    static const Key order[] = {
+        {BI_GOAL, "Destination"}, {BI_STORY, "Story"}, {BI_MISSION, "Phone job"}, {BI_KNOWN, "Player you know"}, {BI_FRIEND, "Friend"},
+        {BI_CAR, "Vehicle"}, {BI_COP, "Police"}, {BI_ENEMY, "Enemy"}, {BI_STUNT, "Stunt"}, {BI_MONEY, "Money"},
+        {BI_SPRAY, "Spray shop"}, {BI_GUN, "Weapons"}, {BI_JOB, "Side job"}, {BI_SKATE, "Skate spot"}, {BI_GAS, "Gas station"},
+        {BI_GARAGE, "Garage"}, {BI_HOSPITAL, "Hospital"}, {BI_PRECINCT, "Police station"}, {BI_HOME, "House for sale"},
+        {BI_HELI, "Helicopter"}, {BI_PLANE, "Plane"}, {BI_TANK, "Tank"}, {BI_SIGHT, "Sight"}, {BI_WORK, "Shift job"},
+        {BI_TRUCK, "Truck job"}, {BI_FIRE, "Fire station"}, {BI_BANK, "Bank"}};
+    static_assert(sizeof order / sizeof *order == BI_N - 1, "a name for every marker except the dot");
+    const Blip *marker[BI_N]{};
+    const Blip goal{gDash.goal, 0xffc531, BI_GOAL, true, nullptr};
+    if (gDash.goalOn) marker[BI_GOAL] = &goal;
     auto note = [&](const Blip &b) {
-      if (b.icon <= 0 || b.icon >= BI_N) return;
-      for (auto &q : leg)
-        if (q.first == b.icon) return;
-      leg.push_back({b.icon, what[b.icon]});
-      lc.push_back(b.col);
+      if (b.icon > 0 && b.icon < BI_N && !marker[b.icon]) marker[b.icon] = &b;
     };
-    if (gDash.goalOn) note({gDash.goal, 0xffc531, BI_GOAL, true, nullptr});
     for (auto &b : gDash.blips) note(b);
     for (auto &b : fixed) note(b);
-    if (!squares.empty()) leg.push_back({PATHS, "Paths and trails"}), lc.push_back(PATH);
-    if (busCan()) leg.push_back({LINES, "Bus lines"}), lc.push_back(0xe2574c);
-    const float lh = 62 + (leg.size() + 1) * 23.f, ly = 24;
+    std::vector<Key> leg;
+    for (auto &key : order) if (marker[key.icon]) leg.push_back(key);
+    if (!squares.empty()) leg.push_back({PATHS, "Paths and trails"});
+    if (busCan() && !choosingHome) leg.push_back({LINES, "Bus lines"});
+    const float ly = 78, spacing = std::min(32.f, (H - ly - 126) / (leg.size() + 1));
+    const float lh = 50 + (leg.size() + 1) * spacing;
     used.push_back({lx - 4, ly - 4, lw + 8, lh + 8});
-    used.push_back({0, 0, 330, 104});
+    used.push_back({0, 0, W_, 66});
+    if (busShown()) used.push_back({0, 66, 370, H - 130});
     used.push_back({0, H - 62, W_, 62});
     for (auto &b : fixed) {
       if (!shown(b)) continue;
@@ -1308,7 +1305,7 @@ struct Chart {
       used.push_back({q.x - 11, q.y - 11, 22, 22});
       tags.push_back({q, o, &b, s_});
     }
-    const vec2 at[] = {{W_ * .5f, 26}, {W_ - 26, H * .5f}, {W_ * .5f, H - 82}, {26, H * .5f}};  // north, east, south, west
+    const vec2 at[] = {{W_ * .5f, choosingHome ? 244.f : 90.f}, {lx - 22, H * .5f}, {W_ * .5f, H - 86}, {busShown() ? 382.f : 26.f, H * .5f}};  // north, east, south, west
     for (auto &q : at) used.push_back({q.x - 17, q.y - 17, 34, 34});
     // names: places, then districts, then streets where there is room
     for (int tier = 0; tier < (k > .7f ? 2 : 1); tier++)
@@ -1460,10 +1457,11 @@ struct Chart {
         ink.arc(cur.x, cur.y, 26, 2.2f, w, w + .34f, c);
         ink.disc(cur.x + cosf(w * -1.3f) * (13 + i % 4 * 2.2f), cur.y + sinf(w * -1.3f) * (13 + i % 4 * 2.2f), 1.7f, c);
       }
-    if (hover) {
-      float hw = ink.width(FN_CAPS, 14, hover->name) + 22, hx = clampf(cur.x + 18, 8, W_ - hw - 8);
-      ink.box(hx, cur.y - 38, hw, 25, 5, Ink::C(Ink::CAB));
-      ink.text(FN_CAPS, 14, hx + 11, cur.y - 25.5f, Ink::C(Ink::NIGHT), hover->name);
+    if (hover && !covered()) {
+      const float hw = std::min(lx - 30, ink.width(FN_CAPS, 16, hover->name) + 22);
+      const float hx = clampf(cur.x + 18, 8, lx - hw - 8), hy = cur.y < 112 ? cur.y + 18 : cur.y - 42;
+      ink.box(hx, hy, hw, 28, 5, Ink::C(Menu::MINT));
+      ink.fit(FN_CAPS, 16, hx + 11, hy + 14, Ink::C(Menu::DARK), hover->name, hw - 22);
     }
     ink.side(0, 0, 210, H, Ink::C(Ink::NIGHT, .42f), Ink::C(Ink::NIGHT, 0));
     ink.side(W_ - 210, 0, 210, H, Ink::C(Ink::NIGHT, 0), Ink::C(Ink::NIGHT, .42f));
@@ -1476,74 +1474,38 @@ struct Chart {
       f.oc = Ink::C(Ink::NIGHT, .95f);
       ink.text(FN_CAPS, 15, q.at.x, q.at.y, Ink::C(q.b->col), q.s, 0, f);
     }
-    {
-      Ink::Turn tr(ink, 40, 50, -.03f);
-      ink.brush(-60, 16, 312, 64, Ink::C(Ink::CAB), .37f, .98f);
-      ink.text(FN_STEN, 46, 36, 48, Ink::C(Ink::NIGHT), "THE MAP", -1);
-    }
     const char *st = gMap.nameAt(w3);
-    std::string here = districtName(districtAt(w3));
-    if (*st) here += std::string("   ") + st;
-    Ink::Fx sh;
-    sh.ol = 1.6f;
-    ink.text(FN_BODY, 17, 36, 92, Ink::C(Ink::PAPER), here, -1, sh);
-    ink.plate(lx, ly, lw, lh, .84f);
-    ink.text(FN_STEN, 19, lx + 16, ly + 22, Ink::C(Ink::CAB), "SHOW ON THE MAP", -1);
-    ink.checkRow(lx + 16, ly + 37, lw - 32, 3.4f, .8f);
-    float yy = ly + 62;
-    ink.icon(IC_ARROW, lx + 27, yy, 18, Ink::C(Ink::CAB));
-    ink.text(FN_BODY, 15.5f, lx + 48, yy, Ink::C(Ink::PAPER), "You");
-    const int over = rowAt(cur);
-    rows.clear();
-    rowX = lx;
-    for (size_t i = 0; i < leg.size(); i++) {
-      yy += 23;
-      const int ic = leg[i].first;
-      rows.push_back({ic, yy});
-      const bool can = Chart::can(ic), on = ic == LINES ? busShown() : !hidden(ic);
-      if (can && over == ic) ink.box(lx + 10, yy - 11, lw - 20, 22, 5, Ink::C(0x34313b));
-      Ink::Dim dim(ink, on ? 1 : .5f);
-      if (ic == LINES) ink.box(lx + 18, yy - 2.5f, 18, 5, 2.5f, Ink::C(lc[i]));
+    here = districtName(districtAt(w3));
+    if (*st) here += std::string("   /   ") + st;
+    panels.clear();
+    panel(lx, ly, lw, lh);
+    ink.text(FN_CAPS, 20, lx + 16, ly + 21, Ink::C(Menu::MINT), "MAP KEY");
+    ink.box(lx + 12, ly + 39, lw - 24, 1, 0, Ink::C(Menu::MINT, .4f));
+    float yy = ly + 43 + spacing * .5f;
+    ink.icon(IC_ARROW, lx + 27, yy, 18, Ink::C(Menu::MINT));
+    ink.text(FN_BODY, 16, lx + 48, yy, Ink::C(Menu::WHITE), "You");
+    for (auto &key : leg) {
+      yy += spacing;
+      const int ic = key.icon;
+      const bool toggle = can(ic), on = ic == LINES ? busShown() : !hidden(ic);
+      if (toggle) Menu::spot(lx + 6, yy - spacing * .5f, lw - 12, spacing, 200 + ic);
+      const bool active = toggle && focus == 200 + ic;
+      const vec4 fg = Ink::C(active ? Menu::DARK : on ? Menu::WHITE : Menu::SOFT);
+      if (active) ink.box(lx + 6, yy - spacing * .5f, lw - 12, spacing, 5, Ink::C(Menu::MINT));
+      if (ic == LINES) ink.box(lx + 18, yy - 2.5f, 18, 5, 2.5f, Ink::C(0xe2574c));
       else if (ic == PATHS) {
-        ink.box(lx + 18, yy - 4, 18, 2, 1, Ink::C(PATH));
-        for (int j = 0; j < 3; j++) ink.box(lx + 18 + 7 * j, yy + 2, 4, 2, 1, Ink::C(PATH));
-      } else blip(lx + 27, yy, {{0, 0, 0}, lc[i], leg[i].first, false, nullptr}, t, 15);
-      ink.text(FN_BODY, 15.5f, lx + 48, yy, Ink::C(Ink::PAPER), leg[i].second);
-      if (can) {
-        ink.box(lx + lw - 42, yy - 6.5f, 26, 13, 6.5f, Ink::C(on ? Ink::CAB : 0x34313b));
-        ink.disc(lx + lw - (on ? 22.5f : 35.5f), yy, 4.6f, Ink::C(on ? Ink::NIGHT : Ink::PAPER));
-      }
+        const vec4 path = Ink::C(active ? Menu::DARK : PATH);
+        ink.box(lx + 18, yy - 4, 18, 2, 1, path);
+        for (int j = 0; j < 3; j++) ink.box(lx + 18 + 7 * j, yy + 2, 4, 2, 1, path);
+      } else blip(lx + 27, yy, {{0, 0, 0}, marker[ic]->col, ic, false, nullptr}, t, 16);
+      ink.fit(FN_BODY, 16, lx + 48, yy, fg, key.name, lw - 106);
+      if (toggle) ink.text(FN_CAPS, 16, lx + lw - 17, yy, active ? fg : Ink::C(on ? Menu::MINT : Menu::SOFT), on ? "ON" : "OFF", 1);
     }
-    float x = 28, y = H - 27;
-    struct K {
-      const char *k, *d;
-    };
-    for (auto &e :
-         {K{"W A S D", "Move"}, K{"Q E", "Zoom"}, K{"T", busShown() ? "Without buses" : "Buses"}, K{"SHIFT T", "Be there"}, K{"ENTER", busShown() ? "Route, stop, or how to get there" : over > 0 ? "On, off" : gDash.pinOn && len(eye.to({gDash.pin.x, gDash.pin.z}) - cur) < 16 ? "Remove pin" : "Set a pin"},
-          K{"H", "Live here"}, K{"R", "Find me"}, K{"ROWS", "Switches"}, K{"M", leave}}) {
-      if ((*e.k == 'H' && (!gTown.on || busShown() || forSale())) || (!strcmp(e.k, "T") && !busCan())) continue;
-      if (!strcmp(e.k, "ROWS") && !pads.on) continue;
-      if (!strcmp(e.k, "SHIFT T") && (!leaps || pads.on)) continue;
-      x += ink.keys(x, y, e.k, 13) + 8;
-      ink.text(FN_BODY, 16, x, y, Ink::C(Ink::PAPER), e.d);
-      x += ink.width(FN_BODY, 16, e.d) + 24;
-    }
-    {
-      float m = 200;
-      for (float q : {100.f, 50.f, 20.f, 10.f})
-        if (m * k > 170) m = q;  // or it runs into the keys on its left
-      if (!gTown.on) m *= .9144f;
-      const float L = m * k;
-      x = W_ - 30 - L;
-      ink.line({x, y + 5}, {x + L, y + 5}, 2.2f, Ink::C(Ink::PAPER));
-      for (float q : {x, x + L}) ink.line({q, y}, {q, y + 6}, 2.2f, Ink::C(Ink::PAPER));
-      ink.text(FN_DIN, 15, x + L * .5f, y - 6, Ink::C(Ink::PAPER), gTown.on ? fmt("%.0f M", m) : fmt("%.0f FT", m / .3048f), 0);
-    }
-    for (int i = 0; i < 4; i++) quarter(i, i == 1 && at[i].y < ly + lh + 18 ? vec2{lx - 22, at[i].y} : at[i], 15);  // E beside the legend, not on it
+    for (int i = 0; i < 4; i++) quarter(i, at[i], 15);
     busOver(*this);
     if (flashT < 1.5f) {
       float q = sat(flashT * 9) * sat((1.5f - flashT) * 4);
-      ink.text(FN_STEN, 30, W_ * .5f, H - 92, Ink::C(flash == "PIN SET" ? 0xff8cc2 : Ink::PAPER, q), flash, 0, [] {
+      ink.fit(FN_CAPS, 26, W_ * .5f, H - 126, Ink::C(Menu::WHITE, q), flash, W_ - 510, 0, [] {
         Ink::Fx f;
         f.ol = 2.5f;
         f.drop = 2;

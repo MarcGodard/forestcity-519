@@ -8864,6 +8864,10 @@
       if (s == "parkgate") townParkGate(X, k, fine);
       if (s == "garage") townGarage(X, k, fine);
       if (s == "watertower") townWaterTower(X, k, fine);
+      if (s == "vehicle" && k.is("kind", "tank") && rollerSite(q.p.x, q.p.y)) {
+        townRoller(X, q, fine);
+        continue;
+      }
       raise(from, k.has("up") ? k.num("up", 0) : gTown.lift(q.p.x, q.p.y));  // up: of the building it belongs to
     }
   }

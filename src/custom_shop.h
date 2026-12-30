@@ -150,20 +150,20 @@ struct CustomShop {
   // ---- the page ----
   typedef Custom U;
   enum { PAINTS, GRAPHICS, WHEELS, BILL, SHEETS, SHADE = 100, SHEET = 300, PAY, UNDO, LEAVE, LIGHT };
-  int sheet = 0, row = 0, car = -1;
+  int sheet = 0, row = 0, top = 0, car = -1;
   uint32_t gen = 0;
-  bool dusk = false, turning = false, bad = false;
+  bool dusk = false, turning = false, heldBefore = false, bad = false;
   Custom was, now;
   vec3 wasCol, col;
   std::string note;
-  float yaw = 0, high = .3f, dist = 1, near_ = 1, still = 0, t = 0, valueX = 0, stage = 1e9f;
+  float yaw = 0, high = .3f, dist = 1, near_ = 1, still = 0, t = 0;
   vec2 mouse0{-1, -1};
 
   void enter() {
     car = hero.veh, gen = cars.v[car].gen;
     const Vehicle &c = cars.v[car];
     was = now = gKits.at(c.kit), wasCol = col = c.col;
-    sheet = row = 0, note.clear(), yaw = .75f, high = .24f, dist = near_ = 1, still = 0, t = 0, dusk = turning = false, mouse0 = {-1, -1};
+    sheet = row = top = 0, note.clear(), yaw = .75f, high = .24f, dist = near_ = 1, still = 0, t = 0, bad = dusk = heldBefore = turning = false, mouse0 = {-1, -1};
     show();
   }
   void show() { gKits.all[Kits::BENCH] = now; }
@@ -197,8 +197,8 @@ struct CustomShop {
     return o;
   }
   static const char *name(int i) {
-    static const char *n[U::N] = {"Finish", "Paint", "Two tone", "   Colour", "Stripes", "   Colour", "   Width", "Flames", "   Root", "   Tips", "   Reach", "   Edge", "Rims", "   Size", "   Colour", "   Calipers", "   Tyre wall"};
-    return i < U::N ? n[i] : i == UNDO ? "START OVER" : i == LEAVE ? "LEAVE IT AS IT WAS" : i == LIGHT ? "Light in here" : "   Shade";
+    static const char *n[U::N] = {"Finish", "Paint", "Two tone", "Colour", "Stripes", "Colour", "Width", "Flames", "Root", "Tips", "Reach", "Edge", "Rims", "Size", "Colour", "Calipers", "Tyre wall"};
+    return i < U::N ? n[i] : i == UNDO ? "Start over" : i == LEAVE ? "Leave without paying" : i == LIGHT ? "Lighting" : "Shade";
   }
   std::string value(int i) const {
     static const std::vector<const char *> n[U::N] = {{"SOLID", "METALLIC", "PEARL", "CANDY", "SATIN", "MATTE"}, {}, {"NO", "ROOF", "LOWER HALF", "HOOD", "HOOD, ROOF, TRUNK"}, {}, {"NONE", "TWO", "ONE, WITH LINES", "ONE, OFFSET", "TWO, HOOD ONLY", "HOOD SIDES"}, {}, {"20 CM", "10 CM", "15 CM", "27 CM", "35 CM"}, {"NONE", "HOT ROD", "OLD SCHOOL", "RIBBONS", "TRIBAL", "SCALLOPS", "BLADES", "TRUE FIRE"}, {}, {}, {"TO THE DOORS", "SHORT", "WHOLE CAR"}, {"PAINTED LINE", "NONE", "GHOST"}, {}, {}, {}, {}, {"BLACK", "WHITE WALL", "RED LINE"}};
@@ -279,44 +279,50 @@ struct CustomShop {
     else if (id < U::N) set(id, (now.v[id] + d + U::most(id)) % U::most(id));
   }
 
-  // True when he goes. at_: 200 + sheet, 300 + row, 1000 + 64 * row + colour, or 99
+  // Dragging from the car must never activate the button under the release.
   bool steer(Input &in_, int dx, int dy, bool ok, bool esc, bool ck, bool mv, bool held, vec2 mouse, int at_, float wh, float dt) {
     const auto tick = [](float p = 1.6f) { snd.play(SX_CLICK, .30f, 0, p); };
     t += dt;
     if (!mine()) return true;
     if (in_.hit[K_Q] || in_.hit[K_T]) sheet = (sheet + (in_.hit[K_T] ? 1 : SHEETS - 1)) % SHEETS, row = 0, dx = dy = 0, tick(1.8f);
+    const bool start = held && !heldBefore;
+    heldBefore = held;
+    if (start) turning = at_ == 500;
+    if (turning) ck = mv = false;
     const auto r = rows();
     const int n = (int)r.size();
     row = std::min(row, n - 1);
     if (dy) row = (row + dy + n) % n, tick();
     const int over = at_ >= 1000 ? (at_ - 1000) / 64 : at_ >= 300 && at_ < 300 + n ? at_ - 300 : -1;
-    if ((mv || ck) && over >= 0 && over < n && !(held && turning)) row = over;
+    if (!dy && (mv || ck) && over >= 0 && over < n) row = over;
     const int id = r[row], f = id >= SHADE && id < SHEET ? id - SHADE : id;
     bool go = ok;
-    if (ck && at_ >= 200 && at_ < 200 + SHEETS) return sheet = at_ - 200, row = 0, tick(1.8f), false;
+    if (ck && at_ >= 200 && at_ < 200 + SHEETS) sheet = at_ - 200, row = 0, dx = 0, go = false, tick(1.8f);
     if (ck && over == row) {
       if (const int k = (at_ - 1000) % 64; at_ >= 1000) set(f, f != id ? 8 + ((now.v[f] - 8) & ~7) + k : colourAt(f, k, toneOf(now.v[f]))), tick(1.8f);
-      else if (id < U::N || id == LIGHT) dx = mouse.x < valueX ? -1 : 1;
+      else if (id < U::N || id == LIGHT) dx = Menu::direction(at_, mouse.x);
       else go = true;
     }
     if (id == SHEET && (dx || go)) sheet = (sheet + (dx ? dx : 1) + SHEETS) % SHEETS, tick(1.8f);
     else if (go && id == PAY) return pay();
     else if (go && id == LEAVE) return true;
     else if (go && id == UNDO) now = was, col = wasCol, show(), note = "As it was when you came in.", bad = false, tick(1.4f);
-    else if (dx || go) change(id, dx ? dx : 1), tick(dx < 0 ? 1.5f : 1.8f);
-    // the camera: by the mouse beside the page, by the right stick, else by itself
-    if (in_.pad && (in_.mx != 0 || in_.my != 0)) yaw += in_.mx * .0035f, high = clampf(high + in_.my * .0015f, .02f, 1), still = 4;
+    else if ((dx || go) && (id < SHEET || id == LIGHT)) change(id, dx ? dx : 1), tick(dx < 0 ? 1.5f : 1.8f);
+    float turn = in_.pad ? in_.mx * .0035f : (in_.down[K_SHOVE] - in_.down[K_KICK]) * dt * 2.25f;
+    float tilt = in_.pad ? in_.my * .0015f : (in_.down[K_HARD] - in_.down[K_HEEL]) * dt;
+    if (turning && held && !start) turn += (mouse.x - mouse0.x) * .009f, tilt += (mouse.y - mouse0.y) * .004f;
     if (!held) turning = false;
-    else if (mouse0.x >= 0 && (turning || mouse.x > stage)) turning = true, yaw += (mouse.x - mouse0.x) * .009f, high = clampf(high + (mouse.y - mouse0.y) * .004f, .02f, 1), still = 4;
     mouse0 = mouse;
-    if (wh != 0) near_ = clampf(near_ - wh * .0015f, .6f, 1.35f);
+    if (turn || tilt) yaw = wrapPi(yaw + turn), high = clampf(high + tilt, .02f, 1), still = 4;
+    const float zoom = in_.pad ? in_.gas - in_.brake : in_.down[K_X] - in_.down[K_REPLAY];
+    near_ = clampf(near_ - wh * .06f - zoom * dt, .6f, 1.35f);
     if ((still -= dt) < 0) {
       const bool top = sheet == GRAPHICS;
       if (sheet == WHEELS) yaw += wrapPi(1.05f - yaw) * (1 - expf(-2.6f * dt));
       else yaw += dt * .22f;
       yaw = wrapPi(yaw), high = damp(high, sheet == WHEELS ? .06f : top ? .38f : .22f, 2, dt);
     }
-    dist = damp(dist, sheet == WHEELS ? .50f : 1.f, 3, dt);
+    dist = sheet == WHEELS ? damp(dist, .50f, 3, dt) : 1.f;
     return esc || (ck && at_ == 99);
   }
   bool pay() {
@@ -334,65 +340,63 @@ struct CustomShop {
   }
 
   // ---- drawn ----
-  void draw(float x, float y, float w, float h, const std::function<void(float, float, float, float, int)> &spot) {
-    const auto C = [](unsigned c, float a = 1) { return Ink::C(c, a); };
-    ink.plate(x, y, w, h, .88f, 12);
-    stage = x + w;
+  void draw(float x, float y, float w, float h) {
     const auto r = rows();
-    const float hw = (w - 24) / SHEETS;
-    for (int k = 0; k < SHEETS; k++) {
-      static const char *n[] = {"PAINT", "GRAPHICS", "WHEELS", "BILL"};
-      const float a = x + 12 + k * hw;
-      const bool on = k == sheet;
-      ink.box(a + 1.5f, y + 12, hw - 3, 30, 6, C(on ? Ink::CAB : 0x24222a, on && row ? .72f : 1));
-      ink.text(FN_CAPS, 17, a + hw * .5f, y + 27.5f, C(on ? Ink::NIGHT : Ink::PAPER), n[k], 0);
-      spot(a, y + 10, hw, 34, 200 + k);
-    }
-    const float y1 = y + 56, fy = y + h - 74, rh = std::min(40.f, (fy - y1 - 4) / std::max<size_t>(1, r.size() - 1)), vw = w * .60f, vx = x + w - vw - 22;
-    valueX = vx + vw * .5f;
-    float yy = y1 + rh * .5f;
+    const float left = x + 18, right = x + w - 24, tab = (w - 31) / SHEETS, foot = y + h - 70;
+    ink.plate(x, y, w, h, .94f, 10);
+    Menu::heading(x, y, w, "CUSTOM WORKS");
+    static const char *tabs[] = {"PAINT", "GRAPHICS", "WHEELS", "BILL"};
+    for (int k = 0; k < SHEETS; k++)
+      Menu::tab(200 + k, left + k * tab, y + 70, tab - 5, 38, k == sheet && !row, tabs[k], k == sheet && row);
+    float room = w - 36, begin = y + 118;
+    const float step = sheet == BILL ? 45 : 48;
     if (sheet == BILL) {
       const auto b = bill();
-      float q = y1 + 14;
-      const auto line = [&](const std::string &s, long d, unsigned c) { ink.fit(FN_BODY, 18, x + 28, q, C(c), s, w - 150), ink.text(FN_BODY, 18, x + w - 28, q, C(c), "$" + commas(d), 1), q += 25; };
-      if (b.empty()) ink.text(FN_BODY, 18, x + 28, q, C(Ink::DUST), "Nothing chosen yet.");
-      for (auto &e : b) line(e.s, e.d, Ink::PAPER);
-      if (!b.empty()) line("HST, 13 percent", tax(b), Ink::DUST);
-      yy = fy - 2.6f * rh;
+      const auto line = [&](const std::string &s, long d, unsigned colour) {
+        ink.fit(FN_BODY, 18, x + 24, begin + 12, Ink::C(colour), s, w - 150);
+        ink.text(FN_BODY, 18, right, begin + 12, Ink::C(colour), "$" + commas(d), 1);
+        begin += 24;
+      };
+      if (b.empty()) {
+        ink.text(FN_BODY, 18, x + 24, begin + 12, Ink::C(Menu::SOFT), "No changes yet.");
+        begin += 24;
+      } else {
+        for (auto &e : b) line(e.s, e.d, Menu::WHITE);
+        line("HST, 13 percent", tax(b), Menu::SOFT);
+      }
+      begin += 10;
     }
-    for (int i = 1; i < (int)r.size(); i++, yy += rh) {
+    const int end = Menu::window(left, begin, room, foot - begin - 8, (int)r.size() - 1, row - 1, top, step);
+    for (int i = top + 1; i <= end; i++) {
       const int id = r[i], f = id >= SHADE && id < SHEET ? id - SHADE : id;
+      const float y0 = begin + (i - 1 - top) * step, bh = step - 5;
       const bool on = i == row;
-      const float bh = rh - 6;
-      if (id > SHEET && id != LIGHT) {
-        spot(x + 12, yy - rh * .5f, w - 24, rh, 300 + i);
-        ink.box(x + 14, yy - bh * .5f, w - 28, bh, 7, C(on ? Ink::CAB : 0x3e3a46));
-        ink.text(FN_CAPS, 18, x + w * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), id != PAY ? name(id) : now == was ? "DRIVE OUT" : "PAY $" + commas(total()) + " AND DRIVE OUT", 0);
-        continue;
+      if (sheet == BILL) {
+        const std::string label = id != PAY ? name(id) : now == was ? "Drive out" : "Pay $" + commas(total()) + " and drive out";
+        Menu::row(300 + i, left, y0, room, bh, on, label, "", id != PAY && !(now == was) ? Menu::DANGER : Menu::ACTION);
+      } else if (id == LIGHT || (id == f && !hued(id))) {
+        Menu::row(300 + i, left, y0, room, bh, on, name(id), value(id), Menu::STEP);
+      } else {
+        const float rail = left + 112;
+        const auto fg = Menu::rail(300 + i, left, y0, room, bh, on, name(id), rail);
+        const int cells = f == id ? strip(f) : 8, cols = f == id ? (cells + 1) / 2 : 8;
+        const float pitch = (room - 120) / cols, height = f == id ? bh * .5f : bh;
+        for (int k = 0; k < cells; k++) {
+          const float u = rail + k % cols * pitch, v = y0 + k / cols * height;
+          const int old = now.v[f], c = f == id ? colourAt(f, k, toneOf(old)) : 8 + ((old - 8) & ~7) + k;
+          const vec3 q = c ? U::colour(c) : f == U::PAINT ? wasCol : vec3{.16f, .15f, .18f};
+          Menu::spot(u, v, pitch, height, 1000 + i * 64 + k);
+          ink.box(u + 1, v + 2, pitch - 2, height - 4, 3, {q.x, q.y, q.z, 1}, {0, 0, 0, -1},
+                  c == old ? 2.5f : 1, c == old ? fg : Ink::C(Menu::SOFT, .35f));
+        }
       }
-      const int cells = f != id ? 8 : hued(id) ? strip(id) : 0;
-      for (int k = 0; k < cells; k++) spot(vx + k * vw / cells, yy - rh * .5f, vw / cells, rh, 1000 + i * 64 + k);  // before the row they lie on: the first that is hit counts
-      spot(x + 12, yy - rh * .5f, w - 24, rh, 300 + i);
-      if (on) ink.box(x + 14, yy - rh * .5f + 1.5f, w - 28, rh - 3, 7, C(0x34313b));
-      ink.fit(FN_BODY, 18, x + 26, yy, C(Ink::PAPER), name(id), vx - x - 32);
-      const float s = cells ? vw / cells : 0;
-      for (int k = 0; k < cells; k++) {
-        const int v = now.v[f], c = f != id ? 8 + ((v - 8) & ~7) + k : colourAt(f, k, toneOf(v));
-        const bool his = c == v;
-        if (his) ink.box(vx + k * s - 1, yy - bh * .5f - 1, s + 2, bh + 2, 3, C(on ? Ink::CAB : Ink::PAPER));
-        const vec3 q = c ? U::colour(c) : f == U::PAINT ? wasCol : vec3{.16f, .15f, .18f};
-        ink.box(vx + k * s + (his ? 1.5f : .5f), yy - bh * .5f + (his ? 2 : 4), s - (his ? 3 : 1), bh - (his ? 4 : 8), 2, {q.x, q.y, q.z, 1});
-      }
-      if (cells) continue;
-      ink.box(vx, yy - bh * .5f, vw, bh, 6, C(on ? Ink::CAB : 0x24222a));
-      ink.fit(FN_CAPS, 16, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), value(id), vw - 56, 0);
-      for (float e : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + e * (vw * .5f - 14), yy, 11, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), e * PI / 2);
     }
-    ink.checkRow(x + 20, fy + 2, w - 40, 3.2f, .7f);
-    if (!note.empty()) ink.fit(FN_BODY, 16, x + 24, fy + 38, C(bad ? 0xff8a6a : 0x7af08a), note, w - 220);
     const long d = total();
-    ink.text(FN_CAPS, 22, x + w - 24, fy + 28, C(d > hero.cash ? 0xff8a6a : Ink::CAB), "$" + commas(d), 1);
-    ink.text(FN_BODY, 14, x + w - 24, fy + 52, C(Ink::DUST), "you have $" + commas(hero.cash), 1);
+    ink.box(left, foot, w - 36, 1, 0, Ink::C(Menu::MINT, .4f));
+    ink.fit(FN_BODY, 17, x + 24, foot + 34, Ink::C(bad ? Menu::CORAL : Menu::WHITE),
+            note.empty() ? "Leave without paying to keep your car as it was." : note, w - 220);
+    ink.fit(FN_CAPS, 22, right, foot + 22, Ink::C(d > hero.cash ? Menu::CORAL : Menu::MINT), "Total $" + commas(d), 155, 1);
+    ink.fit(FN_BODY, 16, right, foot + 47, Ink::C(Menu::SOFT), "Cash $" + commas(hero.cash), 155, 1);
   }
 
   // The car on its turntable high over the town, on a clear morning or at dusk, whatever goes on below.
@@ -418,9 +422,9 @@ struct CustomShop {
     const VehSpec &sp = c->s();
     View v;
     v.fov = .62f;
-    const float far_ = std::max(7.4f, sp.half.x * 3.5f) * dist * near_, side = far_ * tanf(v.fov * .5f) * (float)pw / std::max(1, ph) * .46f;  // it stands in the free part of the picture
-    const vec3 f{cosf(yaw), 0, sinf(yaw)}, rt = cross(f, vec3{0, 1, 0});
-    v.at = p + (sheet == WHEELS ? vec3{sp.axF * .8f, sp.cy * .55f, sp.half.z * .8f} : vec3{0, sp.cy * .8f, 0}) + rt * side;
+    const float far_ = std::max(8.f, sp.half.x * 4.25f) * dist * near_;
+    const vec3 f{cosf(yaw), 0, sinf(yaw)};
+    v.at = p + (sheet == WHEELS ? vec3{sp.axF * .8f, sp.cy * .55f, sp.half.z * .8f} : vec3{0, sp.cy * .8f, 0});
     v.eye = v.at + (f * cosf(high) + vec3{0, sinf(high), 0}) * far_;
     v.eye.y = std::max(v.eye.y, p.y + .30f);
     for (float q : {-2.6f, 2.6f}) R.light(p + vec3{q, 4.6f, 0}, vec3{1.5f, 1.5f, 1.45f} * .4f, 9);

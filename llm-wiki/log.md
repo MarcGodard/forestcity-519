@@ -1,5 +1,9 @@
 # Knowledge Bundle Maintenance Log
 
+## 2026-12-29
+
+- Added [Menus](menus.md) for the title and pause layouts, focus and navigation.
+
 ## 2026-12-28
 
 - [VR and three screens](vr.md) added: OpenXR headset and one perspective for each of three monitors, both off by default, tried with a simulated headset only.

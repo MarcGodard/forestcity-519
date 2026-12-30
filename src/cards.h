@@ -106,7 +106,7 @@ struct Cards {
         {"The Tower on the Hill", -1917, -2765, ALWAYS, "Every student in town has walked up to this tower late for something. You are not late. Go anyway.", "Knowledge is up here. The coffee is down there.",
          "D;p 6a8f4a 0 60 30 48 70 48 100 60 100 68 0 68;b b8b2a2 18 32 64 18;b c8c2b2 40 8 20 42;b a8a292 38 6 24 4;b a8a292 38 3 4 4;b a8a292 58 3 4 4;b 3a4048 47 14 6 10;b 3a4048 24 36 5 8;b 3a4048 33 36 4 8;b 3a4048 64 36 4 8;b 3a4048 72 36 5 8;b 4a3428 46 40 8 10"},
         // ---- SNOW DAYS ----
-        {"Holy Roller", 29.5f, -752.2f, SNOW, "He came ashore, crossed half of Europe and parked in our park. I leave this one only when he wears white.", "Thirty tons, and he still lets the squirrels go first.",
+        {"Holy Roller", 23.8f, -754.1f, SNOW, "When snow covers Victoria Park, look for the Sherman of the 1st Hussars.", "Holy Roller landed at Juno Beach on June 6, 1944.",
          "S;b e8f0f6 0 52 100 16;b 5a6a3c 24 34 52 14;p 5a6a3c 36 34 42 22 62 22 66 34;l 4a5a30 38 27 12 25 3;b 2c2c28 22 46 56 9;d 4a4a44 30 51 3.5;d 4a4a44 42 51 3.5;d 4a4a44 54 51 3.5;d 4a4a44 66 51 3.5;p f4f8fc 40 22 44 18 60 18 64 22"},
         {"Round and Round", -123.5f, 145, SNOW, "Behind the market everybody goes in the same direction and nobody arrives. When there is snow.", "Beginners in the middle. Hot chocolate at the edge. Bruises everywhere.",
          "S;b 9a5a40 0 14 100 24;b e8d890 10 20 14 12;b e8d890 34 20 14 12;b e8d890 58 20 14 12;p c8e0ec 10 40 90 40 100 66 0 66;b c04858 34 34 5 14;d d8a888 36 31 3;b 34507a 58 38 5 14;d d8a888 60 35 3;l f4f8fc 26 54 50 58 1;l f4f8fc 52 60 74 56 1"},

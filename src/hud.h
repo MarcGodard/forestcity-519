@@ -427,7 +427,7 @@ struct Hud {
     const float rh = z * 1.5f, hh = z * 1.75f;
     size_t rows = 0;
     for (auto &q : k.all) rows += q.row.size();
-    int cols = rows > 11 ? 3 : 2;
+    int cols = rows > 11 && (w >= 740 || h < 530) ? 3 : 2;
     float cw = w / cols, X = x, Y = y, low = y;
     int col = 0;
     float total = 0;
@@ -442,7 +442,7 @@ struct Hud {
         Y = y;
       }
       if (draw) {
-        ink.text(FN_STEN, z * .98f, X, Y + hh * .42f, C(Ink::CAB), q.name);
+        ink.text(FN_CAPS, z, X, Y + hh * .42f, C(Ink::CAB), q.name);
       }
       Y += hh;
       float kw = 0;

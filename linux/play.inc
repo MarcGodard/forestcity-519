@@ -5,8 +5,10 @@
 //   each turned by turn degrees more or less; pose 0 stands, 1 in mid stride, 2 sits, 3 runs, 4 cowers, 5 hands up, 6 lies; n 0: nobody. hat, hold, kit: see Look, Hold, KitBits; -1 as they come. sex 1: women, 0: men. react, cheer: see NpcS; a: how far they have sat down, 0..1
 // In a city pack y counts from the ground at x, z, here and for pictures.
 // script: words TIME:WHAT or FROM-TO:WHAT, in seconds. WHAT is keys (w+shift, f, space; a single time is a tap) or one of
+//   menu=page,title,variant,saves,offer,detail,disk  sample pages in menus.inc    menuoffer=1  sample a contact request    menureport=stage  see a report or a sample reply    menuprefs  write and reload test options    checkslot=index,name  saved name or empty slot    aimrow=id,fraction  point at a button   checkmenu=page,row,value  check the last picture and its buttons (optional row and value, see menus.inc)
 //   look=dx,dy  mouse, points a second        v=speed   pushes the player or his vehicle along its nose, m/s
 //   put=kind,ahead,right,yaw,speed  a vehicle beside the player; speed > 0 gives it a rider; put=11,a,r,y,0,1 the army's tank    ride=kind,w  a new vehicle under the player, w: which writing a truck has, 1 to 4, 2 the movers
+//   ride=10,0,name  bus with a particular destination, by its name number in the city pack
 //   at=x,z,yaw  moves the player              clear=r  no other vehicles within r m; clear=r,1 leaves those that are parked
 //   busstop  puts the bus he drives on a shift 24 m before its next stop, rolling; busstop=k the first in use from the k-th on
 //   stall  puts him in the middle of the nearest row of a parking lot, facing in
@@ -19,7 +21,7 @@
 //   live=x,z,k  opens the map with the cursor there, k pixels a metre (h moves in)    lives  tells where he lives    title  back to the title    load=n  goes on from $GRIDLOCK_SAVES/n.txt, load=n,1 as if his account had sent it    quit  the last word of the save file, as on the way out    bye  takes leave of the server    rim=m,a  so far outside, at angle a, the circle round his home in which others do not see him    seen=0/1  the switch for that    burn  the last thing put is a wreck    lobby  the page of the menu    census  counts the dwellings one can move to
 //   jail  arrests him    ruins  counts what is broken, once a second (give a span)
 //   gaps  tells of raised roads that do not meet the next one    pairs  of two lanes that go side by side over a junction: which cross each other or come too close; and how many of the city's arrows have found their lane
-//   lane  puts him in the middle of the nearest lane, facing the way it runs
+//   lane  puts him in the middle of the nearest lane, facing the way it runs. lane=0,r,t offsets him r metres right and times the signals for green t seconds later.
 //   dips  counts people and cars below and on top of the lids of underpasses (give a span)
 //   keep=v,k,r  steers his vehicle along its lane by the keys, at v m/s, r metres to the right of its middle (give a span); keep=v,1 only steers
 //   held=h  the clock goes as in life from h on, not twenty times as fast (give a span)
@@ -50,6 +52,7 @@
 //   suns  when the sun comes up and goes down over London through the year, and when the street lamps come on
 //   part=b,l,d  of the last thing put, else of the one he sits in: part b is gone, l hangs loose (VehPart, -1 none), its door is open by d (give a span)
 //   decks  whether ice keeps to the level of the road it is on, all over the city, and how long the chart of it takes
+//   score=1  save the game's own title music separately as score.wav for the edit
 //   sound=k  writes every take of the sound k (Sfx) into $GRIDLOCK_SAVES/soundk.f32, 44100 a second, one after the other    strokes  tells when his wipers turn (give a span, with pictures)
 //   told=w,m  what the server says of the roads: dry sky, three below, wet w. m -1: an older server that does not say, 1: said while he is there already
 //   dries  how long wet roads stay wet    wetlog  hour, sky, wet and ice every five seconds (give a span)
@@ -154,7 +157,16 @@
 //   stroll also takes a fifth number for target height, sixth for vertical field of view in degrees, seventh for acceleration in m/s squared
 //   acting=degreesPerSecond,talk,seat  after stroll, turn and speak using street poses. Seat 1 sits down, -1 stands up, 2 stays seated.
 //   action=k,start,rate  span for a lineup: 1 stand, 2 talk, 3 sit, 4 turn left, 5 run, 6 sprint. Start in seconds.
-//   plain=1  leave off the HUD for this take
+//   plain=1  leave off the HUD for this take. 0:plain=2 also samples twice in either direction as with clean 2.
+//   shopword=a,b  for filming only, use sign b in place of a (city name numbers). Applies to the whole shots file before the world is built.
+//                 For lettering on a building with no name number, a can be the word itself in capitals.
+//   roll_=1  start recording here after a second for exposure. Leave off radio, car plates and collectibles. Start listen at this time too.
+//   mic=1  listen from the film camera, useful when following a subject far from the player.
+//   dolly=x,y,z,yaw,pitch,fov  one point on a smooth camera path. Height above land, angles in degrees, vertical field of view in radians.
+//   track=up,lag,who,right,ahead  aim the dolly this far from the subject. Lag in seconds. With mount or boom only right and ahead apply.
+//   mount=ahead,right,up,fov,aimHeight,lag,who  move with the subject, lag softens turns. Use boom for a series of points like dolly.
+//   who: 0 player, -1 player without jumps, 1 last put, 2 tow truck, 3 lead goose, 100 + place at the speedway, 200 nearest plough, 200 + kind nearest of its kind.
+//   street=r  clear traffic but keep the tow truck and its load and parked cars. feature=seconds,hour starts ovalshow before filming.
 //   motion=0  use the old walk for this take
 //   skin=0    pose the moving meshes on the CPU for comparison
 //   fit  puts every top over everything for the legs and tells where it shows through; the line "wear legs build tall fem x z yaw step walk turn" shows the nine tops side by side
@@ -229,7 +241,7 @@
 static bool rivalLine(const char *l);  // rivals.inc, at the end
 // Without a headset there is a make-believe one, see the word vr. In a picture more than two and a half times as wide as it is high both eyes and the sheet of writing stand side by side.
 static void seen(const View &v, float dt, int w, int h, float points) {
-  if (!views.vr) return game.draw(v, dt, 0, w, h, points);
+  if (!views.vr || trouble.want) return game.draw(v, dt, 0, w, h, points);
   if (visor.begin(now())) game.headset(v, dt, w, h);
   else visor.set.show(false, false, {}, quat(), {}, false), game.draw(v, dt, 0, w, h, points);
   if (!visor.set.fake) return platSwap();
@@ -525,6 +537,7 @@ struct Take {
 #include "stroll.inc"
 #include "burgle.inc"
 #include "stamps.inc"
+#include "menus.inc"
 #include "malls.inc"
   static void nudge(int id, float v) {
     cars.v[id].v = cars.v[id].fwd() * v;
@@ -532,6 +545,23 @@ struct Take {
   }
   void act(const Cue &c) {
     const float *n = c.n;
+    if (c.what == "menu") return menuSample(n);
+    if (c.what == "menuoffer" && net.wire.state == Wire::IDLE && front.page == Front::PHONE) {
+      friends.asks = n[0] ? "NewPlayer" : "", friends.askAt = Net::real();
+      return;
+    }
+    if (c.what == "menureport") {  // sample a reply without sending anything
+      if (front.page == Front::WRONG) trouble.stage = (Trouble::Stage)std::clamp((int)n[0], 0, (int)Trouble::LOST);
+      else trouble.want = true, trouble.street = false;
+      return;
+    }
+    if (c.what == "aimrow") return menuAim((int)n[0], n[1]);
+    if (c.what == "menuprefs") return menuPrefs();
+    if (c.what == "checkslot") return menuSave((int)n[0], c.text.substr(c.text.find(',') + 1));
+    if (c.what == "checkmenu") {
+      const int commas = (int)std::count(c.text.begin(), c.text.end(), ',');
+      return menuCheck((int)n[0], commas ? (int)n[1] : -1, commas > 1 ? (int)n[2] : -1);
+    }
     if (tales(c) || oak(c) || golfWord(c)) return;
     if (c.what == "v") {
       if (hero.veh >= 0) nudge(hero.veh, n[0]);
@@ -699,6 +729,14 @@ struct Take {
       const int i = cars.spawn(std::min(VK_N - 1, (int)n[0]), hero.p, hero.yaw);
       if (i >= 0 && n[1] > 0)
         while ((cars.v[i].gen * 2654435761u >> 12 & 3) != (unsigned)n[1] - 1) cars.v[i].gen += 4096;  // as crash.h picks the writing
+      if (i >= 0 && cars.v[i].kind == VK_BUS && n[2] > 0) {
+        for (int j = 0; j < (int)gTown.line.size(); j++)
+          if (gTown.line[j].name == (int)n[2]) {
+            BusSigns::gen = cars.v[i].gen, BusSigns::line = j;
+            fprintf(stderr, "ride: %s\n", gTown.text(gTown.line[j].name));
+            break;
+          }
+      }
       if (i >= 0) player.enter(i);
     } else if (c.what == "beam" || c.what == "beamrun" || c.what == "beamall" || c.what == "beamno" || c.what == "tap") {
       beamWord(c);
@@ -1409,7 +1447,7 @@ struct Take {
     } else if (c.what == "paste") {
       account.paste(c.text);
     } else if (c.what == "click") {
-      for (auto &q : front.spots)
+      for (auto &q : Menu::spots)
         if (q.id == ((int)n[0] == 99 ? 99 : c.text.find(',') + 1 ? 1000 + 32 * (int)n[0] + (int)n[1] : 300 + (int)n[0])) front.mouse = {q.x + q.w * .5f, q.y + q.h * .5f}, front.moved = front.click = true;
     } else if (c.what == "type") {
       net.type();
@@ -1848,6 +1886,16 @@ struct Take {
       for (int a = 0; a < 128; a++)
         for (int b = 0; b < 128; b++) sum += Snow::survey({hero.p.x + a * 2 - 128, hero.p.z + b * 2 - 128}).top, n++;
       fprintf(stderr, "decks: %d points on bridges, %d of them without; %d on roads below, %d of them as if on the bridge; %d squares in %.1f ms (%d)\n", on, lost, under, leak, n, (now() - t0) * 1000, sum);
+    } else if (c.what == "score") {
+      while (!snd.songUp.load(std::memory_order_acquire)) usleep(1000);
+      if (FILE *f = fopen((saves.dir + "/score.wav").c_str(), "wb")) {
+        const uint32_t rate = (uint32_t)Tape::SR, bytes = (uint32_t)snd.song.size() * 2;
+        const uint32_t header[] = {0x46464952, bytes + 36, 0x45564157, 0x20746d66, 16, 0x10001, rate, rate * 2, 0x100002, 0x61746164, bytes};
+        std::vector<int16_t> pcm;
+        pcm.reserve(snd.song.size());
+        for (float x : snd.song) pcm.push_back((int16_t)(clampf(x, -1, 1) * 32767));
+        fwrite(header, 4, 11, f), fwrite(pcm.data(), 2, pcm.size(), f), fclose(f);
+      }
     } else if (c.what == "sound") {
       const int k = (int)n[0];
       while (!snd.up[k]) usleep(1000);
@@ -1978,13 +2026,19 @@ struct Take {
       saves.quit();
       fprintf(stderr, "quit: %d writes, page %d, mode %d\n", saves.writes, (int)front.page, (int)game.mode);
     } else if (c.what == "legend") {
-      for (auto &r : chart.rows)
-        if (r.icon == (int)n[0]) chart.cur = {chart.rowX + 60, r.y}, chart.steer(0, {0, 0}, 0, 0, chart.cur, true, false, true, false);
-      if (n[1] > 0) {  // the map dragged, let go over that switch
-        const vec2 to = chart.cur, at{300, 300};
-        chart.off ^= 1L << (int)n[0];  // as it was before the click above
-        chart.steer(0, {0, 0}, 0, 0, at, true, true, false, false), chart.steer(0, {0, 0}, 0, 0, to, true, true, false, false), chart.steer(0, {0, 0}, 0, 0, to, true, false, true, false);
-      }
+      for (auto &r : Menu::spots)
+        if (r.id == 200 + (int)n[0]) {
+          Input none;
+          if (n[1] > 0) {  // drag the land and let go over the switch
+            front.mouse = {ink.W * .5f, ink.H * .5f}, front.moved = front.press = true;
+            front.steer(none, 0);
+          }
+          front.mouse = {r.x + r.w * .5f, r.y + r.h * .5f}, front.moved = true;
+          if (front.press) front.steer(none, 0);
+          front.press = false, front.click = true;
+          front.steer(none, 0);
+          break;
+        }
       fprintf(stderr, "map: off %lx need %lx\n", chart.off, chart.need);
     } else if (c.what == "live") {
       if (game.mode != Game::PAUSE) game.mode = Game::PAUSE, front.openMap(true);
@@ -2634,6 +2688,15 @@ struct Take {
         const vec3 p = gMap.at(l, at, &d);
         player.toFoot(p + vec3{-d.z, 0, d.x} * n[1], atan2f(d.z, d.x));
         mcam.yaw = cam.yaw = hero.yaw;
+        if (n[2] > 0 && gMap.lane[l].n1 >= 0) {  // Start the take in the right part of the normal signal cycle.
+          const float atLight = gTime + n[2];
+          for (int dt = 0; dt < 180; dt++)
+            if (gMap.lamp(gMap.lane[l], atLight + dt - 4) == SG_GREEN && gMap.lamp(gMap.lane[l], atLight + dt + 4) == SG_GREEN) {
+              gSignals += dt;
+              fprintf(stderr, "signals: advanced %d s for green at %.1f s\n", dt, n[2]);
+              break;
+            }
+        }
         fprintf(stderr, "lane of %s, %.0f m left, %.0f km/h\n", gTown.on && gTown.road[gMap.lane[l].road].name >= 0 ? gTown.str[gTown.road[gMap.lane[l].road].name].c_str() : "a road", gMap.lane[l].len - at, gMap.lane[l].spd * 3.6f);
       }
     } else if (c.what == "busstop") {
@@ -2818,6 +2881,10 @@ struct Take {
         nv += (int)a.points.size(), ni += (int)a.index.size(), total++;
       }
       fprintf(stderr, "rocket: %d of %d adults, %d bones, %d vertices, %d triangles\n", total, count, total * RocketCast::N, nv, ni / 3);
+    } else if (c.what == "street") {  // no traffic within r m; the tow truck, its cars and what is parked stay
+      const Vehicle *a = Trades::of(trades.bed), *b = Trades::of(trades.cargo), *d = Trades::of(trades.called), *w = Trades::wrecker();
+      for (auto &o : cars.v)
+        if (o.on && o.id != hero.veh && &o != a && &o != b && &o != d && &o != w && o.mode != VM_PARKED && len(o.p - hero.p) < n[0]) cars.remove(o.id);
     } else if (c.what == "clear") {
       for (auto &o : cars.v)
         if (o.on && o.id != hero.veh && len(o.p - hero.p) < n[0] && (n[1] == 0 || o.mode != VM_PARKED)) cars.remove(o.id);
@@ -3452,15 +3519,170 @@ struct Take {
       o.sample = sized(solveBody(b), o.n.p, o.l.scale);
     }
   }
+  struct FilmCamera {
+    float start = 0, height = 0;
+    bool rolling = false, tOn = false;
+    vec3 tP{}, tF{};
+    int last = -999, tAg = -1;
+    uint32_t gen = 0;
+    std::vector<const Cue *> path;
+    const Cue *fixed = nullptr, *track = nullptr;
+    // Continue the first and last lines for the end tangents.
+    void interpolate(float t, float *point) const {
+      size_t j = 0;
+      while (j + 1 < path.size() && path[j + 1]->a <= t) j++;
+      const size_t e = std::min(j + 1, path.size() - 1);
+      const auto at = [&](size_t q, int c) { return path[q]->n[c]; };
+      const float u = e == j ? 0 : clampf((t - path[j]->a) / (path[e]->a - path[j]->a), 0, 1);
+      for (int c = 0; c < 6; c++) {
+        const float b = at(j, c), d = at(e, c), a = j ? at(j - 1, c) : 2 * b - d, g = e + 1 < path.size() ? at(e + 1, c) : 2 * d - b;
+        point[c] = .5f * (2 * b + (d - a) * u + (2 * a - 5 * b + 4 * d - g) * u * u + (3 * b - a - 3 * d + g) * u * u * u);
+      }
+    }
+    bool frame(View &v, float t, int put, bool hide) {
+      if (track && track->span && t >= track->b) track = nullptr;
+      if (fixed && fixed->span && t >= fixed->b) fixed = nullptr;
+      if (!fixed && path.empty()) return false;
+      float point[7] = {};
+      const float *mount = fixed ? fixed->n : nullptr;
+      if (!mount) {
+        interpolate(t, point);
+        if (path.front()->what == "boom") point[6] = path.front()->n[6], mount = point;
+      }
+      vec3 p = hero.p, f = hero.veh >= 0 ? norm(flat(cars.v[hero.veh].fwd())) : yawDir(hero.yaw);
+      const int who = mount ? (int)mount[6] : track ? (int)track->n[2] : 0;
+      if (who != last) last = who, tAg = -1, tOn = false;
+      if (who == 1 && put >= 0) p = cars.v[put].p, f = norm(flat(cars.v[put].fwd()));
+      if (who >= 100 && who - 100 < (int)speedway.order.size())
+        if (const int q = speedway.e[speedway.order[who - 100]].car; q >= 0) p = cars.v[q].p, f = norm(flat(cars.v[q].fwd()));
+      if (who == 2)  // the tow truck, also when he is on foot
+        if (const Vehicle *q = Trades::of(trades.bed) ? Trades::of(trades.bed) : Trades::wrecker()) p = q->p, f = norm(flat(q->fwd()));
+      if (who == 3 && wild.flock) {  // stay on the same bird when the flock takes off
+        const auto &bird = wild.g[0];
+        p = bird.p;
+        f = yawDir(bird.yaw);
+      }
+      if (who >= 200) {  // 200: the nearest plough, 200 + kind: the nearest of that kind in traffic
+        if (tAg < 0 || !traffic.ag[tAg].on || traffic.ag[tAg].gen != gen) {
+          tAg = -1;
+          for (int e = 0; e < Traffic::AG; e++)
+            if (const auto &q = traffic.ag[e]; q.on && (who == 200 ? ploughs(q.kind, q.col) : q.kind == who - 200) && (tAg < 0 || len(q.p - hero.p) < len(traffic.ag[tAg].p - hero.p))) tAg = e, gen = q.gen;
+        }
+        if (tAg >= 0) p = traffic.ag[tAg].p, f = norm(flat(traffic.ag[tAg].dir));
+      }
+      const float lag = mount ? mount[5] : track ? track->n[1] : 0, k = lag > 0 ? 1 - expf(-1 / 60.f / lag) : 1;
+      if (who < 0) {
+        const float ground = gTown.on ? gTown.lift(p.x, p.z) : 0;
+        if (!tOn) height = p.y - ground;
+        p.y = ground + height;
+      }
+      if (!tOn) tOn = true, tP = p, tF = f;
+      tP += (p - tP) * (mount ? 1 : k), tF = norm(tF + (f - tF) * k);
+      v = View();
+      if (mount) {
+        const float *m = mount;
+        v.eye = tP + tF * m[0] + vec3{-tF.z, 0, tF.x} * m[1] + vec3{0, m[2], 0}, v.at = tP + vec3{0, m[4], 0}, v.fov = m[3];
+      } else {
+        const float a = point[3] * PI / 180, q = point[4] * PI / 180;
+        v.eye = {point[0], point[1], point[2]}, v.at = v.eye + vec3{cosf(a) * cosf(q), sinf(q), sinf(a) * cosf(q)} * 10.f;
+        if (track) v.at = tP + vec3{0, track->n[0], 0};
+        if (point[5] > 0) v.fov = point[5];
+      }
+      if (track) v.at += vec3{-tF.z, 0, tF.x} * track->n[3] + tF * track->n[4];
+      player.camEye = mcam.eye = cam.eye = v.eye;
+      player.camLook = norm(v.at - v.eye);
+      if ((!track && !mount) || hide) hero.look = player.camLook, mcam.yaw = cam.yaw = atan2f(hero.look.z, hero.look.x);
+      return true;
+    }
+    void expose(const View &v, float dt, int w, int h, float points, bool keep) const {
+      if (!rolling) return picture(v, dt, w, h, points);
+      // Hide these just for the picture. Leave the simulation alone.
+      float back[PICK_N];
+      bool tape[TAPE_N];
+      GLsizei counts[2 * CarSigns::PLATES];
+      int n = 0;
+      for (auto *art : {&carArt, &carArt2})
+        for (auto &plate : art->plate) counts[n++] = plate.n, plate.n = 0;
+      const auto have = cards.have;
+      cards.have = ~0ull;
+      for (int i = 0; i < PICK_N; i++) back[i] = places.back[i], places.back[i] = 1;
+      for (int i = 0; i < TAPE_N; i++) tape[i] = places.tape[i], places.tape[i] = true;
+      beacons.list.clear();
+      picture(v, dt, w, h, points, false, keep);
+      cards.have = have;
+      std::copy(back, back + PICK_N, places.back);
+      std::copy(tape, tape + TAPE_N, places.tape);
+      n = 0;
+      for (auto *art : {&carArt, &carArt2})
+        for (auto &plate : art->plate) plate.n = counts[n++];
+    }
+  };
+  // Dress a shop with another of the city's names in a film. Do this before
+  // the tile workers start and the sign painters borrow pointers to the words.
+  static void filmSigns(FILE *f) {
+    if (!gTown.on || !f || ftell(f) != 0) return;
+    char line[4400];
+    while (fgets(line, sizeof line, f)) {
+      if (strncmp(line, "play ", 5) || !strstr(line, ":roll_=")) continue;
+      for (const char *q = line; (q = strstr(q, " 0:shopword=")); q++) {
+        int a = 0, b;
+        char word[96];
+        const bool literal = sscanf(q, " 0:shopword=%95[A-Z],%d", word, &b) == 2;
+        if (!literal && (sscanf(q, " 0:shopword=%d,%d", &a, &b) != 2 || a <= 0 || a >= (int)gTown.str.size())) continue;
+        if (b <= 0 || b >= (int)gTown.str.size() || gTown.str[b].empty()) continue;
+        const char *old = literal ? word : gTown.str[a].c_str();
+        if (!*old) continue;  // a retired number in the pack
+        // A landmark can have the lettering on the building itself, with a second line below it.
+        for (auto &look : gTown.looks)
+          if (look.is("sign", old)) {
+            fprintf(stderr, "film building: %s\n", gTown.text(b));
+            for (auto &kv : look.kv) {
+              if (kv.first == "sign") kv.second = gTown.str[b];
+              if (kv.first == "subline") kv.second.clear();
+            }
+          }
+        if (literal) continue;
+        fprintf(stderr, "film sign %d: %s\n", a, gTown.text(b));
+        gTown.str[a] = gTown.str[b];
+        if (auto it = gTown.fronts.find(a); it != gTown.fronts.end())
+          for (auto &kv : it->second.kv) {
+            // The awning and projecting sign may each carry the original name.
+            const auto &k = kv.first;
+            if (k == "say" || k == "bsay" || k == "awnsay") kv.second = gTown.str[b];
+            // Leave off the old shop's marks, taglines and hand-built lettering.
+            if (k == "mark" || k == "sub" || k == "more" || k == "encore" || k == "mexican") kv.second.clear();
+          }
+      }
+    }
+    rewind(f);
+  }
   void run(const std::string &name, int w, int h, float secs, int fps) {
     const bool mp4 = name.size() > 4 && name.substr(name.size() - 4) == ".mp4", draw = name != "-";
     FILE *o = nullptr;
-    if (mp4)
-      o = popen(fmt("ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s %dx%d -r %d -i - -vf vflip -c:v libx264 -crf 20 -pix_fmt yuv420p '%s'", w, h, fps,
-                    name.c_str()).c_str(), "w");
-    std::vector<uint8_t> px((size_t)w * h * 3);
-    const int each = std::max(1, 60 / fps);
     const int wasClean = clean;
+    const double signalStart = gSignals;
+    bool timedLights = false, mic = false;
+    FilmCamera film;
+    for (auto &c : cue) {
+      if (c.what == "lane" && c.n[2] > 0) timedLights = true;
+      if (c.what == "roll_") film.rolling = true, film.start = c.a;
+      if (c.what == "dolly" || c.what == "boom") {
+        if (c.what == "dolly" && gTown.on) c.n[1] += gTown.lift(c.n[0], c.n[2]);
+        film.path.push_back(&c);
+      }
+      if (c.what == "plain" && c.a == 0 && c.n[0] == 2) clean = 2;
+    }
+    std::stable_sort(film.path.begin(), film.path.end(), [](const Cue *a, const Cue *b) { return a->a < b->a; });
+    const int K = std::max(1, clean), each = std::max(1, 60 / fps), firstFrame = (int)roundf(film.start * 60);
+    if (mp4)
+      o = popen(fmt("ffmpeg -v error -y -f rawvideo -pix_fmt rgb24 -s %dx%d -r %d -i - -vf vflip,scale=%d:%d:flags=area:out_color_matrix=bt709:out_range=tv "
+                    "-c:v libx264 -preset veryfast -crf 14 -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv '%s'",
+                    w * K, h * K, fps, w, h, name.c_str()).c_str(), "w");
+    std::vector<uint8_t> px(mp4 ? (size_t)w * h * 3 * K * K : 0);
+    const bool music = snd.music;
+    const int station = snd.station;
+    const float share = Ears::loudShare;
+    if (film.rolling) snd.music = false, snd.station = ST_OFF, Ears::loudShare = 0;
     const bool hadMotion = recordedWalk.on;
     const bool hadSkin = R.skin.on;
     game.in = Input();
@@ -3490,6 +3712,7 @@ struct Take {
     int snaps = 0;
     bool quick = false, scriptPad = false, review = false;
     uint32_t heldButtons = 0;
+    bool menuLeft = false;
     Held mouse;
     for (auto &c : cue) snaps += c.what == "snap", quick |= c.what == "snap" && c.n[0] > 0;
     for (int i = 0, shot = 0; test ? bench.t < secs : i < secs * 60; i++) {
@@ -3501,6 +3724,9 @@ struct Take {
         for (auto &c : cue) on |= c.what == "bench" && t >= c.a && t < c.b;
         bench.before(on);
       }
+      // The first mix would otherwise play the whole lead-in at once, including
+      // the starter of a car already moving and the footsteps before a jump.
+      if (film.rolling && i == firstFrame) snd.told = snd.notes;
       Input &in = game.in;
       bool want[K_COUNT] = {};
       int clicks = 0;
@@ -3516,6 +3742,7 @@ struct Take {
       float filmD = 13, filmH = 6.5f, filmR = 0;
       for (Cue &c : cue) {
         if (t < c.a - 1e-4f || (c.done && t >= c.b)) continue;
+        if (menuMiss && c.what != "menu" && c.what != "plug") continue;
         if (c.what == "padtest") {
           padtest = true;
         } else if (c.what == "pad") {
@@ -3839,7 +4066,18 @@ struct Take {
         } else if (c.what == "under") {
           want[K_UP] = under(c, t);
         } else if (c.what == "plain") {
-          clean = 1;
+          clean = K;
+        } else if (c.what == "shopword" || c.what == "roll_" || c.what == "dolly" || c.what == "boom") {
+          // Read before the first frame.
+        } else if (c.what == "mic") {
+          mic = c.n[0] > 0;
+        } else if (c.what == "track") {
+          film.track = &c;
+        } else if (c.what == "mount") {
+          film.fixed = &c;
+        } else if (c.what == "feature" && !c.done) {
+          OvalTake::show(c.n[0], 0, false, false);
+          gEnv.hour = c.n[1];
         } else if (c.what == "skin") {
           R.skin.on = c.n[0] != 0;
         } else if (c.what == "motion") {
@@ -5417,6 +5655,18 @@ struct Take {
           act(c);
         c.done = true;
       }
+      if (game.mode == Game::TITLE || game.mode == Game::PAUSE) {
+        // Outside the phone the same arrows and mouse go to the menu, as in window.inc.
+        for (int k = 0; k < 4; ++k) want[K_UP + k] |= want[K_NAVU + k];
+        want[K_PAUSE] |= want[K_BACK];
+        front.wheel += in.wheel;
+        const bool left = clicks & 1;
+        if (left && !menuLeft) front.press = true;
+        if (!left && front.press) front.click = true, front.press = false;
+        menuLeft = left;
+        if (clicks & 2) front.right = true;
+        clicks = 0;
+      } else menuLeft = false;
       for (int src : {SRC_LEFT, SRC_RIGHT}) {
         const bool down = clicks & (src == SRC_LEFT ? 1 : 2);
         if (down != mouse.on[src]) {
@@ -5507,7 +5757,16 @@ struct Take {
         }
         was = r.on;
       }
-      if (hears) heard.hear(dt);
+      const bool camera = film.frame(v, t, put, hide);
+      if (hears && mic && camera) {
+        // Game::mix reads the last chase view, or the board camera's yaw.
+        const vec3 eye = mcam.oldEye, at = mcam.oldAt;
+        const float yaw = cam.yaw;
+        mcam.oldEye = v.eye, mcam.oldAt = v.at;
+        cam.yaw = atan2f(v.at.z - v.eye.z, v.at.x - v.eye.x);
+        heard.hear(dt);
+        mcam.oldEye = eye, mcam.oldAt = at, cam.yaw = yaw;
+      } else if (hears) heard.hear(dt);
       if (strolls && !gShown.empty()) {
         vec3 mid{};
         for (auto &o : gShown) mid += o.n.p * (1.f / gShown.size());
@@ -5573,7 +5832,7 @@ struct Take {
         }
       }
       if (lens > 0) v.fov = lens;
-      if (from || eye) sim.glass = sim.scope = false;  // no mirror of the car he sits in
+      if (from || eye || camera) sim.glass = sim.scope = false;  // no mirror of the car he sits in
       if (hide) game.shown.flags = (game.shown.flags | SNF_HIDE) & ~SNF_BOARD;
       if (test) {
         bench.picture(v, w, h);
@@ -5606,29 +5865,30 @@ struct Take {
         if (t3 - t0 > .02) fprintf(stderr, "slow t %.2f: %.1f ms = game %.1f, draw %.1f, card %.1f at %.0f %.0f v %.0f\n", t, took.back(), (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, hero.p.x, hero.p.z, len(hero.v));
         continue;
       }
-      if (!draw || skipFrames || i % each) continue;
+      if (!draw || skipFrames || (i - firstFrame) % each || i < firstFrame - 60) continue;
       for (const Cue *c : marks) beacons.add(onLand({c->n[0], hero.p.y + 1, c->n[1]}), c->n[2], 0xffc030);
-      picture(v, each / 60.f, w, h, points);
-      glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-      glPixelStorei(GL_PACK_ALIGNMENT, 1);
-      glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, px.data());
-      if (!mp4 && (o = fopen(fmt("%s%04d.ppm", name.c_str(), shot++).c_str(), "wb"))) {
-        fprintf(o, "P6 %d %d 255\n", w, h);
-        for (int r = h - 1; r >= 0; r--) fwrite(&px[(size_t)r * w * 3], 3, w, o);
-        fclose(o);
-      } else if (mp4 && o)
+      film.expose(v, each / 60.f, w, h, points, i >= firstFrame);
+      if (i < firstFrame) continue;
+      if (!mp4) save(fmt("%s%04d.ppm", name.c_str(), shot++).c_str(), w, h);
+      else if (o) {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadPixels(0, 0, w * K, h * K, GL_RGB, GL_UNSIGNED_BYTE, px.data());
         fwrite(px.data(), 1, px.size(), o);
+      }
     }
     if (test) {
       bench.stop(name, w, h);
       for (auto &c : cue)
         if (c.what == "bench" && c.n[1] > 0 && getenv("GRIDLOCK_SAVES")) save((std::string(getenv("GRIDLOCK_SAVES")) + "/" + name + ".ppm").c_str(), w, h);
     }
+    if (timedLights) gSignals = signalStart;
     clean = wasClean;
     recordedWalk.on = hadMotion;
     R.skin.on = hadSkin;
     if (mp4 && o) pclose(o);
     heard.done();
+    if (film.rolling) snd.music = music, snd.station = station, Ears::loudShare = share;
     if (!took.empty()) {
       if (beat) fprintf(stderr, "smooth: every beat %.0f%% of the time, sharpness %.2f, now %.2f, card %.1f ms, lite %d\n", sum[1] * 100 / took.size(), sum[0] / took.size(), R.scale, sum[2] / took.size(), R.lite);
       std::sort(took.begin(), took.end());

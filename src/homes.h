@@ -226,33 +226,31 @@ struct Homes {
     return true;
   }
   void mapCard(vec2 at, bool first) const {
-    const vec4 dark = Ink::C(0x24282c), soft = Ink::C(0x6a665c);
     if (first) {
-      const float w = 600, x = (ink.W - w) * .5f, y = 48;
-      ink.plate(x, y, w, 104, .9f);
-      ink.text(FN_STEN, 25, ink.W * .5f, y + 24, Ink::C(Ink::CAB), "WHERE DO YOU WANT TO LIVE?", 0);
-      ink.text(FN_BODY, 16, ink.W * .5f, y + 47, Ink::C(Ink::PAPER), "Zoom in, point at a house and press H, or click the right button.", 0);
-      ink.text(FN_BODY, 16, ink.W * .5f, y + 67, Ink::C(Ink::PAPER), "M keeps the flat you have. You can move later, here on the map.", 0);
-      ink.text(FN_BODY, 16, ink.W * .5f, y + 87, Ink::C(Ink::DUST), seen ? "Others can see you there: MULTIPLAYER, Seen near home, is on." : "Others do not see you within a few blocks of home. MULTIPLAYER, Seen near home, changes that.", 0);
+      const float w = std::min(510.f, ink.W - 302), x = 18;
+      chart.panel(x, 78, w, 146);
+      ink.text(FN_CAPS, 24, x + 18, 102, Ink::C(Menu::MINT), "WHERE DO YOU WANT TO LIVE?");
+      ink.text(FN_BODY, 17, x + 18, 130, Ink::C(Menu::WHITE), "Zoom in and point at a house. You can move later.");
+      ink.text(FN_BODY, 17, x + 18, 155, Ink::C(Menu::WHITE), pads.on ? "Press X to move or B to keep your flat." : "Press H or right click to move. M keeps your flat.");
+      ink.text(FN_BODY, 16, x + 18, 182, Ink::C(Menu::SOFT), seen ? "Others can see you near home." : "Others cannot see you within a few blocks of home.");
+      ink.text(FN_BODY, 16, x + 18, 203, Ink::C(Menu::SOFT), "Change Seen near home in Multiplayer.");
     }
-    if (aim.kind < Aim::FLAT) return;
+    if (aim.kind < Aim::FLAT || chart.covered()) return;
     const bool home_ = here(aim), sale = aim.kind == Aim::OPEN && !owns(aim.i);
     const char *no = home_ || sale ? nullptr : bar();
-    const float w = 286, H = 128, x = clampf(at.x + 22, 8, ink.W - w - 8), y = at.y + 18 + H > ink.H - 66 ? at.y - 18 - H : at.y + 18;
-    ink.shade(x - 5, y - 2, w + 10, H + 10, 12, 12, Ink::C(0, .5f));
-    ink.box(x, y, w, H, 9, Ink::C(0xf6f1e4));
-    const vec4 top = Ink::C(sale ? 0x9a2430 : 0x2f7a48);
-    ink.box(x, y, w, 32, 9, top), ink.box(x, y + 16, w, 16, 0, top);
-    ink.icon(IC_HOME, x + 20, y + 16, 18, Ink::C(Ink::PAPER));
-    ink.text(FN_CAPS, 15.5f, x + 36, y + 16.5f, Ink::C(Ink::PAPER), home_ ? "YOUR HOME" : sale ? "FOR SALE" : aim.kind == Aim::OPEN ? "YOUR HOUSE" : aim.kind == Aim::FLAT ? "THE FIRST FLAT" : aim.what);
-    ink.fit(FN_CAPS, 19, x + 16, y + 53, dark, aim.h.street, w - 32);
-    ink.fit(FN_BODY, 15, x + 16, y + 75, soft, aim.h.area, w - 32);
+    const float w = 310, h = 127, x = clampf(at.x + 22, 18, ink.W - w - 256);
+    const float y = at.y + h + 18 > ink.H - 76 ? at.y - h - 18 : std::max(first ? 234.f : 78.f, at.y + 18);
+    ink.plate(x, y, w, h, .96f, 8);
+    ink.icon(IC_HOME, x + 24, y + 22, 18, Ink::C(Menu::MINT));
+    ink.text(FN_CAPS, 18, x + 42, y + 22, Ink::C(Menu::MINT), home_ ? "YOUR HOME" : sale ? "FOR SALE" : aim.kind == Aim::OPEN ? "YOUR HOUSE" : aim.kind == Aim::FLAT ? "THE FIRST FLAT" : aim.what);
+    ink.fit(FN_CAPS, 20, x + 16, y + 52, Ink::C(Menu::WHITE), aim.h.street, w - 32);
+    ink.fit(FN_BODY, 16, x + 16, y + 74, Ink::C(Menu::SOFT), aim.h.area, w - 32);
     if (home_ || sale || no)
-      ink.fit(FN_BODY, 16, x + 16, y + 104, no ? Ink::C(0x9a2430) : dark, home_ ? "You start, sleep and park here." : sale ? "Buy it at its door, $" + commas(aim.h.down()) + " down." : std::string(no), w - 32);
+      ink.fit(FN_BODY, 17, x + 16, y + 104, Ink::C(no ? Menu::CORAL : Menu::WHITE), home_ ? "You start, sleep and park here." : sale ? "Buy at the door, $" + commas(aim.h.down()) + " down." : std::string(no), w - 32);
     else {
-      ink.key(x + 16, y + 104, "H", 14, Ink::CAB);
-      ink.text(FN_BODY, 17, x + 48, y + 104, dark, "Live here");
-      ink.text(FN_BODY, 15, x + w - 16, y + 104, soft, fee() ? "$" + commas(fee()) + " for the van" : std::string("the first move is free"), 1);
+      const float u = x + 24 + ink.key(x + 16, y + 104, "H", 13);
+      ink.text(FN_BODY, 16, u, y + 104, Ink::C(Menu::WHITE), "Live here");
+      ink.fit(FN_BODY, 16, x + w - 16, y + 104, Ink::C(Menu::SOFT), fee() ? "$" + commas(fee()) + " for the van" : std::string("First move free"), 145, 1);
     }
   }
   void paint() {
@@ -599,6 +597,5 @@ static void mapNeeds(bool settle) {
   if (hero.hp < .35f) n |= 1L << BI_HOSPITAL;
   if (hero.cash >= 2000 && !bank.has[0] && !bank.has[1]) n |= 1L << BI_BANK;  // much in his pocket and nowhere to put it
   chart.need = n;
-  if (settle) chart.quiet &= ~(1L << BI_HOME);
 }
 static void estate_wake() { estate.idle.kind = 0; }

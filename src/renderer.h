@@ -4720,7 +4720,6 @@ struct Renderer : Targets {
   }
   static constexpr int PIECES = 7;
   std::vector<Facet> lenses;  // none: one picture through the camera of View. The first is the one that counts for light and exposure
-  int outX = 0;              // where in the window the picture begins that a View makes
   bool more = false;         // another lens comes after this one
   bool head = false;         // the lenses are his own eyes: shoulders and walls come nearer to them than to any camera
   float narrow = 0;          // how much less he sees at the rim, against the sickness of a headset
@@ -6123,7 +6122,7 @@ struct Renderer : Targets {
     glDisable(GL_BLEND);
     stamp("bloom");
     if (lensed) outFb = lenses[turn].fb, outW = lenses[turn].w, outH = lenses[turn].h;
-    const int outX = lensed ? lenses[turn].x : this->outX, outY = lensed ? lenses[turn].y : 0;
+    const int outX = lensed ? lenses[turn].x : 0, outY = lensed ? lenses[turn].y : 0;
     glBindFramebuffer(GL_FRAMEBUFFER, outFb);
     glViewport(outX, outY, outW, outH);
     glBindVertexArray(emptyVao);
