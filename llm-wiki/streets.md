@@ -41,6 +41,26 @@ put it. Most fences, hedges, poles and houses "on the sidewalk" stood right; the
   `TC_APRON` may carry heights, in the place where a bank has its depth, below zero.
 - People on foot follow the pack, and so do cars in dead ends: two players online need the same one.
 
+## People on foot
+
+`WalkNet::buildTown` in `src/street_life.h` fits the rounded `path=` lines to the ground and joins them
+to other paths and the ends of crossings and sidewalks. Check the ground and bridge clearance before
+joining a gap. At Oxford and Blackfriars some mapped trail runs meet asphalt at grade in the pack.
+`Traffic::parkway` in `src/traffic.h` uses the same links for a bicycle on the Thames Valley Parkway.
+
+`Life::footfall` estimates moving people per 100 m of one sidewalk. At 1.3 m/s each corresponds to 46.8
+passers an hour. The [Dundas count, figure 3](https://london.lillianskinner.ca/Meetings%2FCivic%20Works%20Committee%2F2021%2F11-02%2FAgenda_Revised.pdf#page=16)
+recorded 4,490 on both sides from 7 am to 11 pm on 8 September 2021. The hourly curve integrates to
+about that many. Where a study gives crossings, use the relevant leg or average the four approaches.
+See [Kent](https://london.ca/sites/default/files/2025-11/1094X_550%20Ridout%20Street%20North%20and%2082-90%20Kent%20Street_OPA%20and%20ZBA%20Application_Traffic%20Report.pdf#page=43),
+[Dundas at Quebec](https://london.ca/sites/default/files/2025-06/Transportation%20Impact%20Assessment.pdf#page=102),
+[Beaverbrook](https://london.ca/sites/default/files/2023-11/T21505-Beaverbrook-TIS-FullReportAODA_20231109.pdf#page=124)
+and [Western](https://pub-london.escribemeetings.com/filestream.ashx?DocumentId=118674).
+Other blocks, hours and recreational use are estimates.
+
+The script word `walkers=100` counts people nearby and metres of each kind of way within a 100 m
+radius. It includes distant figures. Crossings, people at sites and Parkway riders have separate counts.
+
 ## Walk the city
 
     uv run tools/city_walk.py look cities/london-on.city build/walk      7 minutes, five cores

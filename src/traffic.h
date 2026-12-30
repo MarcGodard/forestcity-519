@@ -1403,12 +1403,105 @@ inline void Traffic::obstacles() {
     cell[k] = i;
   }
 }
+// Keep riding on the Parkway at forks. Stop where it meets the street.
+static int onward(int id) {
+  const auto &l = life.at(id);
+  int best = -1;
+  float straight = .45f;
+  for (int i : life.net.node[l.b].out) {
+    const auto &q = life.at(i);
+    if (q.trail == 3 && dot(l.d, q.d) > straight) best = i, straight = dot(l.d, q.d);
+  }
+  return best;
+}
+inline void Traffic::parkway(vec3 c, bool fresh) {
+  if (gTown.file != "london-on" || gEnv.night() > .25f || gEnv.rain > .55f || gEnv.snow > .1f) return;
+  Rng lot(life.net.cellOf(c) + gEnv.day * 31 + (int)gEnv.hour * 347);
+  const float chance = lot.f();
+  int path = -1;
+  float s = 0, best = 150;
+  Rng pick(tick + 313);
+  life.net.near(c, 150, [&](int i) {
+    const auto &l = life.at(i);
+    if (l.trail != 3 || l.len < 8 || life.footfall(l.p, l) * .46f < chance) return;
+    const float u = pick.r(2, l.len - 2);
+    const vec3 p = l.p + l.d * u;
+    const float d = len(p - c);
+    if (d < (fresh ? 14 : 55) || d >= best || (!fresh && life.seen(p))) return;
+    const int way = dot(p - c, l.d) > 0 ? l.rev : i;
+    const float at = way == i ? u : l.len - u;
+    float reach = l.len - at;
+    for (int j = onward(way); j >= 0 && reach < 65; j = onward(j)) reach += life.at(j).len;
+    if (reach < 65 || life.crowded(p, 4) || Life::blocked(p, 1)) return;
+    path = way, s = at, best = d;
+  });
+  if (path < 0) return;
+  const auto &l = life.at(path);
+  const vec3 F = life.spot(l, s, .53f);
+  if (!fresh && life.seen(F - l.d * VEH[VK_BMX].axF)) return;
+  Agent *space_ = nullptr;
+  for (auto &o : ag) {
+    if (!o.on) space_ = &o;
+    else if (o.path >= 0 || len(o.p - F) < 6) return;
+  }
+  for (auto &v : cars.v) if (v.on && len(v.p - F) < 6) return;
+  if (!space_ || geo.empty()) return;
+  Agent &a = *space_;
+  a = Agent();
+  a.on = true, a.st = T_YARD, a.kind = VK_BMX, a.path = path;
+  a.plan[0] = 0, a.at = tick, a.gen = ++cars.gens, a.col = cars.paintFor(VK_BMX);
+  a.pace = pick.r(4.4f, 5.5f), a.want = a.pace, a.v = fresh ? 2.5f : a.pace, a.s = s, a.lat = a.latT = std::min(l.hi, .53f);
+  a.dir = l.d, a.F = F, a.p = F - a.dir * VEH[VK_BMX].axF, a.T = a.p + a.dir * VEH[VK_BMX].axR;
+  if (fresh && best < 55) wake((int)(space_ - ag.data()));  // Give arriving walkers a bike to steer clear of.
+}
+inline void Traffic::pedal(Agent &a, float dt) {
+  a.wait = a.v < .1f ? a.wait + dt : 0;
+  if ((tick & 7) == 0) {
+    if ((len(a.p - hero.p) > 155 || a.wait > 6 || gEnv.night() > .25f) && !life.seen(a.p)) return drop(a);
+    float gap = 16, width = .55f;
+    int j = a.path;
+    float s = a.s;
+    pn = 0;
+    px_[1] = 1;
+    for (; pn < 16; pn++, s++) {
+      while (j >= 0 && s > life.at(j).len) s -= life.at(j).len, j = onward(j);
+      if (j < 0) { gap = pn - 1.f; break; }
+      const auto &l = life.at(j);
+      pp[pn] = l.p + l.d * s, pd[pn] = l.d;
+      if (pn < 6) width = std::min(width, l.hi);
+      if (Life::blocked(life.spot(l, s, a.lat), .32f)) gap = std::min(gap, pn - .5f);
+    }
+    gather_(a, 16);
+    const Hit right = probe(a, width, .06f);
+    a.latT = width;
+    float clear = right.d;
+    if (right.d < 8 || a.lat < 0) {
+      const Hit left = probe(a, -width, .06f);
+      if (left.d > right.d + 2) a.latT = -width, clear = left.d;
+    }
+    a.want = std::min(a.pace, sqrtf(5 * std::max(0.f, std::min(gap, clear) - 2.f)));
+  }
+  a.v += clampf(a.want - a.v, -4 * dt, 1.4f * dt);
+  a.lat += clampf(a.latT - a.lat, -dt, dt);
+  a.odo += a.v * dt, a.s += a.v * dt;
+  while (a.s > life.at(a.path).len) {
+    const int j = onward(a.path);
+    if (j < 0) { a.v = 0, a.s = life.at(a.path).len; break; }
+    a.s -= life.at(a.path).len, a.path = j;
+  }
+  const auto &l = life.at(a.path);
+  a.F = life.spot(l, a.s, a.lat);
+  a.T.y = a.F.y - l.d.y * (VEH[VK_BMX].axF - VEH[VK_BMX].axR);
+  axles(a, l.d, dt);
+}
 inline void Traffic::step(float dt, vec3 c) {
   if (!ready) init();
   tick++;
   clock_ = gTime;
   actT -= dt;
-  if (len(flat(c - last)) > 60) reset(c);
+  const bool fresh = len(flat(c - last)) > 60;
+  if (fresh) reset(c);
+  if (fresh || tick % 240 == 0) parkway(c, fresh);
   last = c;
   hear(c);
   for (int i = 0; i < AG; i++) {
@@ -1446,7 +1539,8 @@ inline void Traffic::step(float dt, vec3 c) {
     Agent &a = ag[i];
     if (!a.on) continue;
     if (a.st == T_YARD) {
-      if (a.car >= 0 || !((tick + i) & 3)) busYard(i, a.car >= 0 ? dt : (tick - a.at) * dt), a.at = tick;
+      if (a.path >= 0) pedal(a, dt), a.at = tick;
+      else if (a.car >= 0 || !((tick + i) & 3)) busYard(i, a.car >= 0 ? dt : (tick - a.at) * dt), a.at = tick;
       if (a.on && a.car >= 0) sync(i, dt);
       continue;
     }
@@ -2774,22 +2868,7 @@ inline void Traffic::move(int i, float dt) {
     a.T.y = b.y;
   } else
     a.T.y = a.F.y;
-  vec3 q = a.F - a.T;
-  const float h = std::max(.1f, len(flat(q))), r_ = wb / sqrtf(1 + (q.y / h) * (q.y / h));
-  q = vec3{q.x / h * r_, q.y, q.z / h * r_};
-  a.T = {a.F.x - q.x, a.T.y, a.F.z - q.z};
-  const vec3 was = a.dir;
-  a.dir = norm(q);
-  a.p = a.T - a.dir * sp.axR;
-  if (a.rig) drag(a);
-  const float turn = dt > 0 ? -cross(was, a.dir).y / dt : 0,
-              aim = clampf(wrapPi(atan2f(t.z, t.x) + (a.v > .3f ? atan2f(a.latV, a.v) : 0) - atan2f(a.dir.z, a.dir.x)), -sp.steer, sp.steer);
-  a.steer = damp(a.steer, a.v > .05f ? aim : a.steer, 14, dt);
-  const float dive = clampf(a.acc * .0052f, -.024f, .014f);
-  a.diveV += ((dive - a.dive) * 110 - a.diveV * 9) * dt;
-  a.dive += a.diveV * dt;
-  a.roll = damp(a.roll, clampf(-turn * a.v * .011f, -.035f, .035f), 6, dt);
-  if (dt > .05f) a.dive = dive, a.diveV = 0;
+  axles(a, t, dt);
   // lamps
   const int nx = l->link ? a.plan[0] : l->len - a.s < (gTown.on ? std::max(learns(a.kind, a.col) ? 60.f : 34.f, a.v * 3) : 34) ? a.plan[1] : -1;
   int s = a.sigT > 0 ? a.sig : 0;
@@ -2808,6 +2887,26 @@ inline void Traffic::move(int i, float dt) {
   const bool dark = gEnv.dim() || sp.cls == VC_MOTO || ploughs(a.kind, a.col) || hauls(a.kind, a.col);
   a.lights = s | (a.late && sp.cls != VC_BICYCLE ? VL_BRAKE : 0) | (dark && sp.cls != VC_BICYCLE ? VL_HEAD : 0) | (a.vacant ? VL_TAXI : 0) |
              (a.honk > 0 ? VL_HORN : 0);
+}
+inline void Traffic::axles(Agent &a, vec3 t, float dt) {
+  const VehSpec &sp = VEH[a.kind];
+  const float wb = sp.axF - sp.axR;
+  vec3 q = a.F - a.T;
+  const float h = std::max(.1f, len(flat(q))), r_ = wb / sqrtf(1 + (q.y / h) * (q.y / h));
+  q = vec3{q.x / h * r_, q.y, q.z / h * r_};
+  a.T = {a.F.x - q.x, a.T.y, a.F.z - q.z};
+  const vec3 was = a.dir;
+  a.dir = norm(q);
+  a.p = a.T - a.dir * sp.axR;
+  if (a.rig) drag(a);
+  const float turn = dt > 0 ? -cross(was, a.dir).y / dt : 0,
+              aim = clampf(wrapPi(atan2f(t.z, t.x) + (a.v > .3f ? atan2f(a.latV, a.v) : 0) - atan2f(a.dir.z, a.dir.x)), -sp.steer, sp.steer);
+  a.steer = damp(a.steer, a.v > .05f ? aim : a.steer, 14, dt);
+  const float dive = clampf(a.acc * .0052f, -.024f, .014f);
+  a.diveV += ((dive - a.dive) * 110 - a.diveV * 9) * dt;
+  a.dive += a.diveV * dt;
+  a.roll = damp(a.roll, clampf(-turn * a.v * .011f, -.035f, .035f), 6, dt);
+  if (dt > .05f) a.dive = dive, a.diveV = 0;
 }
 // Hands the agent's state to its vehicle.
 inline void Traffic::sync(int i, float dt) {
@@ -2831,7 +2930,7 @@ inline void Traffic::sync(int i, float dt) {
   c.w = {0, 0, 0};
   c.steer = a.steer;
   c.in = VehCtl();
-  c.lane = a.plan[0];
+  c.lane = a.path >= 0 ? -1 : a.plan[0];
   c.laneS = a.s - sp.axF;
   c.lights = a.lights;
   c.driver = a.halt == H_GOODS && a.v < .1f && a.haltT > 4 ? (int)DR_NONE : (int)a.drv;
@@ -3286,6 +3385,7 @@ inline bool Traffic::rejoin(Agent &a, bool loose) {
   const float side = dot(F - p, vec3{-d.z, 0, d.x});
   if (dot(d, f) < (loose ? .3f : .62f) || fabsf(side) > 4.2f || fabsf(F.y - p.y) > .35f || s < .5f || s > gMap.lane[l].len - .5f) return false;
   a.plan[0] = l;
+  a.path = -1;
   a.back[0] = a.back[1] = -1;
   a.s = s;
   a.lat = side;
@@ -3568,7 +3668,7 @@ static float overSignals(vec3 eye) {
 inline void Traffic::drawSignals(MB &b, vec3 eye) {
   for (auto &o : extra)
     if (VEH[o.kind].cls != VC_CAR && o.driver >= 0)
-      if (float L = len(o.p - eye); L < 150) {
+      if (float L = len(o.p - eye); L < 150 || (o.kind == VK_BMX && gTown.on)) {
         bool lid = o.kind != VK_BMX;
         Look l = driverLook(o);
         Skel k = riderSkel(o, l, lid ? 0 : .5f);

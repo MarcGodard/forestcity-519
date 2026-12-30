@@ -326,6 +326,8 @@ struct Game {
     vec3 home = hero.p;
     if (mode == TITLE) hero.p = front.focus;  // on the title the city lives where the camera flies
     laps.to("tick: traffic");
+    life.eye = hero.mode == PM_BOARD ? cam.eye : mcam.oldEye;
+    life.facing = norm((hero.mode == PM_BOARD ? cam.tgt : mcam.oldAt) - life.eye);
     traffic.step(DT, hero.p);
     laps.to("tick: lots, rounds, police, trains");
     lots.step(hero.p);

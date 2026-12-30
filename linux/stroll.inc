@@ -153,25 +153,67 @@ static void stroll(int part, int parts) {
   printf("stroll: part %d of %d, %zu points, %.0f s\n", part, parts, n, now() - t0);
   fflush(stdout);
 }
+static void walkers(float radius) {
+  const vec3 centre = flat(hero.p);
+  const auto group = [](int kind) { return kind == WalkNet::PATH ? 1 : kind == WalkNet::CROSS ? 2 : 0; };
+  float metres[3] = {};
+  int people[4] = {}, seated = 0, pairs = 0, dogs = 0, jog = 0;
+  std::set<int> used;
+  life.net.near(centre, radius + 10, [&](int i) {
+    if (!used.insert(i).second) return;
+    const auto &l = life.at(i);
+    const vec3 e = flat(l.p) - centre, d = flat(l.d);
+    const float speed = len(d);
+    if (speed < .001f) return;
+    const float along = -dot(e, d) / speed, h2 = radius * radius - dot(e, e) + along * along;
+    if (h2 <= 0) return;
+    const float h = sqrtf(h2);
+    metres[group(l.kind)] += std::max(0.f, std::min(speed * l.len, along + h) - std::max(0.f, along - h));
+  });
+  for (auto &n : life.folk())
+    if (n.on && len(flat(n.p) - centre) <= radius) {
+      seated += n.mode == Life::M_SIT;
+      if (n.link < 0 || n.site >= 0 || n.post >= 0 || n.mall || n.puppet) people[3]++;
+      else {
+        people[group(life.at(n.link).kind)]++;
+        pairs += n.mate >= 0 && !n.lead;
+        dogs += !!(n.kit & KT_DOG);
+        jog += n.jog;
+      }
+    }
+  for (auto &f : life.fig)
+    if (f.link >= 0 && len(flat(life.spot(life.at(f.link), f.s, f.lat)) - centre) <= radius) {
+      people[group(life.at(f.link).kind)]++;
+      pairs += f.mate >= 0;
+      dogs += !!(f.kit & KT_DOG);
+      jog += !!(f.kit & Life::FG_JOG);
+    }
+  int riding = 0;
+  for (const auto &a : traffic.ag)
+    if (a.on && a.path >= 0 && len(flat(a.p) - centre) <= radius) riding++;
+  fprintf(stderr, "walkers: %.0f %.0f hour %.2f radius %.0f sidewalk %d/%.0fm path %d/%.0fm crossing %d/%.0fm other %d seated %d pairs %d dogs %d jogging %d cycling %d\n",
+          centre.x, centre.z, gEnv.hour, radius, people[0], metres[0], people[1], metres[1], people[2], metres[2], people[3], seated, pairs, dogs, jog, riding);
+}
 // walknet: what lies under the ways of people on foot, how many of them hang together, how many end in nothing. Every town street of the city.
 static void walkNet() {
   const WalkNet &net = life.net;
   static const char *const C[] = {"road", "sidewalk", "grass", "lot", "water", "wood", "farm", "sand", "yard", "pitch", "deck", "path", "paving", "drive", "gravel", "bank", "sett", "soffit", "shoulder", "nothing"};
-  double m[2][TC_N + 1] = {}, all[2] = {};
+  Town::Glance few;
+  double m[3][TC_N + 1] = {}, all[3] = {};
   std::vector<int> up(net.node.size()), out(net.node.size());
   for (size_t i = 0; i < up.size(); i++) up[i] = (int)i;
   const std::function<int(int)> top = [&](int i) { return up[i] == i ? i : up[i] = top(up[i]); };
   int shown = 0;
   for (auto &l : net.link) {
     out[l.a]++, up[top(l.a)] = top(l.b);
-    const bool cross = l.kind == WalkNet::CROSS;
+    const int way = l.kind == WalkNet::CROSS ? 1 : l.kind == WalkNet::PATH ? 2 : 0;
     const vec3 a = net.node[l.a].p, e = net.node[l.b].p - a;
     float road = 0;
     for (float s = .5f; s < l.len; s += 1) {
       const vec3 p = a + e * (s / l.len);
       const TownClass k = gTown.at(p.x, p.z);
-      m[cross][std::min((int)k, (int)TC_N)]++, all[cross]++;
-      road += !cross && (k == TC_ROAD || k == TC_SETT);
+      m[way][std::min((int)k, (int)TC_N)]++, all[way]++;
+      road += way != 1 && (k == TC_ROAD || k == TC_SETT);
     }
     if (road > 8 && l.a < l.b && shown++ < 25) printf("walknet: %.0f m in the road at %.0f %.0f\n", road, a.x + e.x * .5f, a.z + e.z * .5f);
   }
@@ -184,9 +226,9 @@ static void walkNet() {
   std::sort(v.rbegin(), v.rend());
   int small = 0;
   for (int q : v) small += q < 6;
-  printf("walknet: %.0f km along streets, %.0f km across; %zu nodes, %d of them ends, %zu pieces that hang together, the largest %d nodes, %d under six\n", all[0] / 2000, all[1] / 2000, net.node.size(), ends, v.size(), v.empty() ? 0 : v[0], small);
-  for (int c = 0; c < 2; c++) {
-    printf("walknet: %s:", c ? "across" : "along");
+  printf("walknet: %.0f km along streets, %.0f km across, %.0f km on paths; %zu nodes, %d of them ends, %zu pieces that hang together, the largest %d nodes, %d under six\n", all[0] / 2000, all[1] / 2000, all[2] / 2000, net.node.size(), ends, v.size(), v.empty() ? 0 : v[0], small);
+  for (int c = 0; c < 3; c++) {
+    printf("walknet: %s:", c == 2 ? "paths" : c ? "across" : "along");
     for (int k = 0; k <= TC_N; k++)
       if (m[c][k] > .002 * all[c]) printf(" %s %.1f%%", C[k], 100 * m[c][k] / all[c]);
     printf("\n");

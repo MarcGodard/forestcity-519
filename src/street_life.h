@@ -140,7 +140,8 @@ struct WalkNet {
     int a = 0, b = 0, rev = 0;
     vec3 p, d;
     float len = 0, lo = -1, hi = 1;
-    int kind = SIDE, nd = -1, ph = 0;
+    int nd = -1;
+    uint8_t kind = SIDE, ph = 0, trail = 1;  // Town::Path kind, 3 for the Parkway
   };  // lo..hi: room to either side, right positive. nd, ph: the signal and the traffic a crosswalk waits for, nd -1 without one
   struct Node {
     vec3 p;
@@ -193,12 +194,13 @@ struct WalkNet {
     return i;
   }
   // Puts a node on a link at the point nearest q, or returns the end that is close by.
-  int split(int i, vec3 q) {
+  int split(int i, vec3 q, float margin = 2.5f, int through = -1) {
     Link A = link[i];
     float s = clampf(dot(q - A.p, A.d), 0, A.len);
-    if (s < 2.5f) return A.a;
-    if (A.len - s < 2.5f) return A.b;
-    int m = add(A.p + A.d * s), r = A.rev, n = (int)link.size();
+    if (s < margin && (through < 0 || s <= A.len * .5f)) return A.a;
+    if (A.len - s < margin) return A.b;
+    const vec3 p = A.p + A.d * s;
+    int m = through >= 0 && len(q - p) < .08f ? through : add(p), r = A.rev, n = (int)link.size();
     Link f = A, g = link[r];
     link[i].b = m;
     link[i].len = s;
@@ -216,7 +218,8 @@ struct WalkNet {
     link.push_back(g);
     link[i].rev = n + 1;
     link[r].rev = n;
-    node[m].out = {n, n + 1};
+    node[m].out.push_back(n);
+    node[m].out.push_back(n + 1);
     return m;
   }
   int nearest(vec3 p, float maxD, int skip = 0) const {  // brute force, for building; skip: bit per kind
@@ -332,7 +335,7 @@ struct WalkNet {
     return b * CX + a;
   }
   // City packs: follow the pavements, then join their ends at junctions.
-  void buildTown() {
+  void pavements() {
     const Town::Glance few;
     CX = (int)((MAP_X1 - MAP_X0) / CELL) + 1;
     CZ = (int)((MAP_Z1 - MAP_Z0) / CELL) + 1;
@@ -620,6 +623,279 @@ struct WalkNet {
           for (int q : {l, l + 1}) link[q].nd = (int)k, link[q].ph = e.ph;
       }
     }
+  }
+  void buildTown() {
+    if (gTown.paths.empty()) {
+      pavements();
+      return index();
+    }
+    // Survey the paths while the sidewalks are built. Join in map order.
+    auto roads = std::async(std::launch::async | std::launch::deferred, [this] { pavements(); });
+    Town::Glance few;
+    struct Piece { vec2 a, b; int trail; };
+    std::vector<Piece> pieces;
+    for (const auto &path : gTown.paths) {
+      const int trail = path.name.find("THAMES VALLEY PARKWAY") != std::string::npos ? 3 : path.kind;
+      for (size_t k = 1; k < path.p.size(); k++) {
+        vec2 a = path.p[k - 1], b = path.p[k];
+        // The Parkway skirts the turning circles at Harris Park Gate and Becher.
+        if (gTown.file == "london-on" && trail == 3) {
+          if (b.x == -557 && b.y == 2) {
+            pieces.push_back({a, {-561, -4}, trail});
+            a = {-561, -4}, b = {-561, 2};
+          }
+          if (a.x == -557 && a.y == 2) a = {-561, 2};
+          if (a.x == -545 && a.y == 37) a.x -= .8f;
+          if (b.x == -545 && b.y == 37) b.x -= .8f;
+          if (a.x == -598 && a.y == 373) {
+            a = {-598.6f, 371.3f};
+            pieces.push_back({a, {-596, 371.7f}, trail});
+            pieces.push_back({{-596, 371.7f}, {-595, 373}, trail});
+          }
+        }
+        if (len(b - a) > .5f) pieces.push_back({a, b, trail});
+      }
+    }
+    // Keep neighbouring tiles in the same Glance.
+    const auto tile = [](vec2 p) { return gTown.iz(p.y) / 8 * gTown.nx + gTown.ix(p.x) / 8; };
+    std::stable_sort(pieces.begin(), pieces.end(), [&](const Piece &a, const Piece &b) { return tile(a.a) < tile(b.a); });
+    // The map is rounded to metres. Cut it at the actual kerb, fence or shore.
+    std::vector<vec3> sample;
+    std::vector<uint8_t> bad;
+    std::vector<TownClass> ground;
+    std::vector<float> room;
+    std::vector<vec2> fence(2);
+    std::map<int, std::vector<Solid>> decks;
+    TownTile area;
+    const auto hazard = [](TownClass k) { return k == TC_ROAD || k == TC_SETT || k == TC_DECK || k == TC_WATER || k == TC_HARD; };
+    const auto survey = [&](vec2 a, vec2 b, float width) {
+      const float L = len(b - a);
+      const vec2 d = norm(b - a), mid = (a + b) * .5f;
+      const int n = 1 + (int)(L * (L < 12 ? 6 : 2));
+      sample.resize(n + 1);
+      bad.resize(n + 1);
+      ground.resize(n + 1);
+      room.assign(n + 1, width);
+      for (int i = 0; i <= n; i++) {
+        const vec2 p = a + (b - a) * (float(i) / n);
+        TownClass k;
+        const float h = gTown.height(p.x, p.y, 1e9f, &k);
+        sample[i] = {p.x, h, p.y};
+        ground[i] = k;
+        bad[i] = hazard(k) || k == TC_LOT || k == TC_PITCH;
+        for (float sign : {-1.f, 1.f}) {
+          const auto steep = [&](float r) {
+            TownClass q;
+            const float y = gTown.height(p.x - sign * d.y * r, p.y + sign * d.x * r, 1e9f, &q);
+            return hazard(q) || fabsf(y - h) > .28f;
+          };
+          if (!bad[i] && steep(width + .16f)) {
+            room[i] = .16f;
+            bad[i] = steep(.26f);
+          }
+        }
+      }
+      // Use the same banks and clearance as the bridge the player sees.
+      for (int z = gTown.iz(std::min(a.y, b.y)); z <= gTown.iz(std::max(a.y, b.y)); z++)
+        for (int x = gTown.ix(std::min(a.x, b.x)); x <= gTown.ix(std::max(a.x, b.x)); x++) {
+          const int id = z * gTown.nx + x;
+          auto [it, fresh] = decks.try_emplace(id);
+          if (fresh) {
+            Kit k;
+            area.x0 = gTown.x0 + x * Town::T, area.z0 = gTown.z0 + z * Town::T;
+            for (int r : gTown.roadsIn[id])
+              if (gTown.road[r].high()) k.townDeck(area, gTown.road[r], true, false, 24);
+            it->second.swap(k.sol);
+          }
+          for (const Solid &s : it->second) {
+            if (fabsf(mid.x - s.cx) + fabsf(mid.y - s.cz) > L + 2 * (s.hx + s.hz + 2)) continue;
+            for (int i = 0; i <= n; i++) {
+              const vec3 p = sample[i];
+              float u, v;
+              if (!s.local(p.x, p.z, u, v, width + .3f)) continue;
+              if (s.y0 > p.y + 2) {
+                // A seam of asphalt at the lip of the span.
+                if (i && i < n && ground[i] == TC_ROAD && ground[i - 1] == TC_WALK && ground[i + 1] == TC_WALK &&
+                    gMap.nearest(p, nullptr, {}, true, 3.2f) < 0) bad[i] = false;
+              } else if (s.top(clampf(u, -s.hx, s.hx)) > p.y + .24f || s.surf == SF_ASPHALT) bad[i] = true;
+            }
+          }
+        }
+      const auto block = [&](const std::vector<vec2> &p, float w) {
+        if (p.size() > 2) {
+          const float r = L * .5f + w;
+          const vec2 edge = p.front() - mid;
+          if (fabsf(edge.x) > r && std::all_of(p.begin(), p.end(), [&](vec2 q) { return (q.x - mid.x) * (edge.x > 0 ? 1 : -1) > r; })) return;
+          if (fabsf(edge.y) > r && std::all_of(p.begin(), p.end(), [&](vec2 q) { return (q.y - mid.y) * (edge.y > 0 ? 1 : -1) > r; })) return;
+        }
+        if (!Kit::inWalls(mid, d, {L * .5f + w, w}, p)) return;
+        for (int i = 0; i <= n; i++)
+          if (Kit::inWalls({sample[i].x, sample[i].z}, d, {w + .34f, w}, p)) bad[i] = true;
+      };
+      const auto bar = [&](vec2 u, vec2 v, float w) {
+        if (fabsf(mid.x - u.x) + fabsf(mid.y - u.y) > L + 2 * (w + len(v - u))) return;
+        fence[0] = u, fence[1] = v;
+        block(fence, w);
+      };
+      for (int z = gTown.iz(std::min(a.y, b.y) - 80); z <= gTown.iz(std::max(a.y, b.y) + 80); z++)
+        for (int x = gTown.ix(std::min(a.x, b.x) - 80); x <= gTown.ix(std::max(a.x, b.x) + 80); x++) {
+          const auto &t = gTown.get(x, z);
+          for (const auto &h : t.house)
+            if (h.y0 < 2.2f && !h.p.empty()) block(h.p, width + .24f);
+          for (const auto &f : t.fixed) {
+            if (fabsf(f.p.x - mid.x) + fabsf(f.p.y - mid.y) > L + 5) continue;
+            if (f.kind == TownTile::FX_BENCH || f.kind == TownTile::FX_RACK) {
+              const vec3 u = yawDir(f.yaw);
+              bar(f.p - vec2{u.x, u.z} * .85f, f.p + vec2{u.x, u.z} * .85f, width + .56f);
+            }
+          }
+          for (const auto &q : t.fence) if (!(q.kind & TownTile::Fence::OPEN)) bar(q.a, q.b, width + .22f);
+          // The quay rail stands 55 cm inland.
+          for (size_t k = 0; k < t.brim.size() && k < t.edge[1].size(); k++)
+            if (t.brim[k].x < -.015f) {
+              const auto e = t.edge[1][k];
+              bar({e.x, e.y}, {e.z, e.w}, width + .78f);
+            }
+          for (const auto &w : t.wall)
+            for (size_t k = 1; k < w.p.size(); k++) bar(w.p[k - 1], w.p[k], width + .4f);
+        }
+      // Fairways, tees and bunkers crossed by London's mapped trails (OpenStreetMap).
+      if (gTown.file == "london-on") {
+        bar({-10774, 5727}, {-10739, 5708}, 8);
+        bar({-7350, 1221}, {-7499, 1290}, 18);
+        bar({-2424, 9525}, {-2320, 9488}, 12);
+        bar({6658, -6654}, {6640, -6716}, 20);
+        bar({8649, 684}, {8617, 668}, 12);
+        bar({8632, 858}, {8809, 753}, 18);
+        bar({8809, 753}, {9020, 745}, 25);
+        bar({9020, 745}, {8979, 676}, 20);
+        bar({-4521, 2509}, {-4572, 2542}, 10);
+        bar({-4347, 2489}, {-4206, 2400}, 12);
+        bar({8147, 1425}, {8175, 1556}, 46);
+      }
+      for (const auto &h : Grounds::holes()) bar({h.x0, h.z0}, {h.x1, h.z1}, 6);
+      for (const auto &w : Golf::ways())
+        if (w.hi.x + 3 > std::min(a.x, b.x) && w.lo.x - 3 < std::max(a.x, b.x) && w.hi.y + 3 > std::min(a.y, b.y) && w.lo.y - 3 < std::max(a.y, b.y))
+          for (size_t k = 1; k < w.p.size(); k++) bar(w.p[k - 1], w.p[k], 2);
+      return n;
+    };
+    struct Span { vec3 a, b; float width; int trail; };
+    std::vector<Span> spans;
+    spans.reserve(pieces.size() * 3 / 2);
+    for (auto &q : pieces) {
+      if (few.own.size() >= 96) few.own.clear();
+      const int n = survey(q.a, q.b, q.trail == 2 ? .34f : q.trail == 1 ? .48f : .65f);
+      for (int i = 0; i < n; i++) {
+        if (bad[i] || (i && bad[i - 1] && hazard(ground[i - 1]))) continue;
+        int j = i;
+        while (j < n && !bad[j + 1] && fabsf(sample[j + 1].y - sample[j].y) < .46f) j++;
+        if (j < n && bad[j + 1] && hazard(ground[j + 1])) j--;
+        // Distant walkers stand on the chord between nodes.
+        while (j > i) {
+          int k = j;
+          for (;;) {
+            float worst = .16f;
+            int cut = k;
+            for (int u = i + 4; u <= k - 4; u++) {
+              const float h = fabsf(sample[u].y - lerp(sample[i].y, sample[k].y, float(u - i) / (k - i)));
+              if (h > worst) worst = h, cut = u;
+            }
+            if (cut == k) break;
+            k = cut;
+          }
+          if (len(sample[k] - sample[i]) >= (i || k < n ? 2.f : .9f)) {
+            const float w = *std::min_element(room.begin() + i, room.begin() + k + 1);
+            spans.push_back({sample[i], sample[k], w, q.trail});
+          }
+          i = k;
+        }
+      }
+    }
+    roads.get();
+    const int first = (int)link.size(), start = (int)node.size();
+    node.reserve(start + pieces.size() * 3 / 2);
+    link.reserve(first + pieces.size() * 3);
+    std::map<std::pair<int, int>, int> ends;
+    const auto end = [&](vec3 p) {
+      int &id = ends[{(int)roundf(p.x * 16), (int)roundf(p.z * 16)}];
+      if (!id) id = add(p) + 1;
+      return id - 1;
+    };
+    for (const auto &q : spans) {
+      const int a = end(q.a), b = end(q.b);
+      const int i = join(a, b, PATH, -q.width, q.width);
+      if (i >= 0) link[i].trail = link[i + 1].trail = q.trail;
+    }
+    index();
+    // Record cuts before changing the links in the spatial index.
+    struct Cut { int area, l, n; float s; };
+    std::vector<Cut> cuts;
+    const auto cut = [&](int i, int m, float s) {
+      const vec3 p = link[i].p;
+      cuts.push_back({tile({p.x, p.z}), i, m, s});
+    };
+    for (int i = first; i < (int)link.size(); i += 2) {
+      const Link &l = link[i];
+      near(l.p + l.d * (l.len * .5f), l.len * .5f + 10, [&](int j) {
+        if (j >= i) return;
+        const Link &r = link[j];
+        if (r.kind == CROSS || l.a == r.a || l.a == r.b || l.b == r.a || l.b == r.b) return;
+        const float den = cross(l.d, r.d).y;
+        if (fabsf(den) < .04f) return;
+        const float s = cross(r.p - l.p, r.d).y / den, t = cross(r.p - l.p, l.d).y / den;
+        if (s < 0 || t < 0 || s > l.len || t > r.len || fabsf(l.p.y + l.d.y * s - r.p.y - r.d.y * t) > .45f) return;
+        const int m = end(l.p + l.d * s);
+        cut(i, m, s);
+        cut(j, m, t);
+      });
+    }
+    const int last = (int)node.size();
+    for (int m = start; m < last; m++) {
+      if (node[m].out.empty() || node[m].out.size() > 2) continue;
+      const Link &l = link[node[m].out[0]];
+      const vec3 p = l.p;
+      const bool tip = node[m].out.size() == 1;
+      float best = tip ? 6.f : 1.5f;
+      int hit = -1;
+      float at = 0;
+      near(p, 12, [&](int j) {
+        const Link &r = link[j];
+        if (r.a == m || r.b == m || r.a == l.b || r.b == l.b) return;
+        if (!tip && r.kind == PATH) return;
+        float s = clampf(dot(p - r.p, r.d), 0, r.len);
+        if (r.kind == CROSS) s = s < r.len * .5f ? 0 : r.len;
+        const vec3 e = r.p + r.d * s - p;
+        const float d = len(e);
+        if (d >= best || (r.kind == PATH && d > 4) || fabsf(e.y) > .5f || (tip && dot(e, l.d) > .45f * d)) return;
+        best = d, hit = j, at = s;
+      });
+      if (hit >= 0) cut(hit, m, at);
+    }
+    std::sort(cuts.begin(), cuts.end(), [](Cut a, Cut b) {
+      if (a.area != b.area) return a.area < b.area;
+      return a.l != b.l ? a.l < b.l : a.s != b.s ? a.s > b.s : a.n < b.n;
+    });
+    cuts.erase(std::unique(cuts.begin(), cuts.end(), [](Cut a, Cut b) { return a.l == b.l && a.n == b.n && a.s == b.s; }), cuts.end());
+    for (auto c : cuts) {
+      const vec3 p = node[c.n].p;
+      const Link &l = link[c.l];
+      const int m = l.kind == CROSS ? (c.s == 0 ? l.a : l.b) : split(c.l, p, 1.6f, c.n);
+      if (c.n == m) continue;
+      const vec3 q = node[m].p;
+      const float d = len(q - p);
+      if (d < .1f || d > 6 || fabsf(q.y - p.y) > std::min(.55f, .45f * d)) continue;
+      bool joined = false;
+      for (int j : node[m].out) if (link[j].b == c.n) joined = true;
+      if (joined) continue;
+      const int n = survey({p.x, p.z}, {q.x, q.z}, .32f);
+      if (std::find(bad.begin(), bad.end(), true) != bad.end()) continue;
+      bool level = true;
+      for (int i = 0; i <= n; i++)
+        if (fabsf(lerp(p.y, q.y, float(i) / n) - sample[i].y) > .24f) level = false;
+      if (!level) continue;
+      const float w = *std::min_element(room.begin(), room.end());
+      join(c.n, m, PATH, -w, w);
+    }
     index();
   }
   void build() {
@@ -798,11 +1074,12 @@ struct WalkNet {
         for (int i : cell[b * CX + a]) fn(i);
   }
   // The stretch of pavement nearest to p, -1 when there is none within r. s: how far along it.
-  int find(vec3 p, float r, float *s = nullptr) const {
+  int find(vec3 p, float r, float *s = nullptr, bool street = false) const {
     int b = -1;
     float bd = r, bs = 0;
     near(p, r, [&](int i) {
       const Link &l = link[i];
+      if (street && gTown.on && l.kind == PATH) return;
       float q = clampf(dot(p - l.p, l.d), 0, l.len), d = len(p - l.p - l.d * q) + (l.kind == CROSS ? 2 : 0);
       if (d < bd) {
         bd = d;
@@ -822,8 +1099,7 @@ enum Hold {
   HD_TEXT,
   HD_BOOTH,
   HD_PAPER,
-  HD_SMOKE,
-  HD_CAMERA,
+  HD_CAMERA = 6,
   HD_EAT,
   HD_MAP,
   HD_HAIL,
@@ -1187,11 +1463,6 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
         reach(fr, ch + F * .25f - U * .05f + out * .05f, w, out * .5f - U, norm(U * .65f - F * .75f) * .072f);  // the screen in his palm looks at him
         lk = lerp(lk, norm(F * .75f - U * .7f), w);
         break;
-      case HD_SMOKE: {
-        float u = fmodf(t0 * .16f + id * .37f, 1.f), up = smooth(0, .12f, u) * smooth(.38f, .26f, u);
-        reach(fr, lerp(j[left ? J_HIPL : J_HIPR] + out * .16f + F * .10f - U * .02f, hd + F * .125f + out * .02f - U * .085f, up), w, out - U * .8f, F * -.07f);
-        break;
-      }
       case HD_EAT: {
         float u = fmodf(t0 * .30f + id * .61f, 1.f), up = smooth(0, .18f, u) * smooth(.45f, .32f, u);
         reach(fr, lerp(ch + F * .24f + out * .08f - U * .14f, hd + F * .135f - U * .08f, up), w, out * .6f - U, F * -.05f + U * -.05f);
@@ -1632,14 +1903,6 @@ static void carry(MB &b, const NpcS &n, const Look &L, const Skel &k, const Snap
       case HD_TEXT:
         Figures::mobile(b, k, left ? 0 : 1, L.scale, true, fine);
         break;
-      case HD_SMOKE: {
-        vec3 c = j[ha] + F * .07f + U * .02f;
-        b.st = S(0xf0ece2, M_PLAIN, .7f);
-        b.cyl(c, c + F * .05f, .0042f, .0042f, 4);
-        b.st = S(0xff6a20, M_GLOW, .5f, 1.2f);
-        b.cyl(c + F * .05f, c + F * .056f, .0045f, .004f, 4);
-        break;
-      }
       case HD_EAT: {
         vec3 c = j[ha] + F * .05f + U * .045f;
         b.st = S(0xc8904c, M_PLAIN, .8f);
@@ -1835,8 +2098,7 @@ struct Life {
     AC_TEXT,
     AC_CALL,
     AC_BOOTH,
-    AC_SMOKE,
-    AC_PAPER,
+    AC_PAPER = 6,
     AC_PHOTO,
     AC_CHAT,
     AC_HAIL,
@@ -1918,6 +2180,7 @@ struct Life {
   vec3 me{1e6f, 0, 1e6f}, mv, seenAt{1e6f, 0, 1e6f}, poolAt{1e6f, 0, 1e6f}, nestAt{1e6f, 0, 1e6f};
   float spd = 0, hitT[NPC_N] = {}, hushT = 0, fightT = 0, gawkT = 0, calling = 0, wingT = -9;
   int seenVer = -1, count = 0;
+  vec3 eye, facing;
   bool wasBailed = false;
   const char *heard[32] = {};
   int heardAt = 0;
@@ -2047,6 +2310,12 @@ struct Life {
   bool seen(vec3 p) const {
     vec3 d = p - me;
     float L = len(d);
+    if (gTown.on) {
+      const vec3 to = p - eye;
+      if (L < 13) return true;
+      if (dot(to, facing) < -2 && !(gBehind && L < 115)) return false;
+      return W.clear(eye, p + vec3{0, 1.65f, 0});
+    }
     if (L > 130) return false;
     const float ahead = dot(flat(d) / L, norm(flat(hero.look)));
     if (L > 13 && ahead < .05f && !(gBehind && ahead < -.6f && L < 100)) return false;  // or in the mirror
@@ -2063,6 +2332,53 @@ struct Life {
     return -1;
   }
 
+  // Walking at 1.3 m/s, 46.8 pass an hour for one present per 100 m.
+  static float footfall(vec3 p, const WalkNet::Link &l) {
+    const float h = gEnv.hour;
+    const bool weekend = Env::weekday(gEnv.day) % 6 == 0;
+    const auto near = [&](float x, float z, float radius) {
+      return smooth(radius * 1.5f, radius * .65f, len(vec2{p.x - x, p.z - z}));
+    };
+    const float campus = std::max({near(-1940, -2670, 720), near(-2188, -2051, 210), near(3950, -3130, 420)});
+    if (l.kind == WalkNet::PATH && campus < .5f) {
+      const float park = std::max({near(-553, 65, 500), near(107, -543, 180), near(-1300, -1610, 370), near(-5970, 2630, 710)});
+      const float fair = (1 - .88f * gEnv.rain) * (gEnv.season == Env::WINTER ? .46f : 1.f) * (1 - .6f * gEnv.snow);
+      const float day = smooth(5, 9, h) * smooth(22, 18, h) * (1 - .98f * gEnv.night());
+      float rate = lerp(l.trail == 2 ? .36f : .56f, 1.85f, park);
+      if (l.trail == 3) rate = lerp(1.25f, 2.55f, park);
+      return rate * fair * (weekend ? 1.f : .65f) * (.006f + day);
+    }
+    // 4,490 over 16 hours on both sides of Dundas (City, September 2021).
+    static const float hours[] = {.20f, .14f, .09f, .025f, .02f, .05f, .14f, .36f, .72f, .64f, .66f, .79f,
+                                  1, 1, .83f, .82f, .89f, .94f, .67f, .5f, .43f, .37f, .3f, .25f};
+    const int i = ((int)h % 24 + 24) % 24;
+    float share = lerp(hours[i], hours[(i + 1) % 24], h - (int)h);
+    const float am = smooth(6, 8, h) * smooth(11, 8, h), pm = smooth(13, 16.5f, h) * smooth(19, 17, h);
+    const auto peaks = [&](float morning, float noon, float evening) {
+      return noon + am * (morning / hours[8] - noon) + pm * (evening / hours[17] - noon);
+    };
+    const float row = smooth(115, 28, fabsf(p.x + 85 - .37f * (std::min(p.z + 767, 0.f) + std::max(0.f, p.z + 245)))) * smooth(-1220, -900, p.z) * smooth(160, 0, p.z);
+    float rate = .07f + .6f * near(54, -54, 430);
+    rate = std::max(rate, 4.42f * near(0, -12, 176));
+    rate = std::max(rate, 2.55f * near(271, -45, 236));
+    rate = std::max(rate, 2.8f * row);
+    // Kent at Talbot and Ridout, Dundas at Quebec, Wonderland at Beaverbrook.
+    rate = std::max(rate, peaks(.64f, .62f, .65f) * near(-346, -398, 110));
+    rate = std::max(rate, peaks(.15f, .19f, .22f) * near(-470, -353, 100));
+    rate = std::max(rate, peaks(.28f, .36f, .56f) * near(2010, -785, 700));
+    rate = std::max(rate, peaks(.35f, .27f, .625f) * near(-3710, -480, 390));
+    rate = std::max(rate, peaks(.3f, .32f, .59f) * std::max(near(-6769, 2658, 210), near(2140, 5440, 420)));
+    rate = std::max(rate, .66f * near(-247, 1303, 250));
+    if (campus > 0) {
+      int year, month, day;
+      Env::dateOf(gEnv.day, year, month, day);
+      rate = std::max(rate, campus * (weekend ? .64f : month >= 5 && month <= 8 ? 1.1f : peaks(4, 7, 9)));
+    }
+    if (weekend) share *= lerp(.48f, 1.04f, smooth(7, 11, h));
+    share *= 1 + .7f * row * smooth(-130, -360, p.z) * std::max(smooth(18, 20, h), smooth(2, 0, h));
+    return rate * share * (1 - .32f * gEnv.rain);
+  }
+
   // The walks near the player, weighted by how many people use them, and from that how far out he meets people and how far out figures.
   void poll() {
     struct Run {
@@ -2071,13 +2387,25 @@ struct Life {
     };
     std::vector<Run> v;
     poolAt = me;
-    net.near(me, 160, [&](int i) {
+    const bool london = gTown.file == "london-on";
+    std::vector<int> streets;
+    net.near(me, 160, [&](int i) { streets.push_back(i); });
+    if (gTown.on) {
+      std::sort(streets.begin(), streets.end());
+      streets.erase(std::unique(streets.begin(), streets.end()), streets.end());
+    }
+    for (int i : streets) {
       const auto &l = at(i);
-      if (l.kind == WalkNet::CROSS) return;
+      if (l.kind == WalkNet::CROSS) continue;
       float q = dot(me - l.p, l.d);
       vec3 c = l.p + l.d * clampf(q, 0, l.len);
       float off = len(flat(me - l.p - l.d * q));
-      if (off > 158 || fabsf(c.y - me.y) > 14) return;
+      if (off > 158 || fabsf(c.y - me.y) > 14) continue;
+      if (london) {
+        if (l.kind == WalkNet::PATH && (l.len < 2 || (l.len < 30 && net.node[l.a].out.size() == 1 && net.node[l.b].out.size() == 1))) continue;
+        v.push_back({i, footfall(c, l), q, off});
+        continue;
+      }
       const bool ave = fabsf(l.d.x) < .5f;
       float w = l.kind == WalkNet::SIDE    ? (ave ? 1.25f : .55f)
                 : l.kind == WalkNet::PLAZA ? 1.5f
@@ -2090,7 +2418,7 @@ struct Life {
       if (ds == DS_THEATER && c.x > 264 && c.x < 616 && ave) w = c.z > -90 ? 3.2f : 2.2f;
       if (c.x < -98 && l.kind == WalkNet::SIDE) w *= .7f;
       v.push_back({i, w * bustle(c), q, off});
-    });
+    }
     auto span = [&](const Run &u, float R) {
       if (u.off >= R) return 0.f;
       float h = sqrtf(R * R - u.off * u.off);
@@ -2099,14 +2427,19 @@ struct Life {
     auto mass = [&](float R) {
       float m = 0;
       for (auto &u : v) m += u.w * span(u, R);
-      return m * .18f;
+      return m * (london ? .01f : .18f);
     };
-    for (rIn = 74; rIn > 34 && mass(rIn) > 58; rIn -= 4) {
+    for (rIn = london ? 50 : 74; rIn > 34 && mass(rIn) > 58; rIn -= 4) {
     }
     wantIn = std::min(60.f, mass(rIn));
     for (rOut = 150; rOut > 90 && mass(rOut) - wantIn > FAR_N - 14; rOut -= 6) {
     }
     wantFar = std::min(FAR_N - 14.f, mass(rOut) - wantIn);
+    if (london) {
+      Rng lot(net.cellOf(me) + gEnv.day * 17 + (int)gEnv.hour * 223);
+      wantIn = floorf(wantIn + lot.f());
+      wantFar = floorf(wantFar + lot.f());
+    }
     pool.clear();
     float sum = 0;
     for (auto &u : v)
@@ -2134,7 +2467,7 @@ struct Life {
     float s, lat;
     vec3 p;
     int id = somewhere(now ? 3.5f : 16, rIn, s, lat, p);
-    if (id < 0 || crowded(p, .9f) || (!now && seen(p)) || !stand(p) || carAt(p, .5f) >= 0) return -1;
+    if (id < 0 || crowded(p, .9f) || !stand(p, at(id)) || (!now && seen(p)) || carAt(p, .5f) >= 0) return -1;
     const auto &l = at(id);
     Npc &n = npc[i];
     n = Npc();
@@ -2149,10 +2482,13 @@ struct Life {
     n.sp = n.sp0 = n.want;  // walking already: no first step
     n.v = l.d * n.want;
     n.gy = p.y;
-    if (n.jog || n.kit || n.tourist || !r.chance(.24f)) return i;
+    if (n.jog || n.kit || n.tourist || !r.chance(gTown.on ? .34f : .24f)) return i;
     int m = slot();
-    vec3 e = p + side(l.d) * (lat > 0 ? -.72f : .72f);
-    if (m < 0 || !stand(e)) return i;
+    const float offset = (lat > 0 ? -1.f : 1.f) * (gTown.on ? .68f : .72f);
+    if (gTown.on && l.kind == WalkNet::PATH && (lat + offset < l.lo || lat + offset > l.hi)) return i;
+    vec3 e = p + side(l.d) * offset;
+    if (m < 0 || !stand(e, l) || (gTown.on && (crowded(e, .65f, i) || (!now && seen(e))))) return i;
+    if (gTown.on && l.kind == WalkNet::PATH && carAt(e, .5f) >= 0) return i;
     Npc &o = npc[m];
     o = Npc();
     o.on = true;
@@ -2167,7 +2503,7 @@ struct Life {
     if (o.look.bag > 1) o.look.bag = 0;
     o.look.hold = 0;
     o.want = n.want = std::min(n.want, 1.25f);
-    pair(i, m, lat > 0 ? -.68f : .68f);
+    pair(i, m, offset);
     o.v = n.v;
     o.sp = o.sp0 = n.sp;
     o.guts = r.f();
@@ -2182,8 +2518,9 @@ struct Life {
     npc[m].lat = lat;
   }
   // Room to stand at p? Moves p onto the floor and clear of what is close.
-  static bool stand(vec3 &p) {
-    Ground g = W.ground(p.x, p.z, p.y + .9f);
+  static bool stand(vec3 &p, const WalkNet::Link &l) {
+    const bool path = gTown.on && l.kind == WalkNet::PATH;
+    Ground g = W.ground(p.x, p.z, p.y + (path ? .4f : .9f));
     if (g.y < p.y - .9f || (g.y > p.y + .4f && solidNear(p, .1f, [](const Solid &s) { return s.thin; }))) return false;
     vec3 q{p.x, g.y, p.z}, nn;
     W.collide(q, .30f, .34f, 1.7f, nn);
@@ -2279,10 +2616,8 @@ struct Life {
       n.phone = 1;
       n.act = AC_CALL;
       n.t = r.r(15, 60);
-    } else if (!n.kit && !n.look.hold && r.chance(.03f)) {
-      n.hold = HD_SMOKE;
-      n.phone = 1;
-    }
+    } else if (!n.kit && !n.look.hold && !n.jog && r.chance(green && h < 13 ? .13f : .03f))
+      n.look.hold = 2;
     n.lk = gWardrobe.put(n.look);
   }
 
@@ -2470,13 +2805,13 @@ struct Life {
   void staff(bool now) {
     auto free_ = [&](vec3 p) {
       float d = len(p - me);
-      return d < 85 && !crowded(p, .6f) && (now || d > 60 || !seen(p));
+      return d < 85 && !crowded(p, .6f) && (now || (!gTown.on && d > 60) || !seen(p));
     };
     const auto &ps = posts();
     const bool party = gTown.on && Kit::pitParty();
     if (gTown.on && !party)
       for (int i = 0; i < NPC_N; i++)
-        if (npc[i].on && npc[i].post >= 0 && (len(npc[i].p - me) > 60 || !seen(npc[i].p))) drop(i);  // gone home, nobody saw when
+        if (npc[i].on && npc[i].post >= 0 && !seen(npc[i].p)) drop(i);  // gone home, nobody saw when
     if (gTown.on ? party && len(vec2{me.x - Kit::PIT_X, me.z - Kit::PIT_Z}) < 110 : len(me - vec3{-10, 0, 10}) < 110)
       for (size_t k = 0; k < ps.size(); k++) {
         bool has = false;
@@ -2494,11 +2829,28 @@ struct Life {
         n.lk = gWardrobe.put(n.look);
       }
     const float busy = sat(bustle(me)), h = gEnv.hour;
+    const bool darkOrWet = gEnv.night() > .25f || gEnv.rain >= .4f;
+    const auto seats = [&](const Site &s) {
+      if (s.kind != ST_BUSSEAT && gTown.file == "london-on") {
+        const int i = net.find(s.p, 10);
+        if (i >= 0 && at(i).kind == WalkNet::PATH)
+          return darkOrWet ? 0.f : sat(footfall(s.p, at(i)) * (s.kind == ST_LEDGE ? .045f : .31f));
+      }
+      return busy * (s.kind == ST_LEDGE ? .45f : 1.f);
+    };
     int sat_ = 0;
     for (auto &n : folk()) sat_ += n.on && n.site >= 0 && n.mode == M_SIT;
     for (size_t k = 0; k < sites.size(); k++) {
       Site &s = sites[k];
-      if (s.who >= 0 || (s.cool > 0 && (s.cool -= 1) > 0) || !free_(s.p)) continue;
+      const bool seat = s.kind == ST_SEAT || s.kind == ST_LEDGE || s.kind == ST_PICNIC || s.kind == ST_BUSSEAT;
+      if (s.who >= 0) {
+        if (darkOrWet && seat && s.kind != ST_BUSSEAT && npc[s.who].mode == M_SIT && seats(s) == 0 && !seen(s.p)) drop(s.who);
+        continue;
+      }
+      if (s.cool > 0 && (s.cool -= 1) > 0) continue;
+      if (seat && (sat_ >= 16 || gEnv.rain >= .4f)) continue;
+      if (!seat && s.kind != ST_WAIT && s.kind != ST_NURSE && s.kind != ST_VEND) continue;
+      if (!free_(s.p)) continue;
       if (s.kind == ST_WAIT || s.kind == ST_NURSE) {
         if (fabsf(W.ground(s.p.x, s.p.z, s.p.y + .3f).y - s.p.y) > .85f) continue;  // the hall is not built yet
         const bool works = s.kind == ST_NURSE;
@@ -2540,8 +2892,7 @@ struct Life {
         n.site = (int)k;
         s.who = i;
         n.lk = gWardrobe.put(l);
-      } else if ((s.kind == ST_SEAT || s.kind == ST_LEDGE || s.kind == ST_PICNIC || s.kind == ST_BUSSEAT) && sat_ < 16 && gEnv.rain < .4f &&
-                 r.chance((now ? .55f : .03f) * busy * (s.kind == ST_LEDGE ? .45f : 1.f))) {
+      } else if (r.chance((now ? .55f : .03f) * seats(s))) {
         int i = settle(s.p, s.yaw, M_SIT, r.chance(.25f) ? AC_PAPER : r.chance(.2f) ? AC_BUY : AC_REST);
         if (i < 0) return;
         Npc &n = npc[i];
@@ -2617,7 +2968,7 @@ struct Life {
           if (q.nd >= 0 && gMap.walk(q.nd, q.ph, gTime, 6)) w += .55f;
           if (len(q.p + q.d * q.len - me) > 100) w *= .5f;
         }
-        if (jog && (q.kind == WalkNet::DRIVE || q.kind == WalkNet::PIER || q.kind == WalkNet::DECK)) w += .8f;
+        if (jog && (q.kind == WalkNet::DRIVE || q.kind == WalkNet::PIER || q.kind == WalkNet::DECK || (gTown.on && q.kind == WalkNet::PATH))) w += .8f;
         if (jog && q.kind == WalkNet::CROSS) w -= .5f;
         if (l.kind == WalkNet::DRIVE && q.kind != WalkNet::DRIVE && !jog) w += .2f;
         if (l.kind == WalkNet::PLAZA && q.kind == WalkNet::PLAZA) w += .5f;
@@ -2641,6 +2992,7 @@ struct Life {
     if (cross && !go && n.bite > 0) go = true;
     // On the way back the goal meets him half the lookahead before the end.
     float turn = n.next == l->rev ? 1.8f : dot(x->d, l->d) < .5f && !cross ? 1.5f : .8f;
+    if (gTown.on && l->kind == WalkNet::PATH) turn = std::min(turn, l->len * .45f);
     if (s > l->len - turn && go) {
       n.link = n.next;
       n.next = -1;
@@ -2652,15 +3004,19 @@ struct Life {
       if (l->kind != WalkNet::CROSS && !panic) n.lat = damp(n.lat, r.r(l->lo, l->hi) * .8f, 1, .7f);
     }
     float t = s + ahead;
+    if (gTown.on && l->kind == WalkNet::PATH && n.next == l->rev) t = std::min(t, l->len);
     vec3 rt = side(l->d);
     if (t <= l->len || (cross && !go)) {
       n.goal = l->p + l->d * std::min(t, l->len + (cross && !go ? 0.f : 9.f)) + rt * n.lat;
       if (cross && !go && s > l->len - 2.6f) {
-        n.goal = l->p + l->d * l->len + x->d * 1.25f + side(x->d) * clampf(n.lat, -1.5f, 1.5f);
+        if (gTown.on && l->kind == WalkNet::PATH) n.goal = x->p - x->d * .25f;
+        else n.goal = l->p + l->d * l->len + x->d * 1.25f + side(x->d) * clampf(n.lat, -1.5f, 1.5f);
         return false;
       }
-    } else
-      n.goal = x->p + x->d * (t - l->len) + side(x->d) * clampf(n.lat, x->lo, x->hi);
+    } else {
+      const float over = gTown.on && x->kind == WalkNet::PATH ? std::min(x->len, t - l->len) : t - l->len;
+      n.goal = x->p + x->d * over + side(x->d) * clampf(n.lat, x->lo, x->hi);
+    }
     return true;
   }
   // Picks a heading towards the goal that is free of walls, things, cars and people, and slows him behind others. Called a few times a second for each person.
@@ -2698,8 +3054,9 @@ struct Life {
     float bc = 1e9f, bf = 0;
     vec3 bd = g;
     for (float o : off) {
-      vec3 d = yawDir(base + o);
       float c = fabsf(o) * .60f - .05f * o + .14f * fabsf(wrapPi(base + o - was)), fr = 2.4f;
+      if (c >= bc) continue;  // Obstacles can only add to the cost.
+      vec3 d = yawDir(base + o);
       for (float t : T) {
         if (t > D + .3f) break;
         vec3 q = n.p + d * t;
@@ -2713,7 +3070,12 @@ struct Life {
           const vec3 h = car[k]->s().half;
           hit = fabsf(w.x) < h.x + pad && fabsf(w.z) < h.z + pad;
         }
-        if (!hit && edge && t > .6f && t < 1.7f) hit = W.ground(q.x, q.z, y + .6f).y < y - .55f;
+        if (!hit && edge && t > .6f && t < 1.7f) {
+          const Ground ground = W.ground(q.x, q.z, y + .6f);
+          hit = ground.y < y - .55f;
+          if (!hit && gTown.on && l && l->kind == WalkNet::PATH && (n.next < 0 || at(n.next).kind != WalkNet::CROSS))
+            hit = ground.surf == SF_WATER || (ground.surf == SF_ASPHALT && gMap.nearest(q, nullptr, {}, true, 3.2f) >= 0);
+        }
         if (hit) {
           fr = t - .2f;
           break;
@@ -3698,6 +4060,7 @@ struct Life {
     if (gTown.on && gMap.nearest(n.p + l.d * 1.1f, nullptr, {0, 0, 0}, true, 2.4f) >= 0) return;  // where a path crosses a road nobody stands about
     float s = dot(n.p - l.p, l.d);
     if (l.kind != WalkNet::PATH && l.kind != WalkNet::PLAZA && (s < 5 || s > l.len - 5)) return;
+    if (gTown.on && l.kind == WalkNet::PATH && (s < 2 || s > l.len - 3 || l.hi < .3f)) return;
     auto go = [&](vec3 g, float yaw, int act, float t) {
       n.mode = M_GO;
       n.goal = g;
@@ -3725,6 +4088,7 @@ struct Life {
                                         : .22f;
         if (n.kit && q.kind != ST_BUS) w = 0;
         if (!r.chance(w)) continue;
+        if (gTown.on && l.kind == WalkNet::PATH && !W.clear(n.p + vec3{0, .5f, 0}, q.p + vec3{0, .5f, 0})) continue;
         if (q.kind == ST_COUNTER) {
           bool open = false;
           for (auto &m : folk()) open |= m.on && m.vendor && m.mode == M_STAND && len(m.p - q.p) < 3.2f;
@@ -3769,7 +4133,7 @@ struct Life {
           bool shop = u < .40f || !alone;
           go(g, toYaw(rt * (shop ? -ks : ks)) + r.r(-.15f, .15f),
              shop    ? AC_SHOP
-             : hands ? (r.chance(.5f)   ? AC_SMOKE
+             : hands ? (r.chance(.5f)   ? AC_REST
                         : r.chance(.5f) ? AC_PAPER
                                         : AC_CALL)
                      : AC_REST,
@@ -3779,6 +4143,7 @@ struct Life {
       }
     }
     vec3 g = n.p + l.d * 1.1f + rt * ((street ? -ks : n.id & 1 ? 1.f : -1.f) * .7f);
+    if (gTown.on && l.kind == WalkNet::PATH) g = spot(l, s + 1.1f, n.id & 1 ? l.hi : l.lo);
     if (blocked(g, .3f) || crowded(g, .9f, i)) return;
     const float in = toYaw(rt * (street ? ks : -1.f)) + r.r(-.6f, .6f);
     if (!alone) {
@@ -3790,7 +4155,7 @@ struct Life {
       go(g, r.r(0, TAU), r.chance(.7f) ? AC_PHOTO : AC_MAP, r.r(5, 13));
       return;
     }
-    go(g, in, r.chance(.4f) ? AC_TEXT : r.chance(.5f) ? AC_CALL : AC_SMOKE, r.r(6, 18));
+    go(g, in, r.chance(.4f) ? AC_TEXT : r.chance(.5f) ? AC_CALL : AC_REST, r.r(6, 18));
   }
   static bool blocked(vec3 p, float rad) {
     return solidNear(p, rad, [&](const Solid &s) {
@@ -4019,6 +4384,13 @@ struct Life {
             vec3 u = len(m->v) > .2f ? norm(m->v) : yawDir(m->yaw);
             n.goal = m->p + u * .9f + side(u) * n.lat;
             float a = dot(m->p - n.p, u);
+            if (gTown.on && n.link >= 0 && at(n.link).kind == WalkNet::PATH) {
+              const auto &l = at(n.link);
+              float offset = clampf(m->lat + n.lat, l.lo, l.hi) - m->lat;
+              const float behind = fabsf(offset) < .55f ? .78f : 0;
+              n.goal = m->p + u * (.9f - behind) + side(u) * offset;
+              a -= behind;
+            }
             speed = clampf(m->sp + a * 1.3f, 0, 2);
             if (m->sp < .1f && len(m->p - n.p) < 1.3f) speed = 0;
             turnTo = speed < .05f;
@@ -4097,12 +4469,6 @@ struct Life {
             break;
           case AC_BOOTH:
             n.hold = HD_BOOTH;
-            break;
-          case AC_SMOKE:
-            n.hold = HD_SMOKE;
-            if (near && (tick + i * 5) % 300 == 0)
-              fx.add(n.p + vec3{0, 1.55f, 0} + yawDir(n.yaw) * .2f, yawDir(n.yaw) * .35f + vec3{0, .25f, 0}, 1.6f, .03f, .16f, {.8f, .8f, .8f}, .22f,
-                     Fx::VAPOUR, -.1f);
             break;
           case AC_PAPER:
             n.hold = HD_PAPER;
@@ -4412,9 +4778,10 @@ struct Life {
     if (n.mode != M_SIT) {
       n.p += (n.v + n.slide) * dt;
       const bool moves = dot(n.v, n.v) + dot(n.slide, n.slide) > .01f;
+      const bool path = gTown.on && n.mode == M_WALK && n.link >= 0 && at(n.link).kind == WalkNet::PATH;
       if (moves && collide && (near || slot_)) {
         vec3 nn;
-        W.collide(n.p, .23f, .34f, 1.7f, nn);
+        W.collide(n.p, .23f, path ? .24f : .34f, 1.7f, nn);
       }
       if (slot_ && moves) {
         for (auto &c : cars.v)
@@ -4425,7 +4792,7 @@ struct Life {
               if (dp > 0) n.p += norm(flat(nn)) * std::min(dp, .12f);
             }
       }
-      if (near || slot_) n.gy = W.ground(n.p.x, n.p.z, n.p.y + .45f).y;
+      if (near || slot_) n.gy = W.ground(n.p.x, n.p.z, n.p.y + (path ? .24f : .45f)).y;
       n.p.y = n.p.y < n.gy ? damp(n.p.y, n.gy, 16, dt) : std::max(n.gy, n.p.y - std::max(.4f, (n.p.y - n.gy) * 9) * dt);
     }
     float sp = len(flat(n.p - at0 - n.slide * dt)) / dt;
@@ -4485,7 +4852,7 @@ struct Life {
       gz = wrapPi(toYaw(look_ - n.p) - n.yaw);
     else if (n.mode == M_WALK && !n.jog)
       gz = .35f * sinf(gTime * .31f + n.id) * smooth(.4f, .9f, sinf(gTime * .17f + n.id * 2.3f));
-    if (fabsf(gz) > 2.0f || (n.phone > .5f && n.hold != HD_CALL && n.hold != HD_SMOKE && n.hold != HD_FOLD && n.hold != HD_POINT && n.hold != HD_TONGS)) gz = 0;
+    if (fabsf(gz) > 2.0f || (n.phone > .5f && n.hold != HD_CALL && n.hold != HD_FOLD && n.hold != HD_POINT && n.hold != HD_TONGS)) gz = 0;
     n.gaze = damp(n.gaze, clampf(gz, -1.15f, 1.15f), 5, dt);
     return hit_;
   }
@@ -4551,7 +4918,7 @@ struct Life {
     }
     for (int k = 0; k < 60 && n < 3; k++) {
       vec3 p = me + yawDir(r.r(0, TAU)) * r.r(9, 48);
-      int l = net.find(p, 14);
+      int l = net.find(p, 14, nullptr, true);
       if (l < 0) continue;
       const auto &q = at(l);
       bool green = q.kind == WalkNet::PATH || q.kind == WalkNet::PIER || q.kind == WalkNet::PLAZA;
@@ -4721,7 +5088,10 @@ struct Life {
   Fig fig[FAR_N];
   int figs = 0;
   float rIn = 60, rOut = 130, wantIn = 30, wantFar = 100;  // rIn: people live within, rOut: figures within
-  vec3 spot(const WalkNet::Link &l, float s, float lat) const { return l.p + l.d * s + side(l.d) * lat; }
+  vec3 spot(const WalkNet::Link &l, float s, float lat) const {
+    if (gTown.on && l.kind == WalkNet::PATH) lat = clampf(lat, l.lo, l.hi);
+    return l.p + l.d * s + side(l.d) * lat;
+  }
   static float figPhase(int kit, float s, const Look &l) { return kit & (FG_JOG | FG_RUN) ? s * TAU / strideOf(kit & FG_RUN ? 4.5f : 3.1f) : s * gaitRate(l); }
   int blank() const {
     for (int i = 0; i < FAR_N; i++)
@@ -4740,7 +5110,8 @@ struct Life {
     vec3 p;
     if (i < 0) return;
     int id = somewhere(now ? rIn : spd > 6 ? rIn + 25 : rIn, rOut, s, lat, p);
-    if (id < 0 || (!now && len(p - me) < rOut - 9 && (seen(p) || (spd > 8 && len(p - me) < 80)))) return;
+    if (id < 0 || (!now && (gTown.on || len(p - me) < rOut - 9) && (seen(p) || (spd > 8 && len(p - me) < 80)))) return;
+    if (gTown.on && at(id).kind == WalkNet::PATH && blocked(p, .32f)) return;
     Npc n;
     n.link = id;
     n.p = p;
@@ -4758,7 +5129,13 @@ struct Life {
     f.kit = n.kit | (n.jog ? FG_JOG : 0) | (n.tourist ? FG_TOUR : 0);
     f.id = ++ids & 0x7fff;
     figs++;
-    if (n.jog || n.kit || n.tourist || !r.chance(.24f)) return;
+    if (n.jog || n.kit || n.tourist || !r.chance(gTown.on ? .34f : .24f)) return;
+    const float beside = f.lat + (f.lat > 0 ? -.68f : .68f);
+    if (gTown.on && at(id).kind == WalkNet::PATH && (beside < at(id).lo || beside > at(id).hi)) return;
+    if (gTown.on) {
+      const vec3 p = spot(at(id), s, beside);
+      if ((!now && seen(p)) || (at(id).kind == WalkNet::PATH && blocked(p, .32f))) return;
+    }
     int m = blank();
     if (m < 0) return;
     Look k = randomLook(r);
@@ -4771,7 +5148,7 @@ struct Life {
     o.look = gWardrobe.put(k);
     o.id = ++ids & 0x7fff;
     o.mate = i;
-    o.lat = o.to = f.lat + (f.lat > 0 ? -.68f : .68f);
+    o.lat = o.to = beside;
     if (gEnv.rain > .3f) o.kit |= KT_UMBRELLA;
     figs++;
   }
@@ -4790,11 +5167,13 @@ struct Life {
       if (q < 0) break;
       const auto &l = at(g.link);
       vec3 p = spot(l, g.s, g.lat);
-      if (!stand(p)) {
+      if (!stand(p, l)) {
         p = spot(l, g.s, 0);
-        if (!stand(p)) break;
+        if (!stand(p, l)) break;
       }
       if (carAt(p, .3f) >= 0 || crowded(p, .45f)) break;
+      const vec3 old = spot(l, g.s, g.lat);
+      if (gTown.on && len(old - p) > .5f && (seen(old) || seen(p))) break;
       Npc &n = npc[q];
       n = Npc();
       n.on = true;
@@ -4844,14 +5223,26 @@ struct Life {
     if (n.mate >= 0 && !n.lead) return demote(n.mate);
     int m = n.mate, a = blank();
     if (a < 0) return false;
-    if (m >= 0 && (npc[m].mode != M_WALK || npc[m].rag >= 0)) return false;
+    if (m >= 0 && (npc[m].mode != M_WALK || npc[m].rag >= 0 || figs + 2 > FAR_N)) return false;
+    if (gTown.on) {
+      const auto &l = at(n.link);
+      for (int k : {i, m}) if (k >= 0) {
+        const vec3 p = npc[k].p;
+        const float s = clampf(dot(p - l.p, l.d), 0, l.len);
+        const float lat = clampf(dot(p - l.p, side(l.d)), l.lo, l.hi);
+        const vec3 q = spot(l, s, lat);
+        if (len(q - p) > .5f && (seen(p) || seen(q))) return false;
+        if (k == m && fabsf(dot(p - n.p, l.d)) > .7f && seen(p)) return false;
+      }
+    }
     auto put = [&](int k, const Npc &q) {
       Fig &f = fig[k];
       const auto &l = at(n.link);
       f = Fig();
       f.link = n.link;
       f.s = clampf(dot(q.p - l.p, l.d), 0, l.len);
-      f.lat = clampf(dot(q.p - l.p, side(l.d)), l.lo - 1, l.hi + 1);
+      const float pad = gTown.on ? 0 : 1;
+      f.lat = clampf(dot(q.p - l.p, side(l.d)), l.lo - pad, l.hi + pad);
       f.want = q.want;
       f.to = f.lat;
       f.v = q.sp;
@@ -4872,12 +5263,17 @@ struct Life {
     drop(i);
     return true;
   }
+  static bool thinning(int have, float want) {
+    return have > want + (want > 0 ? 2 : 0) && gTown.file == "london-on";
+  }
   void figures(float dt) {
     const float rain = gEnv.rain;
     for (int i = (int)(tick & 1); i < FAR_N; i += 2) {
       Fig &f = fig[i];
       if (f.link < 0) continue;
       const auto *l = &at(f.link);
+      const auto *before = l;
+      const float was = f.s, lateral = f.lat;
       const float h = dt * 2;
       if (f.mate >= 0) {
         const Fig &o = fig[f.mate];
@@ -4888,6 +5284,9 @@ struct Life {
           f.s = o.s;
           f.v = o.v;
           f.lat += clampf(o.lat + (f.lat > o.lat ? .68f : -.68f) - f.lat, -.6f * h, .6f * h);
+          const auto &q = at(f.link);
+          if (gTown.on && q.kind == WalkNet::PATH && fabsf(clampf(o.lat, q.lo, q.hi) - clampf(f.lat, q.lo, q.hi)) < .55f)
+            f.s = std::max(0.f, o.s - .78f);
           f.kit = (f.kit & ~(FG_STILL | FG_RUN)) | (o.kit & (FG_STILL | FG_RUN));
         }
       } else {
@@ -4915,18 +5314,36 @@ struct Life {
         if (want == 0) f.v = 0;
         f.v = damp(f.v, want, 5, h);
         f.s += f.v * h;
-        f.lat += clampf(f.to - f.lat, -.6f * h, .6f * h);
+        // Ease in from the edge before the offset swings round a corner.
+        const float to = gTown.on && l->len - f.s < 3 ? clampf(f.to, -.65f, .65f) : f.to;
+        f.lat += clampf(to - f.lat, -.6f * h, .6f * h);
         f.kit = f.v < .1f ? f.kit | FG_STILL : f.kit & ~FG_STILL;
         if (f.kit & FG_RUN && (f.wait += h) > 9) f.kit &= ~FG_RUN, f.wait = 0;
       }
+      const auto &step = at(f.link);
+      if (gTown.on && before != &step) {
+        // Keep the same side of the pavement on turning back.
+        f.lat = clampf(lateral, before->lo, before->hi);
+        if (dot(before->d, step.d) < 0) f.to = f.lat = -f.lat;
+      }
+      if (gTown.on && step.kind == WalkNet::PATH && (before != &step || (tick / 2 + i) % 4 == 0) &&
+          blocked(spot(step, std::min(step.len, f.s + .18f), f.lat), .32f)) {
+        f.link = before->rev;
+        f.s = before->len - was;
+        f.to = f.lat = -lateral;
+        f.mate = f.next = -1;
+      }
       if ((tick / 2 + i) % 16 == 0) {
         const auto &q = at(f.link);
-        if (f.v > .5f && f.mate < 0 && q.kind != WalkNet::CROSS && blocked(spot(q, std::min(q.len, f.s + 2), f.to), .3f))
-          for (float o : {.7f, -.7f, 1.4f, -1.4f, 2.1f, -2.1f})
-            if (f.to + o > q.lo && f.to + o < q.hi && !blocked(spot(q, std::min(q.len, f.s + 2), f.to + o), .3f)) {
-              f.to += o;
-              break;
-            }
+        if (f.v > .5f && f.mate < 0 && q.kind != WalkNet::CROSS) {
+          const auto shut = [&](float lat) { return blocked(spot(q, std::min(q.len, f.s + 2), lat), .3f); };
+          if (shut(f.to))
+            for (float o : {.7f, -.7f, 1.4f, -1.4f, 2.1f, -2.1f})
+              if (f.to + o > q.lo && f.to + o < q.hi && !shut(f.to + o)) {
+                f.to += o;
+                break;
+              }
+        }
         if (f.mate < 0 && f.v > .3f && q.kind != WalkNet::CROSS) {  // nobody walks through another out there either: who comes towards him, or is just ahead, is passed on the right
           float l = 0, r = 0;  // how far the one beside him reaches: both have to get past
           for (const Fig &o : fig)
@@ -4941,10 +5358,12 @@ struct Life {
             f.to = to + r < q.hi - .15f ? to : std::max(q.lo + .15f + l, lat - .72f - r);
           }
         }
-        float d = len(flat(spot(at(f.link), f.s, f.lat) - me));
+        const vec3 p = spot(q, f.s, f.lat);
+        float d = len(flat(p - me));
         if (rain > .3f && !(f.kit & (15 | FG_JOG)) && f.id % 3) f.kit |= KT_UMBRELLA;
         if (rain < .1f) f.kit &= ~KT_UMBRELLA;
-        if (d > rOut + 7 || fabsf(at(f.link).p.y - me.y) > 30) {
+        const bool surplus = d >= rIn && thinning(figs, wantFar);
+        if ((surplus || d > rOut + 7 || fabsf(q.p.y - me.y) > 30) && (!gTown.on || (!seen(p) && !seen(spot(*before, was, lateral))))) {
           lose(i);
           figs--;
         } else if (d < rIn && f.mate < 0 && !promote(i) && d < rIn - 9 && f.s > 1 && at(f.link).kind != WalkNet::CROSS && !makeRoom()) {
@@ -4971,9 +5390,12 @@ struct Life {
       }
     return b >= 0 && slot() < 0 && demote(b);
   }
+  static bool passing(const Npc &n) {
+    return (n.site < 0 && n.post < 0 && !n.puppet && !n.mall && n.link >= 0) || gTown.file != "london-on";
+  }
   int tally() {
     count = 0;
-    for (auto &n : folk()) count += n.on;
+    for (auto &n : folk()) count += n.on && passing(n);
     return count;
   }
   void fill() {
@@ -4999,20 +5421,26 @@ struct Life {
     if (n.on && !n.puppet && !n.mall) {
       vec3 d = n.p - me;
       float L = len(flat(d));
-      const bool hid = L > 24 && !seen(n.p);
-      if (L > rIn + 5 && demote(i))
-        count--;
-      else if (L > rIn + 45 || fabsf(d.y) > 40 || (hid && (L > rIn + 8 || (spd > 7 && L > 45) || count > wantIn + 14 || n.downT > 40))) {
+      const bool walker = passing(n);
+      const float radius = walker ? rIn : 74;
+      const bool far = L > radius + 45 || fabsf(d.y) > 40;
+      const bool quiet = walker && n.mode == M_WALK && thinning(count, wantIn);
+      const bool surplus = L > 24 && (quiet || L > radius + 8 || (spd > 7 && L > 45) || count > wantIn + 14 || n.downT > 40);
+      if (L > radius + 5 && demote(i))
+        count -= walker;
+      else if ((far && !gTown.on) || ((far || surplus) && !seen(n.p))) {
         drop(i);
-        count--;
+        count -= walker;
       } else if (n.on && gEnv.rain > .3f && !n.kit && !n.jog && n.mode == M_WALK && !n.look.hold && r.chance(.08f))
         shelter(n);
       else if (gEnv.rain < .1f)
         n.kit &= ~KT_UMBRELLA;
     }
-    if (count < wantIn * .7f && count < NPC_N - 4 && arrive(false) >= 0) count++;
-    if (figs < wantFar)
-      for (int k = 0; k < (spd > 8 ? 4 : 2); k++) newcomer(false);
+    if (count < wantIn * .7f && count < NPC_N - 4) {
+      if (const int j = arrive(false); j >= 0) count += gTown.on && npc[j].mate >= 0 ? 2 : 1;
+    }
+    if (figs < wantFar && (!gTown.on || spd > 8 || tick % 4 == 0))
+      for (int k = 0; k < (spd > 8 ? 4 : 2) && figs < wantFar; k++) newcomer(false);
     figures(dt);
   }
 
@@ -5026,7 +5454,7 @@ struct Life {
     bool fresh = jump > 30;
     if (fresh) reset();
     if (fresh || ((W.version != seenVer || len(flat(me - seenAt)) > 28) && tick % 12 == 0)) survey();
-    if (fresh || len(flat(me - poolAt)) > 14) poll();
+    if (fresh || len(flat(me - poolAt)) > 14 || (tick % 600 == 0 && gTown.file == "london-on")) poll();
     hear(dt, bailed);
     if (tick % 3 == 0) threats(dt * 3);
     if ((visiting || !W.arcades.empty()) && (fresh || tick % 36 == 1 || (!visiting && tick % 8 == 0))) mallCrowd(fresh);
@@ -5142,6 +5570,8 @@ struct Life {
       float d;
       int i;
     };
+    const bool london = gTown.file == "london-on";
+    const float farDetail = london ? 48 : 58;
     D q[NPC_N];
     int n = 0;
     for (int i = 0; i < NPC_N; i++) {
@@ -5150,7 +5580,7 @@ struct Life {
       vec3 d = o.p + vec3{0, .9f, 0} - v.eye;
       float L = len(d), z = dot(d, f), m = L < 25 ? 3.2f : 1.4f;
       if (gBehind && z < 0 && L < 70) z = -z;  // in the mirror
-      if (L > 135 || z < -m || fabsf(dot(d, rt)) > std::max(z, 0.f) * tx * 1.03f + m || fabsf(dot(d, up)) > std::max(z, 0.f) * ty * 1.03f + m + 1) continue;
+      if ((!gTown.on && L > 135) || z < -m || fabsf(dot(d, rt)) > std::max(z, 0.f) * tx * 1.03f + m || fabsf(dot(d, up)) > std::max(z, 0.f) * ty * 1.03f + m + 1) continue;
       q[n++] = {L * zoom, i};
     }
     std::sort(q, q + n, [](const D &a, const D &c) { return a.d < c.d; });
@@ -5167,8 +5597,10 @@ struct Life {
         footing(sk, o, l, !lod);
       }
       if (!lod) eyesOf(o, sk, s, inside);
-      // Across a crowded hall only the people nearest us need finger and face shapes.
-      if (inside && bodyKit.on && !l.hero) ::figures.draw(b, sk, l, lod, q[k].d < 8.5f ? 0 : q[k].d < 20 ? 2 : 3);
+      const bool walking = london && !inside && (o.pose == PK_NONE || o.pose == PK_RUN) && !o.hold;
+      if (walking && q[k].d >= farDetail) drawFar(b, sk, l);
+      else if (bodyKit.on && !l.hero && (inside || (walking && q[k].d >= 20)))
+        ::figures.draw(b, sk, l, lod, q[k].d < 8.5f ? 0 : q[k].d < 20 ? 2 : 3);
       else drawPerson(b, sk, l, lod);
       gFace = {};
       fx.feet(sk, len(o.p - v.eye));
@@ -5218,7 +5650,7 @@ struct Life {
       k.petYaw = k.yaw;
       k.petPh = o.s * 7.6f;
       Skel sk = personSkel(k, w, s);
-      if (L * zoom < 58)
+      if (L * zoom < farDetail)
         drawPerson(b, sk, w, 2), fx.feet(sk, L);
       else
         drawFar(b, sk, w);
@@ -5248,7 +5680,7 @@ struct Traffic {
   static const int ROOM = 98, STAND = 54, DRIVE = 58;
   static constexpr float SIGHT = 300, GONE = 330, INF = 1e9f;
   static const uint32_t PARKED = 0x40000000, HOMES = 0x20000000;               // agents appear in the open no nearer than SIGHT; from PARKED on it is the gen of a parked car, from PARKED + HOMES on of one at a house
-  enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK, T_YARD };         // on the lane; knocked off it, physics has the car; steering back to it; a bus on a plaza or campus, where there are no lanes, see buses.h
+  enum Stage : uint8_t { T_DRIVE, T_HIT, T_BACK, T_YARD };         // on the lane; knocked off it, physics has the car; steering back to it; off the road on a bus route or the Parkway
   enum Halt : uint8_t { H_NONE, H_BUS, H_FARE, H_GOODS, H_LEAVE, H_ROUND };  // bus stop; a cab letting somebody in or out; a van double-parked with its hazards on; a garbage truck before the houses, see collection.h
   enum { WAY = 8 };  // pieces of road a driver knows of ahead. Outside city packs only the first four
   struct Agent {
@@ -5277,6 +5709,7 @@ struct Traffic {
           roll = 0, tm = 0, age = 0, quiet = 0, back_ = 0, lastBack = 0, push = 0, asked = 0, squeeze = 0;  // squeeze: seconds left to go out of turn, where everybody waits for everybody
     bool blind = false;  // one in fifty does not look far behind him before he changes lanes
     int stops = -1;  // the lane at the end of which he has begun to stop on yellow
+    int path = -1;  // on the Parkway: link in WalkNet
     int bus = -1;   // of a line: its place in Buses::run
     int lead = -1;  // whom he follows, however far ahead
     int askLane = -1, haltLane = -1, sig = 0,
@@ -5477,6 +5910,9 @@ struct Traffic {
   void think(int i);
   void ponder(int i, float dt);
   void move(int i, float dt);
+  void parkway(vec3 c, bool fresh);
+  void pedal(Agent &a, float dt);
+  void axles(Agent &a, vec3 t, float dt);
   void stand(Agent &a);
   float homeOf(const Agent &a) const;
   float kerbRoom(const Agent &a, int lane, float s, float want) const;
