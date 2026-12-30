@@ -420,6 +420,12 @@ struct Window {
 static Window window;
 
 int main(int argc, char **argv) {
+#ifdef __linux__
+  if (argc >= 2 && (!strcmp(argv[1],"--acorn") || !strcmp(argv[1],"--review-stunt"))) {
+    if (argc != 4) return fprintf(stderr,"Usage: forest-city %s FILE.sq NEW.mp4\n",argv[1]), 1;
+    Film::runStunt(argv[2],argv[3],!strcmp(argv[1],"--acorn"));
+  }
+#endif
   update.first();
   report.first();
   chooseCity(argc, argv);

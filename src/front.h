@@ -1639,9 +1639,15 @@ struct Front {
           const vec2 m{ink.W * .5f, ink.H * .5f}, a{cosf(i * TAU / 48), sinf(i * TAU / 48)}, b{cosf((i + 1.02f) * TAU / 48), sinf((i + 1.02f) * TAU / 48)};
           ink.poly({m + a * (ink.H * .47f), m + a * ink.W, m + b * ink.W, m + b * (ink.H * .47f)}, Ink::C(0x050506));
         }
-      hud.live(sk8, s, v, dt, mallWork.panel != nullptr);
+      // In a portrait window the phone and the radar share a corner.
+      const bool narrow = ink.W < 530 && handset.choosing() && !hud.help && !missions.talking() && !hero.dead && !hero.busted;
+      {
+        Ink::Dim focus(ink, narrow ? 0.f : 1.f);
+        hud.live(sk8, s, v, dt, mallWork.panel != nullptr);
+      }
       estate.draw(hud.help);
       casino.draw(hud.help);
+      if (ink.blank.empty()) net.tags(v);
       handset.draw();
       stories.card(hud.help);
       tale::plays.draw(hud.help);
@@ -1654,19 +1660,22 @@ struct Front {
       hud.take(20, ink.H - 206, 184, 206);
       Ink::Dim d(ink, (hero.dead || hero.busted ? sat(1 - hero.deadT * 2.5f) : 1.f) * (1 - hud.sceneA));
       mapNeeds(false);
-      chart.radar(s, v, dt, 28 + 84, ink.H - 28 - 84, 84, ink.dim);
-      gps.draw(chart.route, chart.wayAt, s.pos, !hud.help && !missions.talking());
+      chart.radar(s, v, dt, 28 + 84, ink.H - 28 - 84, 84, narrow ? 0.f : ink.dim);
+      gps.draw(chart.route, chart.wayAt, s.pos, !narrow && !hud.help && !missions.talking());
       if (!trouble.want) stamps.show(dt);
     }
     if (play && places.dark() > 0) ink.box(0, 0, ink.W, ink.H, 0, Ink::C(0x000000, places.dark()));
     if (play && missions.roll > 5 && !missions.talking()) credits(missions.roll - 5);
     if (play) {
-      if (ink.blank.empty()) net.tags(v), net.talk();
+      if (ink.blank.empty()) net.talk();
       saves.mark();
       hud.ending();
     }
-    if (tape) hud.tape(replay, dt);
-    if (play || tape) clipPage.corner(dt, tape);
+    if (tape && squirrelReplay.on) squirrelReplay.overlay();
+    else {
+      if (tape) hud.tape(replay, dt);
+      if (play || tape) clipPage.corner(dt, tape);
+    }
     if (!play && !tape && !(trouble.want && (trouble.street || named()))) draw(s, dt);  // on the title too
     ink.flush();
     clipPage.paint(fb, pw, ph);

@@ -6644,8 +6644,9 @@ struct Ears {
       if (at >= 0) o.mach[at] = {best[k]->key, q.sfx, g[k], q.vol, pan(q.p), sat(len(q.p - eye) / 700 + .25f * best[k]->wall)};
     }
   }
+  int lastContact = -1;
   Scene last;  // what was handed over most recently, for tests
-  void hear(const Snap &s, vec3 from, vec3 look, bool rp, bool paused, float rate, const std::function<bool(int)> &woman) {
+  void hear(const Snap &s, vec3 from, vec3 look, bool rp, bool paused, float rate, const std::function<bool(int)> &woman, bool portable = false) {
     Scene &o = snd.post.put();
     o = Scene();
     eye = from;
@@ -6687,19 +6688,30 @@ struct Ears {
       for (long i = std::max(snd.told, snd.notes - Audio::NOTES); i < snd.notes; i++)
         if (snd.note[i % Audio::NOTES].where == Audio::AT_SCREEN) tell(snd.note[i % Audio::NOTES], s, 1, false);
       snd.told = snd.notes;
-      if (dt > 0)
+      if (!portable && dt > 0)
         for (long i = std::max(0L, snd.notes - Audio::NOTES); i < snd.notes; i++) {
           const Audio::Note &q = snd.note[i % Audio::NOTES];
           if (q.t > t0 && q.t <= s.t && q.where != Audio::AT_SCREEN) tell(q, s, slow, true);
         }
     }
+    // No sound commands travel in a portable clip. Hear the deck leave and touch down.
+    if (portable && !paused && (brd || s.mode == PM_BIKE)) {
+      int contact = s.flags & (SNF_GROUND | SNF_GRIND);
+      if (dt > 0 && lastContact >= 0 && contact != lastContact) {
+        if (contact) snd.push({SX_LAND,-1,.48f,pan(s.pos),slow,0,0,true});
+        else if (s.vel.y > 1) snd.push({SX_POP,-1,.57f,pan(s.pos),slow,0,0,true});
+      }
+      lastContact = contact;
+    } else lastContact = -1;
     rides(o, s, own, rp, slow, cold);
-    people(o, s, dt, slow, own, woman);
-    place(o, s, brd, cold);
-    wireless(o, s, own, rp);
-    overhead(o, s, dt, slow, own && !rp, cold);
-    runs(o, s, cold);
-    louds(o, s, own, rp, slow, cold);
+    if (!portable) {
+      people(o, s, dt, slow, own, woman);
+      place(o, s, brd, cold);
+      wireless(o, s, own, rp);
+      overhead(o, s, dt, slow, own && !rp, cold);
+      runs(o, s, cold);
+      louds(o, s, own, rp, slow, cold);
+    }
     if (own && !rp && o.radio > 0 && o.inside < .1f && cold > 0) gLoudAt = s.pos, gLoudT = gTime;  // an open car or a motorcycle: heads turn
     if (own) o.hush(.7f), o.subway = 0;
     if (title) {

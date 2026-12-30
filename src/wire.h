@@ -188,7 +188,7 @@ struct Wire {
   // ws://host:port/path or wss://...
   void call(const std::string &url) {
     hang();
-    in.clear(), out.clear();
+    in.clear(), out.clear(), queued = 0;
     why.clear();
     stop = false;
     if (pipe(wake)) return why = "This computer has no room for another connection right now.", state = DOWN, void();
@@ -226,6 +226,7 @@ struct Wire {
   bool next(Msg &g) {
     std::lock_guard<std::mutex> l(m);
     if (in.empty()) return false;
+    queued -= in.front().s.size();
     g = std::move(in.front());
     in.pop_front();
     return true;
@@ -237,6 +238,7 @@ struct Wire {
   std::atomic<bool> stop{false};
   std::mutex m;
   std::deque<Msg> in, out;
+  size_t queued = 0;
   int sock = -1, wake[2] = {-1, -1};
   void *ssl = nullptr;
   Tls tls;
@@ -422,7 +424,9 @@ struct Wire {
       if (part.size() > MOST) return fail("The server sent too much at once."), false;
       if (!fin) continue;
       std::lock_guard<std::mutex> l(m);
-      if (in.size() < 4000) in.push_back({partText, std::move(part), std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()});
+      // A recording is bigger than a pose. Bound the whole queue as well.
+      if (queued + part.size() > 8 * MOST) return fail("The line is too far behind."), false;
+      if (in.size() < 4000) queued += part.size(), in.push_back({partText, std::move(part), std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count()});
       part.clear();
     }
   }

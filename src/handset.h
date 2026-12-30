@@ -1,3 +1,6 @@
+#include "squirrel_art.inc"
+#include "handset_squirrel.inc"
+
 // The folding phone. Both faces use Ink's batch. The hinge runs from (0,300) to (300,300).
 struct Handset {
   float lift = 0, fold = 0, press = 0, pointerT = 0;
@@ -20,6 +23,7 @@ struct Handset {
   static int over(vec2 p) {
     if (p.x < 18 || p.x > 282) return -1;
     if (p.y > 524 && p.y < 579) return p.x > 198 ? -2 : ridingList() ? (int)riding.at : (int)gigs.at;
+    if (nuts.on()) return nuts.over(p.y);
     if (ridingList()) return p.y < 140 || p.y >= 512 ? -1 : fromStop() + (int)((p.y - 140) / 62);
     if (home()) {
       if (p.y < 264 || p.y > 519) return -1;
@@ -88,6 +92,7 @@ struct Handset {
     }
   }
   void step(float dt) {
+    nuts.step();
     post(dt);
     if (gigs.inBook() && mail.town && !mail.at && fold > .97f) mail.unread = false;
     const bool ridingNotice = riding.on && riding.noticeT > 0 && riding.door < 0;
@@ -133,7 +138,7 @@ struct Handset {
     hud.phoneRoom = 308.f * smooth(0, .52f, lift);
     hud.phoneOffer = up && !gigs.offer.empty();
     hud.phoneKeys = open || hud.phoneOffer;
-    hud.phoneBack = gigs.inBook() && pads.on && !friends.who.empty();
+    hud.phoneBack = nuts.on() ? nuts.page != SquirrelPage::ROOT : gigs.inBook() && pads.on && !friends.who.empty();
     hud.phoneWrite = gigs.inBook() && friends.writing() && !pads.on;
     if (!lift) point = {150, 365}, pointerT = 0;
   }
@@ -270,8 +275,8 @@ struct Handset {
     ink.box(119, 578, 62, 3, 1.5f, c(snow, .65f));
   }
   static void icon(int i, float x, float y) {
-    static const unsigned top[] = {0x63ffeb, 0xffcc5f, 0x6fa5ff, 0xe698ff, 0xfafdd8, 0x90e8fe, 0x8ff39a, 0xfdd9ac, 0xff779e};
-    static const unsigned low[] = {0x18b7ba, 0xff6b27, 0x3353ce, 0x8138c8, 0x9becb5, 0x249ad4, 0x18bd73, 0xe8854d, 0xcb1849};
+    static const unsigned top[] = {0x63ffeb, 0xffcc5f, 0x6fa5ff, 0xe698ff, 0xfafdd8, 0x90e8fe, 0x8ff39a, 0xfdd9ac, 0xffce62};
+    static const unsigned low[] = {0x18b7ba, 0xff6b27, 0x3353ce, 0x8138c8, 0x9becb5, 0x249ad4, 0x18bd73, 0xe8854d, 0xffac37};
     static const int symbols[] = {IC_CAR, IC_JOB, IC_TRUCK, IC_STORY, IC_PIN, IC_PHONE, IC_BANK, IC_TREE, IC_TAPE};
     ink.shade(x - 26, y - 22, 52, 53, 16, 5, c(0x010516, .62f));
     ink.box(x - 25, y - 25, 50, 50, 15, c(top[i]), c(low[i]), 1, c(snow, .42f));
@@ -287,8 +292,7 @@ struct Handset {
         ink.box(x + a - 3, y + 12, 6, 4, 1, c(snow));
       }
     } else if (i == 8) {
-      ink.box(x - 17, y - 12, 34, 24, 5, c(snow));
-      ink.poly({{x - 4, y - 7}, {x + 7, y}, {x - 4, y + 7}}, c(0xd22b58));
+      SquirrelArt::logo(x,y,47,0xffbf49);
     } else {
       if (i == 4) {
         ink.line({x - 20, y + 11}, {x + 19, y - 9}, 5, c(snow));
@@ -316,6 +320,7 @@ struct Handset {
         if (!gigs.choices.empty()) badge(x + 22, y - 22, (int)gigs.choices.size());
         else ink.disc(x + 22, y - 22, 6, c(mint), 1.5f, c(night));
       }
+      if (i == 8 && nuts.newOne()) ink.disc(x+22,y-22,6,c(mint),1.5f,c(night));
       if (i == 3 && callingStory() >= 0) badge(x + 22, y - 22, 1);
       if (i == 5) badge(x + 22, y - 22, mail.unread + (friends.on() ? friends.fresh() + !friends.asks.empty() : 0));
       if (i == 7) badge(x + 22, y - 22, stamps.bright + cards.bright);
@@ -369,6 +374,7 @@ struct Handset {
     if (caller() >= 0) return call();
     if (message() && !active() && ink.blank.empty()) return preview();
     if (riding.on && riding.bus() && riding.bus()->to()) return nextStop();
+    if (nuts.newOne()) return nuts.cover();
     ink.icon(IC_TREE, 150, 452, 78, c(mint));
     ink.text(FN_BODY, 19, 150, 525, c(snow), Env::date(gEnv.day), 0);
   }
@@ -428,6 +434,7 @@ struct Handset {
         if (ridingList()) stops();
         else if (gigs.inBook()) contacts();
         else if (home()) desktop();
+        else if (nuts.on()) nuts.draw(), footer(nuts.action(),nuts.page == SquirrelPage::ROOT ? "Close" : "Back");
         else if (gigs.browsing()) offers();
         else if (onJob()) trip();
         else if (timetable()) buses();
@@ -465,16 +472,23 @@ void Gigs::open(bool trip) {
            {BUSES, "Buses", transit.on ? nullptr : "No service"},
            {TALES, "Stories", Stories::here() ? nullptr : "No stories"},
            {PLAN, "Map", nullptr}, {BOOK, "Contacts", nullptr},
-           {WALLET, "Wallet", nullptr}, {ALBUM, "Stamps", Cards::here() ? nullptr : "London only"}, {FILMS, "Clips", nullptr}};
+           {WALLET, "Wallet", nullptr}, {ALBUM, "Stamps", Cards::here() ? nullptr : "London only"}, {NUTS, "Squirrel", nullptr}};
   }
   if ((story || trip) && friends.on()) row.push_back({BOOK, "Contacts", nullptr});
-  at = trip || story ? 0 : news ? 5 : Handset::callingStory() >= 0 ? 3 : as == COURIER || (!as && bar(DRIVER)) ? 1 : 0;
+  at = trip || story ? 0 : nuts.justNow() ? 8 : news ? 5 : Handset::callingStory() >= 0 ? 3 : as == COURIER || (!as && bar(DRIVER)) ? 1 : 0;
   pageT = 0;
   for (size_t i = 0; i < row.size() && row[at].no; i++) at = (at + 1) % row.size();
   snd.play(SX_TAP, .5f, 0, 1.4f);
 }
 
 void Gigs::page(float dt) {
+  if (nuts.on()) {
+    if (yes || no) {
+      snd.play(SX_TAP,.45f,0,no ? .9f : 1.4f);
+      nuts.choose(no,handset.launch);
+    }
+    return;
+  }
   if (!title.empty() && row[0].does >= TRADE && (pageT += dt) > 9) return row.clear();
   if (no) {
     if (browsing()) {
@@ -506,6 +520,7 @@ void Gigs::page(float dt) {
   row.clear();
   snd.play(SX_TAP, .6f, 0, 1.2f);
   if (does >= TRADE) return tradeTake(does - TRADE);
+  if (does == NUTS) return nuts.open();
   if (does == HOME) return open(missions.cur >= 0);
   if (does == BIDS) return showBids();
   if (does == GO_OFF) as = OFF, offer.clear(), clearChoices(), gDash.say("OFFLINE", "The phone goes back in the pocket", 0xe8e4da, 2);

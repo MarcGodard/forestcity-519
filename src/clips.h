@@ -126,6 +126,7 @@ struct Lens {
 static std::vector<Lens> gLens;
 
 struct ClipTape {
+  struct Pocket;  // Squirrel's small, portable cut from the same recording
   static const int DP = DentPool::N;
   std::string stamp, city;
   Env env;

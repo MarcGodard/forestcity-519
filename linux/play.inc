@@ -169,6 +169,12 @@
 //   inbox=k  offline text (1), thread (2), clear the sample contacts (0)    phonecheck=s  hand pose in the recording s seconds ago
 //   handset=seed  put away the phone and start a new sequence of offers (takes in a list share one game)
 //   storycall=key  play the call of the next chapter    phonecheck=s,1  also time drawing, 2 also round trip a clip tape
+//   findcheck=1  start fresh for a stunt, findcheck alone tells what Squirrel saw
+//   pocket=s,1  try a small tape of the last s seconds. With 1 try damaged copies too. With 2 time 100 cuts.
+//   stuntcheck=s,1  weigh s seconds of replay, with 1 also show the run ten times a second
+//   sq=9  preview the vertical film during a replay at 9:16
+//   sq=7,n  loopback only. 1 anonymous, 2 named, 3 post, 4 mine, 5 watch, 6 day, 7 take back, 8 off
+//   sq=0  Squirrel page and row, 1 open, 2,n n days ago, 3 reload, 4,n fill n dates, 5 check files and London midnights, 6 log replay framing, 7 loopback contest, 8 check replies, 9 portrait
 //   navup navdown navleft navright touch back  phone arrows and mouse buttons    busseat=1  seat him on a passing bus    buspole=code  stand at a stop
 //   gigstars=n  set the saved rating before opening the phone
 //   mail=-1  fresh London contacts and stories    mail=0  advance the wait for a text    mail=1  log the inbox, job and pay
@@ -320,7 +326,7 @@ struct Take {
         sscanf(c.what.c_str() + q + 1, "%f,%f,%f,%f,%f,%f,%f", c.n, c.n + 1, c.n + 2, c.n + 3, c.n + 4, c.n + 5, c.n + 6);
         c.text = c.what.substr(q + 1);
         c.what.resize(q);
-      } else if (c.what != "behind" && c.what != "padtest" && c.what != "mallbag" && c.what != "mallpeople" && c.what != "mallalarm" && c.what != "malls" && c.what != "walknet" && c.what != "watchman" && c.what != "heeds" && c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "ladycar" && c.what != "personcheck" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "gas" && c.what != "signs" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes" && c.what != "swims")
+      } else if (c.what != "behind" && c.what != "findcheck" && c.what != "sq" && c.what != "padtest" && c.what != "mallbag" && c.what != "mallpeople" && c.what != "mallalarm" && c.what != "malls" && c.what != "walknet" && c.what != "watchman" && c.what != "heeds" && c.what != "kinds" && c.what != "through" && c.what != "riglane" && c.what != "towhook" && c.what != "towgap" && c.what != "towdrop" && c.what != "binrun" && c.what != "docks" && c.what != "calls" && c.what != "yards" && c.what != "beamno" && c.what != "tap" && c.what != "kerbs" && c.what != "wound" && c.what != "wounds" && c.what != "weigh" && c.what != "suns" && c.what != "stands" && c.what != "bench" && c.what != "textures" && c.what != "dries" && c.what != "strokes" && c.what != "decks" && c.what != "wetlog" && c.what != "stop" && c.what != "log" && c.what != "speeds" && c.what != "page" && c.what != "snap" && c.what != "hide" && c.what != "siren" && c.what != "rails" && c.what != "clipwait" && c.what != "clipnow" && c.what != "clipquit" && c.what != "dips" && c.what != "drives" && c.what != "spare" && c.what != "parked" && c.what != "unreal" && c.what != "account" && c.what != "friends" && c.what != "board" && c.what != "pace" && c.what != "law" && c.what != "chase" && c.what != "exits" && c.what != "medic" && c.what != "smooth" && c.what != "junction" && c.what != "flow" && c.what != "turns" && c.what != "snow" && c.what != "up" && c.what != "cops" && c.what != "folk" && c.what != "me" && c.what != "springs" && c.what != "free" && c.what != "tour" && c.what != "resume" && c.what != "token" && c.what != "real" && c.what != "months" && c.what != "grips" && c.what != "rose" && c.what != "escort" && c.what != "ladycar" && c.what != "personcheck" && c.what != "cut" && c.what != "games" && c.what != "mended" && c.what != "lives" && c.what != "title" && c.what != "bye" && c.what != "burn" && c.what != "gas" && c.what != "signs" && c.what != "lobby" && c.what != "census" && c.what != "churches" && c.what != "lady" && c.what != "deeds" && c.what != "lane" && c.what != "stall" && c.what != "busstop" && c.what != "garage" && c.what != "manual" && c.what != "legs" && c.what != "grades" && c.what != "arcade" && c.what != "net" && c.what != "type" && c.what != "gaps" && c.what != "jail" && c.what != "mend" && c.what != "ruins" && c.what != "paint" && c.what != "strays" && c.what != "trace" && c.what != "station" && c.what != "hints" && c.what != "quit" && c.what != "fit" && c.what != "shaken" && c.what != "holes" && c.what != "swims")
         for (size_t i = 0, j; i <= c.what.size(); i = j + 1) {
           j = std::min(c.what.find('+', i), c.what.size());
           const int k = key(c.what.substr(i, j - i));
@@ -1058,6 +1064,306 @@ struct Take {
       Vehicle &v = cars.v[hero.veh];
       float full = 0;
       for (float x : {-.35f, -.1f}) dent(v, -1, v.s().seat + vec3{x, v.s().cy + v.s().half.y - v.s().seat.y, 0}, {0, -1, 0}, n[0], full);
+    } else if (c.what == "stuntcheck" && recd.count - recd.low > 122) {
+      auto tape = std::make_unique<ClipTape>();
+      const long end = recd.count - 1;
+      const double before = Cost::ms();
+      tape->grab(end - std::max(0L, lroundf(clampf(n[0], 0, 30) / DT) - 201), end, nullptr);
+      const double grabbed = Cost::ms();
+      tape->gather();
+      const double gathered = Cost::ms();
+      TapeOut out;
+      tape->each(out);
+      fprintf(stderr, "stuntcheck: %s x %.0f to %.0f z %.0f to %.0f, %ld ticks available, Snap %zu, head %zu, slots %d\n",
+              gTown.file.c_str(), gTown.x0, gTown.x1, gTown.z0, gTown.z1, recd.count - recd.low, sizeof(Snap), Recorder::HEAD, Recorder::SLOTS);
+      fprintf(stderr, "stuntcheck: %zu ticks, %zu bytes, data %zu tables %zu, grab %.2f gather %.2f pack %.2f ms\n", tape->tick.size(), out.o.size(),
+              tape->data.size(), tape->tab.size() * 4, grabbed - before, gathered - grabbed, Cost::ms() - gathered);
+      fprintf(stderr, "stuntcheck: %ld to %ld, %ld points, bail %d, %s, heat %.1f health %.2f\n", sk8.last.t0, sk8.last.t1,
+              sk8.last.pts, sk8.last.bail, sk8.last.title.c_str(), hero.heat, hero.hp);
+      if (n[1]) for (long i = tape->a; i <= end; i += 12) {
+        const Snap &s = recd.at(i);
+        float reach = 0;
+        int people = 0, traffic_ = 0;
+        for (vec3 j : s.sk.j) reach = std::max(reach, len(j - s.pos));
+        for (auto &q : s.npc) if (q.id >= 0 && len(q.p - s.pos) < 20) people++;
+        for (auto &q : s.veh_) if (q.kind >= 0 && len(q.p - s.pos) < 30) traffic_++;
+        const VehS *v = s.veh >= 0 ? &s.veh_[s.veh] : nullptr;
+        const auto &mark = stunts.ring[i % Recorder::CAP];
+        fprintf(stderr, "run %ld mode %d flags %03x clean %d wheels %x near %d+%d at %.2f %.2f %.2f speed %.1f vy %.1f reach %.2f veh %d off %.2f up %.2f slip %.2f move %d\n",
+                i, s.mode, s.flags, mark.clean, mark.wheels, people, traffic_, s.pos.x, s.pos.y, s.pos.z, len(s.vel), s.vel.y, reach,
+                v ? v->kind : -1, v ? len(v->p - s.pos) : len(s.boardP - s.pos), v ? qrot(v->q, {0, 1, 0}).y : s.up.y,
+                v ? dot(flat(s.vel),qrot(v->q,{0,0,1}))/std::max(1.f,len(flat(s.vel))) : 0,
+                (int)StuntScore::move(s.mode,s.flags,mark.wheels,s.vel,v ? v->q : quat()));
+      }
+    } else if (c.what == "sq") {
+      if (n[0] == 7 && !std::string(Net::server()).compare(0,15,"ws://127.0.0.1:")) {
+        contest.tick();
+        int id = contest.rows.empty() ? 0 : contest.rows[0].id;
+        auto *a = contest.card(id);
+        auto *local = squirrel.order.empty() ? nullptr : &squirrel.local[squirrel.order.front()];
+        fprintf(stderr,"contest: on %d share %d name %d fresh %d, busy %s done %s id %d, %zu rows first %d %d pts approved %d mine %d named %d, film %zu, %s\n",
+                contest.on(),contest.sharing,contest.named,local && contest.recent(*local),contest.pending.c_str(),contest.done.c_str(),contest.id,
+                contest.rows.size(),id,a?a->points:0,a&&a->approved,a&&a->mine,a&&!a->name.empty(),contest.film.find.tape.size(),contest.error.c_str());
+        switch ((int)n[1]) {
+        case 1: case 2: contest.settings(true,n[1]==2); break;
+        case 3: if (local) contest.post(*local); break;
+        case 4: contest.list("mine"); break;
+        case 5: if (id) contest.watch(id); break;
+        case 6: contest.list("day"); break;
+        case 7: if (id) contest.remove(id); break;
+        case 8: contest.settings(false,false); break;
+        }
+      }
+      if (n[0] == 8) {
+        // Exercise replies without touching the account, the phone or the wire.
+        Contest test;
+        int checks = 0, errors = 0;
+        auto check = [&](bool ok) {
+          checks++;
+          if (!ok) errors++, fprintf(stderr,"sq: check %d failed\n",checks);
+        };
+        test.seq = 12, test.pending = "settings", test.wantShare = true;
+        test.reply(Js::read(R"({"do":"settings","seq":11,"sharing":true,"named":false})"));
+        check(test.busy() && !test.sharing);
+        test.sent = net.clock-12;
+        test.tick();
+        check(!test.busy() && !test.error.empty());
+        for (auto v : {"true","null","1","truth"}) {
+          test.pending = "settings";
+          test.reply(Js::read(fmt(R"({"do":"settings","seq":12,"sharing":true,"named":%s})",v)));
+          check(!test.busy() && !test.error.empty() && !test.sharing && !test.named);
+        }
+        test.pending = "settings";
+        test.reply(Js::read(R"({"do":"settings","seq":12,"sharing":true,"named":false})"));
+        check(test.sharing && !test.named && test.error.empty());
+        test.requested = "day";
+        std::string good = R"({"id":3,"points":700,"day":20816,"mode":1,"length":46,"links":2,"x":0,"z":0,"name":"","title":"Deck flip","approved":1,"mine":0,"liked":0,"likes":1,"winner":1})";
+        auto page = [&](std::string rows) {
+          return test.show(Js::read(fmt(R"({"which":"day","today":20816,"day":20816,"page":0,"more":false,"l":[%s]})",rows.c_str())));
+        };
+        check(page(good) && test.card(3));
+        check(!page(good+","+good));
+        auto change = [&](std::string key,std::string value) {
+          auto copy = good;
+          check(!page(copy.replace(copy.find(key),key.size(),value)) && test.card(3));
+        };
+        change("700","499"), change("700","true"), change("700","1e99");
+        change("20816","20815"), change("46","-2"), change("46","81");
+        change("Deck flip","bad\\u0000title"), change("approved\":1","approved\":0");
+        test.target = 3, test.pending = "like", test.wantLike = true;
+        test.reply(Js::read(R"({"do":"like","seq":12,"id":4,"likes":2,"liked":1,"winner":1})"));
+        check(!test.error.empty() && test.card(3) && !test.card(3)->liked);
+        test.pending = "like";
+        test.reply(Js::read(R"({"do":"like","seq":12,"id":3,"likes":2,"liked":1,"winner":1})"));
+        check(test.error.empty() && test.card(3) && test.card(3)->liked && test.card(3)->winner);
+        test.pending = "like", test.wantLike = false;
+        test.reply(Js::read(R"({"do":"like","seq":12,"id":3,"likes":1,"liked":0,"winner":2})"));
+        check(!test.error.empty() && test.card(3) && test.card(3)->liked && test.card(3)->winner);
+        test.pending = "like";
+        test.reply(Js::read(R"({"do":"like","seq":12,"id":3,"likes":1,"liked":0,"winner":0})"));
+        check(test.error.empty() && test.card(3) && !test.card(3)->liked && !test.card(3)->winner);
+        auto tape = stunts.recent.tape;
+        ClipTape::Pocket cut;
+        if (cut.read(tape) && test.card(3)) {
+          StuntScore score(cut);
+          auto &f = cut.frames[score.peak];
+          auto &r = test.rows.front();
+          r.points = score.points, r.day = cut.env.day, r.mode = cut.mode;
+          r.length = ((int)cut.frames.size()-1)/3, r.links = score.links, r.title = score.title(cut);
+          r.x = (int)floor(f.x/1000.+.5), r.z = (int)floor(f.z/1000.+.5);
+          uint32_t clock = 1;
+          memcpy(&tape[7],&clock,4);
+          uint32_t sum = cut.sum(tape.data(),tape.size()-4);
+          memcpy(&tape[tape.size()-4],&sum,4);
+          Packer b;
+          b.u8(6), b.u32(3), b.u32(12), b.s += tape;
+          test.pending = "watch";
+          test.receive(b.s.substr(0,6));
+          b.s[5]--;
+          test.receive(b.s);
+          b.s[5]++;
+          check(test.busy() && test.film.find.tape.empty());
+          test.receive(b.s.substr(0,b.s.size()-1));
+          check(!test.busy() && !test.error.empty() && test.film.find.tape.empty());
+          for (int *field : {&r.x,&r.z,&r.mode,&r.points,&r.length,&r.links}) {
+            (*field)++;
+            test.pending = "watch";
+            test.receive(b.s);
+            check(!test.error.empty() && test.film.find.tape.empty());
+            (*field)--;
+          }
+          test.pending = "watch";
+          test.receive(b.s);
+          check(test.error.empty() && test.film.find.tape == tape);
+        }
+        fprintf(stderr,"sq: %d reply checks, %d errors, film %zu\n",checks,errors,test.film.find.tape.size());
+      }
+      if (n[0] == 9 && squirrelReplay.on && !squirrelReplay.loading) squirrelReplay.plan(0,true);
+      if (n[0] == 1 && !gigs.phone()) nuts.open();
+      if (n[0] == 2) stunts.recent.date -= (int)n[1];
+      if (n[0] == 3 && !gigs.phone()) squirrel.reset();
+      if (n[0] == 4 && !gigs.phone() && nuts.newOne()) {
+        // For a full list, put this take on several dates. Never write these.
+        squirrel.begin();
+        while (squirrel.reading()) squirrel.scan();
+        for (int i = 0; i < (int)n[1] && squirrel.vacant() >= 0; i++) {
+          auto &c = squirrel.local[squirrel.vacant()];
+          c = squirrel.fresh;
+          c.find.date -= 1+i;
+        }
+        squirrel.rank();
+      }
+      fprintf(stderr,"sq: on %d page %d at %zu/%zu %s, slot %d plays %d, %zu kept %zu days, %d bad, %d busy, disk %d, %s\n",
+              nuts.on(),(int)nuts.page,gigs.at,gigs.row.size(),gigs.at < gigs.row.size() ? gigs.row[gigs.at].s.c_str() : "-",
+              nuts.slot,nuts.watch,squirrel.order.size(),squirrel.leaders.size(),squirrel.lost,squirrel.busy(),!saves.dir.empty(),squirrel.note.c_str());
+      if (n[0] == 5) {
+        int errors = 0;
+        for (int i : squirrel.order) {
+          Squirrel::Clip c;
+          auto &a = squirrel.local[i];
+          std::string s = a.bytes();
+          if (!c.load(s) || c.find.score != a.find.score || c.find.date != a.find.date || c.find.tape != a.find.tape) errors++;
+          s[5] ^= 1;
+          if (c.load(s) || c.load(s.substr(0,s.size()-1))) errors++;
+        }
+        int mids = 0;
+        for (int d : {Env::dayOf(2026,3,8),Env::dayOf(2026,3,9),Env::dayOf(2026,11,1),Env::dayOf(2026,11,2)}) {
+          int h = (mids == 0 || mids == 3) ? 5 : 4;
+          time_t midnight = (time_t)d*86400+h*3600;
+          if (Stunts::day(midnight-1) != d-1 || Stunts::day(midnight) != d) errors++;
+          mids++;
+        }
+        fprintf(stderr,"sq: %zu round trips, %d midnights, %d errors\n",squirrel.order.size(),mids,errors);
+      }
+    } else if (c.what == "findcheck") {
+      if (n[0]) {
+        stunts.mode = -1, stunts.cue = -1, stunts.recent = {};
+        stunts.seen = stunts.rejects = stunts.fault = 0;
+      } else {
+        auto &q = stunts.recent;
+        fprintf(stderr,"found: at %ld, %d finds %d rejects (line %d), last %d points at %ld on day %d, %zu bytes, %s\n",
+                recd.count,stunts.seen,stunts.rejects,stunts.fault,q.score,q.tick,q.date,q.tape.size(),q.title.c_str());
+        ClipTape::Pocket cut;
+        if (cut.read(q.tape)) {
+          if (cut.clock) {
+            int gap = 0, drift = 0;
+            for (int i = 1; i < (int)cut.frames.size(); i++) {
+              int ms = cut.frames[i].ms;
+              gap = std::max(gap,ms-cut.frames[i-1].ms);
+              drift = std::max(drift,std::abs(ms-i*1000/30));
+            }
+            fprintf(stderr,"timing: %d ms, largest gap %d ms, drift %d ms\n",cut.frames.back().ms,gap,drift);
+          }
+          StuntScore sc(cut);
+          fprintf(stderr,"found: %d frames clock %d, %d guests, %d links %d rotations %d hard %d passes, %d..%d..%d\n",
+                  (int)cut.frames.size(),cut.clock!=0,(int)cut.others.size(),sc.links,sc.rotations,sc.hard,sc.passes,sc.start,sc.peak,sc.end);
+        }
+      }
+    } else if (c.what == "pocket") {
+      using Cut = ClipTape::Pocket;
+      long b = (recd.count-1)/12*12, a = b - lroundf(clampf(n[0],1,8)*10)*12;
+      double before = Cost::ms();
+      std::string data = Cut::gather(a,b);
+      double then = Cost::ms();
+      Cut cut;
+      bool ok = cut.read(data);
+      if (net.on() && a >= recd.oldest()) {
+        auto start = stunts.ring[a % Recorder::CAP].clock;
+        fprintf(stderr,"timing: ");
+        for (long i = a; i <= b; i += 4) fprintf(stderr,"%u ",stunts.ring[i % Recorder::CAP].clock - start);
+        fprintf(stderr,"\n");
+      }
+      fprintf(stderr,"pocket: %ld..%ld %zu bytes, %s in %.3f + %.3f ms, %zu frames, %zu cars, %zu people, %zu guests, day %d, online %d\n",
+              a,b,data.size(),ok ? "OK" : "rejected",then-before,Cost::ms()-then,cut.frames.size(),cut.traffic.size(),cut.crowd.size(),cut.others.size(),gEnv.day,cut.clock != 0);
+      if (!ok && !data.empty()) {
+        fprintf(stderr,"pocket: refused line %d\n",cut.fault);
+        if (!cut.frames.empty()) {
+          auto &f = cut.frames.back();
+          fprintf(stderr,"pocket: ms %d flags %x speed %.3f up %.4f bones",f.ms,f.flags,len(f.vel),len(f.up));
+          for (int j = 1; j < J_N; j++) fprintf(stderr," %.3f",len(f.sk.j[j]-f.sk.j[PARENT[j]]));
+          fprintf(stderr,"\n");
+        }
+      }
+      if (ok) {
+        StuntScore sc(cut);
+        fprintf(stderr,"judge: %d points, %s, %d links %d rotations %d hard %d passes, %d..%d..%d\n",
+                sc.points,sc.title(cut).c_str(),sc.links,sc.rotations,sc.hard,sc.passes,sc.start,sc.peak,sc.end);
+        static Snap x,y,z;
+        float err = 0, joints = 0, between = 0;
+        for (long i = a; i <= b; i += 4) {
+          cut.picture((int)(i-a)/4,y);
+          auto &s = recd.head(i);
+          err = std::max(err,len(y.pos-s.pos));
+          for (int j = 0; j < J_N; j++) joints = std::max(joints,len(y.sk.j[j]-s.sk.j[j]));
+          if (i > a) {
+            mixSnap(z,x,y,.5f);
+            between = std::max(between,len(z.pos-recd.head(i-2).pos));
+          }
+          x = y;
+        }
+        fprintf(stderr,"pocket: worst error in mm, position %.1f joints %.1f midpoint %.1f\n",1000*err,1000*joints,1000*between);
+        if (n[1] == 2) {
+          std::vector<double> costs;
+          int points = 0;
+          for (int j = 0; j < 100; j++) {
+            double start = Cost::ms();
+            {
+              auto bytes = Cut::gather(a,b);
+              Cut copy;
+              if (copy.read(bytes)) points += StuntScore(copy).points;
+            }
+            costs.push_back(Cost::ms()-start);
+          }
+          std::sort(costs.begin(),costs.end());
+          fprintf(stderr,"pocket: gather, read and judge %d points, median %.3f ms, p95 %.3f ms, worst %.3f ms, ring %zu bytes\n",
+                  points/100,costs[50],costs[94],costs.back(),sizeof(Stunts));
+        }
+        if (n[1]) {
+          int failed = 0, count = 0;
+          auto reject = [&](std::string bad) {
+            Packer w;
+            w.s = bad, w.u32(Cut::sum(bad.data(),bad.size()));
+            if (Cut().read(w.s)) fprintf(stderr,"pocket: accepted mutation %d length %zu\n",count,bad.size()), failed++;
+            count++;
+          };
+          for (size_t i = 0; i < data.size()-4; i += 239) reject(data.substr(0,i));
+          reject(data.substr(0,data.size()-5));
+          reject(data.substr(0,data.size()-4) + "!");
+          reject(data+std::string(Cut::LIMIT,0));
+          int head = cut.riding() ? 116 : 112;
+          for (int i : {0,4,5,6,11,13,26,107,111,head+2,head+14,head+20,head+28,head+30,head+31,head+48}) {
+            std::string bad = data.substr(0,data.size()-4);
+            bad.replace(i,4,4,i == 11 ? (char)0xff : (char)0x7f);
+            reject(bad);
+          }
+          int stride = cut.mode == PM_BIKE ? 219 : cut.mode == PM_CAR ? 206 : (cut.frames.front().flags & SNF_BOARD) ? 183 : 169;
+          if (!cut.traffic.empty() && cut.traffic.size() < Cut::CARS) {
+            size_t pos = head + stride*cut.frames.size();
+            size_t bytes = 7 + 20*cut.traffic.front().path.size();
+            if (pos+bytes+1 < data.size()-4 && (unsigned char)data[pos] == cut.traffic.size()) {
+              auto dup = data.substr(0,data.size()-4);
+              dup.insert(pos+1,data,pos+1,bytes);
+              dup[pos]++;
+              reject(dup);
+            }
+          }
+          // Both recorded positions miss. A car crosses a walker between them.
+          Packer w;
+          w.s = data.substr(0,head+stride*cut.frames.size());
+          w.u8(1), w.u8(0), w.u8(1), w.u8(VK_SEDAN), w.u32(0);
+          for (int i : {-1,1}) {
+            w.v16({4.f*i,0,12},256), w.q16({}), w.u16(0), w.u32(0);
+          }
+          w.u8(1), w.u8(0), w.u8(1), w.s.append(25,char(0)), w.u8(100);
+          for (int j = 0; j < 2; j++) w.v16({0,0,12},256), w.u32(0), w.u16(0);
+          w.u8(0);
+          reject(w.s);
+          std::string wrong = data;
+          wrong[15] ^= 1;
+          if (Cut().read(wrong)) failed++;
+          fprintf(stderr,"pocket: %d bad tapes accepted of %d\n",failed,count+1);
+        }
+      }
     } else if (c.what == "clipset") {
       clips.wide = n[0] > 0, clips.mark = n[1] > 0, clips.secs = std::max(3, (int)n[2]);
     } else if (c.what == "clipnow") {
@@ -2524,6 +2830,7 @@ struct Take {
     else if (c.what == "heat")
       n[0] > 0 ? police.crime(n[0], (int)n[0], hero.p, true) : police.clear();
     else if (c.what == "handset") {
+      if (game.mode == Game::REPLAY || squirrelReplay.on) game.endReplay();
       front.go(Front::HOME), game.mode = Game::PLAY;
       riding.end(), riding.stop = -1, busPage.stopIt();
       busPage.on = busPage.wants = false;
@@ -3181,7 +3488,7 @@ struct Take {
     int with = -1;
     uint32_t withGen = 0;
     int snaps = 0;
-    bool quick = false, scriptPad = false;
+    bool quick = false, scriptPad = false, review = false;
     uint32_t heldButtons = 0;
     Held mouse;
     for (auto &c : cue) snaps += c.what == "snap", quick |= c.what == "snap" && c.n[0] > 0;
@@ -3197,6 +3504,7 @@ struct Take {
       Input &in = game.in;
       bool want[K_COUNT] = {};
       int clicks = 0;
+      bool skipFrames = false;
       in.still();
       const int make = hold.make;
       hold = PlatPad(), hold.make = make;
@@ -5093,6 +5401,10 @@ struct Take {
         } else if (c.what == "listen") {
           hears = true;
           if (!c.done) heard.done(), heard.name = c.text.substr(0, c.text.find(',')), heard.parts = c.text.find(',') == std::string::npos ? 0 : atoi(c.text.c_str() + c.text.find(',') + 1);
+        } else if (c.what == "skipframes") {
+          skipFrames = true;  // run a pair of network games at real speed during the trick
+        } else if (c.what == "sq" && c.n[0] == 6) {
+          review = true;
         } else if (c.what == "mouse") {
           clicks |= (int)c.n[0];
           in.wheel += c.n[1];
@@ -5136,6 +5448,8 @@ struct Take {
         in.hit[k] = (test && in.hit[k]) || (want[k] && !in.down[k]);  // a picture without a tick has not read it
         in.down[k] = want[k];
       }
+      // After a long load, resume real time instead of racing through network poses.
+      if (skipFrames && net.on()) began = std::max(began,now() - (i+1) / 60.);
       if (real || net.phase != Net::OFF || net.again || account.busy())
         while (!test && now() < began + i / 60.) usleep(500);  // the others do not wait
       else
@@ -5144,6 +5458,55 @@ struct Take {
       if (report.able()) speed.picture(t0, tellMs, R.gpuMs, game.mode == Game::PLAY, w, h, 60);  // else no script could try the reports
       View v = game.advance(dt, !test);
       tellMs = (now() - t0) * 1000;
+      if (review) {
+        auto &r = squirrelReplay;
+        static bool was = false, waiting = false;
+        static double slow = 0, waited = 0;
+        static int blocked = 0, shots = 0, particles = 0;
+        static long count = 0;
+        static vec3 live;
+        static float hour = 0;
+        if (!was && r.on) {
+          count = recd.count, live = hero.p, hour = gEnv.hour;
+          waited = 0, slow = 0, blocked = shots = particles = 0;
+          fprintf(stderr,"watch: %s, %d frames %zu guests, hour %.2f live %.2f, %.2f ms start\n",r.title.c_str(),r.last+1,r.cut.others.size(),r.cut.env.hour,hour,tellMs);
+        }
+        if (was && !r.on) fprintf(stderr,"watch: end %.2f ms, advanced %ld ticks, moved %.2f m, hour change %.3f, mode %d\n",
+                                tellMs,recd.count-count,len(hero.p-live),gEnv.hour-hour,(int)game.mode);
+        if (r.loading) waited += dt;
+        if (r.on) slow = std::max(slow,tellMs);
+        if (waiting && !r.loading) fprintf(stderr,"watch: loading %.2f s, longest advance %.2f ms, interrupted %d\n",waited,slow,!r.on);
+        waiting = r.loading;
+        if (was && !r.on) fprintf(stderr,"watch: %d/%d obstructed, longest advance %.2f ms, %zu shadows left, %ld marks, peak %d particles\n",
+                                 blocked,shots,slow,fx.shades.size()+r.trail.shades.size(),r.trail.marked,particles);
+        if (r.on && !r.loading) {
+          shots++;
+          particles = std::max(particles,(int)r.trail.ps.size());
+          int k = std::min(r.last,(int)lround(r.frame-dt*30*r.speed));
+          if (r.room(r.body.v[k],v.eye,k) < .82f) blocked++;
+        }
+        if (r.on && !r.loading && !(i%15)) {
+          auto &s = game.shown;
+          const vec3 f = norm(v.at-v.eye), rt = norm(cross(f,v.up)), u = cross(rt,f);
+          float x = 0, y = 0;
+          auto bound = [&](vec3 p) {
+            vec3 d = p-v.eye;
+            float z = std::max(.01f,dot(d,f)*tanf(v.fov*.5f));
+            x = std::max(x,fabsf(dot(d,rt))*h/w/z);
+            y = std::max(y,fabsf(dot(d,u))/z);
+          };
+          for (vec3 p : s.sk.j) bound(p);
+          if (s.flags & SNF_BOARD) bound(s.boardP);
+          if (s.veh >= 0) {
+            auto &car = s.veh_[s.veh];
+            auto &q = VEH[car.kind];
+            for (int j = 0; j < 8; j++)
+              bound(car.p+qrot(car.q,{j&1 ? q.half.x : -q.half.x,q.cy+(j&2 ? q.half.y : -q.half.y),j&4 ? q.half.z : -q.half.z}));
+          }
+          fprintf(stderr,"angle: %.2f cam %d at %.2f, x %.2f y %.2f clear %d focus %.2f fov %.2f speed %.2f\n",t,r.angle,r.frame,x,y,::W.clear(v.eye,s.sk.j[J_CHEST]),v.focus,v.fov,r.speed);
+        }
+        was = r.on;
+      }
       if (hears) heard.hear(dt);
       if (strolls && !gShown.empty()) {
         vec3 mid{};
@@ -5243,7 +5606,7 @@ struct Take {
         if (t3 - t0 > .02) fprintf(stderr, "slow t %.2f: %.1f ms = game %.1f, draw %.1f, card %.1f at %.0f %.0f v %.0f\n", t, took.back(), (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000, hero.p.x, hero.p.z, len(hero.v));
         continue;
       }
-      if (!draw || i % each) continue;
+      if (!draw || skipFrames || i % each) continue;
       for (const Cue *c : marks) beacons.add(onLand({c->n[0], hero.p.y + 1, c->n[1]}), c->n[2], 0xffc030);
       picture(v, each / 60.f, w, h, points);
       glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
