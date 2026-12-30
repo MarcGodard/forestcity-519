@@ -2153,7 +2153,18 @@ void main(){
     }
     if(id==2&&par>.74&&par<.82){ float x=abs(fract(uv.x/.30)-.5)*.30; a*=1.-.50*mix(smoothstep(.065,.040,x),.34,smoothstep(.08,.20,f2.x))*smoothstep(0.,.08,.5-abs(uv.y-.5)); }      // rumble strip
     a*=1.-.80*ck; a=mix(a,vec3(.020,.020,.022),seal*.88); a*=1.-.36*oil; rough=.94-.20*oil-.14*seal;
-    if(id==19&&par<.5){ float w=smoothstep(.26,.50,texture(uNoise,p*.9+.3).r*.6+ns(p*.17)*.55); w*=1.-.85*ck; a=mix(a,desat(alb,.82)*(.55+.30*q+.16*g),mix(w*.90,.72,smoothstep(.05,.3,fg))); rough=.75; }
+    if(id==19&&par<.5){
+      float w;
+#ifdef TOWN
+      if(par>.33&&par<.37){                         // red bus lanes: tyres and paving joints
+        float wheel=1.-smoothstep(.06,.34,abs(abs(uv.x)-.90+(q-.5)*.12));
+        float seam=max(max(seal,ck),1.-smoothstep(.02,.16,uv.y));
+        w=.90-max(wheel*(.10+.47*smoothstep(.55,.91,g*.65+q*.35)),seam*(.88-.55*g));
+      } else
+#endif
+        w=.90*smoothstep(.26,.50,texture(uNoise,p*.9+.3).r*.6+ns(p*.17)*.55)*(1.-.85*ck);
+      a=mix(a,desat(alb,.82)*(.55+.30*q+.16*g),mix(w,.72,smoothstep(.05,.3,fg))); rough=.75;
+    }
     alb=a; if(vP.y<3.&&p.y>-7.) wet=puddle(p); film=pools(p); if(hi) N=bump(N,g*.55*close*(1.-seal)+l*.3,.0042*(1.-smoothstep(.01,.05,fg)));
   } else if(id==3){                                // sidewalk flags with joints, gum, stains and the odd hairline crack
     vec2 p=vP.xz;

@@ -182,17 +182,17 @@ struct TownSides {
   void cut(TownTile &t) const {
     const int a = (int)((t.x0 - x0) / T + .5f), b = (int)((t.z0 - z0) / T + .5f);
     if (a < 0 || b < 0 || a >= nx || b >= nz || in.empty() || in[(size_t)b * nx + a].empty()) return;
-    cutQuads(t, in[(size_t)b * nx + a], true);
+    cutQuads(t, in[(size_t)b * nx + a], TC_HARD);
   }
   // A stair flight also needs a clean cut through the bank. Its caller supplies
   // the walking slope in place of the triangles inside the quadrilateral.
-  static void cutQuads(TownTile &t, const std::vector<Quad> &Q, bool shoulder) {
+  static void cutQuads(TownTile &t, const std::vector<Quad> &Q, TownClass fill) {
     struct Pt {
       vec2 p;
       float up, dip = 0;
     };
     using Poly = std::vector<Pt>;
-    TownLayer hard[2] = {{TC_HARD, {}, {}, {}, false}, {TC_HARD, {}, {}, {}, true}};
+    TownLayer hard[2] = {{fill, {}, {}, {}, false}, {fill, {}, {}, {}, true}};
     const auto fan = [](TownLayer &l, const Poly &p) {
       const uint32_t v = (uint32_t)l.v.size();
       for (auto &q : p) l.v.push_back(q.p), l.up.push_back((uint8_t)clampf(q.up + .5f, 0, 255)), l.dip.push_back((int16_t)lrintf(q.dip));
@@ -220,7 +220,9 @@ struct TownSides {
     };
     std::vector<Poly> todo, rest;
     for (auto &l : t.layer) {
-      if (!shoulder) {
+      if (fill == TC_LOT) {
+        if ((l.k != TC_GRASS && l.k != TC_YARD) || !l.dip.empty()) continue;
+      } else if (fill == TC_N) {
         if (l.k != TC_PATH && l.k != TC_GRASS && l.k != TC_BANK) continue;
       } else if (l.k != TC_GRAVEL && l.k != TC_BANK && l.k != TC_GRASS && l.k != TC_YARD && l.k != TC_WOOD && l.k != TC_FARM && l.k != TC_PAVED && l.k != TC_SAND && l.k != TC_PITCH) continue;
       std::vector<uint32_t> keep;
@@ -247,7 +249,7 @@ struct TownSides {
               now = in_;
             }
             if (now.size() > 2 && size(now) > 2e-4f) {
-              if (shoulder) fan(hard[q.stone], now);
+              if (fill != TC_N) fan(hard[q.stone], now);
               rest.insert(rest.end(), off.begin(), off.end());
             } else
               rest.push_back(p);

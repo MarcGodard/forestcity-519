@@ -5349,6 +5349,7 @@ struct Traffic {
     int8_t clear = -1;   // is that kerb for parking? -1: not asked yet
     uint8_t lot = 0;  // on a parking lot: how full it has to be for this one to be taken, of 255. 0: somebody lives here
     bool home = false, pit = false, in = true;  // home: on a driveway, and lot goes by who is at home. in: whether it stands there now; changes only out of sight
+    uint8_t display = 0;  // dealer stock
     uint32_t met = 0;              // the last round in which it was near
     vec3 col;
     int car = -1;
@@ -5381,6 +5382,7 @@ struct Traffic {
   std::vector<Spot> spot;
   std::vector<std::vector<int>> spotBin;
   void townSpots();
+  void dealers();
   void kerbSpots();
   std::vector<uint8_t> drove;  // tiles whose driveways are in spot
   uint32_t round = 0;
@@ -5388,7 +5390,7 @@ struct Traffic {
   static int8_t anyCar(Rng &q, int where);
   void bin(int i) { spotBin[((int)floorf(spot[i].p.x / 40) & 63) * 64 + ((int)floorf(spot[i].p.z / 40) & 63)].push_back(i); }
   bool wanted(const Spot &k) const;
-  bool occupied(const Spot &k) const;
+  bool occupied(const Spot &k, const Vehicle *const *still = nullptr, int n = VEH_MAX) const;
   vec3 ride{1e9f, 0, 0};  // where what the player owns waits for him: nobody else parks there
   bool driveways(vec3 c);
   void homeCars(int a, int b, std::vector<Spot> &out);
