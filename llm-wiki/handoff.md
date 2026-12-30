@@ -1,31 +1,50 @@
 ---
 type: Handoff
 title: Where Work Stands
-description: State after 0.5.2, unfinished branches and how to go on with each, the list for the next small update, and how a release is made.
+description: State after 0.6, unfinished branches and how to go on with each, the list for the next small update, and how a release is made.
 tags: [gridlock, state, handoff]
 status: draft
 generated:
   by: anthropic/claude-opus-5-6
-  at: "2026-12-29T11:10:00-05:00"
+  at: "2026-12-30T11:10:00-05:00"
 sources:
   - id: releases
     resource: https://github.com/MarcGodard/forestcity-519/releases
     title: Releases
 ---
 
-# Where Work Stands, 29 December 2026, noon
+# Where Work Stands, 30 December 2026
+
+After 0.6 the owner takes a long break from the game, to see whether people pick it up. He posts, writes to the radio stations and asks friends to test.
+Whoever goes on: this page, then [project state](project-state.md) for his plans (bigger planes, then four reasons to come back, then more realism).
 
 ## Out
 
-- **0.5.2** is the current release: tag `v0.5.2`, website, signed offer in `updates/stable.json`. Network version still 11 (`src/net.h`, server `src/protocol.js`),
-  so 0.5, 0.5.1 and 0.5.2 play together; races need 0.5.2 on both sides. Old saves load. New in it: `scripts/release-notes.md`.
-- On trial in it, never tried with the real thing: steering wheels, headsets ([VR](vr.md)), three screens. The Windows half of "a large window goes full screen" was only compiled.
+- **0.6**: notes in `scripts/release-notes.md`. Network version still 11 (`src/net.h`, server `src/protocol.js`), so 0.5 and later play together; races need 0.5.2 on both sides. Old saves load.
+  Parking spots count differently since 0.6: a car somebody took in an older game can be another one now.
+- **Squirrel's daily contest is off.** The game has it, the live server does not: its branch `stunt` waits. Without it the clips stay on the player's computer, and nothing says otherwise.
+  Every clip needs a person to look at it (`node src/acorn.js waiting|preview|approve|refuse`). Push the branch to the server's `main` when somebody does that every day; the game needs no new version.
+- Server: 3 worlds of 32. Made-up players on 30 December, one core: 512 online take a quarter of it and 155 MB. What runs out first is the upload: 20 Mbit/s for 96 players in groups of 8,
+  86 with each world in one spot. More room: `WORLDS` (names, with commas) and `WORLD_MAX` in its settings. 32 has no other reason. More than 32 in one world was never tried in the game itself.
+- Real stations play in the cars. The owner asks them for leave; one that says no comes out of `cities/london-on.radio`.
+- On trial, never tried with the real thing: steering wheels, headsets ([VR](vr.md)), three screens. The Windows half of "a large window goes full screen" was only compiled.
 - A Mac mini M4 with 0.5.1 showed black car windows in a white glow in winter (a report from the game). Reason: windows of cars close by look into the picture before (`src/windshield.h`), one value
   that is no number came back larger each time, and the bloom made a lamp of it. Since 0.5.2 `sound()` and `odd()` in `src/renderer.h` keep such values out, by their bits: Apple's compiler leaves out
   `x != x`. What makes the first one on Apple chips is not known. Branch `mac-look` has a program that draws one place on Apple graphics and counts them; on 29 December GitHub had no such Mac free.
-- A test copy for the owner needs a version above the release (`GAME=0.5.1.9`), or it offers him the release as an update and is replaced by it.
-- Played by a person: Linux only. Nobody has reported from Windows or Mac yet. The self-update was tried on Linux, the real 0.4.2 to the real 0.5 (virtual screen on the dev VM); on Windows and Mac only with the small test programs.
-- The owner's plan: 5 to 10 friends test now, then small updates. A release needs his yes each time. Old saves may break, but the notes must say so.
+  A second report of the same on 29 December, 0.5.1 as well. Nobody with such a Mac has said yet that it is gone.
+- A test copy for the owner needs a version above the release (`GAME=0.6.0.9` in `build/hisbuild.sh`), or it offers him the release as an update and is replaced by it.
+- Played by a person: Linux only.
+- A release needs the owner's yes each time.
+
+### Lines of the major streets, what is left
+
+`tools/city_line_check.py` counts places to look at: 3,156 before, 2,225 now, most of them small. Not done: King at the King York Link (blocks of red differ), Wellington south of Horton (two lanes where there are more, red at the curb missing),
+the short blocks of red on King at Covent Market Place. Readings from the City's aerial pictures are in `tools/cities/london-on.arrows.json`; `python3 tools/city_bus.py --markings` writes `src/london_transit.inc` and
+`src/london_crossrides.inc` from them. They find their road by its end points within 2 m: after a bake that moves a road its row is passed over without a word, so compare the two files and the pictures.
+
+### Full lots cost
+
+516 lamps and 9,019 cars at dealers: beside the largest lot 96 pictures a second instead of 116 at 5120 x 1440 (GTX 1080), a used lot at night 80 instead of 126. Everywhere else as before.
 
 New in 0.4.2, for whoever looks for a side effect: `VEH_MAX` 200 (was 72, wrecks filled it and all other cars were only drawn, so shots and
 people went through); `Traffic::ROOM`, `DRIVE`, `STAND` share it out; `Traffic::harden()` makes real what a shot of the player would meet far away;
@@ -36,7 +55,6 @@ the farthest goes, in sight too. A blast far away does not reach the cars beside
 
 | Branch | What | Next |
 |---|---|---|
-| `malls` | In 0.5.2. Was: fences with gates, food courts, popcorn, three big stores at White Oaks, the newest buildings of `posts`, and 0.5.1 | New full bake (finishes the fences), then all tests, a reviewer, the times on the card. Order and what to test: `build/malljob/DONE.md` there |
 | `posts` | Pictures and texts of more shops, churches and landmarks for the website, by Astra: worktree `gridlock-02-posts`, `build/postjob` | Fronts and buildings she mended: review, merge, new bake |
 | `voice` | Players speak to each other, calls, radios. Server half: branch `voice` there. See `voice.md` | Never tried with a real microphone. Both need main merged and a new network version |
 | `traffic-next` | Signals on the far side, cars by the City's counts, lines at STOP signs | Started only |
