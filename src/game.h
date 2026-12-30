@@ -1053,6 +1053,7 @@ struct Game {
     const bool eyes = visor.place(shown, v, filmed || (mode != PLAY && !menu), mode == PAUSE || mode == TITLE, dt);
     R.narrow = visor.narrow, R.head = eyes, R.roam = true, R.most = 2, sim.vr = eyes, views.now = false;
     if (eyes) {
+      leaveBackdrop();
       v.fade *= 1 - places.dark();
       for (int i = 0; i < 2; i++) R.lenses[i].fb = visor.set.take(i);
       scene(v, dt, 0, visor.set.w, visor.set.h, R.scale);
@@ -1085,6 +1086,13 @@ struct Game {
   }
   // Keep the same view behind the live portrait without drawing the city twice.
   Pane backdrop;
+  void leaveBackdrop() {
+    if (!backdrop.tex) return;
+    for (Pane *p : {&backdrop, &front.portrait}) {
+      glDeleteTextures(1, &p->tex), glDeleteFramebuffers(1, &p->fb);
+      p->tex = p->fb = 0;
+    }
+  }
   void portrait(View v, float dt, GLuint fb, int pw, int ph, float scale) {
     if (!backdrop.tex || backdrop.w != pw || backdrop.h != ph) {
       const GLuint bg = backdrop.take(pw, ph);
@@ -1145,12 +1153,7 @@ struct Game {
   void show(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
     const bool bare = trouble.want && (trouble.street || front.named());  // the street without the page over it
     if (!visor.live) R.most = 1, R.roam = false;
-    if (backdrop.tex && (bare || !front.preview() || (mode != TITLE && mode != PAUSE))) {
-      for (Pane *p : {&backdrop, &front.portrait}) {
-        glDeleteTextures(1, &p->tex), glDeleteFramebuffers(1, &p->fb);
-        p->tex = p->fb = 0;
-      }
-    }
+    if (bare || !front.preview() || (mode != TITLE && mode != PAUSE)) leaveBackdrop();
     if (views.now = !visor.live && !fb && views.fits(pw, ph); views.now) return three(v, dt, fb, pw, ph, scale, bare);
     if (!bare && (mode == TITLE || mode == PAUSE) && front.preview()) portrait(v, dt, fb, pw, ph, scale);
     else scene(v, dt, fb, pw, ph, scale);

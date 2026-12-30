@@ -101,6 +101,17 @@ struct Front {
   bool met = false;  // has been offered a character of his own
   int settle = 0;  // the map asks where he wants to live. 1: before he starts, 2: in the middle of a game
   float wheel = 0;  // from the window, in canvas units
+  float rolled = 0, rollT = 0;
+  // A trackpad sends many small pieces, a wheel whole notches: one step for each notch's worth, and not more than twenty in a second.
+  int notch(float v, float dt) {
+    rollT -= dt;
+    if (v * rolled < 0 || (!v && rollT < -.3f)) rolled = 0;
+    rolled += v;
+    if (fabsf(rolled) < 1 || rollT > 0) return 0;
+    const int s = rolled > 0 ? 1 : -1;
+    rolled = 0, rollT = .05f;
+    return s;
+  }
   static std::string upper(std::string s) {
     for (char &c : s) c = (char)toupper((unsigned char)c);
     return s;
@@ -562,7 +573,8 @@ struct Front {
     pageT += dt;
     const bool mv = moved, rc = right;
     bool ck = click;
-    const float wh = wheel;
+    const float roll = wheel;  // for zooming
+    const int wh = notch(roll, dt);
     moved = click = right = false;
     wheel = 0;
     bool ok = in.hit[K_OK] || (in.hit[K_OLLIE] && page != CHART) || in.hit[K_ACT] * (page != CHART),
@@ -578,7 +590,8 @@ struct Front {
     if (page == CUSTOM && customShop.turning) ck = false;
     if (ck && (at == 97 || at == 98)) dy = Menu::scroll[at - 97], ck = false;
     const bool zoomCar = page == CUSTOM && (at < 0 || at == 500);
-    if (wh && !zoomCar && (page == HOME || page == OPTIONS || page == VIEWS || page == WHEEL || page == ONLINE || page == PHONE || page == QUITTING || page == ASK || page == TALES || page == BANK || page == CLIPS || preview())) dy = wh > 0 ? -1 : 1;
+    const bool writes = gamesPage.typing || (page == PHONE && friends.writing());  // the wheel must not end what he types
+    if (wh && !zoomCar && !writes && (page == HOME || page == OPTIONS || page == VIEWS || page == WHEEL || page == ONLINE || page == PHONE || page == QUITTING || page == ASK || page == TALES || page == BANK || page == CLIPS || preview())) dy = wh > 0 ? -1 : 1;
     if (page == CHART) {
       if (press && !chart.held) chart.pressed = at;
       if (chart.held && (chart.moved || chart.pressed != at)) ck = false;
@@ -614,7 +627,7 @@ struct Front {
       vec2 m = in.pad ? vec2{in.lx, -in.ly} : vec2{in.across(), -in.along()};
       const float zoom = in.down[K_ACT] - in.down[K_Q];
       if (mv || ck || press || rc) chart.pick = 0;
-      else if (in.pad || zoom || (!chart.pick && len(m) > 0)) {
+      else if (in.pad || (!chart.pick && len(m) > 0)) {
         if (!in.pad || len(m) > 0 || zoom) chart.centre();
         else chart.cur = {ink.W * .5f, ink.H * .5f};
       }
@@ -640,7 +653,7 @@ struct Front {
         }
         tick_();
       }
-      int s = chart.steer(dt, m, zoom, wh, mouse, mv || ((ck || rc || press) && mouse.x >= 0), press, ck && target < 0, ok && target < 0);
+      int s = chart.steer(dt, m, zoom, roll, mouse, mv || ((ck || rc || press) && mouse.x >= 0), press, ck && target < 0, ok && target < 0);
       if (chart.beamed) {
         chart.beamed = false;
         if (!Beam::why()) return beam.begin(chart.beamTo), RESUME;
@@ -648,7 +661,7 @@ struct Front {
       if (s) snd.play(SX_CLICK, .5f, 0, s == 1 ? 1.2f : .8f);
       if (chart.covered() || busPage.on || chart.armed) estate.aim = {};
       else estate.point(chart.view().back(chart.cur), chart.mag);
-      if (gTown.on && !chart.covered() && !busPage.on && !chart.armed && (in.hit[K_HORN] || rc)) {
+      if (gTown.on && !chart.covered() && !busPage.on && !chart.armed && (in.hit[K_HORN] || (rc && settle))) {
         const bool done = estate.move(chart.flash);
         chart.flashT = 0;
         if (!done) snd.play(SX_CLICK, .6f, 0, .7f);
@@ -788,7 +801,7 @@ struct Front {
     }
     if (page == WRONG) {
       in.down[K_OLLIE] = false;
-      if (!trouble.steer(dx, dy, in.hit[K_OK], esc || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1)) return NOTHING;
+      if (!trouble.steer(dx, dy, in.hit[K_OK], in.hit[K_PAUSE] || (ck && at == 99), ck && at >= 400 ? at - 400 : -1, mv && at >= 400 ? at - 400 : -1)) return NOTHING;
       page = (Page)trouble.page, pageT = 0, trouble.live = false;
       gamesPage.typing = page == GAMES && gamesPage.mode == GamesPage::TYPE;
       account.live = page == ONLINE;
@@ -815,7 +828,7 @@ struct Front {
     }
     if (page == CUSTOM) {
       const long had = hero.cash;
-      const bool out = customShop.steer(in, dx, dy, ok, esc, ck, mv, press, mouse, at, zoomCar ? wh : 0, dt);
+      const bool out = customShop.steer(in, dx, dy, ok, esc, ck, mv, press, mouse, at, zoomCar ? roll : 0, dt);
       tally.cashWas += hero.cash - had;
       if (!out) return NOTHING;
       tick_(1.3f);

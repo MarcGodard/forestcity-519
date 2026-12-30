@@ -249,7 +249,7 @@ struct Homes {
       ink.fit(FN_BODY, 17, x + 16, y + 104, Ink::C(no ? Menu::CORAL : Menu::WHITE), home_ ? "You start, sleep and park here." : sale ? "Buy at the door, $" + commas(aim.h.down()) + " down." : std::string(no), w - 32);
     else {
       const float u = x + 24 + ink.key(x + 16, y + 104, "H", 13);
-      ink.text(FN_BODY, 16, u, y + 104, Ink::C(Menu::WHITE), pads.on ? "Live here" : "or right click");
+      ink.text(FN_BODY, 16, u, y + 104, Ink::C(Menu::WHITE), "Live here");
       ink.fit(FN_BODY, 16, x + w - 16, y + 104, Ink::C(Menu::SOFT), fee() ? "$" + commas(fee()) + " for the van" : std::string("First move free"), 145, 1);
     }
   }
