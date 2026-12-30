@@ -11,9 +11,10 @@ OBJ = $(O)/gridlock.o $(O)/paint.o $(O)/screen.o $(O)/sound.o $(O)/posix.o $(O)/
 $(BIN): $(OBJ)
 	$(CROSS)g++ $(OBJ) -o $@ $(WRAP) -mwindows -Wl,--stack,16777216 -static-libgcc -static-libstdc++ $(shell $(PKGCONF) --libs $(PKG)) -lopengl32 -lgdi32 -lws2_32 -lbcrypt -lwinmm -lole32 -lavrt -lshell32 -Wl,-Bstatic -lwinpthread -Wl,-Bdynamic
 NAMED := $(shell bash scripts/build-flags.sh)
+# -mbig-obj: with -g1 the one big file has more than the 32,768 sections a plain object may hold
 $(O)/gridlock.o: gridlock.cpp build/version.h $(wildcard src/*) $(wildcard linux/*.inc) linux/port.h windows/gl.h $(wildcard windows/include/*.h)
 	@mkdir -p $(O)
-	$(CROSS)g++ $(CXXFLAGS) $(F) $(NAMED) -c $< -o $@
+	$(CROSS)g++ $(CXXFLAGS) $(F) $(NAMED) -Wa,-mbig-obj -c $< -o $@
 $(O)/paint.o: linux/paint.cpp linux/port.h
 	@mkdir -p $(O)
 	$(CROSS)g++ $(CXXFLAGS) $(F) -c $< -o $@
