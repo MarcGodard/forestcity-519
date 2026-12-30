@@ -96,6 +96,7 @@ struct Game {
   double acc = 0;
   Snap prev, cur, shown;
   float liveTime = 0;
+  View seen;  // of the last picture, for devwatch.h
   int variant = 0;
   Moment clip;
   float hour0 = 0, rain0 = 0, wet0 = 0, fog0 = 0;
@@ -1041,7 +1042,7 @@ struct Game {
   }
   void frame(float dt, GLuint fb, int pw, int ph, float scale) {
     dt = std::min(dt, .05f);
-    View v = advance(dt);
+    View v = seen = advance(dt);
     mix();
     if (visor.live && !trouble.want) headset(v, dt, pw, ph);
     else draw(v, dt, fb, pw, ph, scale);

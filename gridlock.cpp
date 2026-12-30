@@ -238,6 +238,9 @@
 #include "src/front.h"
 #include "src/game.h"
 #include "src/film.h"
+#ifdef __linux__
+#include "src/devwatch.h"
+#endif
 
 #if defined(PORTED) && !defined(GAME_TEST)
 #include "linux/window.inc"

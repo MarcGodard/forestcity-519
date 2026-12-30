@@ -129,6 +129,7 @@ struct Window {
     if (vr) return visor.set.show(false, false, {}, quat(), {}, false), show();  // ends the picture if the window had it after all
     if (!R.dozing) pace.cost((float)(now() - t0) * 1000, R.gpuMs), pace.tell(front.sharp != 1, front.sharp == 2);
     speed.picture(t0, (now() - t0) * 1000, R.gpuMs, game.mode == Game::PLAY && !R.dozing, pw, ph, pace.hz);
+    devWatch.picture(pw, ph);
     show();
   }
   void loading(float k) {

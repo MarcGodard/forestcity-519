@@ -30,6 +30,7 @@ Trust the files over this table when they disagree.
 |---|---|---|
 | `src/math.h` | 1 | vectors, matrices, core math |
 | `src/cost.h` | - | what a picture costs the main thread: `LAP("name")`, draw calls, bytes to the card, parts that can be left out; used by `linux/bench.inc` (word `bench` of `linux/play.inc`) and `tools/tour.py` |
+| `src/devwatch.h`, `tools/watch.py` | `GRIDLOCK_WATCH=DIR` (Linux): a line a second with place, camera, people, birds and lights nearby, small pictures of the last ten minutes, and the pictures around every sudden jump of colour. `tools/watch.py DIR` prints the newest. Off without that word, sends nothing |
 | `src/slowlog.h`, `tools/slow.py` | `GRIDLOCK_SLOWLOG=FILE`: a line for every picture that stumbles and every 2 s below 55 a second, with place, reason and the parts that took longest; `tools/slow.py FILE` sums it up by place. The owner's test copy writes `slow.log` |
 | `src/heaven.h` | 1b | where sun, moon, planets and stars stand for a place and a moment, with phase, magnitude, moon's own axes, eclipses; only math. `heavens()` in `renderer.h` has it for this moment. Data: `src/heaven_data.inc`, from `tools/sky_data.py` |
 | `src/renderer.h`, `src/skinning.h` | 2 | one vertex format, the "uber" material shader, procedural surfaces, shadows (`GRIDLOCK_GLSL` hook). Transform feedback poses people once for all views (`GRIDLOCK_SKIN`). In a crowded mall `Renderer::render` uses `Veil` before `Skinning::run` to skip hidden people under cover |
