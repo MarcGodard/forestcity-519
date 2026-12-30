@@ -112,11 +112,35 @@ struct TankArt {
     for (float q : {-1.f, 1.f}) m.cyl({-2.70f, .95f, q * .5f}, {-2.86f, .90f, q * .5f}, .06f, .06f, 10);
     m.cyl({1.98f, 1.52f, .62f}, {2.42f, 1.55f, .62f}, .022f, .018f, 8);  // bow machine gun
     m.ball({2.02f, 1.52f, .62f}, {.11f, .11f, .11f}, 10, 6);
+  }
+  // Only the park tank carries these. Four bronze panels behind the name on the left,
+  // with the same suggestion of raised writing as on the stone.
+  static void memorial(Mesh &d) {
+    MB m(&d);
     const vec3 up = norm(vec3{-.84f, .64f, 0}), out = norm(vec3{.64f, .84f, 0});
     print(m, vec3{2.04f, 1.58f, -.05f} + out * .012f, {0, 0, -1}, up, .34f, .34f, CarSigns::tankMark);
-    for (float q : {-1.f, 1.f}) print(m, {.15f, 1.56f, q * 1.318f}, {q, 0, 0}, {0, 1, 0}, 1.7f, .26f, CarSigns::tankName);
+    for (float q : {-1.f, 1.f}) {
+      m.st = coat(.92f);
+      m.roundBox({.93f, 1.47f, q * 1.32f}, {.43f, .24f, .019f}, .012f);
+      print(m, {.93f, 1.42f, q * 1.342f}, {q, 0, 0}, {0, 1, 0}, .785f, .154f, CarSigns::tankName);
+    }
+    const Finish bronze = S(0xc59f70, M_METAL, .54f, 0, .45f);
+    auto plaque = [&](float x, float y, float w, float h, int n) {
+      m.st = bronze;
+      m.box({x, y, -1.32f}, {w, h, .017f}, 32);
+      m.st = S(0x463832, M_METAL, .62f, 0, .25f);
+      m.box({x, y, -1.338f}, {w - .009f, h - .009f, .002f}, 32);
+      m.st = bronze;
+      for (int i = 0; i < n; i++)
+        m.box({x, y + h * (.64f - 1.28f * i / (n - 1)), -1.342f},
+              {w * (!i ? .42f : i == n - 1 ? .54f : i % 2 ? .81f : .73f), !i ? .009f : .004f, .003f}, 32);
+    };
+    plaque(.29f, 1.47f, .186f, .25f, 7);
+    plaque(-.125f, 1.665f, .168f, .093f, 4);
+    plaque(-.125f, 1.37f, .213f, .15f, 6);
+    plaque(-.67f, 1.425f, .309f, .205f, 8);
   }
-  // The army's own tank: extra plates welded on where the one from the park has its name and mark. That one stays as it is.
+  // The army's extra welded plates.
   static void plates(Mesh &d) {
     MB m(&d);
     m.st = coat(.94f);

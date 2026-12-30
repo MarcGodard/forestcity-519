@@ -43,7 +43,7 @@ another day. Failing never costs money: he may try again at once.
 | Baracoa, Wharncliffe Road South | 10 to 18 | The humidity in the cabinet is off. A little water, a little air, and it has to stay between two lines for a while | keeping a balance | it runs away twice | $80 |
 | Willie's Clippers, Richmond Street | Mon to Sat, 10 to 17 | Sits as the model for somebody who learns to cut. He must not move, whatever is said or flies past | sitting still | he moves three times | a free haircut, $40 |
 | German Canadian Club, Cove Road | May to October, 8 to 19, dry | Drags the mat over a clay court before the first players come, line beside line, nothing left out | covering ground on foot | ten minutes are over | $100 |
-| Laser Quest, Carling Street | Wed to Sat, 18 to 22 | He chooses: the follow spot at a sound check, or a round of laser tag for the blue team, all of them grown up | tracking, or cover and fire | too long in the dark, or hit three times | $110 |
+| Lazer Quest, 149 Carling Street, south sidewalk | Wed to Sat, 18 to 22 | He chooses: the follow spot at a sound check, or a round of laser tag for the blue team, all of them grown up | tracking, or cover and fire | too long in the dark, or hit three times | $110 |
 | Cover Girls Auto Detailing, Springbank Drive | Mon to Sat, 9 to 16 | Moves a customer's freshly polished car from the wash to its place, between two others | parking to the hand | one scratch | $100 |
 | Fix Right Auto, Aldersbrook Road | Mon to Sat, 8 to 17 | Tries new brakes on Medway Park Drive: up to 40, then stop with the nose at a cone, three cones | braking to a point | past two cones | $110 |
 | Noulty Financial, North Routledge Park | Mon to Fri, 9 to 16 | A shoebox of receipts and four sums on paper. One line in each is wrong | finding the mistake | two sums wrong | $90 |
@@ -90,7 +90,7 @@ the road, one about the clock.
 | Baracoa, at the cabinet | "Seventy percent. Not sixty-nine because you are bored." |
 | Willie's Clippers, the learner | "I have done this eleven times. Ten of them were a melon." |
 | German Canadian Club, at the net | "Line beside line. The court remembers where you were lazy." |
-| Laser Quest, at the desk | "She says she'll stand still. She has never stood still." |
+| Lazer Quest, at the door | "She says she'll stand still. She has never stood still." |
 | Cover Girls, with the key | "Three hours of polish. You have twenty metres to ruin it." |
 | Noulty Financial, with the shoebox | "One of these numbers is a phone number. I would like to know which." |
 | University Tennis Centre, at the door | "Take one tie-break off anybody there and I'll believe you can hold a racket." |

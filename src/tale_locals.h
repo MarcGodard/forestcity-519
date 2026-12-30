@@ -267,8 +267,8 @@ static const Task ALL[] = {
        if (r && r->at == 1) court->draw(b);
      }},
 
-    {ON, "laser", "TWO KINDS OF LIGHT", "Laser Quest on Carling Street: a stage at one end, laser tag at the other.",
-     {{"TESS", one<743, 1, 30, 0x5a2a6a>, at(-67.8f, -71.2f, 70), open(18, 22, 0x78)}},
+    {ON, "laser", "TWO KINDS OF LIGHT", "Look for the triangle at Lazer Quest, 149 Carling Street.",
+     {{"TESS", one<743, 1, 30, 0x5a2a6a>, at(-78.98f, -53.86f, 250.7f), open(18, 22, 0x78)}},
      open(18, 22, 0x78),
      {talk({{A, "Two holes tonight. One is behind the follow spot, sound check in five minutes."}, {A, "The other is on the blue team. They are accountants. Do not go easy on them."}}),
       choose("Where do you help out?", {{"Behind the light", "tag", 0}, {"On the blue team", "tag", 1}}), pass(2, "Inside, where it is dark"),

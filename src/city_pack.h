@@ -160,6 +160,8 @@ struct TownStalls {  // a row on a parking lot: from its corner p at the aisle a
   int n;
   bool blue;    // starts with places for the disabled
   bool yellow;  // its lines
+  bool worn;    // repaired asphalt along the aisle
+  uint8_t parked;  // if specified, which of the first four places hold cars
 };
 struct TownLayer {
   TownClass k;
@@ -808,7 +810,9 @@ struct Town {
       q.n = in.g<uint8_t>();
       q.u = {cosf(a), sinf(a)};
       q.v = s < 0 ? vec2{q.u.y, -q.u.x} : vec2{-q.u.y, q.u.x};
-      q.blue = !(s & 1), q.yellow = abs(s) > 2;
+      const int flags = abs(s) - 1;
+      q.blue = flags & 1, q.yellow = flags & 2;
+      q.worn = flags & 4, q.parked = flags >> 3;
     }
     tower.resize(in.g<uint32_t>());
     for (auto &t : tower) {
@@ -1088,6 +1092,7 @@ struct Town {
     };
     seat("seatwall", "seatx", "seatname");
     if (look.has("seatname2")) seat("seatwall2", "seatx2", "seatname2");
+    if (look.has("seatname3")) seat("seatwall3", "seatx3", "seatname3");
     h.shop.erase(std::remove_if(h.shop.begin(), h.shop.end(), [&](const TownHouse::Shop &q) { return q.wall == 255; }), h.shop.end());
   }
   const TownLook *front(int nm) const {

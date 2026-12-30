@@ -32,6 +32,34 @@
     Rng r(h.seed * 3 + 11);
     Church c;
     c.T = townFront(h, k, true);
+    if (k.has("fsa")) {
+      // First-St. Andrew's. The rounded hall on the east would pull
+      // the spire off the nave. Measure from the Waterloo Street wall.
+      for (size_t i = 0; i < h.p.size(); ++i) {
+        const vec2 a = h.p[i], side = a - h.p[(i+1)%h.p.size()];
+        if (len(side) < 32 || side.y < 30 || side.x < 10) continue;
+        const vec2 u = norm(side), v{u.y, -u.x};
+        const float depth = len(side) + 3.93f;
+        const vec2 mid = a + v * k.num("nave", 8.49f) + u * (3.93f - depth*.5f);
+        c.T = {mAt({mid.x,CURB,mid.y},atan2f(u.y,u.x)), depth*.5f, 8.49f};
+        break;
+      }
+    }
+    const bool calvary = k.has("calvary");
+    if (calvary) {
+      // The Ridout wall is only the width of the nave. The hall extends south.
+      for (size_t i = 0; i < h.p.size(); ++i) {
+        const vec2 a = h.p[i], b = h.p[(i+1)%h.p.size()];
+        if (len(b-a) < 16 || len(b-a) > 18) continue;
+        const vec2 u = norm(vec2{b.y-a.y,a.x-b.x});
+        if (u.x > -.95f) continue;
+        const vec2 mid = (a+b)*.5f - u*16.54f;
+        c.T = {mAt({mid.x,CURB,mid.y},atan2f(u.y,u.x)),16.54f,len(b-a)*.5f};
+        break;
+      }
+      c.floor = 1.29f;
+      c.approach = 5.67f;
+    }
     if (k.has("gabriel")) {
       // Centre the room on the short Elizabeth Street wall. The annex
       // projects farther north than the portico.
@@ -107,7 +135,9 @@
       if (street(.5f - 2 * c.ts, .5f, z)) c.tw = street(.5f - 2 * c.ts, .5f, -z) ? "none" : z > 0 ? "left" : "right";
     }
     if (c.tw == "front") {
-      c.out = street(.6f, c.ts * .9f + 1.9f, 0) ? .1f : c.ts * .9f;
+      // On Queens Avenue the spire must reach the outer wall of
+      // the low porch already included in the building outline.
+      c.out = !k.has("fsa") && street(.6f, c.ts * .9f + 1.9f, 0) ? .1f : c.ts * .9f;
       d.p.x = c.nx1 + c.out, d.w = clampf(c.ts * .8f, 1.7f, 2.4f);
       c.x1 = d.p.x - 2 * c.ts - .3f;
     } else if (c.tw == "right" || c.tw == "left" || c.tw == "twin") {  // towers that reach into the corners of the room
@@ -122,6 +152,10 @@
     // At St James the door is beside the four lower windows.
     if (k.has("wesley")) d.p.y = 6.36f, d.w = 1.94f;
     if (k.has("askin")) d.p.y = -6.46f, d.w = 1.94f;
+    if (calvary) {
+      d.p = {c.nx1+1.04f,-6.14f};
+      d.w = 1.86f;
+    }
     d.in = d.p.x - c.x1;
     if (k.has("greyentry")) {
       const float bay = (c.nx1 - c.nx0) / Church::bays(c.nx1 - c.nx0);
@@ -129,6 +163,10 @@
     }
     if (k.has("pioneer")) d = {{c.nx1 - 3.69f, -c.b}, {0, -1}, 1.79f, .3f, 0};
     c.door.push_back(d);
+    if (calvary) {
+      d.p.y = -d.p.y;
+      c.door.push_back(d);
+    }
     ok &= c.x1 - c.x0 > 6 && c.bi > 2.3f && c.eave > 3.4f;
     for (float x : {c.x0, (c.x0 + c.x1) * .5f, c.x1})  // on a slope the lawn would stand in the pews
       for (float z : {-c.bi, 0.f, c.bi}) {
@@ -234,7 +272,12 @@
     };
     const bool front = c.door[0].bay < 0;
     const float up = c.eave + c.rise * .4f, w = front ? c.door[0].w * .5f : 0, xf = c.door[0].p.x;
-    const float centre = front ? c.door[0].p.y : 0;
+    // Keep both the solid wall and the inner lining clear of every
+    // front door. At Calvary there is one under each tower.
+    std::vector<vec2> frontGap;
+    for (const auto &d : c.door)
+      if (d.bay < 0) frontGap.push_back({c.bi + d.p.y - d.w*.5f, c.bi + d.p.y + d.w*.5f});
+    std::sort(frontGap.begin(), frontGap.end(), [](vec2 a, vec2 b) { return a.x < b.x; });
     block({c.nx0, -1, -c.b}, {c.x0, up, c.b});
     for (float q : {1.f, -1.f}) {
       const Church::Door *d = nullptr;
@@ -247,10 +290,15 @@
         block({d->p.x - d->w * .5f, FL + DH, z0}, {d->p.x + d->w * .5f, c.eave, z1});
       } else
         block({c.x0, -1, z0}, {c.nx1, c.eave, z1});
-      block({c.x1, -1, q > 0 ? centre + w : -c.b}, {c.nx1, up, q > 0 ? c.b : centre - w});
       if (c.tw == "front") block({c.x1, -1, q > 0 ? w : -c.ts}, {xf, c.th, q > 0 ? c.ts : -w});
     }
-    block({c.x1, FL + DH, centre - w}, {c.nx1, up, centre + w});
+    float start = -c.b;
+    for (vec2 gap : frontGap) {
+      block({c.x1,-1,start}, {c.nx1,up,gap.x-c.bi});
+      block({c.x1,FL+DH,gap.x-c.bi}, {c.nx1,up,gap.y-c.bi});
+      start = gap.y-c.bi;
+    }
+    block({c.x1,-1,start}, {c.nx1,up,c.b});
     if (c.tw == "front") block({c.x1, FL + DH, -w}, {xf, c.th, w});
     block({c.x0, up - .4f, -c.b}, {c.x1, up, c.b});  // what lands on the roof
     if (c.apse > 0) block({c.nx0 - c.apse, c.aisle, -c.b * .41f}, {c.nx0, c.eave, c.b * .41f});
@@ -302,8 +350,6 @@
     };
     const float N = c.x1 - c.x0;
     line({c.x0, 0, c.bi}, {1, 0, 0}, 2 * c.bi, {}, true);
-    std::vector<vec2> frontGap;
-    if (front) frontGap.push_back({c.bi + centre - w, c.bi + centre + w});
     line({c.x1, 0, -c.bi}, {-1, 0, 0}, 2 * c.bi, frontGap, true);
     for (float q : {1.f, -1.f}) {
       std::vector<vec2> gap;
@@ -354,7 +400,7 @@
         m.bbox({-.09f, FL + .95f, std::min(-e * (len - .04f), -e * (len - .1f))}, {.09f, FL + 1.35f, std::max(-e * (len - .04f), -e * (len - .1f))}, 0);
       }
       if (gTown.looks[h.look].has("pioneer")) continue;  // side landing and steps in villageSide
-      if (d.bay < 0 && (gTown.looks[h.look].has("askin") || gTown.looks[h.look].has("wesley") || gTown.looks[h.look].has("mary") || gTown.looks[h.look].has("nelson") || gTown.looks[h.look].has("sava") || gTown.looks[h.look].has("grace") || gTown.looks[h.look].has("gabriel"))) continue;  // steps built with the portals
+      if (d.bay < 0 && (gTown.looks[h.look].has("askin") || gTown.looks[h.look].has("wesley") || gTown.looks[h.look].has("mary") || gTown.looks[h.look].has("nelson") || gTown.looks[h.look].has("sava") || gTown.looks[h.look].has("grace") || gTown.looks[h.look].has("gabriel") || gTown.looks[h.look].has("calvary") || gTown.looks[h.look].has("fsa"))) continue;  // steps built with the portals
       for (int i = 0; i < 3; i++) {  // steps
         const float x = .8f + i * .4f, y = FL - i * .16f, z = (d.bay < 0 ? std::max(3.f, g + 1) : g + .7f) + i * .4f;
         lump(D, {0, -1, -z}, {x, y, z}, S(0xa8a49a, M_STONE, .85f, 0, 1), 0);

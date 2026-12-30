@@ -107,6 +107,8 @@ struct World {
   float fountainR = 3.7f, fountainY = .42f;
   int version = 0;
   GpuMesh propMesh[PR_COUNT], propGlass[PR_COUNT];
+  int rollerId = -1;
+  GpuMesh rollerMarker[2];  // standing and broken, ready for the frame of contact
   Kit proto[PR_COUNT];
   struct Own {  // the part of a prop that is its own: names on it
     int kind;
@@ -1109,6 +1111,17 @@ struct World {
     }
     listTiles();
     if (gTown.on) {
+      for (const auto &p : Wrecks::pieces())
+        if (p.stone) {
+          rollerId = p.id;
+          for (int down = 0; down < 2; down++) {
+            Mesh mesh;
+            MB m(&mesh);
+            m.X = mAt(p.p, gTown.thing[p.thing].yaw + PI);
+            Kit::rollerMarker(m, down);
+            rollerMarker[down].upload(mesh);
+          }
+        }
       for (auto &t : tile)
         if (t->kind == TK_LAND && !t->a) {
           Kit k;
@@ -1199,7 +1212,7 @@ struct World {
     const TownTile &q = gTown.get(id / Wrecks::PER % gTown.nx, id / Wrecks::PER / gTown.nx);
     for (auto &t : tile)
       if (t->kind == TK_TOWN && t->x0 == q.x0 && t->z0 == q.z0) {
-        t->stale = t->staleFar = true;
+        if (id != rollerId) t->stale = t->staleFar = true;
         if (t->state != Tile::LIVE) return;
         const auto was = t->fallen.find(id);
         if (up) {
@@ -1455,6 +1468,10 @@ struct World {
     R.statics.clear();
     R.glassy.clear();
     R.fades.clear();
+    if (rollerId >= 0) {
+      const Tile &park = *tile[rollerId / Wrecks::PER];
+      if (park.state == Tile::LIVE || park.far.n) R.statics.push_back(&rollerMarker[gWrecks.of(rollerId).down]);
+    }
     for (auto &t : tile) {
       if (t->state == Tile::LIVE) {
         R.statics.push_back(&t->mesh);

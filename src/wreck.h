@@ -1,6 +1,13 @@
 // ---- damage to the buildings of a city pack: which walls are broken in, what has come down. Kept by number, so a house stays as it is while its tile is dropped
 // and made again. Written by the game, read by the workers that build tiles.
 static const float RUBBLE = .24f;  // what is left of a house lies so high on the ground, for wheels and feet: no higher than a car rides up
+// Victoria Park. Both the stone and the parked Sherman are laid out from the vehicle marker.
+static bool rollerSite(float x, float z) {
+  return gTown.file == "london-on" && fabsf(x - 29.5f) < .1f && fabsf(z + 752.2f) < .1f;
+}
+static vec3 rollerStone(const TownThing &q) {
+  return xform(mAt({q.p.x, CURB, q.p.y}, q.yaw), {-5.25f, 0, 0});
+}
 static inline float cross2(vec2 a, vec2 b) { return a.x * b.y - a.y * b.x; }
 struct Hole {
   int wall, seed;     // wall: from corner wall + 1 to corner wall, as Kit::townWalls runs
@@ -22,6 +29,7 @@ struct Wrecks {
     vec3 p;
     float r;
     bool light;  // a car at speed is enough
+    bool stone = false;
   };
   static const std::vector<Piece> &pieces() {  // sorted by number
     static std::mutex one;
@@ -31,9 +39,11 @@ struct Wrecks {
     if (i != all.end()) return i->second;
     std::vector<Piece> &o = all[gTown.file];
     std::map<int, int> n;
+    int memorial = -1;
     for (size_t t = 0; t < gTown.thing.size(); t++) {
       const TownThing &q = gTown.thing[t];
       const TownLook &k = gTown.looks[q.look];
+      if (k.is("type", "vehicle") && k.is("kind", "tank") && rollerSite(q.p.x, q.p.y)) memorial = (int)t;
       const bool yard = k.is("type", "yard");
       if (!yard && !k.is("type", "playground")) continue;
       const int tile = gTown.iz(q.p.y) * gTown.nx + gTown.ix(q.p.x);
@@ -50,6 +60,12 @@ struct Wrecks {
       for (size_t i = 0; i + 8 < s.size(); i += 9)  // kinds as in kit_play.inc: frames, swings and the small ones, not benches, bins and what sprays
         if (const int kind = (int)s[i]; kind > 0 && kind < 14 && kind != 9 && kind != 10)
           put((int)(i / 9), {s[i + 1], s[i + 2]}, kind == 1 ? 3.f : kind == 2 ? s[i + 4] * 1.6f + .8f : kind == 6 ? 2.6f : 2.f, kind == 3 || kind == 8 || kind == 12 || kind == 13);
+    }
+    if (memorial >= 0) {  // last, to keep the numbers of the other pieces
+      const TownThing &q = gTown.thing[memorial];
+      const int tile = gTown.iz(q.p.y) * gTown.nx + gTown.ix(q.p.x);
+      if (n[tile] < PER - PIECE && gTown.get(gTown.ix(q.p.x), gTown.iz(q.p.y)).house.size() <= PIECE)
+        o.push_back({tile * PER + PIECE + n[tile], memorial, -1, gTown.up(rollerStone(q)), 1.f, false, true});
     }
     std::sort(o.begin(), o.end(), [](auto &a, auto &b) { return a.id < b.id; });
     return o;
@@ -82,7 +98,7 @@ struct Wrecks {
     std::lock_guard<std::mutex> l(mx);
     std::vector<vec2> o;
     for (auto &[id, k] : all)
-      if (const TownHouse *h = k.down ? &house(id) : nullptr; h && h->kind == TB_CANOPY) o.push_back(h->p[0]);
+      if (const TownHouse *h = k.down && !piece(id) ? &house(id) : nullptr; h && h->kind == TB_CANOPY) o.push_back(h->p[0]);
     return o;
   }
   // From another player's game. Holes come from a stranger: only what fits the house stays.
@@ -153,13 +169,13 @@ struct Wrecks {
   }
   // A blow at p, w wide and hi high from its foot at p.y. Returns whether anything changed; down: it has just fallen.
   bool strike(int id, vec3 p, float w, float hi, float power, bool &down) {
-    const bool small = piece(id);
+    const Piece *small = piece(id);
     const float most = strength(id);
     std::lock_guard<std::mutex> l(mx);
     Wreck &k = all[id];
     if (k.down) return false;
     k.hurt += power;
-    if (w > 0) k.at = gTime;
+    if (w > 0 || (small && small->stone)) k.at = gTime;
     if (most > 0 && k.hurt >= most) return k.down = down = true;
     if (small) return false;
     const TownHouse &h = house(id);

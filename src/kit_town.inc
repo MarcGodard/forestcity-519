@@ -3358,11 +3358,27 @@
         if (doorstep(p) || oddClear(p) || patio(p)) continue;
         if (const TownClass on = gTown.at(p.x, p.y); on == TC_WALK || on == TC_PATH || on == TC_ROAD) continue;  // surveyed a metre off, or the gate is missing
         const vec2 u = d * (.5f / n);  // upright panels on a slope: down to the lower end
-        if (iron) {
+        if (iron || q.kind == 5) {
           const float y = std::min(gTown.lift(p.x - u.x, p.y - u.y), gTown.lift(p.x + u.x, p.y + u.y)) + CURB;
           const float half = len(u);
           MB m = mb();
           m.X = mAt({p.x, y, p.y}, yaw);
+          if (q.kind == 5) {  // Tall close-boarded panels at a parking lot. Fit even the short return at a wall.
+            m.st = S(0x70543e, M_WOOD, .9f);
+            // The wood shader divides v into planks every 14 cm. Run it across the panel.
+            const float off = i * 2 * half;
+            for (float s : {-1.f, 1.f}) {
+              const float x = s * half, z = s * .013f;
+              m.quadUV({x, .02f, z}, {x, 2, z}, {-x, 2, z}, {-x, .02f, z}, {0, off + x, 2, off - x});
+            }
+            m.bbox({-half, 1.98f, -.013f}, {half, 2, .013f}, 1 | 2 | 4 | 16 | 32);
+            m.st = S(0x624832, M_WOOD, .9f);
+            m.box({-half, 1.03f, .04f}, {.058f, 1.03f, .061f});
+            if (i == n - 1) m.box({half, 1.03f, .04f}, {.058f, 1.03f, .061f});
+            for (float h : {.22f, 1.20f, 1.94f}) m.box({0, h, .038f}, {half, .047f, .024f});
+            solid(SOL_BOX, {p.x, 0, p.y}, {half, 0, .06f}, yaw, y - .15f, y + 2.f, y + 2.f, SF_WOOD);
+            continue;
+          }
           m.st = S(0x272628, M_METAL, .62f);
           for (float h : {.12f, 1.19f, 1.39f}) m.box({0,h,0}, {half,.027f,.033f});
           for (float x : {-half, half}) m.box({x,.71f,0}, {.036f,.86f,.038f});
@@ -3477,6 +3493,29 @@
     for (auto &r : gTown.stalls) {
       if (r.p.x < t.x0 - 70 || r.p.y < t.z0 - 70 || r.p.x > t.x0 + Town::T + 70 || r.p.y > t.z0 + Town::T + 70) continue;
       const vec2 w{-r.v.y, r.v.x};
+      if (r.worn && here(r.p)) {
+        // Two saw cuts filled in with darker asphalt, and splits along the end of the stalls.
+        const auto point = [&](float x, float d) { return r.p + r.u * x - r.v * d; };
+        m.st = S(0x343339, M_PAINT, .93f);
+        bar(point(5.55f, 1.45f), r.v * .83f, w * .51f);
+        bar(point(9.44f, 1.83f), r.v * .36f, w * .79f);
+        Rng wear(173);
+        m.st = S(0x19181a, M_PAINT, .94f);
+        const auto split = [&](vec2 a, vec2 b, int n) {
+          const vec2 d = (b - a) * (1.f / n), side = norm(vec2{-d.y, d.x});
+          vec2 last = a;
+          for (int i = 1; i <= n; i++) {
+            const vec2 p = a + d * i + side * wear.r(-.052f, .052f);
+            const vec2 u = norm(p - last);
+            bar((p + last) * .5f, (p - last) * .5f + u * .006f, vec2{-u.y, u.x} * wear.r(.008f, .022f));
+            last = p;
+          }
+        };
+        split(point(.24f, .26f), point(5.32f, .18f), 31);
+        split(point(2.78f, .22f), point(3.65f, 1.57f), 12);
+        split(point(5.67f, 2.31f), point(6.22f, 4.85f), 20);
+        split(point(8.48f, 2.17f), point(11.f, 2.52f), 18);
+      }
       for (int i = 0; i <= r.n; i++) {
         const vec2 e = r.p + r.u * (i * TownStalls::W), c = e + r.v * (TownStalls::D * .5f);
         const bool blue = r.blue && i < 2;
@@ -3979,20 +4018,34 @@
       }
       const vec3 base = j.p + d * (mast ? farSide + 1.2f : -j.rx - 2.6f) + r * (rd.hw + .9f);
       bool found = false;
+      int first = -1;
+      vec3 best{};
       // The far side can narrow or bend back across the approach.
       // Look inward too, keeping the mast to the right of the last lane.
-      for (int step = 0; step <= (mast ? 23 : 14) && !found; step++)
+      for (int step = 0; step <= (mast ? 23 : 14) && !found && (first < 0 || step <= first + 3); step++)
         for (int side = mast ? -std::min(step, 5) : 0; side <= std::min(step, 14); side++) {
           const vec3 p = base + r * (.9f * side) + d * ((mast ? 1.25f : -.9f) * (step - abs(side)));
           if (side < 0 && dot(p - stop, r) < .5f) continue;
           if (!fits(p)) continue;
-          taken.push_back(p);
+          // Even with the pole clear, the short arm can reach the eaves
+          // (Lilley's Corners). Prefer a nearby site with room for the head.
+          // Keep the first usable site if the entire pavement is narrow.
+          if (first < 0) first = step, best = p;
+          if (mast) {
+            if (len(p - best) > 3.2f) continue;
+            const vec3 head = p + r * 1.6f - d * .2f;
+            const auto &tile = gTown.get(gTown.ix(head.x), gTown.iz(head.z));
+            if (!tile.clearOfHouses({head.x, head.z}, 1.25f)) continue;
+          }
+          best = p;
           found = true;
-          if (q.n1 != node) break;  // the approach owns its lights and their timing
-          const TownRoad *road = q.road < (int)gTown.road.size() ? &gTown.road[q.road] : nullptr;
-          o.push_back({gTown.up({p.x, CURB, p.z}), mast ? atan2f(-r.z, -r.x) : atan2f(-d.z, -d.x), mast, q.phase, road ? road->name : 0, road && road->core()});
           break;
         }
+      if (first < 0) continue;
+      taken.push_back(best);
+      if (q.n1 != node) continue;  // the approach owns its lights and their timing
+      const TownRoad *road = q.road < (int)gTown.road.size() ? &gTown.road[q.road] : nullptr;
+      o.push_back({gTown.up({best.x, CURB, best.z}), mast ? atan2f(-r.z, -r.x) : atan2f(-d.z, -d.x), mast, q.phase, road ? road->name : 0, road && road->core()});
     }
     return o;
   }

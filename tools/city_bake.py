@@ -1003,12 +1003,15 @@ def pick(k, b):
 
 
 def fences(b, open_, houses, q16):
-    """As the city surveyed them. Of what they are made is not known: boards and grey boards behind houses, else chain link. 3 is a hedge."""
+    """Choose a material for survey lines. Keep known lot panels and hedges as specified."""
     o = []; courts = [g for q in G.courts for g in [Polygon(q["pad"]).exterior] if g.distance(b) < 3]
-    for l, hedge in pick("fence", b):
-        g = less(l.simplify(.15).intersection(b), open_); m = l.interpolate(.5, normalized=True)
-        u = rnd(int(m.x / 40), int(m.y / 40), 7)
-        kind = 3 if hedge else 4 if any(p.distance(m) < 1.6 for p in courts) else (0 if u < .5 else 1 if u < .8 else 2) if shapely.contains_xy(houses, m.x, m.y) else 2
+    for l, kind in pick("fence", b):
+        g = less(l.simplify(.15).intersection(b), open_)
+        if isinstance(kind, bool): kind = 3 if kind else None  # old tile patch cache: hedge or survey
+        if kind is None:
+            m = l.interpolate(.5, normalized=True)
+            u = rnd(int(m.x / 40), int(m.y / 40), 7)
+            kind = 4 if any(p.distance(m) < 1.6 for p in courts) else (0 if u < .5 else 1 if u < .8 else 2) if shapely.contains_xy(houses, m.x, m.y) else 2
         for q in getattr(g, "geoms", [g]):
             if q.geom_type == "LineString":
                 C_ = [q16(a) for a in q.coords]
@@ -1334,7 +1337,11 @@ def tile(ij):
         landing = cut(landing, walk)
         take(APRON | drop, cut(landing, axis.buffer(1.2, quad_segs=3)))
         take(APRON | drop, landing)
-    take(LOT | slope, wide); take(APRON | slope, apron); take(WALK, walk); take(LOT | 128, high)
+    take(LOT | slope, wide); take(APRON | slope, apron)
+    # Small lawns between a shop and the through walk, where shop_walk would fill the setback.
+    for g in getattr(G, "lot_lawns", ()):
+        if g.intersects(b): take(GRASS, g)
+    take(WALK, walk); take(LOT | 128, high)
     take(LOT, serv); take(SAND, pit); take(LOT, less(lot, walled)); take(PATH, path); take(GRAVEL, gravel); take(BANK, bank); take(PAVED, pave)
     if slabs: take(PAVED, unary_union([g.buffer(.3, join_style=2) for g in slabs]))
     take(GRASS, isle_)
@@ -2091,8 +2098,14 @@ def main():
     rnds = [Point(c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and q.get("tags", {}).get("highway") == "turning_circle"]
     trees = [Point(c.xy(q["lat"], q["lon"])) for q in c.el if q["type"] == "node" and q.get("tags", {}).get("natural") == "tree"]
     lawn = [box(*q[1:]) for q in c.cfg.get("open_lawns", [])]  # name, x0, z0, x1, z1: no fences there. The survey does not tell a knee high chain from one to climb
+    lines = [(LineString([c.xy(*p) for p in l]), 3 if k == "hedge" else None)
+             for k in ("fence", "hedge") for _, l in opened(name, k) if len(l) > 1]
+    lines = [(l, k) for l, k in lines if k == 3 or not any(b.contains(l) for b in lawn)]
+    lines.extend((l, None) for l in c.sites)
+    c.lot_lawns = [Polygon(ring) for lot in c.cfg.get("parking_lots", []) for ring in lot.get("lawns", [])]
+    lines.extend((LineString(f["line"]), f["kind"]) for lot in c.cfg.get("parking_lots", []) for f in lot.get("fences", []))
     c.tree = {"road": tree(c.low, lambda r: LineString(r["p"])), "isle": tree(c.isles), "hub": tree(hubs(roads)), "asphalt": tree(c.asphalt), "deck": tree([r for r in roads if max(r["h"]) >= .03], lambda r: LineString(r["p"])), "bld": tree(B, lambda q: q[0]), "round": tree(rnds), "cross": tree(cross), "tree": tree(trees),
-"fence": tree([q for q in ((LineString([c.xy(*p) for p in l]), k == "hedge") for k in ("fence", "hedge") for _, l in opened(name, k) if len(l) > 1) if q[1] or not any(b.contains(q[0]) for b in lawn)] + [(l, False) for l in c.sites], lambda q: q[0]),
+              "fence": tree(lines, lambda q: q[0]),
               "lu": tree(c.lu, lambda q: q[0])}
     for k in ("service", "stream", "path", "dirt"): c.tree[k] = tree(A[k], lambda q: q[0])
     for k in ("water", "lot", "paved", "green", "park", "sand", "pitch", "wood", "farm", "aisle", "earth", "grove", "front"): c.tree[k] = tree(A[k])
@@ -2116,7 +2129,12 @@ def main():
     for lot in c.cfg.get("parking_lots", []):
         for row in lot["rows"]:
             a = math.radians(row["along"])
-            found.append([*row["p"], math.sin(a), -math.cos(a), row["side"], row["n"], 0])
+            # Above blue and yellow in the side byte, one bit for repairs, then four for
+            # parked cars in small private lots. Number places from one at the aisle corner.
+            parked = row.get("parked", [])
+            if any(not 1 <= i <= min(4, row["n"]) for i in parked): raise ValueError(row)
+            flags = (4 if row.get("worn") else 0) | sum(8 << (i - 1) for i in set(parked))
+            found.append([*row["p"], math.sin(a), -math.cos(a), row["side"], row["n"], flags])
     q = [lots.quads(*r[:5], [0], d1=lots.D, slim=.2)[0].union(lots.quads(*r[:5], [r[5] - 1], slim=.2)[0]).convex_hull for r in found]; t = STRtree(q); c.rows = []
     for n, r in enumerate(found):  # lots drawn over each other
         if not any(k < n for k in t.query(q[n], predicate="intersects")) and not any(g.area(g.W).intersects(q[n]) for g in c.cuts + c.bores): c.rows.append(r)

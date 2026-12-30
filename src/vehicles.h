@@ -4720,7 +4720,7 @@ struct CarArt {
   } husk[VK_N];  // burnt out: bare, rusting metal and ash
   Lod lod[VK_N][2];
   enum { PG_BLADE, PG_LIT, PG_BODY, PG_WATER, PG_WING, PG_LAMPS, PG_N };  // see ploughGear()
-  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, helmNow, gauge, tank[6], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], learner, stock[STOCKS], plough[PG_N], legs, deck[3], monitor[2], haul[2][3], crack[VK_N][8], shard[VK_N][8],
+  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, helmNow, gauge, tank[7], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], learner, stock[STOCKS], plough[PG_N], legs, deck[3], monitor[2], haul[2][3], crack[VK_N][8], shard[VK_N][8],
       sitter[2][CREW], rider[3][RIDERS], stander[3][STANDERS], crew;  // rider: people on a bus, near, middle and far; stander: those who hold on to a pole
   Lod bareLod[2];
   GpuMesh bareFar, bareMid;  // of a truck without its box
@@ -5156,6 +5156,7 @@ struct CarArt {
       up(3, [](Mesh &t) { TankArt::wheel(t, .255f, .17f, false); });
       up(4, [](Mesh &t) { TankArt::wheel(t, .32f, .17f, true); });
       up(5, [](Mesh &t) { TankArt::plates(t); });
+      up(6, [](Mesh &t) { TankArt::memorial(t); });
       for (int i = 0; i < 5; i++) {
         Mesh t;
         i < 2 ? LavArt::turret(t, !i) : i == 2 ? LavArt::gun(t) : LavArt::wheel(t, i == 3);

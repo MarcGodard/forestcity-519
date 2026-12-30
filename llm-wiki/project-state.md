@@ -32,6 +32,9 @@ sources:
   with London, Ontario as the first (`cities/london-on.city`). Many feature
   commits since then: seasons and snow, fences and hedges from city open data,
   real shop names, public buildings, divided roads, the tank, radio.
+  The small lot at Baracoa on Erie Avenue follows the City of London 2026 aerial.
+  The brown fence is an estimate from KartaView 138018343, taken from the larger lot
+  in 2017. The change leaves the shop, its doors and the cabinet task in place.
 - **Now**: 0.4.2 is out; where work stands and what comes next is in [the handoff](handoff.md). This page keeps the background.
 
 ## The London bus
@@ -134,8 +137,12 @@ a search found: the Ice House (arena, London Gardens before; the Knights until 2
 (water park in the south, closed 2005, two slides went to East Park), McCormick's (cookies and
 candy, 1156 Dundas, 1914 to 2008), Kellogg's (Dundas, until 2014), mini golf down the middle of
 Masonville mall (1991), Mustang Drive-In (2551 Wilton Grove Road, since 1950). Not found yet:
-Marla Mae, Twistee Treat, Kmart, Laser Quest, the Dreamers ball diamonds. Idea: a night now and
+Marla Mae, Twistee Treat, Kmart, the Dreamers ball diamonds. Idea: a night now and
 then when old London is back. Brands get made-up names.
+The old laser tag hall now houses [Lazer Quest](https://lazer.quest/), an independent venue
+on the south side at 149 Carling Street. The City lists the same property as 146 Dundas.
+The owner requested its current name and emblem. The hours in
+[Two Kinds of Light](locals.md) are when TESS is outside. The venue posts its own times by event.
 What stands since 2026-12-25, with sources and guesses: [remembered places](remembered-places.md).
 Rule of the owner, same day: build only what enough is known about; the rest becomes something people
 in the street say (`src/street_talk.inc`). Also named: the Ridout Tavern (King and Ridout, one photo

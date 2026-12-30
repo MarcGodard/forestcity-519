@@ -478,16 +478,23 @@ inline void Traffic::townSpots() {
     }
   for (auto &r : gTown.stalls) {
     const float full = .25f + .45f * Rng((uint32_t)((int)floorf(r.p.x / 150) * 7919 + (int)floorf(r.p.y / 150))).f();  // some lots are busy
+    const Rng keep = q;
+    if (r.parked) q = Rng((uint32_t)(int)r.p.x * 7919u + (uint32_t)(int)r.p.y);
     for (int i = 0; i < r.n; i++)
-      if (q.chance(r.blue && i < 2 ? .2f : full)) {
+      if (r.parked ? i < 4 && (r.parked >> i & 1) : q.chance(r.blue && i < 2 ? .2f : full)) {
         const vec2 c = r.p + r.u * ((i + .5f) * TownStalls::W + q.r(-.12f, .12f)) + r.v * (TownStalls::D * .5f + q.r(-.1f, .25f));
         put({c.x, 0, c.y}, atan2f(r.v.y, r.v.x) + (q.chance(.13f) ? PI : 0));  // a few have backed in
         Spot &o = spot.back();
         o.lot = (uint8_t)(1 + q.i(255));
+        if (r.parked) {  // the first stays overnight, the rest follow the lot clock
+          if (o.kind == VK_CHOPPER || o.kind == VK_SPORTBIKE) o.kind = anyCar(q, whereIs(o.p));
+          o.lot = (r.parked & ((1 << i) - 1)) ? 150 : 1;
+        }
         // Rows stand back to back: what is longer than its place stands out into the aisle
         const vec2 at{o.p.x, o.p.z};
         if (const float over = dot(at - r.p, r.v) + VEH[o.kind].half.x - (TownStalls::D - .08f); over > 0) o.p = {at.x - r.v.x * over, 0, at.y - r.v.y * over}, o.p.y = gTown.height(o.p.x, o.p.z);
       }
+    if (r.parked) q = keep;
   }
   for (auto &t : gTown.thing) {  // whatever the city's file puts somewhere for good: the tank in the park, what stands in a yard
     const TownLook &k = gTown.looks[t.look];
@@ -501,6 +508,10 @@ inline void Traffic::townSpots() {
     o.p = {t.p.x, gTown.height(t.p.x, t.p.y), t.p.y};
     o.yaw = t.yaw;
     o.kind = k.is("kind", "tank") ? VK_TANK : k.is("kind", "lav") ? VK_LAV : -1;
+    if (o.kind == VK_TANK && rollerSite(o.p.x, o.p.z)) {
+      o.p.y = gTown.lift(o.p) + CURB + Kit::ROLLER_PAD;
+      o.yaw -= PI;  // The baked vehicle point faces into the park. The tank looks back towards Central Avenue.
+    }
     o.locked = false;
     if (o.kind >= 0) spot.push_back(o);
   }
@@ -1551,6 +1562,7 @@ inline bool Traffic::set(Spot &k) {  // a parked car becomes real, unless someth
   }
   const int i = cars.spawn(k.kind, p, k.yaw, VM_PARKED, k.col);
   if (i < 0) return false;
+  if (k.kind == VK_TANK && rollerSite(p.x, p.z)) cars.v[i].q = qaxis({0, 1, 0}, -k.yaw);  // level slab above the sloping lawn
   cars.v[i].gen = k.id;
   if (k.gone > 0) holes.healed(k.id, k.gone + 900);  // another car than the one that was shot at here
   cars.v[i].locked = k.locked, cars.v[i].kept = k.kept;

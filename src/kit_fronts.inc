@@ -1,7 +1,7 @@
   // ---- one real shop front over its shop, as tools/cities/<name>.json has it under "fronts" by the name on the board ----
   // wall mat    colour, brick (usual) painted stone plain metal           rows  from the first floor up, "kind:how many", kinds flat seg arch wide none; "seg:4,arch:2-2": in groups; "0": one floor
   // h G         height of the roof and of the ground floor, else 4.1 m and what the rows need; the bake cuts a house of that size and "w" out of the block
-  // ww wh       width of a window in metres, its share of a floor  trim  colour round the windows    frame  of the sashes    sill
+  // ww wh       width of a window in metres, its share of a floor  trim  colour round the windows    frame  of the sashes
   // row         how high a floor may be, 3.9 m if it does not say: for the one tall window of a theatre
   // band pil    strips between floors, piers at both ends          cor   cornice, corn: flat bracket curve step gable mansard none; roof: of the mansard
   // up head     metres of wall over the roof, over the top row     panel  colour of a board over the top row
@@ -893,6 +893,42 @@
     arch(m,c,crown+.72f,.62f,.97f,.49f,pane,false,9);
     peak(c,crown+1.76f,.65f,.53f,.31f);
   }
+  // Grafton's on Carling. Five lights under one stone head, with narrower end panes.
+  static void lazerFront(MB m, const TownLook &k, float w, float G, float top, bool fine) {
+    const float a = w * .16f, b = w - a, y = G + 1.76f;
+    if (fine) {
+      flatWall(m, 0, a, G, y, .02f);
+      flatWall(m, b, w, G, y, .02f);
+      flatWall(m, 0, w, y, top, .02f);
+    }
+    m.st = S(k.ink("cor", 0xa38e70), M_STONE, .82f);
+    m.bbox({.01f, top, -.33f}, {w - .01f, top + .09f, .1f});
+    m.st = S(k.ink("trim", 0xb59b74), M_STONE, .79f);
+    for (float x : {a - .23f, b}) m.bbox({x, G, -.15f}, {x + .23f, y, .074f}, 16);
+    m.bbox({a - .23f, y, -.15f}, {b + .23f, y + .25f, .09f}, 16);
+    const float z = fine ? -.13f : .048f;
+    const Finish red = S(k.ink("frame", 0x95222c), M_METAL, .56f);
+    m.st = red;
+    m.bbox({a, G, z}, {b, G + .09f, .095f}, 16);
+    m.bbox({a, y - .09f, z}, {b, y, z + .08f}, 16);
+    m.bbox({a, G + 1.04f, z}, {b, G + 1.14f, z + .11f}, 16);
+    const float bars[] = {a, a + .155f * (b - a), a + .385f * (b - a), b - .385f * (b - a), b - .155f * (b - a), b};
+    for (int i = 0; i <= 5; i++) {
+      const float x = bars[i];
+      m.st = red;
+      m.bbox({x - .064f, G, z}, {x + .064f, y, z + .14f}, 16);
+      if (i == 5) break;
+      const float r = bars[i + 1], u = (i + 1) * 3.1f + .48f;
+      if (i == 0 || i == 4) m.bbox({x, G + .51f, z}, {r, G + .61f, z + .11f}, 16);
+      m.st = S(0xa397a1, M_WINDOW, .15f);
+      m.quadUV({x, G, z}, {r, G, z}, {r, y, z}, {x, y, z}, {u, .67f, u + r - x, .67f + y - G});
+    }
+    // The new triangle takes the place of the old letters above the windows.
+    const float h = k.num("sh", 1.86f), base = k.num("sy", y + .37f), half = .75f * h;
+    m.st = S(0x181721, M_METAL, .5f);
+    m.box({w * .5f, base + h * .5f, .081f}, {half + .034f, h * .5f + .034f, .094f});
+    decal(m, {w * .5f - half, base, .182f}, {2 * half, 0, 0}, {0, h, 0}, k.sign, .17f, {.76f, .78f, .84f});
+  }
   void knownFront(MB &m, const TownLook &k, float w, float G, float total, int seed, bool fine, vec2 joint = {}) {
     const Finish wall = townMat(k, k.ink("wall", 0xb8a884), "brick");
     const std::string corn = k.get("corn", "bracket");
@@ -905,6 +941,8 @@
     m.quad({w, total, -.3f}, {0, total, -.3f}, {0, top, -.3f}, {w, top, -.3f});
     m.quad({0, top, .02f}, {w, top, .02f}, {w, top, -.3f}, {0, top, -.3f});
     for (float s : {.02f, w - .02f}) m.quad({s, total, -.3f}, {s, total, .02f}, {s, top, .02f}, {s, top, -.3f}), m.quad({s, total, .02f}, {s, total, -.3f}, {s, top, -.3f}, {s, top, .02f});
+    if (k.is("mark", "lazer") && w > 5 && top > G + 2)
+      return lazerFront(m, k, w, G, top, fine);
     if (k.has("institute") && w > 15 && top > G + 7)
       return instituteFront(m, w, G, top, total, wall, fine);
     const bool carved = k.has("stonework") && w > 8.4f && top > G + 5.6f;

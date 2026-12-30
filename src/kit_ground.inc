@@ -23,6 +23,107 @@
   // fascia      colour of a band over the windows up to the roof, "sign": that of the board
   // tidy        any value: no posters or neon in the windows    lamps  any value: small lamps over the board
   // More keys, for what is on the wall, the sign, the pavement: kit_parts.inc
+  // Carling Street. The sloping brush letters and the two reflections in the chrome
+  // are drawn in the coordinates of a 960 by 640 board, measured from the top left.
+  static void paintLazerQuest(Paint &p) {
+    auto g = p.g;
+    CGContextSaveGState(g);
+    CGContextTranslateCTM(g, 0, p.h);
+    CGContextScaleCTM(g, 1, -1);
+    using Paths = std::vector<std::vector<vec2>>;
+    const auto draw = [&](const Paths &paths, unsigned c, float width = 0) {
+      p.col(rgb(c));
+      for (auto &v : paths) {
+        CGContextMoveToPoint(g, v[0].x, v[0].y);
+        for (size_t i = 1; i < v.size(); i++) CGContextAddLineToPoint(g, v[i].x, v[i].y);
+        CGContextClosePath(g);
+      }
+      if (width > 0) {
+        CGContextSetLineWidth(g, width);
+        CGContextSetLineJoin(g, kCGLineJoinRound);
+        CGContextStrokePath(g);
+      } else CGContextFillPath(g);
+    };
+    const auto shade = [&](const Paths &paths, int top, int bottom, unsigned a, unsigned b) {
+      for (int y = top; y < bottom; y += 2) {
+        CGContextSaveGState(g);
+        CGContextClipToRect(g, CGRectMake(0, y, p.w, 2));
+        draw(paths, hex(mix3(a, b, (y + 1.f - top) / (bottom - top))));
+        CGContextRestoreGState(g);
+      }
+    };
+    p.poly(0xf6008a, {{77, 35}, {937, 287}, {218, 621}});
+    const Paths triangle = {{{84, 21}, {942, 273}, {224, 609}}};
+    shade(triangle, 20, 286, 0x73a4df, 0x3e2a70);
+    shade(triangle, 286, 610, 0x3e2a70, 0x66519a);
+    for (int y = 33; y < 609; y += 11) {
+      float l = 84 + (y - 21) * 140.f / 588, r = y < 273 ? 84 + (y - 21) * 858.f / 252 : 224 + (609 - y) * 718.f / 336;
+      p.fill(0x442d76, l, y, r - l, 2, .14f);
+    }
+    draw(triangle, 0x202056, 3);
+
+    // The two counters in Q run the other way round.
+    const Paths quest = {
+        {{24, 295}, {56, 263}, {157, 263}, {188, 295}, {188, 451}, {179, 457}, {190, 482}, {56, 482}, {24, 451}},
+        {{86, 310}, {86, 374}, {126, 374}, {126, 310}}, {{86, 401}, {86, 437}, {104, 437}},
+        {{205, 263}, {267, 263}, {267, 437}, {300, 437}, {300, 263}, {362, 263}, {362, 451}, {331, 482}, {236, 482}, {205, 451}},
+        {{378, 295}, {410, 263}, {535, 263}, {535, 310}, {440, 310}, {440, 351}, {535, 351}, {535, 397}, {440, 397}, {440, 437},
+         {535, 437}, {535, 482}, {410, 482}, {378, 451}},
+        {{551, 295}, {583, 263}, {677, 263}, {708, 295}, {708, 325}, {645, 325}, {645, 310}, {614, 310}, {614, 350}, {677, 350},
+         {708, 381}, {708, 451}, {677, 482}, {583, 482}, {551, 451}, {551, 422}, {614, 422}, {614, 437}, {645, 437}, {645, 397},
+         {583, 397}, {551, 365}},
+        {{724, 263}, {882, 263}, {882, 310}, {834, 310}, {834, 482}, {772, 482}, {772, 310}, {724, 310}}};
+    draw(quest, 0x0d0b3d, 12);
+    draw(quest, 0x4765ab, 8);
+    shade(quest, 262, 294, 0x161537, 0x525196);
+    shade(quest, 294, 362, 0x525196, 0xfffaff);
+    shade(quest, 362, 410, 0x24052f, 0x5a4380);
+    shade(quest, 410, 462, 0x5a4380, 0xfffbff);
+    shade(quest, 462, 482, 0xffffff, 0xd8d6e6);
+    draw(quest, 0x8f9fce, 2);
+    for (vec2 a : {vec2{24, 448}, vec2{584, 266}, vec2{833, 423}}) {
+      p.disc(0xffffff, a.x, a.y, 18, 18, .09f);
+      p.poly(0xfffeee, {a + vec2{0,-24}, a + vec2{3,-3}, a + vec2{19,0}, a + vec2{3,3},
+                        a + vec2{0,24}, a + vec2{-3,3}, a + vec2{-19,0}, a + vec2{-3,-3}});
+    }
+
+    const Paths pink = {
+        {{110, 239}, {139, 147}, {149, 144}, {163, 152}, {140, 226}, {180, 218}, {177, 236}, {119, 254}},
+        {{176, 230}, {207, 173}, {217, 142}, {230, 141}, {239, 147}, {248, 180}, {273, 175}, {289, 183}, {256, 196},
+         {266, 229}, {250, 235}, {237, 204}, {209, 219}, {195, 241}},
+        {{223, 190}, {231, 186}, {228, 177}},
+        {{372, 202}, {397, 120}, {441, 111}, {451, 125}, {418, 138}, {413, 151}, {428, 147}, {440, 158}, {405, 171},
+         {399, 187}, {440, 176}, {446, 191}, {390, 211}, {383, 219}},
+        {{434, 205}, {454, 134}, {440, 120}, {467, 105}, {506, 100}, {522, 103}, {532, 114}, {534, 126}, {507, 149},
+         {522, 198}, {511, 203}, {489, 159}, {466, 171}, {449, 209}},
+        {{475, 143}, {510, 117}, {481, 122}}};
+    const Paths blue = {
+        {{265, 142}, {319, 126}, {334, 85}, {354, 96}, {348, 117}, {370, 108}, {384, 125}, {340, 206}, {366, 196},
+         {385, 211}, {326, 235}, {314, 271}, {293, 261}, {298, 242}, {278, 249}, {264, 233}, {306, 153}, {281, 161}, {265, 153}},
+        {{305, 209}, {308, 217}, {342, 151}, {339, 141}}};
+    for (auto v : {&pink, &blue}) {
+      CGContextTranslateCTM(g, 2, 7);
+      draw(*v, 0x101141);
+      draw(*v, 0x101141, 4);
+      CGContextTranslateCTM(g, -2, -7);
+      if (v == &pink) shade(*v, 100, 254, 0xf0026c, 0x743475);
+      else shade(*v, 84, 272, 0x319bcd, 0x497ebc);
+      // Staggered halftone on the brush lettering. Leave the holes in A, R and the double Z clear.
+      for (int y = 92; y < 270; y += 8)
+        for (int x = 110 + (y & 8 ? 4 : 0); x < 535; x += 8) {
+          bool in = false;
+          for (auto &path : *v)
+            for (size_t i = 0, j = path.size() - 1; i < path.size(); j = i++) {
+              const vec2 a = path[i], b = path[j];
+              if ((a.y > y) != (b.y > y) && x < a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y)) in = !in;
+            }
+          if (in) p.disc(0x1f154f, x, y, 2.1f, 2.1f, .21f);
+        }
+    }
+    CGContextRestoreGState(g);
+    p.text("VENUE & SPEAKEASY", F_COND, 47, 289, 121, 0xffffff, 406, 0, 0x181333, 3);
+  }
+
   struct Dress {
     const TownLook *own, *set;
     uint32_t seed, block;  // of the shop, and of the house: what stands under "shared" is the same for all shops of it
@@ -437,12 +538,19 @@
     const float share = k.num("sw", 99);
     const float eave = side || (!k.own && row - H - .36f - .22f * k.num("eave", 0) < .4f) ? 0 : k.num("eave", 0);  // none along the whole row where signs over it would find no room
     float sh = std::min(k.num("sh", board ? .84f : .55f), 3.f), sy = k.num("sy", !band.empty() ? (H + .34f + bandy - sh) * .5f : eave > .3f ? H + .42f : board ? std::min(H + .14f, G - sh - .05f) : H + (G - H - sh) * .5f);
+    float wrapHeight = sh;
     if (named) {  // the look asks for a size, the wall has room for so much: clear of band, canopy, awning and ledge, also for eyes 9 m away on the pavement
       const float cloth = !board && k.get("awn", s.awn > 0 ? "" : "none") != "none" ? k.num("awny", H + .3f) + .03f : 0;
       const float low = std::max({!band.empty() ? H + .36f : board ? 0.f : H + .06f, eave > .3f ? H + .36f + .22f * eave : 0.f, cloth}), ink = board ? 1.f : .8f, high = roof - (board ? 0.f : .04f);
       if (const float c = sy + sh * .5f; c - ink * sh * .5f < low - .01f || c + ink * sh * .5f > high + (board ? .06f : .02f)) {
         sh = std::min(sh, std::max(.34f, high - low) / ink);
         sy = clampf(c, low + ink * sh * .5f, std::max(low + ink * sh * .5f, high - ink * sh * .5f)) - sh * .5f;
+      }
+      if (!board) {
+        // Loose letters have only ink * sh of clear wall. Keep both rows
+        // inside the nearer edge, with a little bare fascia above and below.
+        const float centre = sy + sh * .5f, top = band.empty() || raised > 0 ? high : std::min(high, bandy);
+        wrapHeight = .85f * std::min({ink * sh, 2 * (centre - low), 2 * (top - centre)});
       }
     }
     const bool taverna = k.has("taverna");
@@ -467,6 +575,33 @@
     const auto paintedDoor = [&](const Bay_ &q) {
       return k.has("leaf") && (q.k == 'a' || !k.has("institute"));
     };
+    const bool lazer = !side && !blank && k.own && k.own->is("mark", "lazer");
+    if (lazer) {
+      // Red metal below the upstairs lights and around the recessed entrance.
+      m.st = S(k.ink("frame", 0x95222c), M_METAL, .66f);
+      m.bbox({x0 + .16f * w, H, -.02f}, {x0 + .84f * w, G, .12f}, 16);
+      if (!farView) {
+        m.bbox({x0 + .16f * w, H, .12f}, {x0 + .84f * w, H + .045f, .144f}, 16);
+        for (auto &q : bay)
+          if (q.k == 't') {
+            m.bbox({q.a - 1.34f, 0, -.02f}, {q.a, H, .045f}, 16);
+            m.bbox({q.b - .045f, 0, -.02f}, {q.b + .045f, H, .045f}, 16);
+            m.st = S(0x231e26, M_PLAIN, .77f);
+            m.bbox({q.a - 1.17f, .61f, .045f}, {q.a - .23f, H - .49f, .077f}, 16);
+            m.st = S(0xada59a, M_METAL, .63f);
+            m.box({q.a - .88f, H - .19f, .13f}, {.12f, .078f, .09f});
+            m.st = S(0xede5d4, M_GLOW, .5f, .23f);
+            m.box({q.a - .88f, H - .21f, .222f}, {.105f, .048f, .008f});
+          }
+        const float x = x0 + w - .52f;
+        m.st = S(0x4a3031, M_METAL, .67f);
+        m.cyl({x, 2.46f, 0}, {x, 2.46f, .05f}, .148f, .148f, 16);
+        m.st = S(0x702026, M_METAL, .57f);
+        m.cyl({x, 2.46f, .05f}, {x, 2.46f, .11f}, .141f, .119f, 16);
+        m.st = S(0xbaa698, M_METAL, .42f);
+        m.cyl({x, 2.46f, .11f}, {x, 2.46f, .129f}, .019f, .019f, 8);
+      }
+    }
     if (farView) {  // side by side in one plane: the coarse levels would let layers fight
       const bool b = board && sy + sh < bandy - .02f && sy >= H;
       for (auto &q : bay)
@@ -723,6 +858,13 @@
         }
         if (!side && !blank && k.has("jewellery") && W_ > 1.96f && H - f > 1.3f)
           jewelleryWindow(m, c, R, f, z, openNo == 1);
+        if (!side && !blank && k.has("sumner") && W_ > 1.96f && H - f > 1.3f) {
+          // Pale inset panels on the fronts of both cases.
+          m.st = S(0x988977, M_METAL, .43f);
+          flatWall(m, c-R+.09f, c+R-.09f, f+.047f, f+.47f, z+.164f);
+          m.st = S(0xc6c6b9, M_PLAIN, .59f);
+          flatWall(m, c-R+.117f, c+R-.117f, f+.074f, f+.442f, z+.171f);
+        }
         if (!side && !blank && k.has("wigs") && W_ > 1.24f && H - f > 2.04f)
           wigDisplay(m, q.a, q.b, f, H, z, openNo == 1);
         if (!side && !blank && k.has("newsstand") && W_ > 1.3f) {
@@ -980,7 +1122,7 @@
           if (l) m.quad({s0, y0, 0}, {s1, y0, z}, {s1, y1, z}, {s0, y1, 0});
           else m.quad({s1, y0, z}, {s0, y0, 0}, {s0, y1, 0}, {s1, y1, z});
         };
-        m.st = wall;
+        m.st = lazer ? S(k.ink("frame", 0x95222c), M_PLAIN, .7f) : wall;
         if (!win) return wing(0, up);
         const float f = std::max(.06f, foot);
         m.st = S(k.has("footc") ? rgb(k.ink("footc", 0)) : rgb(s.trim) * .8f, M_PLAIN, .6f);
@@ -1066,7 +1208,7 @@
           m.st = S(0x23252b, M_PLAIN, .92f);
           flatWall(m, x - .28f, x + .28f, .9f, 2.08f, .072f);
         }
-      } else if (!side && !cubana && !k.has("reverie")) {  // small things on the wall beside it
+      } else if (!side && !cubana && !lazer && !k.has("reverie")) {  // small things on the wall beside it
         const bool l = n > 0 && !bay[n - 1].open(), g = n + 1 < bay.size() && !bay[n + 1].open();
         if (g || n + 1 == bay.size()) doorGear(m, q.b, 1, H, (uint32_t)seed, g ? bay[n + 1].b - bay[n + 1].a : pier);
         else if (l || !n) doorGear(m, q.a, -1, H, (uint32_t)seed, l ? bay[n - 1].b - bay[n - 1].a : pier);
@@ -1190,7 +1332,8 @@
       hold(m, {mx - mw * .5f, my, 0}, {mx + mw * .5f, my + mh, md}, SF_METAL);
       shopName(m, s.name, s.font, mx, my + mh * .52f, md + .06f, mw - .6f, mh - .5f, k.ink("mink", 0x1c1c20), .1f);
     }
-    const std::string mark = blank || side ? "" : k.get("mark");
+    // Lazer Quest has its entire emblem on the upper wall.
+    const std::string mark = blank || side || lazer ? "" : k.get("mark");
     float tx = sx, tw = sw - .5f;
     const bool words = board || has("letters");
     vec2 inName{};  // where the emblem stands that is part of the name, and its size
@@ -1244,7 +1387,25 @@
         t.m[0] = c, t.m[1] = n, t.m[4] = -n, t.m[5] = c, t.m[12] = tx - tx * c + cy * n, t.m[13] = cy - tx * n - cy * c;
         o.X = m.X * t;
       }
-      if (!side && k.has("che") && bay.size() == 5 && w > 5) {
+      if (!side && k.has("sumner") && w > 5) {
+        // The older name in silver script stands proud of the slate tiles.
+        const float lo = H + .09f, bar = lo + .42f, mid = (bar + G) * .5f;
+        m.st = S(0x252729, M_METAL, .46f);
+        m.box({sx, lo + .18f, .092f}, {w * .454f, .18f, .102f});
+        for (float d : {-1.f, 1.f}) {
+          shopName(m, "392", 10, sx + d * w * .364f, lo + .18f, .205f, .42f, .16f, 0xc3a67f, .05f, false);
+          m.st = S(0x6a6256, M_METAL, .47f);
+          m.box({sx, lo + .18f + d * .18f, .187f}, {w * .458f, .028f, .04f});
+        }
+        shopName(m, "SUMNER JEWELLERS", 10, sx, lo + .18f, .206f, w * .54f, .243f, 0xd2ba92, .06f, false);
+        m.st = S(0x464c4f, M_STONE, .51f);
+        for (int i = 0; i < 16; i++)
+          for (int j = 0; j < 4; j++)
+            flatWall(m, x0 + i*w/16 + .006f, x0 + (i+1)*w/16 - .006f,
+                     lerp(bar, G, j*.25f) + .006f, lerp(bar, G, (j+1)*.25f) - .006f, .054f);
+        shopName(m, "C.R. Sumner & Sons", 4, sx + .036f, mid - .044f, .074f, w * .82f, 1.14f, 0x17181a, 0, false);
+        shopName(m, "C.R. Sumner & Sons", 4, sx, mid, .12f, w * .82f, 1.14f, 0xcfc3b2, .04f, false);
+      } else if (!side && k.has("che") && bay.size() == 5 && w > 5) {
         cheRestobar(m,bay,x0,G,H);
       } else if (!side && board && k.has("encore")) {
         encoreBoard(m,sx,cy,z,sw,sh);
@@ -1332,7 +1493,7 @@
         kippsFish(o,sx+.16f*sw,cy,z,std::min(.491f*sh,.065f*sw));
       } else if (k.own && k.own->is("corn", "saffron") && !side) {
         shopName(o, s.name, s.font, sx - .106f * sw, cy, z, .49f * sw, hi, s.fg, em, false);
-      } else shopName(o, s.name, s.font, tx, cy, z, tw, hi, s.fg, em, sub.empty());
+      } else shopName(o, s.name, s.font, tx, cy, z, tw, hi, s.fg, em, sub.empty(), wrapHeight);
       if (mark == "racquets") {
         // Leave room for the handle and the ball on both lines.
         const float x = sx + sw * (k.num("subx", .475f) - .5f);

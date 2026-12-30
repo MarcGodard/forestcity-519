@@ -273,6 +273,8 @@
   static const int TYPES = 15;
   inline static Type tType[TYPES];
   static void paintTypes() {
+    for (auto &[name, front] : gTown.fronts)
+      if (front.is("mark", "lazer")) front.sign = gAtlas.add(960, 640, paintLazerQuest);
     static const char *const font[] = {F_HELV, F_ROCK, F_FUTURA, F_COPPER, F_SCRIPT, F_BRUSH, F_COMIC, F_ROUND, F_GEO, F_THIN, F_BOOK, F_STENCIL, F_UNCIAL, F_FAT, F_MARK};
     for (int k = 0; k < TYPES; k++) {
       Type &t = tType[k];
@@ -346,21 +348,36 @@
     }
   }
   // A name as large as fits w x h, on two lines where that makes it larger.
-  static void shopName(MB &m, const char *name, int type, float x, float y, float z, float w, float h, unsigned ink, float emis = .06f, bool wrap = true) {
+  static void shopName(MB &m, const char *name, int type, float x, float y, float z, float w, float h, unsigned ink, float emis = .06f, bool wrap = true, float wrapHeight = 1e9f) {
     if (written) signOf = name, signNo++;
     type = clampi(type, 0, TYPES - 1);
     const Type &t = tType[type];
     std::string s = name;
     if (type < 4)
       for (char &c : s) c = (char)toupper((unsigned char)c);  // these have capitals only
-    h *= 1 + t.more;
-    float one = std::min(h, w / std::max(.1f, typeW(t, s, 1))), two = 0;
-    size_t cut = 0;
-    for (size_t i = s.find(' '); wrap && i != std::string::npos; i = s.find(' ', i + 1))
-      if (const float q = std::min(h * .55f, w / std::max(typeW(t, s.substr(0, i), 1), typeW(t, s.substr(i + 1), 1))); q > two) two = q, cut = i;
-    if (two > one * 1.2f) {
-      typeSet(m, t, s.substr(0, cut), x, y + two * .43f, z, two, ink, emis);
-      typeSet(m, t, s.substr(cut + 1), x, y - two * .43f, z + .004f, two, ink, emis);  // letters are pictures with an empty rim: where two overlap in one plane the empty one is painted over the other
+    const float size = h * (1 + t.more), one = std::min(size, w / std::max(.1f, typeW(t, s, 1)));
+    float two = one * 1.2f, upper = 0, lower = 0;  // wrap only for a gain of at least a fifth
+    size_t cut = std::string::npos;
+    for (size_t i = s.find(' '); wrap && i != std::string::npos; i = s.find(' ', i + 1)) {
+      const std::string a = s.substr(0, i), b = s.substr(i + 1);
+      const float wide = std::max(typeW(t, a, 1), typeW(t, b, 1));
+      const float q = std::min(size * .55f, w / std::max(.1f, wide));
+      if (q <= two) continue;
+      // The extra room in a glyph is transparent. Fit the paint of both lines
+      // and a gap between them in the original height, centred about y.
+      const vec2 u = inkOf(t, a), l = inkOf(t, b);
+      const float top = u.y - u.x, bottom = l.y - l.x, gap = .18f * std::max(top, bottom);
+      const float height = top + gap + bottom;
+      if (height <= 0) continue;
+      if (const float fit = std::min(q, std::min(h, wrapHeight) / height); fit > two) {
+        two = fit, cut = i;
+        upper = height * .5f - u.y;
+        lower = -height * .5f - l.x;
+      }
+    }
+    if (cut != std::string::npos) {
+      typeSet(m, t, s.substr(0, cut), x, y + two * upper, z, two, ink, emis);
+      typeSet(m, t, s.substr(cut + 1), x, y + two * lower, z + .004f, two, ink, emis);  // letters are pictures with an empty rim: where two overlap in one plane the empty one is painted over the other
     } else
       typeSet(m, t, s, x, y, z, one, ink, emis);
   }
@@ -474,7 +491,12 @@
         int j = 0;
         for (int i : list) {
           const Town::Shop &s = h.shop[i];
-          shopName(m, gTown.text(s.name), 3, (j++ + .5f) * bay, y, k->num("awning", .36f) + .04f, bay * .85f, height * .56f, 0xeee4cf);
+          float centre = (j++ + .5f) * bay;
+          if (k->has("hangar") && e == 0) {
+            if (k->is("seatname", gTown.text(s.name))) continue;
+            if (k->is("seatname2", gTown.text(s.name))) centre = s.x * w;
+          }
+          shopName(m, gTown.text(s.name), 3, centre, y, k->num("awning", .36f) + .04f, bay * .85f, height * .56f, 0xeee4cf);
         }
         return;
       }

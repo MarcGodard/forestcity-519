@@ -174,7 +174,7 @@ Trust the files over this table when they disagree.
 | `kit_west_side.inc`, `kit_east_side.inc` | Manhattan landmarks and Central Park |
 | `kit_river_bridge.inc` | the river, the bridge |
 | `kit_jersey.inc` | New Jersey terrain and roads |
-| `kit_town.inc` | one tile of a city pack including roads, crossings, lamp posts with red banners and the shared upper floors of shop rows |
+| `kit_town.inc` | one tile of a city pack including roads, crossings, lamp posts with red banners and the shared upper floors of shop rows. Also draws lot repairs and close-boarded fences (kind 5) |
 | `kit_yards.inc` | before the houses of a city pack: finding the driveway each has (cars on them: `Traffic::driveways`), shrubs, hedges and beds along the front |
 | `kit_docks.inc` | truck yards: worn asphalt or concrete bays round plants (`yardAt`), and at the places of `trades_places.inc` roller doors with numbers, bumpers, painted bays, tyre and oil marks |
 | `kit_styles.inc` | houses by the part of town they stand in: kinds of houses are data ("houses" in the city's JSON, keys in its top comment), storeys, roofs, garage, door and drive are each house's own (`TownHouse::plan`). Without that a house is drawn by `townHouse()` and `townOldHouse()` as before |
@@ -273,7 +273,7 @@ Trust the files over this table when they disagree.
 | `tools/city_ground.py` | looks for grooves, holes, steps and seams in the ground of a pack, and draws it from above; run it after a bake |
 | `tools/city_land.py` | federal lidar as height points every 16 m where the City has no contour lines |
 | `tools/city_houses.py` | year, kind, storeys, roof, garage, door and driveway of every house, out of the heritage register, the dates of the sewers, the lidar and the city's base map; used by the baker, or alone on the pack that is there |
-| `tools/city_bake.py` | build `cities/<name>.city`. Applies `shop_rows` after cutting individual fronts, lays forecourts and plazas, and adds small `parking_lots` to the rows from `tools/city_lots.py`. `VERSION` must match the reader |
+| `tools/city_bake.py` | build `cities/<name>.city`. Applies `shop_rows` after cutting individual fronts, lays forecourts and plazas, and adds small `parking_lots` to the rows from `tools/city_lots.py`. A lot can have `fences` and `lawns`. For a short row, `worn` adds repairs and `parked` selects stalls 1 to 4 from the aisle corner. See Baracoa in the London JSON, `TownStalls` and `src/traffic.h`. `VERSION` must match the reader |
 | `tools/city_play.py` | lays out every playground and skate park inside its outline, used by the baker; what is known of a city's own in `tools/cities/<name>.play.json`; its `grounds`: yards measured by hand, with wood, clearings, slabs, trees, parked cars, things of wood |
 | `tools/ads.py` | checks, mends and previews the ads in `ads/`; its table of sizes is `Ads::form` in `src/ads.h` |
 | `tools/ads_art.py` | draws the made-up ads and the game's own |

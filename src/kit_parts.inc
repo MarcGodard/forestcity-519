@@ -226,6 +226,40 @@
       disc(m, x, y, r + .16f, z, S(trim, M_STONE, .8f, 0, .5f), 18), disc(m, x, y, r, z + .03f, S(0x39464e, M_PLAIN, .12f), 18);
     }
     const Finish iron = S(k.ink("balc", 0x1c1d1f), M_METAL, .5f, 0, .4f);
+    if (k.has("sumner") && win.size() == 6 && w > 5) {
+      // Two grated landings across the left pair of sashes at 392 Richmond.
+      const float a = win[0].x - .75f, b = win[1].x + .78f, d = .74f;
+      m.st = iron;
+      for (int row : {0, 3}) {
+        const float y = win[row].y - .16f, u = y + .96f;
+        for (float z : {.08f, d}) {
+          m.box({(a+b)*.5f, y, z}, {(b-a)*.5f, .045f, .038f});
+          for (float x : {a, b}) m.box({x, y+.48f, z}, {.02f, .48f, .02f});
+        }
+        m.box({(a+b)*.5f, u, d}, {(b-a)*.5f, .021f, .023f});
+        hold(m, {a, y-.052f, 0}, {b, y+.04f, d}, SF_METAL);
+        for (int i = 0; i <= 4; ++i) {
+          const float x = lerp(a, b, i*.25f);
+          m.box({x, y, d*.5f}, {.032f, .044f, d*.5f});
+          if (row) strut(m, {x, y-.55f, 0}, {x, y, d}, .044f, .044f);
+          if (!i) continue;
+          m.box({x, y+.48f, d}, {.017f, .48f, .017f});
+          if (fine) for (float t : {y, u})
+            strut(m, {x-(b-a)*.25f, t, d}, {x, t == y ? u : y, d}, .017f, .017f);
+        }
+        for (float x : {a, b}) m.box({x, u, d*.5f}, {.02f, .02f, d*.5f});
+        if (fine) for (float x = a+.07f; x < b; x += .096f)
+          m.box({x, y, d*.5f}, {.012f, .017f, d*.5f});
+      }
+      const float low = win[0].y + .8f, high = win[3].y - .16f;
+      for (float x : {a, a+.44f}) m.box({x, (low+high)*.5f, d}, {.02f, (high-low)*.5f, .02f});
+      for (float y = low+.27f; y < high; y += .29f) m.box({a+.22f, y, d}, {.22f, .015f, .015f});
+      m.st = S(0xc3a07c, M_BRICK, .8f);
+      for (float y : {top-1.04f, top-.46f})
+        m.box({w*.5f, y, .046f}, {w*.325f, .045f, .028f});
+      for (int i = 0; i <= 9; i++)
+        m.box({w*(.175f+.65f*i/9), top-.75f, .046f}, {.027f, .29f, .028f});
+    }
     for (auto &q : partList(k.get("bal")))
       for (auto &p : win)
         if (p.row == (int)partNum(q, 0, 0) && p.i == (int)partNum(q, 1, 0)) {
