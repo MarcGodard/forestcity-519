@@ -1059,6 +1059,25 @@ struct Take {
         ::W.stream(p, {0, 0, 0}, true);
         roads++, indoorsAt(p) ? (miss("a street", p), street++) : 0;
       }
+      int rides = 0, off = 0, offWas = 0;
+      std::set<const Mall *> seen;
+      for (int k = 0; k < gTown.nz; k++)
+        for (int i = 0; i < gTown.nx; i++)
+          for (auto &h : gTown.get(i, k).house) {
+            const Mall *a = Mall::building(h);
+            if (!a || !seen.insert(a).second) continue;
+            ::W.stream(a->world(a->origin), {0, 0, 0}, true);
+            for (; a && a->above; a = a->above)
+              for (auto &g : a->galleries) {
+                if (g.kind != Mall::Gallery::STEPS && g.kind != Mall::Gallery::PAIR) continue;
+                for (float t = 0; t <= 1; t += .05f) {  // up the steps: his head, and the camera three metres behind it
+                  const vec3 lo = a->world(g.a), hi = a->world(g.b), head = lerp(lo, hi, t) + vec3{0, a->roof * t + 1.6f, 0}, eye = head - norm(flat(hi - lo)) * 3.f + vec3{0, .5f, 0};
+                  ::W.hallAt = gTime;
+                  rides++, offWas += !::W.mallAt(head) || !::W.mallAt(eye), indoorsAt(head) ? 0 : (miss("on the steps of a mall", head), off++);
+                }
+              }
+          }
+      fprintf(stderr, "rooms: %d of %d wrong on the steps of %zu malls (%d by the camera before)\n", off, rides, seen.size(), offWas);
       int shops = 0, under = 0, lid = 0, was = 0, nth = 0;
       for (int k = 0; k < gTown.nz; k++)
         for (int i = 0; i < gTown.nx; i++)

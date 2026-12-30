@@ -1831,7 +1831,7 @@ static World W;
 // A room: a lid overhead, and to all sides but one either a wall at hand or more of the lid. Under an awning the sky is a step away, under a bridge the view is open.
 static bool indoorsAt(vec3 p) {
   if (!gTown.on) return false;
-  if (Grounds::domeAt(p) || W.mallAt(p)) return true;  // too wide for that
+  if (Grounds::domeAt(p) || W.mallAround(p)) return true;  // too wide for that, and over an escalator on neither floor
   if (const TownClass on = gTown.at(p.x, p.z); on == TC_ROAD || on == TC_WALK || on == TC_DECK) return false;  // King Street under the mall has walls and a lid too
   if (W.ray(p, {0, 1, 0}, 30) > 29.9f) return false;  // the nave of a cathedral
   int gaps = 0;  // one: the door
