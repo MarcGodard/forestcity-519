@@ -787,7 +787,9 @@ struct Player {
     else if (runMix == 1 || runMix == targetRun)
       walkPace = std::min(goal, 1.8f);
     runMix += clampf(targetRun - runMix, -5.f * dt, 6.f * dt);
-    phase += gait * dt * TAU / moveStride(look, gait);
+    // Sneaking and going sideways keep the short steps of stepBody.
+    const float ahead = sneaking || gait < .1f ? 0.f : smooth(.36f, .97f, dot(hv, yawDir(hero.yaw)) / gait);
+    phase += gait * dt * TAU / lerp(strideOf(gait), moveStride(look, gait), ahead);
     step_(gait);
     float wy = waterY(hero.p.x, hero.p.z);
     if (wy > hero.p.y + 1.15f) {
@@ -1480,7 +1482,6 @@ struct Player {
     float h = homeSide(c);
     vec3 a = doorSpot(c, h), b = doorSpot(c, -h);
     bool fa = roomAt(a, i), fb = roomAt(b, i);
-    if (armoured(c.kind) && !fa && !fb) return;
     side = h;
     swapped = false;
     if (!fa && fb)
@@ -1682,7 +1683,7 @@ struct Player {
   void climbHull(Vehicle &c, vec3 spot, float dt) {
     const bool out = stage == S_OUT;
     const float t = climbTime(), sc = look.scale;
-    if (c.wrecked || c.up().y < .60f || len(c.v) > 6.5f || len(c.w) > 2.5f) {
+    if (c.wrecked || c.up().y < (out ? .48f : .33f) || len(c.v) > 8 || len(c.w) > 2.5f) {
       thrown(c.v + c.right() * (side * 2) + c.up(), c.w, target);
       return;
     }
@@ -1781,7 +1782,7 @@ struct Player {
       return;
     }
     Vehicle &c = cars.v[target];
-    stT += dt;
+    stT += dt * (stage == S_OUT && armoured(c.kind) && c.ablaze > 0 ? 2.4f : 1.f);  // out of a burning tank he scrambles
     const bool two = twoWheels(c), occ = c.driver > 0;
     vec3 dl = doorLocal(c, side, stage == S_WALK), sp = c.at(dl);
     sp.y = floorAt(sp, c.p.y + .75f);
@@ -1795,7 +1796,7 @@ struct Player {
     bool cancel = in.hit[K_ENTER] || in.hit[K_OLLIE] || (in.pad ? push && stickUp : in.hit[K_UP] || in.hit[K_DOWN] || in.hit[K_LEFT] || in.hit[K_RIGHT]);
     hero.v = c.v;
     if (armoured(c.kind)) {
-      if (stage != S_OUT && (stage == S_WALK || stT < .28f) && (in.hit[K_ACT] || cancel)) {
+      if (stage != S_OUT && (stage == S_WALK ? stT > .12f : stT < .28f) && (in.hit[K_ACT] || cancel)) {
         giveUp();
         return;
       }
@@ -1827,10 +1828,6 @@ struct Player {
           swapped = true;
           side = -side;
           stT = 0;
-          return;
-        }
-        if (armoured(c.kind)) {
-          giveUp();
           return;
         }
         stage = S_IN;
