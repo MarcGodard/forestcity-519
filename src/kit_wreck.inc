@@ -222,7 +222,7 @@
     } else {
       townBuilding(h, fine);
       if (w.down)
-        while (props.size() > m.p && (props.back().kind == PR_ENTRY || props.back().kind == PR_SHEER)) props.pop_back();
+        while (props.size() > m.p && (props.back().kind == PR_ENTRY || props.back().kind == PR_SHEER || props.back().kind == PR_SHOPDOOR)) props.pop_back();
     }
     if (w.down) {
       bed.resize(beds), homeWay.erase(homeWay.begin() + ways, homeWay.end());  // nothing is planted along rubble, and no path leads to it

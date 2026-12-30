@@ -842,6 +842,19 @@
       }
       return;
     }
+    if (k == PR_SHOPDOOR) {  // a pane in a black frame, hung at +x
+      m.st = S(0x242322,M_PLAIN,.46f);
+      m.box({0,.32f,0},{.65f,.312f,.05f});
+      m.box({0,2.2f,0},{.65f,.1f,.05f});
+      for (float x : {-.6f,.6f}) m.box({x,1.38f,0},{.05f,.76f,.05f});
+      m.st = S(0xb8a27c,M_METAL,.4f);
+      m.cyl({-.56f,.93f,-.13f},{-.56f,.93f,.13f},.037f,.037f,8);
+      MB g(&glass);
+      g.st = S(0x485155,M_PANE,.1f,0,.17f);
+      for (float s : {-1.f,1.f}) g.quad({-.55f*s,.62f,0},{.55f*s,.62f,0},{.55f*s,2.1f,0},{-.55f*s,2.1f,0});
+      solidBox({-.66f,0,-.05f},{.66f,2.31f,.05f},SF_METAL);
+      return;
+    }
     const Finish leaf = S(0x303831,M_PLAIN,.47f);
     m.st = leaf;
     m.box({0,1.195f,0},{.626f,1.193f,.042f});

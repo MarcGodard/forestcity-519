@@ -385,6 +385,24 @@ struct Homes {
       return true;
     });
   }
+  // Shut out of hours. From inside it always opens: nobody is locked in at six.
+  void shopDoor() {
+    const float x = RowHouse::x + 1.29f, z = RowHouse::z + .655f;
+    if (fabsf(hero.p.x - x) > 40 || fabsf(hero.p.z - z) > 40 || gTown.file != "london-on") return;
+    W.near(x, z, 1, [&](int, const Solid &s) {
+      if (s.prop < 0 || W.props[s.prop].kind != PR_SHOPDOOR) return false;
+      const vec3 d = hero.p - W.props[s.prop].p;
+      const bool hours = Env::weekday(gEnv.day) && gEnv.hour >= 10 && gEnv.hour < 18, was = s.yb < -500;
+      const bool lined = fabsf(d.z) < .78f && fabsf(d.y) < 1.5f;
+      const bool open = hours || (lined && d.x > -1.5f && d.x < .1f) || (was && lined && fabsf(d.x) < .6f);
+      if (open != was) {
+        W.setGrille(s.prop, open);
+        if (len(flat(d)) < 4) snd.play(SX_CLICK, .42f, 0, open ? .81f : .61f);
+      }
+      if (!open && lined && d.x > 0 && d.x < 1.6f && hero.mode == PM_FOOT && !gDash.owned()) gDash.hint("Closed. Monday to Saturday, 10 AM to 6 PM.", .2f);
+      return true;
+    });
+  }
   bool restHere(float dt) {
     if (idle.kind == 4) {
       idle.t += dt;
@@ -479,7 +497,7 @@ struct Homes {
     v.eye = idle.cam, v.at = (idle.kind < 3 ? idle.p - idle.way * .8f : idle.p + vec3{0, .7f, 0}), v.fov = 1.25f, v.roll = 0;
   }
   void step(float dt) {
-    sideEntry();
+    sideEntry(), shopDoor();
     if (!cinemaSeat(dt) && !tableSeat(dt) && !restHere(dt)) homeRest(dt);
     old.erase(std::remove_if(old.begin(), old.end(), [](vec3 m) { return len(flat(hero.p - m)) > VEIL + 10; }), old.end());
     if (back > 0) places.pay(back, "Your old house is off the map. Your down payment came back."), back = 0;

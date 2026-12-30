@@ -1160,7 +1160,7 @@ static bool gives(int kind, float v, float m, float *lim = nullptr) {
                                2, 3, 1.4f, 2.4f,
                                2, 2, 2.2f, 1.7f, 2.5f, 1.7f, 2.4f, 1, 2,
                                2.4f, 2.4f, 2.8f, 2, 2.8f, 2, 3, 1.4f, 2.4f,
-                               2.4f, 2.4f, 2.8f, 2, 2.8f, 2, 3, 1.4f, 2.4f};
+                               2.4f, 2.4f, 2.8f, 2, 2.8f, 2, 3, 1.4f, 2.4f, 99};
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
   if (m > 20000) l = std::min(l, .02f);  // a tank leans on it until it goes

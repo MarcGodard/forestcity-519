@@ -1051,7 +1051,7 @@ struct World {
       if (t->state != Tile::LIVE) continue;
       bool any = false;
       for (int i = t->prop0; i < t->prop0 + t->nprop && !any; i++) {
-        if (props[i].kind == PR_ENTRY) setGrille(i, false);
+        if (props[i].kind == PR_ENTRY || props[i].kind == PR_SHOPDOOR) setGrille(i, false);
         any = props[i].broken;
       }
       if (!any) continue;
@@ -1632,6 +1632,8 @@ struct World {
       mat4 X = Kit::stand(q);
       if (q.kind == PR_ENTRY && sol[q.sol0].yb < -500)
         X = X * mTrans({-.617f,0,0}) * mYaw(-PI/2) * mTrans({.617f,0,0});
+      if (q.kind == PR_SHOPDOOR && sol[q.sol0].yb < -500)  // open against the jamb
+        X = X * mTrans({.65f,0,0}) * mYaw(-PI/2) * mTrans({-.65f,0,0});
       if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {q.kind == PR_STOCK ? 1.f + q.tag : 1.f, 1, 1, -1});
       if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
       if (q.tag && hasAd(q.kind)) label(q), adSeen(q.kind, q.tag, X);

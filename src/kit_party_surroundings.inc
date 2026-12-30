@@ -224,7 +224,7 @@
   }
   void protoProp(int k) {  // prototypes stand on y = 0 and face +x
     if (isFence(k)) return yardPanel(k);
-    if (k == PR_ENTRY || k == PR_SHEER) return homeTrim(k);
+    if (k == PR_ENTRY || k == PR_SHEER || k == PR_SHOPDOOR) return homeTrim(k);
     if (k >= PR_DISPLAY && k <= PR_GRILLE) return mallProp(k);
     const float y0 = CURB;
     bool shift = true;

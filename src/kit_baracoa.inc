@@ -109,6 +109,7 @@
       m.st = i ? black : S(0x65341f,M_WOOD,.54f,.048f);
       m.box({x,2.768f,.65f},{.106f,.111f,.864f});
       for (float w : {-.076f,z}) m.box({x,1.52f,w},{.102f,1.15f,.054f});
+      if (i) continue;  // the street door is PR_SHOPDOOR, see Homes::shopDoor
       // Open against the jamb, clear of the next door.
       m.box({x-.625f,.68f,z},{.654f,.312f,.054f});
       m.box({x-.625f,2.56f,z},{.654f,.083f,.054f});
@@ -381,6 +382,9 @@
         p.y += h.base - gTown.lift(p);
         prop(k, p);
       }
+      vec3 p = xform(house, {1.29f,.36f,.655f});
+      p.y += h.base - gTown.lift(p);
+      prop(PR_SHOPDOOR, p, PI/2);
     } else {
       m.st = S(0x28312c,M_PLAIN,.52f);
       m.box({-7.295f,1.33f,3.705f},{.63f,1.2f,.04f});
