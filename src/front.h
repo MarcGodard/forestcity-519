@@ -1358,7 +1358,7 @@ struct Front {
     ink.fit(FN_CAPS, 123, x + h * 1.2f, y, C(SILVER), "FOREST CITY", room - h * 1.2f, -1, f);
   }
 
-  static float titleX() { return std::max(std::min(52.f, ink.W * .04f), (ink.W - 1440) * .5f); }
+  static float titleX() { return std::min(52.f, ink.W * .04f); }
   static float titleWidth() { return ink.W < 1000 ? std::min(464.f, ink.W - 2 * titleX()) : std::min(464.f, ink.W * .36f); }
   static float stepWidth() { return Menu::valueWidth(titleWidth()); }
   static float stepLeft() { return Menu::valueLeft(titleX(), titleWidth()); }

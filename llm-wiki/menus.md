@@ -29,7 +29,7 @@ and input inside both menus. A page opened from pause returns there. A shortcut 
 returns to play.
 
 Use the 720 high Ink canvas. Allow about 50 at each side and the bottom 66
-for hints. Keep both columns together near the centre on very wide screens.
+for hints. Stay at the left and right edges on very wide screens too.
 On three screens lay out on the middle one. The headset uses the same sheet.
 See [VR and three screens](vr.md) for projection and pointer coordinates.
 When space runs out, replace the list under the heading. Use this layout
