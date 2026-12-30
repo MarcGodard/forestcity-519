@@ -675,7 +675,7 @@ struct Stories {
   void card(bool help);
 
   // ---- the page ----
-  int row = 0;
+  int row = 0, top = 0;
   std::vector<int> rows() const {  // what he is in first, then what waits, then what is over
     std::vector<int> o;
     for (int k = 0; k < 4; k++)
@@ -693,8 +693,7 @@ struct Stories {
     return n;
   }
   bool steer(int dy, bool ok, bool esc, int hit, int over);  // true: back to the street
-  template <class F>
-  void page(float x, float y, float w, float h, F &&spot) const;
+  const char *page(float x, float y, float w, float h);
 };
 static Stories stories;
 
@@ -1614,42 +1613,48 @@ inline bool Stories::steer(int dy, bool ok, bool esc, int hit, int over) {
   gDash.pin = g.at(), gDash.pinOn = true;
   return true;
 }
-template <class F>
-void Stories::page(float x, float y, float w, float h, F &&spot) const {
-  const auto C = [](unsigned c, float a = 1) { return Ink::C(c, a); };
-  ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "STORIES");
-  ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
-  float q = y + 84;
+inline const char *Stories::page(float x, float y, float w, float h) {
+  Menu::heading(x, y, w, "STORIES");
   const auto r = rows();
-  if (!here() || r.empty()) return void(ink.text(FN_BODY, 18, x + 28, q + 6, C(Ink::PAPER), "There are none in this city."));
-  if (!on())
-    for (auto &l : ink.wrap(FN_BODY, 18, "Your stories wait in the game you play alone. Others would not see the people and cars in them.", w - 60)) ink.text(FN_BODY, 18, x + 28, q, C(Ink::PAPER), l), q += 25;
-  const int n = (int)r.size(), at = std::max(0, std::min(row, n - 1));
-  const float low = 168, rh = 40;  // the lower part tells of the one that is chosen
-  const int fit = std::max(1, (int)((y + h - low - q) / rh)), from = std::max(0, std::min(at - fit / 2, n - fit));
-  for (int k = from; k < std::min(n, from + fit); k++, q += rh) {
+  const int n = (int)r.size();
+  if (!here() || !n) return Menu::text(x, y + 72, w, "No stories in this city."), nullptr;
+  row = std::clamp(row, 0, n - 1);
+  ink.text(FN_BODY, 18, x + w - 124, y + 32, Ink::C(Menu::SOFT), fmt("%d of %d", row + 1, n), 1);
+  float q = y + 74, width = w - 36;
+  if (!on()) q = Menu::text(x, q, w, "Your stories continue when you play alone.") + 10;
+
+  // Leave room for all completed chapters, even on a narrow screen.
+  const int selected = r[row];
+  const auto &story = *book()[selected];
+  const auto &progress = all_[selected].m;
+  std::string past, todo;
+  for (int k = 0; k < progress.n && k < (int)story.chapter.size(); k++) past += (k ? ", " : "Done   ") + plainly(story.chapter[k].title);
+  const char *action = nullptr, *blocked = nullptr;
+  if (!progress.over() && on()) {
+    const auto &c = *next(selected);
+    todo = running(selected) ? gDash.task : !ready(selected) ? why(selected) :
+        (c.who >= 0 ? std::string("See ") + story.who[c.who].name + ". " : std::string()) + plainly(c.title);
+    if (running(selected)) action = "Leave chapter";
+    else if (far_(selected)) blocked = bar(), action = blocked ? nullptr : "Pass time";
+    else if (!giver(selected).none()) action = "Set map pin";
+  }
+  const auto lines = [&](const std::string &s) { return (int)ink.fold(FN_BODY, 18, s, w - 48).size(); };
+  const int detail = lines(story.about) + lines(past) + lines(todo) + (blocked != nullptr);
+  const int end = Menu::window(x + 18, q, width, y + h - q - std::max(144, 34 + detail * 24), n, row, top, 45);
+  for (int k = top; k < end; k++, q += 45) {
     const int i = r[k];
     const tale::Memory &m = all_[i].m;
-    const bool on_ = k == at;
-    ink.box(x + 18, q - 2, w - 36, rh - 4, 8, C(on_ ? Ink::CAB : 0x24222a));
-    ink.fit(FN_CAPS, 18, x + 34, q + 16.5f, C(on_ ? Ink::NIGHT : m.over() ? Ink::DUST : Ink::PAPER), book()[i]->title, w * .5f);
-    const std::string s = running(i) ? "you are in it" : m.over() ? "finished" : !on() ? "" : ready(i) ? m.n ? "goes on now" : m.day ? "again, if you like" : "new" : why(i);
-    ink.fit(FN_BODY, 16, x + w - 34, q + 16, C(on_ ? Ink::NIGHT : Ink::DUST), s + fmt("   %d of %d", m.n, (int)book()[i]->chapter.size()), w * .42f, 1);
-    spot(x + 18, q - 2, w - 36, rh - 4, k);
+    const std::string status = running(i) ? "In progress" : m.over() ? "Finished" : !on() ? "" :
+        ready(i) ? m.n ? "Ready" : m.day ? "Play again" : "New" : why(i);
+    Menu::row(400 + k, x + 18, q, width, 40, k == row, book()[i]->title,
+              status + fmt("    %d of %d", m.n, (int)book()[i]->chapter.size()));
   }
-  if (n > fit) ink.text(FN_BODY, 14, x + w - 34, q + 6, C(Ink::DUST), fmt("%d of %d", at + 1, n), 1);
-  const int i = r[at];
-  const tale::Memory &m = all_[i].m;
-  const tale::Story &s = *book()[i];
-  q = y + h - low + 18;
-  ink.box(x + 28, q - 12, w - 56, 1.2f, 0, C(Ink::DUST, .4f));
-  for (auto &l : ink.wrap(FN_BODY, 18, s.about, w - 60)) ink.text(FN_BODY, 18, x + 28, q + 4, C(Ink::PAPER), l), q += 23;
-  std::string past;
-  for (int k = 0; k < m.n && k < (int)s.chapter.size(); k++) past += (k ? ", " : "Done: ") + plainly(s.chapter[k].title);
-  if (!past.empty()) ink.fit(FN_BODY, 15, x + 28, q + 6, C(Ink::DUST), past, w - 60), q += 23;
-  std::string todo = m.over() ? "" : running(i) ? gDash.task : on() ? ready(i) ? "Next: " + (next(i)->who >= 0 ? std::string("see ") + s.who[next(i)->who].name + ". " : std::string()) + plainly(next(i)->title) : "Next: " + why(i) : "";
-  if (!todo.empty()) ink.fit(FN_CAPS, 16, x + 28, q + 8, C(COL), todo, w - 60), q += 26;
-  if (on() && !m.over()) ink.fit(FN_BODY, 15, x + 28, y + h - 18, C(Ink::DUST), running(i) ? "ENTER: leave it for another day" : far_(i) ? bar() ? std::string(bar()) : sure ? "ENTER again: " + span(left(i)) + ", and you have 90 minutes for the trip" : std::string("ENTER: let the time go by. You wake up 90 minutes early, for the trip") : "ENTER: put the pin of the map there", w - 60);
+  ink.box(x + 18, q + 10, w - 36, 1, 0, Ink::C(Menu::MINT, .4f));
+  q = Menu::text(x, q + 20, w, story.about);
+  q = Menu::text(x, q, w, past, Menu::SOFT);
+  q = Menu::text(x, q, w, todo, Menu::MINT);
+  if (blocked) Menu::text(x, q, w, blocked, Menu::CORAL);
+  return action;
 }
 
 #include "tales.inc"

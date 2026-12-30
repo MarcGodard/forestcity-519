@@ -6,7 +6,7 @@ struct PersonPage {
   Person before;
   int outfit = 0, hair = 0;
   bool undo = false;
-  int sheet = 0, row = 0;
+  int sheet = 0, row = 0, top = 0;
   bool first = false;  // before a new game
   float yaw = 0, angle = 0, wrist = 0, reach = .12f, zoom = 0, lift = .91f, t = 0;
   vec2 was{-1, -1};
@@ -14,8 +14,8 @@ struct PersonPage {
 
   static Person &me() { return shopping.me; }
   void open(bool first_ = false) {
-    first = first_, sheet = row = 0, yaw = -.23f, angle = wrist = zoom = 0, lift = .91f, t = 0, was = {-1, -1};
-    undo = turning = false, drag = -1;
+    first = first_, sheet = row = top = 0, yaw = -.23f, angle = wrist = zoom = 0, lift = .91f, t = 0, was = {-1, -1};
+    undo = heldBefore = turning = false, drag = -1;
     if (!me().made()) me().hairOf(dressed(me(), shopping.outfit, shopping.hair, karma.step_), shopping.hair != 0);
     else if (shopping.hair) me().hairOf(player.look, true), me().hat(0), wear();  // what the barber did is his now
   }
@@ -107,7 +107,7 @@ struct PersonPage {
     if (id == Person::PRINT) return "Pattern";
     if (id == Person::SCARF) return "Scarf";
     if (id == UNDO) return "UNDO SURPRISE";
-    return id == Person::TOP2 ? second() : id == SHEET ? "" : id == MINE ? "PUT MY OWN CLOTHES ON" : id == SURPRISE ? "SURPRISE ME" : id == DONE ? "THAT IS ME" : n[id];
+    return id == Person::TOP2 ? second() : id == SHEET ? "" : id == MINE ? "PUT MY OWN CLOTHES ON" : id == SURPRISE ? "SURPRISE ME" : id == DONE ? "DONE" : n[id];
   }
   static std::string value(int id) {
     static const std::vector<const char *> n[Person::N] = {{}, {}, {"MAN", "WOMAN"}, {}, {"SLIGHT", "SLIM", "AVERAGE", "STURDY", "BROAD", "HEAVY", "VERY HEAVY"}, {"TWENTIES", "THIRTIES", "FORTIES", "FIFTIES", "SEVENTIES"}, {}, {"SHORT", "LONG", "AFRO", "SHAVED", "PONYTAIL", "BOB", "SPIKY", "CORNROWS", "RECEDING", "BUN", "MOHAWK", "CROP", "BRUSHED UP", "SHORT CURLS", "WAVY", "TAPER FADE", "HIGH PUFF", "COILS", "BALD", "SIDE PART"}, {},
@@ -146,7 +146,7 @@ struct PersonPage {
     if (id == Person::FACE) return fmt("%d OF %d", me().model() + 1, HEADS);
     return n[id].empty() ? "" : n[id][me().choice(id)];
   }
-  void turn(int delta) { sheet = (sheet + delta + TABS) % TABS, row = 0, drag = -1; }
+  void turn(int delta) { sheet = (sheet + delta + TABS) % TABS, row = top = 0, drag = -1; }
   void change(int id, int to) {
     Person &p = me();
     const int cut = id == UNDO ? hair : 0;
@@ -194,23 +194,30 @@ struct PersonPage {
     const auto r = rows();
     const int n = (int)r.size();
     row = std::min(row, n - 1);
-    if (!held) turning = false, drag = -1;
+    const bool start = held && !heldBefore;
+    heldBefore = held;
+    if (!held || dx || dy || ok) {
+      if (drag >= 0 || turning) ck = mv = false;
+      turning = false, drag = -1;
+    }
     if (dy) row = (row + dy + n) % n, tick();
     const int over = at >= 1000 ? (at - 1000) / 32 : at >= 300 && at < 300 + n ? at - 300 : -1;
-    if ((mv || ck) && over >= 0 && over < n && !turning && drag < 0) row = over;
+    if (!dy && (mv || ck || start) && over >= 0 && over < n && !turning && drag < 0) row = over;
     const int id = r[row];
-    if (drag >= 0 && held && mv) {
+    if (start && over == row && at >= 1000 && Person::slider(id)) drag = id;
+    if (start && mouse.x > stage) turning = true;
+    if (drag >= 0 && held && (mv || start)) {
       const int step = (int)clampf(floorf(9 * (mouse.x - rail) / span), 0, 8) - 4;
       if (Sculpt::steps(me().v[drag]) != step) change(drag, step), tick();
     } else if (ck && over == row && at >= 1000) {
       const int k = (at - 1000) % 32;
       if (!row) turn(k - sheet);
-      else if (Person::slider(id)) change(id, k - 4), drag = held ? id : -1;
-      else change(id, swatch(id, k));
+      else if (Person::slider(id)) change(id, k - 4);
+      else if (Person::paints(id) && k < Person::count(id)) change(id, swatch(id, k));
       tick();
     } else {
       if (ck && over == row) {
-        if (id < Person::N) dx = mouse.x < rail + span*.5f ? -1 : 1;
+        if (id < Person::N) dx = Menu::direction(at, mouse.x);
         else ok = true;
       }
       if ((ok || dx) && id == SHEET) turn(dx ? dx : 1), tick();
@@ -226,8 +233,7 @@ struct PersonPage {
       } else if (ok && id == DONE) return true;
       else if (ok) change(id, 0), tick();
     }
-    if (ck && mouse.x > stage) turning = true;
-    if (held && turning && !ck && was.x >= 0) yaw += (mouse.x - was.x) * .012f;
+    if (held && turning && !start && was.x >= 0) yaw += (mouse.x - was.x) * .012f;
     was = mouse;
     yaw = wrapPi(yaw);
     const int focus = current();
@@ -249,70 +255,52 @@ struct PersonPage {
     return esc || (ck && at == 99);
   }
   float rail = 0, span = 1, stage = 1e9f;
-  bool turning = false;
+  bool heldBefore = false, turning = false;
   int drag = -1;
 
-  void draw(float x, float y, float w, float h, const std::function<void(float, float, float, float, int)> &spot) {
-    const auto C = [](unsigned c, float a = 1) { return Ink::C(c, a); };
-    ink.plate(x, y, w, h, .88f, 12);
+  void draw(float x, float y, float w, float h) {
     stage = x + w;
     const auto r = rows();
     static const char *tabs[TABS] = {"BODY", "FACE", "EYES", "NOSE", "MOUTH", "HAIR", "TOPS", "LEGS", "JEWELS", "ARMS"};
-    const float tw = (w - 24) / 5;
+    ink.plate(x, y, w, h, .94f, 10);
+    Menu::heading(x, y, w, first ? "NEW CHARACTER" : "CHARACTER");
+    const float tw = (w - 31) / 5;
     for (int k = 0; k < TABS; ++k) {
-      const float a = x + 12 + k%5 * tw, b = y + 10 + k/5 * 36;
-      spot(a, b, tw, 36, 1000 + k);
-      ink.box(a + 2, b + 2, tw - 4, 32, 6, C(k == sheet ? Ink::CAB : 0x24222a, k == sheet && row ? .74f : 1));
-      ink.text(FN_CAPS, 16, a + tw*.5f, b + 18, C(k == sheet ? Ink::NIGHT : Ink::PAPER), tabs[k], 0);
+      const float a = x + 18 + k % 5 * tw, b = y + 72 + k / 5 * 41;
+      Menu::tab(1000 + k, a, b, tw - 5, 36, k == sheet && !row, tabs[k], k == sheet && row);
     }
-    const int actions = undo ? 3 : 2, count = (int)r.size() - actions - 1;
-    const float rh = std::min(43.f, (h - 102 - 38*actions) / count), vw = w*.59f, vx = x + w - vw - 24;
-    rail = vx, span = vw;
-    for (int i = 1; i < (int)r.size(); i++) {
+    float room = w - 36;
+    const float step = 42;
+    const int end = Menu::window(x + 18, y + 162, room, h - 180, (int)r.size() - 1, row - 1, top, step);
+    rail = x + 18 + room * .34f, span = room * .66f - 10;
+    for (int i = top + 1; i <= end; i++) {
       const int id = r[i];
-      const bool bottom = i > count;
-      const float height = bottom ? 38 : rh;
-      const float yy = bottom ? y + h - 12 - (r.size() - i - .5f)*38 : y + 90 + rh*(i - .5f), bh = height - 5;
       const bool on = i == row;
-      if (id < Person::N && (Person::paints(id) || Person::slider(id))) {
-        const int n = Person::count(id);
-        for (int k = 0; k < n; k++) spot(vx + k * vw / n, yy - rh * .5f, vw / n, rh, 1000 + i * 32 + k);
-      }
-      spot(x + 12, yy - height * .5f, w - 24, height, 300 + i);
+      const float q = y + 162 + step * (i - top - 1), mid = q + 18.5f;
       if (id >= Person::N) {
-        ink.box(x + 14, yy - bh * .5f, w - 28, bh, 7, C(on ? Ink::CAB : 0x3e3a46));
-        ink.text(FN_CAPS, 19, x + w * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), id == DONE && first ? "THAT IS ME, LET ME OUT" : name(id), 0);
-        continue;
-      }
-      if (on) ink.box(x + 14, yy - rh * .5f + 1.5f, w - 28, rh - 3, 7, C(0x34313b));
-      ink.fit(FN_BODY, 19, x + 25, yy, C(Ink::PAPER), name(id), vx - x - 32, -1);
-      if (Person::slider(id)) {
-        const int step = Sculpt::steps(me().v[id]);
-        const float pitch = vw / 9, mid = vx + vw*.5f;
-        const vec4 accent = C(on ? Ink::CAB : Ink::PAPER);
-        ink.box(vx + pitch*.5f, yy - 1, pitch*8, 2, 1, C(Ink::PAPER,.32f));
-        if (step) ink.box(mid + pitch*std::min(step,0), yy - 2, pitch*abs(step), 4, 2, accent);
-        for (int k = -4; k <= 4; ++k) {
-          const float x0 = mid + k*pitch, h0 = k ? 7 : 14;
-          if (step == k) ink.box(x0 - 6, yy - 10, 12, 20, 5, accent);
-          else ink.box(x0 - 1, yy - h0*.5f, 2, h0, 1, C(Ink::PAPER, k ? .58f : 1));
-        }
-        continue;
-      }
-      if (const unsigned *c = Person::paints(id)) {
+        Menu::row(300 + i, x + 18, q, room, 37, on, id == DONE && first ? "START GAME" : name(id));
+      } else if (!Person::slider(id) && !Person::paints(id)) {
+        Menu::row(300 + i, x + 18, q, room, 37, on, name(id), value(id), Menu::STEP);
+      } else {
+        const auto fg = Menu::rail(300 + i, x + 18, q, room, 37, on, name(id), rail);
         const int n = Person::count(id);
-        const float s = vw / n;
+        const float pitch = span / n;
+        const unsigned *paint = Person::paints(id);
+        if (!paint) ink.box(rail + pitch * .5f, mid - 1, pitch * 8, 2, 1, Ink::C(on ? Menu::DARK : Menu::SOFT, .5f));
         for (int k = 0; k < n; k++) {
-          const bool his = swatch(id,k) == me().choice(id);
-          if (his) ink.box(vx + k * s - 1, yy - bh * .5f - 1, s + 2, bh + 2, 4, C(on ? Ink::CAB : Ink::PAPER));
-          else ink.box(vx + k * s + .5f, yy - bh * .5f + 3, s - 1, bh - 6, 4, C(0x55525e));
-          ink.box(vx + k * s + 1.5f, yy - bh * .5f + (his ? 2 : 4), s - 3, bh - (his ? 4 : 8), 3, C(c[swatch(id,k)]));
+          const float l = rail + k * pitch;
+          Menu::spot(l, q, pitch, 37, 1000 + i * 32 + k);
+          if (paint) {
+            const bool mine = swatch(id, k) == me().choice(id);
+            ink.box(l + .5f, q + (mine ? 2 : 6), pitch - 1, mine ? 33 : 25, 3, Ink::C(paint[swatch(id, k)]),
+                    {0, 0, 0, -1}, mine ? 2 : 1, mine ? fg : Ink::C(Menu::SOFT, .4f));
+          } else {
+            const bool mine = Sculpt::steps(me().v[id]) + 4 == k;
+            const float a = mine ? 12 : 2, b = mine ? 22 : k == 4 ? 14 : 7;
+            ink.box(l + (pitch - a) * .5f, mid - b * .5f, a, b, mine ? 4 : 1, fg);
+          }
         }
-        continue;
       }
-      ink.box(vx, yy - bh * .5f, vw, bh, 6, C(on ? Ink::CAB : 0x24222a));
-      ink.text(FN_CAPS, 17, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), value(id), 0);
-      for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
     }
   }
   static bool covered(const Look &l) { return l.hairT == 1 || l.hairT == 5 || l.hairT == 14; }
@@ -380,8 +368,7 @@ struct PersonPage {
     const float s = l.scale, dist = else_ ? 5.2f : lerp(4.75f, 1.08f, zoom)*s;
     const float high = else_ ? .93f : lift*s;
     v.fov = .46f;
-    const float side = dist * tanf(v.fov * .5f) * (float)pw / std::max(1, ph) * (else_ ? .46f : .44f);  // he stands in the free part of the picture
-    v.at = aim - rt * side;
+    v.at = aim;
     v.eye = v.at + f * dist + vec3{0, lerp(.35f, .04f, zoom) + .22f * smooth(.75f, .30f, high), 0};
     R.render(v, p + vec3{0, .8f, 0}, fb, pw, ph);
     gEnv = env, gTime = clock;

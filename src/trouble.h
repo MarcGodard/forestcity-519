@@ -28,6 +28,7 @@ struct Trouble {
     if (k == 53) return false;  // the page is left as every other one
     if (again && k == 29 && say.empty()) return true;  // the key that opened the page is still down
     if (k == 36 || k == 76 || k == 48 || k == 125) at = 1;
+    else if (k == 126) at = 2;
     else if (k == 51) {
       while (say.size() > 1 && (say.back() & 0xc0) == 0x80) say.pop_back();
       if (!say.empty()) say.pop_back();
@@ -107,53 +108,54 @@ struct Trouble {
     const float step = std::min(widest * 1.42f, high / std::max<size_t>(1, l.size())), z = std::min(widest, step / 1.18f), c = z * 5.6f;
     std::string was;
     for (auto &q : l) {
-      if (q.first != was) ink.text(FN_BODY, z, x, y + step * .5f, C(Ink::CAB, .9f), q.first);
-      ink.fit(FN_BODY, z, x + c, y + step * .5f, C(Ink::PAPER), q.second, room - c);
+      if (q.first != was) ink.fit(FN_BODY, z, x, y + step * .5f, C(Menu::MINT), q.first, c - 8);
+      ink.fit(FN_BODY, z, x + c, y + step * .5f, C(Menu::WHITE), q.second, room - c);
       was = q.first, y += step;
     }
     return y;
   }
-  template <class F, class P>
-  void draw(F &&spot, P &&pane) const {
-    const float x = 40, y = 128, W = ink.W - 80, H = ink.H - y - 58, lw = W * .5f - 50, rx = x + W * .5f + 8, rw = W * .5f - 30;
-    ink.plate(x, y, W, H, .92f, 12);
-    float q = y + 28;
-    ink.fit(FN_STEN, 21, x + 24, q, C(Ink::CAB), "THIS PICTURE GOES ALONG", lw);
-    q += 20;
-    const float room = H - 48 - 226, k = std::min(lw / w, room / h), pw = w * k, ph = h * k;
-    ink.box(x + 22, q - 2, pw + 4, ph + 4, 2, C(Ink::CAB));
-    pane(tex, x + 24, q, pw, ph);
-    q += ph + 20;
-    ink.fit(FN_BODY, 15, x + 24, q, C(Ink::DUST), "Names and words of other players are left out of it.", lw);
-    q += 24;
-    const float bw = lw;
-    if (stage == WRITE) {
-      ink.text(FN_BODY, 18, x + 24, q, C(Ink::PAPER), "What is wrong?");
-      q += 14;
-      ink.box(x + 24, q, bw, 78, 8, C(0x121016), {0, 0, 0, -1}, at == 0 ? 2 : 1, C(at == 0 ? Ink::CAB : 0x5a5548));
-      spot(x + 24, q, bw, 78, 0);
-      auto l = ink.fold(FN_BODY, 17, say, bw - 24);
-      if (l.empty()) l.push_back("");
-      const size_t from = l.size() > 3 ? l.size() - 3 : 0;
-      for (size_t i = from; i < l.size(); i++) ink.text(FN_BODY, 17, x + 36, q + 17 + (i - from) * 22, C(Ink::PAPER), l[i]);
-      if (at == 0 && fmod(Net::real(), 1) < .55) ink.box(x + 38 + ink.width(FN_BODY, 17, l.back() + (!say.empty() && say.back() == ' ' ? " " : "")), q + 7 + (l.size() - 1 - from) * 22, 2, 20, 0, C(Ink::CAB));
-      q += 88;
-    } else {
-      const char *const S[] = {"", "On its way. You can go on.", "It has arrived. Thank you!", "It could not be sent now. It is kept here and goes at another start of the game, for up to 30 days.", "The server did not take it. Nothing was kept.", "It could not be written on this computer, so it was not sent."};
-      for (auto &l : ink.wrap(FN_BODY, 20, S[stage], bw)) ink.text(FN_BODY, 20, x + 24, q + 12, C(stage == SENT ? 0x7af08a : stage >= REFUSED ? 0xff8a6a : Ink::PAPER), l), q += 26;
-      q += 24;
+  template <class P>
+  void draw(float x, float y, float width, float height, P &&pane) const {
+    ink.plate(x, y, width, height, .94f, 10);
+    Menu::heading(x, y, width, "REPORT A PROBLEM");
+    Menu::back(x, y, width);
+    const float room = (width - 90) * .5f, left = x + 24, right = x + width - 24 - room;
+    const float top = y + 84;
+    ink.box(right - 21, y + 76, 1, height - 96, 0, C(Menu::MINT, .4f));
+    ink.text(FN_CAPS, 20, right, top, C(Menu::MINT), "DETAILS INCLUDED");
+    table(right, top + 18, room, height - 122, facts, 17);
+
+    ink.text(FN_CAPS, 20, left, top, C(Menu::MINT), "PICTURE INCLUDED");
+    const float k = std::min(room / w, (height - 312) / h), pw = w * k, ph = h * k;
+    pane(tex, left, top + 20, pw, ph);
+    float q = top + 20 + ph + 15;
+    ink.fit(FN_BODY, 16, left, q, C(Menu::SOFT), "Other players' names and messages are hidden.", room);
+    q += 28;
+    if (stage != WRITE) {
+      const char *const status[] = {"", "Sending. You can keep playing.", "Report sent. Thank you!",
+        "Could not send now. The game will try again when you start it for up to 30 days.",
+        "The server refused the report. Nothing was kept.", "Could not save the report on this computer. Nothing was sent."};
+      q = Menu::text(x, q, room + 48, status[stage], stage == SENT ? Menu::MINT : stage >= REFUSED ? Menu::CORAL : Menu::WHITE);
+      Menu::row(401, left, q + 12, room, 40, true, "BACK");
+      return;
     }
-    const float half = (bw - 10) * .5f;
-    for (int i = 1; i < (stage == WRITE ? 3 : 2); i++) {
-      const bool on = at == i || stage != WRITE;
-      const float X = x + 24 + (i - 1) * (half + 10);
-      ink.box(X, q, half, 40, 8, C(on ? Ink::CAB : 0x24222a));
-      ink.text(FN_CAPS, 18, X + half * .5f, q + 20.5f, C(on ? Ink::NIGHT : Ink::PAPER), stage != WRITE ? "BACK" : i == 1 ? "SEND" : "DO NOT SEND", 0);
-      spot(X, q, half, 40, i);
+    ink.text(FN_BODY, 18, left, q, C(Menu::WHITE), "What happened?");
+    ink.fit(FN_BODY, 16, left + room, q, C(Menu::SOFT), fmt("%d / %d", (int)say.size(), (int)WORDS), room * .4f, 1);
+    q += 16;
+    ink.box(left, q, room, 78, 6, C(Menu::DARK), {0, 0, 0, -1}, at == 0 ? 2 : 1, C(at == 0 ? Menu::MINT : 0x55776b));
+    Menu::spot(left, q, room, 78, 400);
+    auto lines = ink.fold(FN_BODY, 18, say, room - 32);
+    if (lines.empty()) lines.push_back("");
+    const size_t from = lines.size() > 3 ? lines.size() - 3 : 0;
+    for (size_t i = from; i < lines.size(); i++)
+      ink.text(FN_BODY, 18, left + 12, q + 17 + (i - from) * 22, C(Menu::WHITE), lines[i]);
+    if (at == 0 && fmod(Net::real(), 1) < .55) {
+      const float caret = ink.width(FN_BODY, 18, lines.back() + (!say.empty() && say.back() == ' ' ? " " : ""));
+      ink.box(left + 14 + caret, q + 7 + (lines.size() - 1 - from) * 22, 2, 20, 0, C(Menu::MINT));
     }
-    ink.box(rx - 16, y + 18, 1.2f, H - 36, 0, C(Ink::DUST, .35f));
-    ink.fit(FN_STEN, 21, rx, y + 28, C(Ink::CAB), "AND THESE FACTS, NOTHING ELSE", rw);
-    table(rx, y + 46, rw, H - 60, facts);
+    const float half = (room - 8) * .5f;
+    Menu::row(401, left, q + 90, half, 40, at == 1, "SEND");
+    Menu::row(402, left + half + 8, q + 90, half, 40, at == 2, "DO NOT SEND");
   }
 };
 static Trouble trouble;

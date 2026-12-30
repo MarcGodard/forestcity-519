@@ -584,7 +584,7 @@ struct Saves {
   }
   int vacant() const {
     for (int i = 0; i < PLACES; i++)
-      if (!place[i].has && !place[i].bad) return i;
+      if (!runs(i) && !place[i].has && !place[i].bad) return i;
     return -1;
   }
   void rest() {  // no game runs
@@ -736,6 +736,7 @@ struct Saves {
 
   // ---- the page of the saved games ----
   bool runs(int i) const { return on && !away && i == slot; }
+  bool pending(int i) const { return runs(i) && (!ours || !place[i].has); }
   bool drop(int i) {
     std::string s;
     if (runs(i)) return false;
@@ -748,8 +749,9 @@ struct Saves {
   }
   bool copy(int i, const std::string &title) {
     const int to = vacant();
-    if (to < 0 || !place[i].has || (runs(i) && !flush())) return false;
-    SaveData d = place[i].d;
+    if (to < 0 || (runs(i) ? !flush() : !place[i].has)) return false;
+    SaveData d = pending(i) ? take() : place[i].d;
+    if (pending(i)) d.played = time(nullptr);
     d.title = title, d.played = std::max(1., d.played - 1);  // CONTINUE stays with the one it was made from
     if (!write(dir, name(to), text(d))) return false;
     disk[to] = text(d);

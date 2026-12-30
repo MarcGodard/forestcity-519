@@ -21,7 +21,7 @@ sources:
 
 # VR and three screens
 
-Both are off until somebody turns them on (Options, Headset, three screens; `views.txt` beside the saves).
+Both are off by default. Turn them on under Options, Headset and screens. The game keeps these settings in `views.txt` beside the saves.
 Off, nothing of it runs: no library is opened, and `Renderer::render` makes the one picture it always made.
 
 ## Several pictures of one moment
@@ -42,7 +42,7 @@ Off, nothing of it runs: no library is opened, and `Renderer::render` makes the 
 
 - Nothing but his head, the car he sits in and turns in steps moves the view. Shake, nodding, zoom and `View::roll` are left out.
 - `Visor::fits` decides between his own eyes and the large screen. The large screen is the answer to every camera that
-  is not his: `Game::filmed`, replays, death, a car on its roof, sports, rides, swimming, tanks, aircraft, pages with a stage.
+  is not his: `Game::filmed`, replays, death, a car on its roof, sports, rides, swimming, tanks, aircraft and [menus](menus.md) with a character or car preview.
   A new camera that takes the picture away from the player is noticed by itself when it moves `v.eye` in `Game::advance`.
 - C sets the middle anew while he sees through his own eyes, else it changes the camera as ever.
 - The runtime may leave another OpenGL context current and other state behind: every call into it ends in `Headset::settle`.
