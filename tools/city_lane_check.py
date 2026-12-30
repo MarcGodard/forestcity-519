@@ -204,7 +204,7 @@ def crossride(rides, a, b):
     return False
 
 
-def trace_rows(trace, rides=None):
+def trace_rows(trace, rides=None, red=None):
     # A section is (distance along road, x, z, right x, right z, offset, width, buffer).
     shapes, ends, mesh, posts = {}, {}, defaultdict(list), defaultdict(list)
     costs, links = [], Counter()
@@ -218,6 +218,9 @@ def trace_rows(trace, rides=None):
                 d, k = map(int, a[:2])
                 v = list(map(float, a[2:]))
                 shapes[i, d, 'bus' if not k else 'bike'] = k, [v[j:j+8] for j in range(0,len(v),8)]
+            elif tag == 'V' and red is not None:
+                d, start, end = map(int, a)
+                red[i, d].append((start, end))
             elif tag == 'T':
                 mesh[i, a[0]].append(tuple(map(float, a[1:])))
             elif tag == 'P':
@@ -227,7 +230,8 @@ def trace_rows(trace, rides=None):
             elif tag == 'W' and rides is not None:
                 x,z,X,Z = map(float,a)
                 u,v = unit(X-x,Z-z)
-                rides.append(((x+X)*.5-i*2.55*v, (z+Z)*.5+i*2.55*u, u, v))
+                offset = i * (2.55 if abs(i) == 1 else .01)
+                rides.append(((x+X)*.5-offset*v, (z+Z)*.5+offset*u, u, v))
             elif tag == 'R':
                 links.update(a)
     if costs: print('tiles, vertices, indices, props, near tile bytes', len(costs), *map(sum, zip(*costs)))
@@ -312,8 +316,8 @@ def check(path, output, trace=None):
     grid = nearby(source)
     spans, survey = {}, {}
     raw = {(i,d,'bus' if not k else 'track' if k == 4 else 'bike'):k for i,d,k,*_ in data}
-    rides = []
-    shapes, ends, mesh, posts = trace_rows(trace, rides) if trace else ({},{},{},{})
+    rides, red = [], defaultdict(list)
+    shapes, ends, mesh, posts = trace_rows(trace, rides, red) if trace else ({},{},{},{})
     for i,d,k,a,b,o,w in data:
         if trace and k != 4: continue
         r = P.road[i]
@@ -335,7 +339,7 @@ def check(path, output, trace=None):
         if k&8: parts.append('green')
         if k&7 in (2,3): parts += ['buffer', 'hatch' if k&7==2 else 'posts']
         for part in parts:
-            pts = list(edges(shape,part,1-2*d))
+            pts = list(edges(shape,part,-1 if d else 1))
             total[part]+=1
             if part=='track': iv = spans[i,d]
             elif not trace: iv = [(0,P.road[i]['L'])]
@@ -347,7 +351,7 @@ def check(path, output, trace=None):
             if part in ('line','border','buffer') and len(pieces)>1:
                 pieces = [(a,b) for a,b in pieces if b-a >= .22]
             if not pieces: missing[part]+=1
-            if d: pieces = [(shape[-1][0]-b,shape[-1][0]-a) for a,b in reversed(pieces)]
+            if d == 1: pieces = [(shape[-1][0]-b,shape[-1][0]-a) for a,b in reversed(pieces)]
             paint[i,d,part] = kind,pts,pieces
     print('segments by feature',dict(total),'empty',dict(missing))
     rows = []
@@ -356,13 +360,14 @@ def check(path, output, trace=None):
         a,b = span
         gap = r['L'] - a + sum(P.road[t]['L'] for t,_ in between) + b if i!=j else b-a
         A,B = paint[i,d,part][1],paint[j,e,part][1]
-        p = at(A,r['L']-a if d else a)
-        y = at(B,q['L']-b if e else b)
+        # Side 2 runs forward beside the median, side 1 in reverse.
+        p = at(A,r['L']-a if d == 1 else a)
+        y = at(B,q['L']-b if e == 1 else b)
         off = abs(p[3]-y[3])
         width = abs(p[4]-y[4])
         if i != j and not between and gap <= slack.get(part,.07) and part != 'track':
             # Compare both profiles at the joint, even if a dash ends before it.
-            left, right = A[0 if d else -1], B[-1 if e else 0]
+            left, right = A[0 if d == 1 else -1], B[-1 if e == 1 else 0]
             off = math.dist(left[1:3], right[1:3])
             width = abs(left[4]-right[4])
         gap = max(0., gap)
@@ -372,10 +377,22 @@ def check(path, output, trace=None):
         if part == 'green' and crossride(rides, p, y): why = 'green crossride'
         cross = {P.road[t]['name'] for n in nodes for t,_ in P.ends[n]} - {r['name'], q['name'],''}
         signal = any(P.node[n]['signal'] & 1 for n in nodes)
-        bar = any(ends.get(t,[0]*8)[4+side] for t,side in [(i,1-d),(j,e)]) if nodes else False
+        bar = any(ends.get(t,[0]*8)[4+side] for t,side in [(i,int(d != 1)),(j,int(e == 1))]) if nodes else False
         kind = paint[i,d,part][0]
         skipped = [(t,s) for t,s in between if (t,s,kind) not in shapes]
         changes = len({(v['f'],v['b']) for v in [r,q]+[P.road[t] for t,_ in between]})>1
+        if part == 'red' and i == j and min(abs(gap-1), abs(gap-3)) < .03:
+            why = 'red blocks'
+        if part == 'red' and (red[i,d] or red[j,e]):
+            def bare(key,s):
+                road = P.road[key[0]]
+                if key[1] == 1 and not road['b']: s = road['L'] - s
+                return red[key] and not any(0 <= start <= s and (end < 0 or s <= end) for start,end in red[key])
+            # The last space of a run of blocks may adjoin a bare interval.
+            before, after = (r['L'] - a, b) if i != j else (gap, gap)
+            if ((before > .15 and bare((i,d),a + min(2.,before*.5))) or
+                    (after > .15 and bare((j,e),b - min(2.,after*.5)))):
+                why = 'surveyed red limit'
         if why=='crosswalk or asphalt':
             why = 'crosswalk' if across(grid,p,y) else 'asphalt or taper'
         if not why and trace and kind=='bike' and i!=j and not between and not signal and not bar:
@@ -407,7 +424,10 @@ def check(path, output, trace=None):
         for a,b in zip(iv,iv[1:]):
             add(i,d,part,i,d,(a[1],b[0]),[],[],'path coverage' if part=='track' else 'access' if part in ('posts','hatch') else 'crosswalk or asphalt')
         between, nodes = [],[]
-        for j,e,n in route(P,i,d):
+        for j,e,n in route(P,i,int(d == 1)):
+            if d == 2:
+                if e: break
+                e = 2
             nodes.append(n)
             if (j,e,part) in paint and paint[j,e,part][2]:
                 add(i,d,part,j,e,(iv[-1][1],paint[j,e,part][2][0][0]),between,nodes)

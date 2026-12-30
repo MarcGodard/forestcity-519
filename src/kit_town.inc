@@ -818,20 +818,26 @@
     const float x0 = std::min({a.x, b.x, c.x, d.x}), x1 = std::max({a.x, b.x, c.x, d.x});
     const float z0 = std::min({a.z, b.z, c.z, d.z}), z1 = std::max({a.z, b.z, c.z, d.z});
     const float area = cross(c - a, d - b).y;
+    const size_t firstV = m.out->v.size(), firstI = m.out->i.size();
+    bool level = a.y == b.y && b.y == c.y && c.y == d.y;
     float painted = 0;
     for (int j = gTown.iz(z0); j <= gTown.iz(z1); j++)
       for (int i = gTown.ix(x0); i <= gTown.ix(x1); i++) {
         const TownTile &t = gTown.get(i, j);
         const auto cell = [](float x) { return std::max(0, std::min(31, (int)(x / 8))); };
+        const int left = cell(x0 - t.x0), right = cell(x1 - t.x0), top = cell(z0 - t.z0), bottom = cell(z1 - t.z0);
+        const bool single = left == right && top == bottom;
         std::vector<uint32_t> parts;
-        for (int z = cell(z0 - t.z0); z <= cell(z1 - t.z0); z++)
-          for (int x = cell(x0 - t.x0); x <= cell(x1 - t.x0); x++) {
-            const auto &v = t.bin[z * 32 + x];
-            parts.insert(parts.end(), v.begin(), v.end());
-          }
-        std::sort(parts.begin(), parts.end());
-        parts.erase(std::unique(parts.begin(), parts.end()), parts.end());
-        for (uint32_t q : parts) {
+        if (!single) {
+          for (int z = top; z <= bottom; z++)
+            for (int x = left; x <= right; x++) {
+              const auto &v = t.bin[z * 32 + x];
+              parts.insert(parts.end(), v.begin(), v.end());
+            }
+          std::sort(parts.begin(), parts.end());
+          parts.erase(std::unique(parts.begin(), parts.end()), parts.end());
+        }
+        for (uint32_t q : single ? t.bin[top * 32 + left] : parts) {
           const TownLayer &l = t.layer[q >> 24];
           if (lot ? l.k != TC_LOT : l.k != TC_ROAD && l.k != TC_SETT && l.k != TC_DECK) continue;
           const uint32_t *ix = &l.i[(q & 0xffffff) * 3];
@@ -842,6 +848,7 @@
           if (whole && l.up.empty()) return m.quad(a, b, c, d), true;
           if (n < 3) continue;
           if (!l.up.empty()) {  // The lot can slope up from the road.
+            level = false;
             const auto at = [&](int i) { return vec3{face[i].x, l.up[ix[i]] * CURB / 255, face[i].y}; };
             const vec3 o = at(0), normal = cross(at(1) - o, at(2) - o);
             if (normal.y < .0001f) continue;
@@ -855,6 +862,13 @@
           }
         }
       }
+    // Keep a short, flat stripe in one piece when the asphalt covers it all.
+    if (level && area > .001f && x1 - x0 < 4.2f && z1 - z0 < 4.2f && m.out->v.size() > firstV + 4 &&
+        fabsf(painted - area) < std::min(.001f, area * .001f)) {
+      m.out->v.resize(firstV);
+      m.out->i.resize(firstI);
+      m.quad(a, b, c, d);
+    }
     return fabsf(painted) >= fabsf(area) * .99f;
   }
   static bool mappedCrossing(vec2 p, vec2 across) {
@@ -1022,6 +1036,12 @@
       const auto P = [&](float x, float z) { const vec2 p = mid + along * (x - back) + side * z; return vec3{p.x, .01f, p.y}; };
       const auto rail = [&](float a, float b) { stripe(P(-.1f, b), P(L + .1f, b), P(L + .1f, a), P(-.1f, a)); };
       if (lines || L < 1) return rail(offset - w, offset + w);
+      if (flags & 8) {
+        const vec3 down{0, .004f, 0};
+        m.st = S(0x579999, M_PAINT, .7f);
+        stripe(P(0, 1.17f) - down, P(L, 1.17f) - down, P(L, -1.17f) - down, P(0, -1.17f) - down);
+        m.st = S(0xd8d8d2, M_PAINT, .7f);
+      }
       rail(-1.32f, -1.17f);
       rail(1.17f, 1.32f);
       const float slope = lot ? 0 : townRungs(mid, along, side, reach - 4);
@@ -1107,8 +1127,9 @@
     const vec3 p = gTown.node[e ? r.n1 : r.n0].p;
     int arms = 0;
     for (const auto &q : gTown.rampsAt(p.x, p.z)) {
-      if (q.flags != 3 || len((q.a + q.b) * .5f - vec2{p.x, p.z}) > 24) continue;
-      arms++;
+      if (len((q.a + q.b) * .5f - vec2{p.x, p.z}) > 24) continue;
+      if (q.flags == 3) arms++;
+      else if (!q.ride) continue;
       const vec2 d = norm(q.b - q.a), n{-d.y, d.x};
       if (fabsf(dot(d, u)) <= .8f) continue;
       const float s = dot(a - q.a, n), t = dot(b - q.a, n);
@@ -1124,7 +1145,7 @@
       townCrosswalk(m, p, norm(q.b - q.a), len(q.b - q.a) * .5f + 4, q.flags, q.flags & 4);
       if (q.ride) {
         const vec2 u = norm(q.b - q.a), n{-u.y, u.x};
-        townRide(m, p + n * (q.ride * 2.55f), u, len(q.b - q.a) * .5f, .95f, false);
+        townRide(m, p + n * (q.ride * .01f), u, len(q.b - q.a) * .5f, .95f, false);
       }
     }
   }
@@ -1207,7 +1228,11 @@
       }
     };
     int k = 0;
-    if (r.back && r.fwd && r.mid >= 0) lane(k++, [&](size_t i) { return l.cut[1][0][i]; }, [&](size_t i) { return l.cut[0][0][i]; }, [&](size_t i) { return (l.cut[0][0][i] + l.cut[1][0][i]) * .5f; });
+    if (r.back && r.fwd && r.mid >= 0) {
+      const auto &a = !l.nose.empty() && r.bay[0] ? l.nose : l.cut[1][0];
+      const auto &b = !l.nose.empty() && r.bay[1] ? l.nose : l.cut[0][0];
+      lane(k++, [&](size_t i) { return a[i]; }, [&](size_t i) { return b[i]; }, [&](size_t i) { return (a[i] + b[i]) * .5f; });
+    }
     for (int d : {0, 1})
       for (size_t j = 0; j + 1 < l.cut[d].size(); j++) {
         const auto &I = l.cut[d][j], &O = l.cut[d][j + 1], &M = l.way[d][j];
@@ -1436,7 +1461,7 @@
       const auto teeth = [&](int d, float x) {
         const auto &C = l.cut[d];
         if (C.empty() || x < .6f || x > L - .6f) return;
-        const float start = r.back && r.mid > 2.5f && r.bay[d] ? l.at(l.cut[!d].front(), x) : l.at(C.front(), x);
+        const float start = r.back && r.mid > 2.5f && r.bay[d] ? l.at(l.nose.empty() ? l.cut[!d].front() : l.nose, x) : l.at(C.front(), x);
         const float end = l.at(C.back(), x);
         const int n = (int)(fabsf(end - start) / .8f);
         m.st = S(W_, M_PAINT, .7f);
@@ -1651,7 +1676,7 @@
         const float stop = line.back ? line.back : own < 0 ? j.rx + 4.5f : 2.4f, x = e ? L - stop : stop, sg = d ? -1.f : 1.f;
         const auto &C = l.cut[d];
         float in = l.at(C[0], x) * sg, out = l.at(C.back(), x) * sg;  // only for those who arrive
-        if (r.back && r.mid > 2.5f && !r.bay[!d]) in = l.at(l.cut[!d][0], x) * sg + .1f;
+        if (r.back && r.mid > 2.5f && !r.bay[!d]) in = l.at(l.nose.empty() ? l.cut[!d][0] : l.nose, x) * sg + .1f;
         if (!r.back) in = l.at(l.rim[1], x) + .1f;
         if (r.hw - out < 2.4f) out = r.hw - .3f;
         const TownRun q = spot(x, 0);
@@ -1678,6 +1703,11 @@
         report('B', q.p, q.p, stop, d, 0, start);
       }
       if (minor) return;
+      const auto *hatch = l.hatch;
+      const auto diagonal = [&](float x, float y, float u, float v, float w) {
+        const auto at = [&](float a, float o) { return spot(a, o).p + vec3{0, Y, 0}; };
+        leaf(at(x, u), at(x + w, u), at(y + w, v), at(y, v));
+      };
       // ---- between the two directions: yellow ----
       if (r.back && r.fwd) {
         const auto &R = l.cut[0][0], &Q = l.cut[1][0];  // where the lanes begin to the right and to the left of it
@@ -1695,46 +1725,142 @@
             // On the driver's side of an exclusive left turn bay both
             // lanes go the same way. Only the far edge divides traffic.
             const bool bay = lane && r.bay[0] != r.bay[1];
-            strip(x, e, .11f, bay && r.bay[0] ? W_ : Y_, [&](size_t k) { return R[k]; });
-            strip(x, e, .11f, bay && r.bay[1] ? W_ : Y_, [&](size_t k) { return Q[k]; });
-            if (r.mid < 0)
-              for (float s : {.26f, -.26f}) strip(x, e, .11f, Y_, [&](size_t k) { const float w = std::min(.26f, (R[k] - Q[k]) * .25f); return s > 0 ? R[k] - w : Q[k] + w; });
+            if (hatch && hatch->width < 0) {
+              const float a = clampf(hatch->start, x, e), b = clampf(hatch->end, x, e);
+              strip(x, a, .11f, W_, [&](size_t k) { return Q[k]; });
+              strip(a, e, .11f, Y_, [&](size_t k) { return Q[k]; });
+              strip(x, b, .11f, Y_, [&](size_t k) { return R[k]; });
+              strip(b, e, .11f, W_, [&](size_t k) { return R[k]; });
+            } else {
+              strip(x, e, .11f, bay && r.bay[0] ? W_ : Y_, [&](size_t k) { return R[k]; });
+              strip(x, e, .11f, bay && r.bay[1] ? W_ : Y_, [&](size_t k) { return Q[k]; });
+            }
+            if (!l.nose.empty()) {
+              const int d = r.bay[1];
+              for (size_t k = l.seg(x); k < N && l.s[k - 1] < e; k++) {
+                const auto apart = [&](size_t j) { return fabsf(l.nose[j] - l.cut[!d][0][j]); };
+                if (apart(k) + apart(k - 1) > .65f && fabsf(l.nose[k] - l.cut[d][0][k]) > .22f && fabsf(l.nose[k - 1] - l.cut[d][0][k - 1]) > .22f)
+                  strip(std::max(x, l.s[k - 1]), std::min(e, l.s[k]), .11f, Y_, [&](size_t i) { return l.nose[i]; });
+              }
+            }
           } else if (line || (dashed && std::max(room(x), room(e)) > .3f && e - x < 14)) {
-            const auto half = [&](size_t k) { return std::max(two ? .14f : .045f, (R[k] - Q[k]) * .5f); };
-            for (float s : {-1.f, 1.f}) strip(x, e, .11f, Y_, [&](size_t k) { return (R[k] + Q[k]) * .5f + s * half(k); });
+            if (!two && R == Q) strip(x, e, .20f, Y_, [&](size_t k) { return R[k]; });
+            else {
+              const auto half = [&](size_t k) { return std::max(two ? .14f : .045f, (R[k] - Q[k]) * .5f); };
+              for (float s : {-1.f, 1.f}) strip(x, e, .11f, Y_, [&](size_t k) { return (R[k] + Q[k]) * .5f + s * half(k); });
+            }
           } else if (dashed)
             broken(x, e, 9, .12f, Y_, [&](size_t k) { return (R[k] + Q[k]) * .5f; }, always);
           x = e;
         }
+        if (hatch && !hatch->width) {
+          m.st = S(Y_, M_PAINT, .7f);
+          for (float x = hatch->start; x + 1 < std::min(x1, (float)hatch->end); x += 5)
+            if (x >= x0 && room(x) > .45f && here_(spot(x, 0).p))
+              diagonal(x, x + .8f, l.at(Q, x), l.at(R, x + .8f), .21f);
+        }
         if (lane) {  // of a lane to turn from the outer line is unbroken, the inner one broken, unless only one direction may use it
-          const auto wide = [&](float x) { return room(x) > r.mid - .5f; };
-          if (!r.bay[0] && !r.bay[1])
+          const auto wide = [&](float x) { return room(x) > r.mid - .5f && !l.island(x); };
+          if (!hatch && !r.bay[0] && !r.bay[1])
             for (float s : {-1.f, 1.f}) broken(x0, x1, 9, .11f, Y_, [&](size_t k) { return s > 0 ? R[k] - .26f : Q[k] + .26f; }, wide);
         }
       }
-      if (r.yellow && !r.bike[1].kind && !l.rim[1].empty()) strip(x0, x1, r.rank ? .12f : .16f, r.rank ? Y_ : 0xd79a22u, [&](size_t k) { return l.rim[1][k]; });  // against the traffic coming the other way
+      if (r.leftBranch >= 0) {
+        const auto &branch = gTown.road[r.leftBranch];
+        strip(x0, x1, .13f, W_, [&](size_t k) { return l.rim[1][k]; });
+        if (branch.line) {
+          const auto &b = *branch.line;
+          const auto &edge = b.rim[0];
+          m.st = S(W_, M_PAINT, .7f);
+          for (float x = x0 + 2; x + 2 < x1; x += 5) {
+            const vec3 p = l.point(x, l.at(l.rim[1], x));
+            if (!here_(p)) continue;
+            float best = 4.5f;
+            vec3 q = p;
+            for (size_t k = 1; k < b.s.size(); k++) {
+              const vec3 a = b.point(b.s[k - 1], edge[k - 1]), v = flat(b.point(b.s[k], edge[k]) - a);
+              const float t = sat(dot(flat(p - a), v) / std::max(.01f, dot(v, v)));
+              const vec3 z = a + v * t;
+              if (len(flat(z - p)) < best) q = z, best = len(flat(z - p));
+            }
+            if (best < .6f || dot(q - p, l.n[l.seg(x)]) > -.5f) continue;
+            const vec3 f = spot(x, 0).d, tip = (p + q) * .5f - f * std::min(1.6f, best * .6f);
+            const vec3 up{0, Y, 0}, w = f * .35f;
+            for (vec3 a : {p, q}) leaf(a + up, a + up + w, tip + up + w, tip + up);
+          }
+        }
+      } else if (r.yellow && !r.bike[1].kind && !l.rim[1].empty()) strip(r.channel ? std::max(18.f, x0) : x0, x1, r.rank ? .12f : .16f, r.rank ? Y_ : 0xd79a22u, [&](size_t k) { return l.rim[1][k]; });  // against the traffic coming the other way
       if (r.rank < 2 || (!r.town() && (r.rank <= 3 || r.spd > 16))) {
-        if (!l.rim[0].empty() && !r.bike[0].kind) strip(x0, x1, r.rank ? .12f : .16f, r.rank ? W_ : 0xe8e8e2u, [&](size_t k) { return l.rim[0][k]; });
-        if (!r.yellow && !r.bike[1].kind && !l.rim[1].empty()) strip(x0, x1, .12f, r.back ? W_ : Y_, [&](size_t k) { return l.rim[1][k]; });
+        if (!l.rim[0].empty() && !r.bike[0].kind) strip(r.channel ? std::max(45.f, x0) : x0, x1, r.rank ? .12f : .16f, r.rank ? W_ : 0xe8e8e2u, [&](size_t k) { return l.rim[0][k]; });
+        if (r.leftBranch < 0 && !r.yellow && !r.bike[1].kind && !l.rim[1].empty()) strip(x0, x1, .12f, r.back ? W_ : Y_, [&](size_t k) { return l.rim[1][k]; });
       }
       // ---- between lanes of one direction: white, unbroken for the last metres before a light ----
       for (int d = 0; d < 2; d++) {
         const auto &C = l.cut[d];
         const auto bus = [&](size_t i) { return busLane(r, d, i); };
-        // The red surface ends under the stop bar. Keep it under the
-        // white paint and let it taper with the two edges of the lane.
+        const auto turn = [&]() {
+          if (!((d ? A : B).signal || r.halt(!d))) return false;
+          for (int k : (d ? A : B).in) {
+            const auto &v = gMap.lane[k];
+            if (!v.red || v.counter || v.n0 != (d ? r.n1 : r.n0)) continue;
+            for (int q : v.next) if (gMap.lane[q].turn == 1) return true;
+          }
+          return false;
+        };
+        const auto &row = londonBus[r.transit[d]];
+        const auto reserve = [&](bool inner, bool fill, auto paint) {
+          const int bit = 1 << (d || inner);
+          const auto dash = [&](int e) { return !inner && (l.bus[e] & l.access[e] & bit); };
+          const float a = l.bus[0] & bit ? 0 : x0, b = l.bus[1] & bit ? L : x1;
+          const bool share = !inner && turn();
+          const float reach = std::min(6.f, (b - a) * .4f), approach = std::min(22.f, (b - a) * .45f);
+          const int next = l.next[d];
+          const bool enter = !inner && r.turnAcrossBus(d);
+          const bool leave = !inner && next >= 0 && (l.bus[!d] & bit) && gTown.road[next >> 1].turnAcrossBus(next & 1);
+          const float start = enter ? std::min(13.f, (b - a) * .5f) : dash(d) ? reach : 0;
+          const float end = leave ? std::min(34.f, (b - a) * .5f) : share ? approach : dash(!d) ? reach : 0;
+          const float lo = a + (d ? end : start), hi = b - (d ? start : end);
+          const auto &runs = inner ? row.median : row.curb;
+          if (fill && runs[0].end) {
+            for (auto run : runs) {
+              if (!run.end || run.start < 0) break;
+              const float stop = run.end < 0 ? L : run.end;
+              for (float u = run.start; u < stop; u += run.period) {
+                const float v = run.period ? std::min(stop, u + .5f * run.period) : stop;
+                paint(std::max(a, d ? L - v : u), std::min(b, d ? L - u : v));
+                if (!run.period) break;
+              }
+            }
+            return std::make_pair(a, b);
+          }
+          paint(lo, hi);
+          for (float x = lo - 1; x > a; x -= 2) paint(std::max(a, x - 1), x);
+          for (float x = hi + 1; x < b; x += 2) paint(x, std::min(b, x + 1));
+          return std::make_pair(lo, hi);
+        };
         for (size_t i = 0; i + 1 < C.size(); i++) if (bus(i)) {
           std::vector<float> width(N);
           for (size_t k = 0; k < N; k++) width[k] = clampf(fabsf(C[i + 1][k] - C[i][k]) - .18f, 0, 3.6f);
           const auto centre = [&](size_t k) { return (C[i][k] + C[i + 1][k]) * .5f; };
           Y -= .002f;
-          const int bit = 1 << (d || (!r.back && !i));
-          strip(l.bus[0] & bit ? 0 : x0, l.bus[1] & bit ? L : x1, 0, 0xac4d3e, centre, &width);
+          const bool right = i + 2 == C.size() || (i && r.turnAcrossBus(d));
+          const auto [lo, hi] = reserve(!right, true, [&](float x, float y) { strip(x, y, 0, 0xac4d3e, centre, &width); });
           Y += .002f;
           m.st = S(W_, M_PAINT, .7f);
-          for (float at = 9; at < x1 - x0 - 4; at += 55) {
-            const float s = d ? x0 + at : x1 - at;
-            if (l.at(width, s) < 2.1f) continue;
+          const auto &runs = right ? row.curb : row.median;
+          std::vector<float> diamonds;
+          if (runs[0].end) {
+            for (auto run : runs) {
+              if (!run.end || run.start < 0) break;
+              if (run.period) continue;
+              const float a = std::max<float>(run.start, d ? L - hi : lo), b = std::min<float>(run.end < 0 ? L : run.end, d ? L - lo : hi);
+              for (float x = b - std::min(9.f, (b - a) * .5f); x >= a + 2.2f; x -= 55) diamonds.push_back(d ? L - x : x);
+            }
+          } else {
+            for (float at = 9; at < x1 - x0 - 4; at += 55) diamonds.push_back(d ? x0 + at : x1 - at);
+          }
+          for (float s : diamonds) {
+            if (l.at(width, s) < 2.1f || s < lo + 2 || s > hi - 2) continue;
             const auto q = spot(s, (l.at(C[i], s) + l.at(C[i + 1], s)) * .5f);
             if (!here_(q.p) || (l.stop[0].back && l.stop[0].distance(q.p) < 3) || (l.stop[1].back && l.stop[1].distance(q.p) < 3)) continue;
             const vec3 p = q.p + vec3{0, Y, 0}, u = q.d * 1.75f, v = vec3{-q.d.z, 0, q.d.x} * .54f;
@@ -1744,35 +1870,89 @@
           }
         }
         const bool held = (d ? A : B).signal || r.halt(!d);
-        const float hold = held ? std::min(30.f, (x1 - x0) * .4f) : 0, u0 = d ? x0 + hold : x0, u1 = d ? x1 : x1 - hold;
+        // Measure back from the stop bar, including a short last piece.
+        float reach = held ? 30.f : 0;
+        if (!held && l.on[!d] && l.next[d] >= 0) {
+          const int h = l.next[d], end = !(h & 1);
+          const auto &next = gTown.road[h >> 1];
+          if (next.line && next.name == r.name && (next.halt(end) || gMap.node[end ? next.n1 : next.n0].signal))
+            reach = 30 - std::max(0.f, next.line->len() - next.line->stop[end].back);
+        }
+        const float hold = clampf(reach, 0, std::max(0.f, x1 - x0)), u0 = d ? x0 + hold : x0, u1 = d ? x1 : x1 - hold;
         for (size_t j = 1; j + 1 < C.size(); j++) {
           if (j + 2 == C.size() && r.outside(d)) continue;
           const auto off = [&](size_t k) { return C[j][k]; };
           const auto wide = [&](float x) { return std::min(fabsf(l.at(C[j + 1], x) - l.at(C[j], x)), fabsf(l.at(C[j], x) - l.at(C[j - 1], x))) > 1.7f; };  // both lanes are there
           if (bus(j - 1) || bus(j)) {
-            const bool counter = !r.back && j == 1 && bus(0);
-            const int bit = 1 << (d || counter);
-            const auto dash = [&](int e) { return !counter && (l.bus[e] & l.access[e] & bit); };
-            const float a = l.bus[0] & bit ? 0 : x0, b = l.bus[1] & bit ? L : x1;
-            const float reach = std::min(6.f, (b - a) * .4f);
-            // Share only the last approach with cars allowed to turn.
-            bool turn = false;
-            if (!counter && held)
-              for (int k : (d ? A : B).in) {
-                const auto &lane = gMap.lane[k];
-                if (!lane.red || lane.counter || lane.n0 != (d ? r.n1 : r.n0)) continue;
-                for (int v : lane.next) turn |= gMap.lane[v].turn == 1;
-              }
-            const float approach = turn ? std::min(22.f, (b - a) * .45f) : 0.f;
-            const float lo = a + (d && turn ? approach : dash(0) ? reach : 0);
-            const float hi = b - (!d && turn ? approach : dash(1) ? reach : 0);
-            strip(lo, hi, .15f, counter ? Y_ : W_, off);
-            for (float x = lo - 1; x > a; x -= 2) strip(std::max(a, x - 1), x, .15f, W_, off);
-            for (float x = hi + 1; x < b; x += 2) strip(x, std::min(b, x + 1), .15f, W_, off);
+            const bool inner = !r.back && j == 1 && bus(0);
+            const bool counter = inner && !r.medianBus;
+            reserve(inner, false, [&](float x, float y) { strip(x, y, .15f, counter ? Y_ : W_, off); });
+            continue;
+          }
+          if (hatch && hatch->width > 0 && j == 1) {
+            for (float sign : {-1.f, 1.f})
+              strip(x0, x1, .14f, W_, [&](size_t k) { return off(k) + sign * .5f * hatch->gap(l.s[k]); });
+            m.st = S(W_, M_PAINT, .7f);
+            for (float x = hatch->start; x + 1.7f < x1; x += 3) {
+              if (x < x0 || hatch->gap(x) < .45f || !here_(spot(x, l.at(C[j], x)).p)) continue;
+              const float y = x + std::min(1.2f, .7f * hatch->gap(x));
+              for (float sign : {-1.f, 1.f})
+                diagonal(x, y, l.at(C[j], x), l.at(C[j], y) + sign * .5f * hatch->gap(y), .45f);
+            }
             continue;
           }
           broken(u0, u1, 9, .11f, W_, off, wide);
-          if (hold > 3) d ? strip(x0, u0, .11f, W_, off) : strip(u1, x1, .11f, W_, off);
+          if (hold > 0) d ? strip(x0, u0, .11f, W_, off) : strip(u1, x1, .11f, W_, off);
+        }
+      }
+      // The guide between two turn lanes follows both cars across the junction.
+      for (int d : {0, 1}) {
+        const auto &j = d ? A : B;
+        if (!j.signal || high || L < 26 || (r.left[d] < 2 && r.right[d] < 2)) continue;
+        for (int id : j.in) {
+          const auto &v = gMap.lane[id];
+          if (v.bay || v.red || v.right < 0 || v.against != d || (size_t)v.road >= gTown.road.size() || gTown.road[v.road].line != r.line) continue;
+          const int turn = !v.idx && r.left[d] == 2 ? -1 : v.idx + 2 == (d ? r.back : r.fwd) && r.right[d] == 2 ? 1 : 0;
+          if (!turn) continue;
+          const auto path = [&](int start) {
+            std::vector<int> way;
+            for (int k : gMap.lane[start].next)
+              if (gMap.lane[k].turn == turn) return std::vector<int>{k};
+            for (int k : gMap.lane[start].next) {
+              const int m = gMap.lane[k].next[0];
+              if (gMap.lane[k].turn || !inBox(gMap.lane[m])) continue;
+              for (int q : gMap.lane[m].next)
+                if (gMap.lane[q].turn == turn) return std::vector<int>{k, m, q};
+            }
+            return way;
+          };
+          const auto left = path(id), right = path(v.right);
+          if (left.empty() || right.size() != left.size() ||
+              gMap.lane[gMap.lane[left.back()].next[0]].right != gMap.lane[right.back()].next[0]) continue;
+          const auto length = [](const auto &way) {
+            float s = 0;
+            for (int i : way) s += gMap.lane[i].len;
+            return s;
+          };
+          const float a = length(left), b = length(right), total = (a + b) * .5f;
+          const auto centre = [&](float s) {
+            const auto at = [&](const auto &way, float len) {
+              float x = len * s / total;
+              for (int i : way) {
+                if (x <= gMap.lane[i].len) return flat(gMap.at(i, x));
+                x -= gMap.lane[i].len;
+              }
+              return flat(gMap.lane[way.back()].p.back());
+            };
+            return (at(left, a) + at(right, b)) * .5f + vec3{0, Y, 0};
+          };
+          m.st = S(W_, M_PAINT, .7f);
+          for (float s = 6; s < total - 5; s += 3) {
+            const vec3 p = centre(s), q = centre(s + 1), e = q - p;
+            if (!here_((p + q) * .5f) || len(e) < .4f) continue;
+            const vec3 w = norm(vec3{-e.z, 0, e.x}) * .065f;
+            markRoad(p + w, q + w, q - w, p - w);
+          }
         }
       }
       // ---- arrows: along f, k -1 left, 1 right ----
@@ -1796,6 +1976,7 @@
         if (!fits) mesh.v.resize(start.v), mesh.i.resize(start.i);  // a piece of an arrow would point the wrong way
       };
       const auto put = [&](float x, float o, int d, float k, int lane = -2) {  // d: for those who drive that way
+        if (lane < 0 && (l.island(x) || (hatch && hatch->width < 0 && x >= hatch->start && x <= hatch->end))) return;
         const TownRun q = spot(x, o);
         if (!here_(q.p)) return;
         for (int e : {0, 1}) {
@@ -1809,18 +1990,19 @@
         arrow(q.p, d ? -q.d : q.d, k);
         report(k < 0 ? 'L' : k > 0 ? 'R' : 'T', q.p, q.p, x, d, lane, start);
       };
-      const auto middle = [&](float x) { return (l.at(l.cut[0][0], x) + l.at(l.cut[1][0], x)) * .5f; };
+      const auto pocket = [&](int d, float x) { return l.at(!l.nose.empty() && !r.bay[d] ? l.nose : l.cut[d][0], x); };
+      const auto middle = [&](float x) { return (pocket(0, x) + pocket(1, x)) * .5f; };
       for (auto &q : r.marks)
         if (q.inner) {
           const float in = l.at(l.cut[q.d][0], q.s), out = l.at(l.cut[q.d][1], q.s);
           if (fabsf(out - in) > 2.4f) put(q.s, (in + out) * .5f, q.d, -1);
-        } else if (r.mid > 2.5f && l.at(l.cut[0][0], q.s) - l.at(l.cut[1][0], q.s) > 2.4f) {
+        } else if (r.mid > 2.5f && pocket(0, q.s) - pocket(1, q.s) > 2.4f) {
           if (q.d < 2)
             put(q.s, middle(q.s), q.d, -1);
           else if (!r.bay[0] && !r.bay[1])
             put(q.s - 3.2f, middle(q.s - 3.2f), 0, -1), put(q.s + 3.2f, middle(q.s + 3.2f), 1, -1);
         }
-      if (r.marks.empty() && r.back && r.fwd && r.mid > 2.5f && !r.bay[0] && !r.bay[1])  // one lane for both directions to turn from
+      if (!hatch && r.marks.empty() && r.back && r.fwd && r.mid > 2.5f && !r.bay[0] && !r.bay[1])  // one lane for both directions to turn from
         for (float x = a + 69; x < L - b - 34; x += 70) put(x - 3.2f, middle(x - 3.2f), 0, -1), put(x + 3.2f, middle(x + 3.2f), 1, -1);
       const auto free_ = [&](float x) { return std::none_of(r.marks.begin(), r.marks.end(), [&](const TownRoad::Mark &q) { return !q.inner && fabsf(q.s - x) < (q.d < 2 ? 5 : 8); }); };
       for (int e = 0; e < 2; e++) {  // before a junction, for those who arrive there: at the end e, driving in direction d
@@ -1831,8 +2013,27 @@
         const std::string &told = r.arrows[d];
         // An exit lane peels away from the motorway without a right turn.
         if (!r.rank && !r.back && !j.signal && !r.halt(e) && told.empty()) continue;
-        const bool buses = told.find('B') != std::string::npos && told.find_first_not_of("BT") == std::string::npos;
+        const bool buses = told.find('B') != std::string::npos && (told.find_first_not_of("BT") == std::string::npos || r.turnAcrossBus(d));
         const bool own = r.back && r.mid > 2.5f && r.bay[d], fits = (int)told.size() == n + own;
+        // A widened centre strip can run past several junctions without a turn.
+        const auto exits = [&](auto &&self, int id, int depth) -> int {
+          int turns = 0;
+          for (int link : gMap.lane[id].next) {
+            const auto &q = gMap.lane[link];
+            if (q.turn == 2 || q.next.empty()) continue;
+            const int to = q.next.front();
+            if (!q.turn && depth < 4 && inBox(gMap.lane[to])) turns |= self(self, to, depth + 1);
+            else turns |= 1 << (q.turn + 1);
+          }
+          return turns;
+        };
+        int moves[8] = {};
+        for (int id : j.in) {
+          const auto &v = gMap.lane[id];
+          if (!v.red && v.against == d && (unsigned)v.idx < 7 && (size_t)v.road < gTown.road.size() && gTown.road[v.road].line == r.line)
+            moves[v.bay ? 0 : v.idx + 1] = exits(exits, id, 0);
+        }
+        const bool left = own && (buses || told.empty() || told[0] == 'L') && (moves[0] & 1);
         // A lane count change can put the start of the road just a few
         // metres before the lights. Fit the first row in the space left.
         const float other = l.stop[d].back ? l.stop[d].back : e ? a : b;
@@ -1845,13 +2046,28 @@
           }
           if (told.empty() && w > 30) continue;
           const float x = e ? L - back - w : back + w;
-          if (r.back && r.mid > 2.5f && l.at(l.cut[0][0], x) - l.at(l.cut[1][0], x) > 2.4f && (r.bay[d] ? told.empty() || told[0] == 'L' : (j.signal && !r.bay[!d] && !short_)) && free_(x)) put(x, middle(x), d, -1, -1);
+          const bool shared = !r.bay[d] && !r.bay[!d] && j.signal && !short_;
+          if (r.back && r.mid > 2.5f && (left || shared) && pocket(0, x) - pocket(1, x) > 2.4f && free_(x)) put(x, middle(x), d, -1, -1);
           for (int i = 0; i < n; i++) {
             if (fits && told[i + own] == 'B') continue;
-            const char k = fits && !buses ? told[i + own] : i < r.left[d] ? 'L' : i >= n - r.right[d] ? 'R' : 0;
-            if (!k) continue;
+            char k = fits && !buses ? told[i + own] : i < r.left[d] ? 'L' : i >= n - r.right[d] ? 'R' : 0;
+            if (!k || i >= 7) continue;
+            const int out = moves[i + 1];
+            // At a T junction the remaining lane beside the left bay
+            // turns right. A surveyed T there is not a through arrow.
+            if (k == 'T' && !(out & 2)) {
+              if (out == 4 || (out == 5 && left)) k = 'R';
+              else if (out == 1) k = 'L';
+              else continue;
+            }
+            if (k != 'T' && !(out & (k == 'L' ? 1 : 4))) {
+              const int next = l.next[d];
+              if (next < 0 || j.signal) continue;
+              const auto &q = gTown.road[next >> 1];
+              if (!(k == 'L' ? q.left[next & 1] : q.right[next & 1])) continue;
+            }
             const float a = l.at(l.cut[d][i], x), b = l.at(l.cut[d][i + 1], x);
-            if (fabsf(b - a) > 2.4f) put(x, i == n - 1 && r.outside(d) ? l.at(l.way[d][i], x) : (a + b) * .5f, d, k == 'L' ? -1.f : k == 'R' ? 1.f : 0.f, i);
+            if (fabsf(b - a) > 2.4f) put(x, (hatch && hatch->width > 0) || (i == n - 1 && r.outside(d)) ? l.at(l.way[d][i], x) : (a + b) * .5f, d, k == 'L' ? -1.f : k == 'R' ? 1.f : 0.f, i);
           }
         }
       }
