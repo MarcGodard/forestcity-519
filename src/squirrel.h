@@ -46,7 +46,8 @@ struct Squirrel {
   std::vector<int> order, leaders, slots;
 
   static std::string directory() {
-    if (!saves.away) return fmt("squirrel/game%d",saves.slot+1);
+    // By when the game was begun: a new one in the same slot must not find the clips of the deleted one. Saves of the first versions have no date.
+    if (!saves.away) return saves.held.born > 0 ? fmt("squirrel/game.%lld",(long long)saves.held.born) : fmt("squirrel/game%d",saves.slot+1);
     return Net::known(saves.tag.account) ? "squirrel/online."+saves.tag.account : "";
   }
   static std::string filename(int i) { return fmt("%02d.sq",i+1); }
@@ -115,6 +116,12 @@ struct Squirrel {
     if (busy() || reading()) return;
     if (i < 0) { note = "Full! Remove a clip first."; return; }
     if (folder.empty() || directory() != folder) { note = "No stash here."; return; }
+    if (!remove && !saves.dir.empty() && !access((saves.dir+"/"+folder+"/"+filename(i)).c_str(),F_OK)) {
+      folder.clear();  // a second running game has put a clip here
+      begin();
+      note = "Stash changed. Try again.";
+      return;
+    }
     pending = i, erase = remove;
     bool trial = saves.dir.empty() && getenv("GRIDLOCK_SHOTS");
     std::string name = filename(i), dir = saves.dir.empty() ? "" : saves.dir+"/"+folder, s = remove ? "" : fresh.bytes();

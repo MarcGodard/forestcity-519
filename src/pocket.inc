@@ -207,7 +207,7 @@ struct ClipTape::Pocket {
     w.raw("SQ01",4), w.u8(!gTown.on), w.u8(first.mode), w.u8((b-a)/STEP);
     w.u32(start), w.u16(gEnv.day);
     w.u32((unsigned)(clampf(first.hour,0,24)*3600)), w.u32((unsigned)(clampf(first.rail,0,24)*3600));
-    for (float x : {gEnv.rain,gEnv.wet,gEnv.fog,gEnv.cloud,gEnv.snow}) w.u8((int)(sat(x)*255));
+    for (float x : {gEnv.rain,gEnv.wet,gEnv.fog,gEnv.cloud,gEnv.snow,gEnv.white}) w.u8((int)(sat(x)*255));
     for (int x : shopping.me.v) w.u8(x);
     w.u16(shopping.outfit), w.u16(shopping.hair), w.u8(karma.step_ + 2);
     if (rides) {
@@ -428,7 +428,7 @@ struct ClipTape::Pocket {
     if (hour > 86400 || rail > 86400 || env.day < 10957 || env.day > 47482) return fault = __LINE__, false;
     env.hour = hour / 3600.f, env.rail = rail / 3600.f, env.railDay = env.day, env.real = !city;
     env.season = Env::seasonOf(env.day);
-    env.rain = r.u8()/255.f, env.wet = r.u8()/255.f, env.fog = r.u8()/255.f, env.cloud = r.u8()/255.f, env.snow = r.u8()/255.f;
+    env.rain = r.u8()/255.f, env.wet = r.u8()/255.f, env.fog = r.u8()/255.f, env.cloud = r.u8()/255.f, env.snow = r.u8()/255.f, env.white = r.u8()/255.f;
     Person person;
     for (int i = 0; i < Person::N; i++) if ((person.v[i] = r.u8()) > Person::most(i)) return fault = __LINE__, false;
     int outfit = r.u16(), hair = r.u16(), step = r.u8();

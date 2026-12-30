@@ -49,7 +49,7 @@ The app freezes that selection while open. The old video clips page lives here
 too and Y still makes a film. The list of private Golden Acorns takes the highest
 score for each real day in London, Ontario, regardless of the game's clock.
 
-`Squirrel` keeps 36 numbered files under `squirrel/gameN` or
+`Squirrel` keeps 36 numbered files under `squirrel/game.<when it was begun>` or
 `squirrel/online.<account>` beside saves on this computer. Each SQS1 file
 holds a day number, one portable recording and a checksum. Loading it derives
 the score, title and district again. Unreadable files keep their slots and appear
@@ -114,11 +114,9 @@ title, duration, location, links and score before allowing replay.
 
 In the server repository, `src/witness.js` compares the tape to the last two
 minutes of ordinary movement accepted by the world. It checks time, location,
-pose, board and vehicle. For each pose it can remember up to four nearby
-poses actually sent to the player. The history shares one copy per pose
-between nearby players. A bystander from another game is kept
-only if the server can match the whole track to a single visitor. It omits
-duplicates and unverified tracks from the shared copy. No player id goes
+pose, board and vehicle. The private tape may show players who were nearby.
+The server takes them out before it keeps a clip, since they have not agreed
+to be shown. No player id goes
 into SQ01. Traffic, wheel contacts and the police are simulated
 locally. These checks cannot establish that every part of a run was genuine.
 The operator reviews the clip before approval.

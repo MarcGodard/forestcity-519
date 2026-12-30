@@ -66,7 +66,7 @@ struct Contest {
   bool remove(int no) { return request("remove",no); }
   int seconds(const Squirrel::Clip &c) const {
     if (!on() || !c.online || c.find.score < StuntScore::POST || c.find.tick < 0 ||
-        squirrel.folder != "squirrel/online."+account || c.find.tape.size() < 112) return 0;
+        squirrel.folder != "squirrel/online."+account || c.find.tape.size() < 113) return 0;
     Unpacker u(c.find.tape.data()+7,4);
     uint32_t age = (uint32_t)(uint64_t)(net.clock*1000)-u.u32();
     return age < 119000 ? 119-(int)(age/1000) : 0;
@@ -104,7 +104,7 @@ struct Contest {
     for (auto &v : l.kids) {
       const Js &q = v.second;
       if (!number(q["id"],1,2147483647) || !number(q["day"],10957,47482) || !number(q["points"],StuntScore::POST,99999) ||
-          !number(q["mode"],0,3) || !number(q["length"],10,80) || !number(q["links"],1,64) || !number(q["likes"],0,1000) ||
+          !number(q["mode"],0,3) || !number(q["length"],10,80) || !number(q["links"],1,64) || !number(q["likes"],0,1000000) ||
           !number(q["x"],-16128,12032) || !number(q["z"],-10496,17920)) return false;
       for (auto k : {"mine","approved","winner","liked"}) if (!number(q[k],0,1)) return false;
       Card r;
@@ -162,7 +162,7 @@ void Contest::reply(const Js &m) {
     if (pending == "like") {
       auto a = card(target);
       if (!a || a->mine || !a->approved || a->day != today || !number(m["winner"],0,1) ||
-          !number(m["likes"],wantLike ? 1 : 0,1000) || !number(m["liked"],wantLike,wantLike)) return finish(bad);
+          !number(m["likes"],wantLike ? 1 : 0,1000000) || !number(m["liked"],wantLike,wantLike)) return finish(bad);
       for (auto &r : rows) {
         if (r.id == target) r.likes = (int)m["likes"].n, r.liked = wantLike, r.winner = m["winner"].n;
         else if (m["winner"].n && r.day == today) r.winner = false;

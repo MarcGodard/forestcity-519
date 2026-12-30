@@ -463,6 +463,7 @@ struct Game {
     W.hold = true;
     r.ahead = W.ahead, W.ahead = hero.p;
     r.age = 0, r.loading = r.on = true;
+    liveTime = gTime;
     mode = REPLAY;
     replay.on = true;
     snd.play(SX_TAPE,.5f);
@@ -502,6 +503,8 @@ struct Game {
     if (squirrelReplay.on) {
       squirrelReplay.on = squirrelReplay.loading = false;
       W.ahead = squirrelReplay.ahead;
+      gTime = liveTime;
+      W.rewound();
     } else {
       gTime = liveTime;
       gEnv.hour = hour0;
@@ -1010,6 +1013,7 @@ struct Game {
         replay.eye = v.eye, replay.at = v.at;
       } else if (!squirrelReplay.step(dt,shown,v)) endReplay();
       else {
+        gTime += dt*squirrelReplay.speed;  // rain, water and tiles that come in go by it
         W.stream(shown.pos,shown.vel);
         sim.seat = sim.glass = sim.scope = false;
       }

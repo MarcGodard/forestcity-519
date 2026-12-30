@@ -652,6 +652,10 @@ struct World {
   }
 
   // ---- tiles ----
+  // gTime has gone back after a replay. What came in meanwhile is not from the future.
+  void rewound() {
+    for (auto &t : tile) if (t) t->swap = std::min(t->swap, gTime);
+  }
   void addTile(TileKind k, int a, int b, float x0, float x1, float z0, float z1) {
     auto t = std::make_unique<Tile>();
     t->id = (int)tile.size();
