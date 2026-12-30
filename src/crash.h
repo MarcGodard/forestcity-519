@@ -819,7 +819,7 @@ struct Debris {
     int16_t kit = 0;
     float m = 10, t = 0, rest = 0;
     bool fresh = true;
-    float crushT = -1, tall = 1, foot = 0;  // a hedge run flat: seconds since, height before
+    float crushT = -1, tall = 1;  // a hedge run flat: seconds since, height before
   };
   Bit b[DEB_N];
   Rng r{606};  // c: middle, h: half size, off: from the mesh's origin to its middle
@@ -857,9 +857,9 @@ struct Debris {
     const Prop q = W.props[id];
     const PropDef &d = PROPS[q.kind];
     for (Bit &o : b) o.fresh = false;
-    add(DebS::fixture(q.kind), q.p, qaxis({0, 1, 0}, -q.yaw), {0, d.h * .15f, 0}, {d.r * q.size.x, d.h * .15f, .4f}, d.mass, {0, 0, 0}, {0, 0, 0}, {q.size.x, q.size.y, 1}, -1);
+    add(DebS::fixture(q.kind), q.p, qmul(qaxis({0, 1, 0}, -q.yaw), qaxis({0, 0, 1}, atan2f(q.lean.x, d.r * q.size.x))), {0, d.h * .15f, 0}, {d.r * q.size.x, d.h * .15f, .4f}, d.mass, {0, 0, 0}, {0, 0, 0}, {q.size.x, q.size.y, 1}, -1);
     for (Bit &o : b)
-      if (o.fresh) o.crushT = 0, o.tall = q.size.y, o.foot = q.p.y;
+      if (o.fresh) o.crushT = 0, o.tall = q.size.y;
   }
   void prop(int id, vec3 v, vec3 hitAt) {  // a fixture leaves the ground at speed v, struck at hitAt
     const Prop q = W.props[id];
@@ -910,7 +910,7 @@ struct Debris {
         if (o.crushT < .12f)
           o.col.y = o.tall * lerp(1.f, .3f, o.crushT / .12f);
         else
-          o.mesh = DebS::fixture(PR_CRUSHED), o.off.y = 0, o.c.y = o.foot, o.col.y = o.tall * lerp(.55f, 1.f, 1 - expf((.12f - o.crushT) * 1.5f));
+          o.mesh = DebS::fixture(PR_CRUSHED), o.c = o.c - qrot(o.q, o.off), o.off = {0, 0, 0}, o.col.y = o.tall * lerp(.55f, 1.f, 1 - expf((.12f - o.crushT) * 1.5f));
         continue;
       }
       if (o.still) continue;

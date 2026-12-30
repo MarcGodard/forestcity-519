@@ -834,8 +834,10 @@ struct Places {
             if ((q.kind == PR_HOTDOG || q.kind == PR_CART) && !q.broken && near2(q.p, hero.p, 2.3f, 1.5f)) near_ = i;
           }
       if (near_ >= 0) {
-        gDash.hint("E: hot dog, $3. Breakfast, lunch, first aid.", .2f);
-        if (gKeys.act && spend(3)) {
+        static const std::string tip = "E: hot dog, $3. Breakfast, lunch, first aid.";
+        const bool read = gDash.tip == tip;
+        gDash.hint(tip, .2f);
+        if (read && gKeys.act && spend(3)) {
           gKeys.act = false;
           take(PU_FOOD);
         }

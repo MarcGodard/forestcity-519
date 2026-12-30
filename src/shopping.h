@@ -221,11 +221,12 @@ struct Shopping {
     const auto offer = [&](const std::string &what, long price, bool need = true, const char *not_ = "", const std::string &more = "") {
       if (price > 0) price = std::max(1L, price * (100 - storyOff(at->p)) / 100);
       const std::string tip = need ? "E: " + what + ", $" + commas(price) + more + "  (" + label + ")" : label + ": " + not_;
+      const bool read = gDash.tip == tip;  // on the screen when he pressed. Others write over it later in the tick, then E is for them
       if (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")) {
         if (at->counter && at->counter->dish) gDash.own(tip);  // the till before a chair beside it
         else gDash.hint(tip, .2f);
       }
-      return need && gKeys.act && gDash.tip == tip && places.spend(price);  // while the screen offers something else, E is for that
+      return need && read && gKeys.act && places.spend(price);
     };
     const auto back = [&](bool changed) {  // his own again, for nothing
       if (!changed || !gKeys.retry) return false;
