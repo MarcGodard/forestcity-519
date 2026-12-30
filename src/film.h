@@ -174,15 +174,6 @@ struct Film {
       all = (float)(tape.b - tape.start) / 120;
     const float from = clampf(job.from, 0, std::max(0.f, all - 1)), to = std::min(job.to, all);
 
-    // sound for as long as a picture lasts, seen from the camera
-    const int N = (int)(Audio::SR / job.fps);
-    std::vector<float> l((size_t)N), q((size_t)N), pcm;
-    auto hear = [&](bool take) {
-      game.mix();
-      std::fill(l.begin(), l.end(), 0.f), std::fill(q.begin(), q.end(), 0.f);
-      snd.render(l.data(), q.data(), N);
-      for (int i = 0; take && i < N; i++) pcm.push_back(l[i]), pcm.push_back(q[i]);
-    };
     auto set = [&](float step) {  // the world as it was at t
       gTime = s.t;
       gEnv.hour = s.hour;
@@ -234,6 +225,117 @@ struct Film {
       const View v = look(from <= 0 && cut);
       for (int i = 0; i < 10; i++) game.scene(v, dt, 0, w, h, 1);  // shadows and exposure find their level
     }
+    auto advance = [&] {
+      bool more = true;
+      float sdt = dt;
+      if (cut) {
+        more = r.step(dt, sdt);
+        if (more) t = r.t, s = r.snap;
+      } else {
+        t += 120 * dt;
+        if (t > tape.b) more = false;
+        else recd.sample(t, s);
+      }
+      if (more) set(cut ? sdt : dt);
+      return more;
+    };
+    return encode(t0,std::max(1,(int)((to-from)*job.fps)),[&] { return look(false); },advance);
+  }
+
+  // An SQ01 never goes through the native, build-specific tape reader.
+  bool stunt(const char *file, bool winner) {
+    const double t0 = now();
+    FILE *in = !strcmp(file,"-") ? stdin : fopen(file,"rb");
+    if (!in) return fail("Cannot open the Squirrel recording.");
+    std::string bytes(ClipTape::Pocket::LIMIT+1,0);
+    bytes.resize(fread(bytes.data(),1,bytes.size(),in));
+    bool complete = feof(in) && !ferror(in);
+    if (in != stdin) fclose(in);
+    auto &r = squirrelReplay;
+    if (!complete || !r.cut.read(bytes) || r.cut.city) return fail("Invalid Squirrel recording.");
+    if (StuntScore(r.cut).points < StuntScore::POST) return fail("Below the contest score.");
+    if (!gTown.load("london-on")) return fail("London is missing.");
+    if (!winner) w = 960, h = 540;
+    job.mark = false;
+    if (!platHidden(w,h,true)) return fail("The graphics driver cannot draw off screen.");
+    gEnv = r.cut.env;
+    saves.open("");
+    net.open("");
+    saves.told = true;
+    game.begin = &r.cut.frames.front().pos;
+    game.init();
+    game.begin = nullptr;
+    front.title = false;
+    gStory = false;
+    game.mode = Game::REPLAY;
+    sim.seat = sim.glass = sim.scope = false;
+    W.hold = replay.on = true;
+    if (!r.load(bytes,winner)) return fail("Cannot play this Squirrel recording.");
+    settle(r.cut.frames.front().pos,{},1450);
+    settle(r.cut.frames[r.peak].pos,{},1000);
+    r.plan(0,winner);
+    View v;
+    const float dt = 1.f/job.fps;
+    auto advance = [&] {
+      if (!r.step(dt,game.shown,v)) return false;
+      gTime = game.shown.t;
+      settle(game.shown.pos,game.shown.vel,1000);
+      return true;
+    };
+    if (!advance()) return fail("Empty recording.");
+    for (int i = 0; i < 10; i++) game.scene(v,dt,0,w,h,1);
+    return encode(t0,(int)ceilf((r.last+1)/.4f),[&] { return v; },advance);
+  }
+  [[noreturn]] static void runStunt(const char *file, const std::string &output, bool winner) {
+    signal(SIGPIPE,SIG_IGN);
+    alarm(900);
+    umask(0077);
+    static Film f;
+    static ClipCtl status{};
+    f.ctl = &status;
+    bool ok = false;
+    std::string dir = output.substr(0,output.rfind('/')+1)+".squirrel-XXXXXX";
+    if (output.size() <= 4 || output.substr(output.size()-4) != ".mp4" || !access(output.c_str(),F_OK))
+      f.fail("Choose a new .mp4 file.");
+    else if (!mkdtemp(dir.data())) f.fail("Cannot create a private work folder beside the film.");
+    else {
+      if (char *path = realpath(dir.c_str(),nullptr)) {
+        f.job.ctl = f.job.out = std::string(path)+"/clip";
+        free(path);
+        f.log = f.job.out+".log";
+        if (f.stunt(file,winner)) {
+          const std::string film = f.job.out+".mp4";
+          ok = !link(film.c_str(),output.c_str());
+          if (!ok) f.fail("Cannot save the video under this name.");
+          unlink(film.c_str());
+        }
+        if (!ok) {
+          if (FILE *l = fopen(f.log.c_str(),"r")) {
+            char line[512];
+            while (fgets(line,sizeof line,l)) fputs(line,stderr);
+            fclose(l);
+          }
+        }
+        unlink(f.log.c_str());
+      }
+      rmdir(dir.c_str());
+    }
+    fflush(stderr);
+    _exit(ok ? 0 : 1);
+  }
+  std::string log;
+  std::vector<float> left, right, pcm;
+  void hear(bool take) {
+    const int n = (int)(Audio::SR/job.fps);
+    left.assign(n,0), right.assign(n,0);
+    game.mix();
+    snd.render(left.data(),right.data(),n);
+    for (int i = 0; take && i < n; i++) pcm.push_back(left[i]), pcm.push_back(right[i]);
+  }
+  template<class Camera, class Step>
+  bool encode(double t0, int frames, Camera look, Step advance) {
+    const float dt = 1.f/job.fps;
+    if (log.empty()) log = Clips::cache()+"/ffmpeg.log";
     ctl->took[0] = (float)(now() - t0);
     ctl->state = 1;
 
@@ -246,7 +348,7 @@ struct Film {
     int pipe_[2];
     if (!Tool::pair(pipe_)) return fail("The computer has no room for one more program.");
     fcntl(pipe_[1], F_SETPIPE_SZ, 1 << 20);
-    const pid_t enc = Tool::run(a, pipe_[0], -1, Clips::cache() + "/ffmpeg.log");
+    const pid_t enc = Tool::run(a, pipe_[0], -1, log);
     ::close(pipe_[0]);
     const double t1 = now();
     const size_t size = (size_t)w * h * 4;
@@ -267,16 +369,18 @@ struct Film {
       } else
         good = false;
     };
-    const int frames = std::max(1, (int)((to - from) * job.fps));
     double work = 0;
-    float sdt = dt;
     bool more = true;
     for (; n < frames && good && more; n++) {
       const double b = now();
-      const View v = look(false);
+      const View v = look();
       hear(true);
       game.scene(v, dt, 0, w, h, 1);
-      if (job.mark) sign();
+      if (squirrelReplay.reel) {
+        ink.begin(0,w,h);
+        squirrelReplay.signature();
+        ink.flush();
+      } else if (job.mark) sign();
       glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
       glPixelStorei(GL_PACK_ALIGNMENT, 1);
       glBindBuffer(GL_PIXEL_PACK_BUFFER, pbo[n % 3]);
@@ -288,30 +392,22 @@ struct Film {
       work += e;
       ctl->done = (float)(n + 1) / frames;
       if (ctl->play) usleep((useconds_t)(std::min(.1, e * rest()) * 1e6));  // room for the game
-      if (cut) {
-        more = r.step(dt, sdt);
-        if (more) t = r.t, s = r.snap;
-      } else {
-        t += 120 * dt;
-        if (t > tape.b) more = false;
-        else recd.sample(t, s);
-      }
-      if (more) set(cut ? sdt : dt);
+      more = advance();
     }
     while (out < n && good) send();
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     ::close(pipe_[1]);
     good = Tool::wait(enc) && good;
-    fprintf(stderr, "film: at the end %s\n", ClipTape::standing(s.pos).c_str());
+    fprintf(stderr, "film: at the end %s\n", ClipTape::standing(game.shown.pos).c_str());
     ctl->took[1] = (float)(now() - t1), ctl->took[3] = (float)(work / std::max(1, n) * 1000);
     const double t2 = now();
     if (good) good = sound(pcm, wav);
     if (good)
       good = Tool::wait(Tool::run({"ffmpeg", "-nostdin", "-v", "error", "-y", "-i", raw, "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-map_metadata", "-1",
-                                   "-movflags", "+faststart", "-f", "mp4", part}, -1, -1, Clips::cache() + "/ffmpeg.log"));
+                                   "-movflags", "+faststart", "-f", "mp4", part}, -1, -1, log));
     unlink(raw.c_str()), unlink(wav.c_str());
     const std::string name = good ? ClipJob::settle(part, job.out) : "";
-    if (name.empty()) return unlink(part.c_str()), fail(("The video could not be written. " + Clips::cache() + "/ffmpeg.log says why.").c_str());
+    if (name.empty()) return unlink(part.c_str()), fail(("The video could not be written. " + log + " says why.").c_str());
     ctl->took[2] = (float)(now() - t2);
     snprintf(ctl->text, sizeof ctl->text, "%s", name.c_str());
     ctl->state = 2;

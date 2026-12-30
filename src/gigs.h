@@ -364,7 +364,7 @@ struct Gigs {
     const char *no;
     int item = -1;
   };
-  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP, CONFIRM, BOOK, BUSES, BUSMAP, BUSEND, TALES, TALEEND, CHAPTER, PLAN, WALLET, ALBUM, FILMS, HOME, BIDS, TAKE, TRADE = 100 };  // TRADE and on: a page of trades.h, from + 30 in the middle of a job
+  enum { GO_DRIVE, GO_BRING, GO_OFF, AWAY, DROP, CONFIRM, BOOK, BUSES, BUSMAP, BUSEND, TALES, TALEEND, CHAPTER, PLAN, WALLET, ALBUM, FILMS, HOME, BIDS, TAKE, NUTS, TRADE = 100 };  // TRADE and on: a page of trades.h, from + 30 in the middle of a job
   std::vector<Row> row;  // the page that is open, empty: none
   std::string title;     // of a page that is not his own
   size_t at = 0;

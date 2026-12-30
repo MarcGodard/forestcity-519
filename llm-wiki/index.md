@@ -30,6 +30,7 @@ bundle supplies continuity, provenance, and progressive discovery.
   remember, its sources, and what is a guess.
 - [Sidewalks, paths, curbs and dead ends](streets.md): where they come from, the program
   that walks the whole city, baking single tiles.
+- [Squirrel](squirrel.md) covers stunt detection, private clips, replay cameras and the daily contest.
 - [Delaware Speedway](speedway.md): what is measured and what is guessed, what the
   wider map changes, races among friends as built, with numbers.
 - [Menus](menus.md) covers the title and pause layouts, input and navigation.

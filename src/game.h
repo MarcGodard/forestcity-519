@@ -423,6 +423,8 @@ struct Game {
     rounds.write(cur);
     police.write(cur);
     recd.push(cur);
+    laps.to("tick: Squirrel");
+    stunts.record(cur, mode == PLAY);
     laps.to("tick: effects");
     fx.step(cur, DT);
   }
@@ -432,6 +434,17 @@ struct Game {
     const bool rp = mode == REPLAY && replay.on, brd = shown.mode == PM_BOARD;
     const vec3 eye = rp ? replay.eye : brd ? cam.eye : mcam.oldEye;
     ears.title = mode == TITLE;
+    if (squirrelReplay.loading) {
+      ears.hear(cur,eye,replay.at-eye,true,true,1,[](int) { return false; },true);
+      return;
+    }
+    if (squirrelReplay.on) {
+      Env sky = gEnv;
+      gEnv = squirrelReplay.cut.env;
+      ears.hear(shown,eye,replay.at-eye,true,false,squirrelReplay.speed,[](int) { return false; },true);
+      gEnv = sky;
+      return;
+    }
     ears.hear(shown, eye,
               rp    ? replay.at - eye
               : brd ? yawDir(cam.yaw)
@@ -439,6 +452,23 @@ struct Game {
               rp, mode == PAUSE, rp && replay.cur < replay.shots.size() ? replay.shots[replay.cur].speed : 1, [](int i) { return life.npc[i].look.fem; });
   }
   float wantRep = 0;
+  void watchStunt() {
+    nuts.watch = false;
+    if (!nuts.on() || (nuts.page != SquirrelPage::DETAIL && nuts.page != SquirrelPage::ENTRY)) return;
+    auto &r = squirrelReplay;
+    if (!nuts.feature() || !r.load(nuts.feature()->find.tape,nuts.prize())) {
+      squirrel.note = "Can't play this clip.";
+      return;
+    }
+    wantRep = 0;
+    W.hold = true;
+    r.ahead = W.ahead, W.ahead = hero.p;
+    r.age = 0, r.loading = r.on = true;
+    liveTime = gTime;
+    mode = REPLAY;
+    replay.on = true;
+    snd.play(SX_TAPE,.5f);
+  }
   void startReplay() {
     if (mode != REPLAY && hero.mode == PM_BOARD && sk8.st != SK_GROUND && sk8.st != SK_BAIL) return;
     if (mode != REPLAY) {
@@ -471,14 +501,21 @@ struct Game {
     replay.on = false;
     mode = PLAY;
     W.hold = false;
-    gTime = liveTime;
-    gEnv.hour = hour0;
-    gEnv.rain = rain0;
-    gEnv.wet = wet0;
-    gEnv.fog = fog0;
-    gSignals = signals0;
-    for (auto &q : R.rip) q.w = 0;
-    fx.step(cur, 1e-4f);
+    if (squirrelReplay.on) {
+      squirrelReplay.on = squirrelReplay.loading = false;
+      W.ahead = squirrelReplay.ahead;
+      gTime = liveTime;
+      W.rewound();
+    } else {
+      gTime = liveTime;
+      gEnv.hour = hour0;
+      gEnv.rain = rain0;
+      gEnv.wet = wet0;
+      gEnv.fog = fog0;
+      gSignals = signals0;
+      for (auto &q : R.rip) q.w = 0;
+      fx.step(cur, 1e-4f);
+    }
     snd.play(SX_TAPE, .5f, 0, 1.2f);
     acc = 0;
     hud.t = 0;
@@ -527,6 +564,10 @@ struct Game {
     gEnv.slept = 0;
     moments.kept.clear(), moments.open = false;
     snd.play(SX_TAPE, .5f, 0, 1.2f);
+    stunts.recent = {}, stunts.cue = -1, stunts.mode = -1;
+    if (nuts.on()) gigs.row.clear();
+    nuts.watch = false;
+    squirrel.reset();
     saves.apply(d), beam.told = -1;
     estate.old.clear();
     gEnv.day = Front::dayOf(d);
@@ -825,7 +866,22 @@ struct Game {
     if (pressed(K_WRONG) && front.mayTell()) trouble.want = true, trouble.street = false;
     account.live = (mode == TITLE || mode == PAUSE) && front.page == Front::ONLINE;
     if (net.entered) come();
-    clips.step(dt, in.down[K_CLIP], mode == PLAY && !net.typing, mode == REPLAY);
+    clips.step(dt, in.down[K_CLIP], mode == PLAY && !net.typing, mode == REPLAY && !squirrelReplay.on);
+    if (mode == PLAY && nuts.watch) {
+      watchStunt();
+      memset(in.hit,0,sizeof in.hit);
+      return;
+    }
+    if (mode == REPLAY && squirrelReplay.on) {
+      if (pressed(K_PAUSE) || pressed(K_BACK) || pressed(K_T) || pressed(K_OLLIE) || pressed(K_OK) || pressed(K_ACT)) {
+        endReplay();
+        in.down[K_OLLIE] = false;
+      } else if (pressed(K_REPLAY) || pressed(K_CAM) || pressed(K_TOUCH)) {
+        if (!squirrelReplay.loading) squirrelReplay.plan(squirrelReplay.angle+1);
+      }
+      memset(in.hit,0,sizeof in.hit);
+      return;
+    }
     if (clips.wants) {
       clips.wants = false;
       if (mode == REPLAY) endReplay();
@@ -951,7 +1007,18 @@ struct Game {
     account.frame();
     menu(dt);
     if (mode != REPLAY && saves.away && !net.shared()) home();
-    if (mode == REPLAY) {
+    if (mode == REPLAY && squirrelReplay.on) {
+      if (squirrelReplay.loading && !squirrelReplay.prepare(dt)) {
+        shown = cur;
+        v.at = hero.p, v.eye = hero.p + vec3{0,1,3};
+        replay.eye = v.eye, replay.at = v.at;
+      } else if (!squirrelReplay.step(dt,shown,v)) endReplay();
+      else {
+        gTime += dt*squirrelReplay.speed;  // rain, water and tiles that come in go by it
+        W.stream(shown.pos,shown.vel);
+        sim.seat = sim.glass = sim.scope = false;
+      }
+    } else if (mode == REPLAY) {
       float sdt = 0;
       if (!replay.step(dt, sdt))
         endReplay();
@@ -1037,7 +1104,7 @@ struct Game {
     if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
     LAP("frame: edge.stream");
     edge.stream(v.eye);
-    tale::domeView(v);
+    if (!squirrelReplay.on) tale::domeView(v);
     return v;
   }
   void frame(float dt, GLuint fb, int pw, int ph, float scale) {
@@ -1177,6 +1244,14 @@ struct Game {
     }
   }
   void scene(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {  // without anything written over it
+    if (squirrelReplay.loading) return;
+    const bool stash = squirrelReplay.on;
+    const Env sky = gEnv;
+    if (stash) {
+      gEnv = squirrelReplay.cut.env;
+      std::swap<WiperState>(shields,squirrelReplay.glass);
+      ads.portable = true;
+    }
     gFolkEye = v.eye, gFolkEyeOn = true;
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear();
@@ -1185,7 +1260,7 @@ struct Game {
     laps.to("draw: ads, edge, lanterns");
     sim.over = sim.glass && !R.lite && !sim.seat;  // from the seat he sees the mirrors on the car
     gBehind = (sim.glass && shown.mode == PM_CAR && !R.lite) || gWide > 8;
-    ads.frame(v, (float)pw / std::max(1, ph), net.on(), gEnv.day);
+    if (!stash) ads.frame(v, (float)pw / std::max(1, ph), net.on(), gEnv.day);
     for (float y : {0.f, -1.6f, 1.6f})
       if (W.mallAt(v.at + vec3{0, y, 0})) W.hallAt = gTime;
     W.draw(v.eye, norm(v.at - v.eye));
@@ -1209,7 +1284,8 @@ struct Game {
     for (auto a : W.arcades)
       if (a->mall->above && !gWrecks.of(a->house).down) Kit::mallTreads(b, *a->mall, s.t, v.eye);
     laps.to("draw: player");
-    if (gBeamThin && mode != REPLAY) {
+    if (stash) squirrelReplay.actors(b,s,v);
+    else if (gBeamThin && mode != REPLAY) {
       static Mesh h;
       static GpuMesh him;
       h.clear();
@@ -1219,53 +1295,61 @@ struct Game {
       R.thin = 0;
     } else if (!(mode == PLAY && highScore.on && len(v.eye - highScore.screen) < 1))
       player.draw(b, s, v);
-    R.thin = gBeamThin;
-    if (gBeamThin < 4 && (s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
+    R.thin = stash ? 0 : gBeamThin;
+    if (R.thin < 4 && (s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
       R.inst(&life.boardMesh, mTrans(s.boardP) * mQuat(s.boardQ));
     R.thin = 0;
     laps.to("draw: people");
-    if (!Cost::without(Cost::PEOPLE)) life.draw(b, s, v), police.draw(b, s, v);
+    if (!stash && !Cost::without(Cost::PEOPLE)) life.draw(b, s, v), police.draw(b, s, v);
     laps.to("draw: cars and riders");
     if (!Cost::without(Cost::CARS)) drawRiders(b, s, v);
     if (mode != REPLAY) net.draw(b, s, v);
-    holes.draw(v);
-    wires.draw();
-    if (!Cost::without(Cost::CARS)) cars.draw(s, v);
+    if (!stash) holes.draw(v), wires.draw();
+    if (!Cost::without(Cost::CARS)) cars.draw(s, v, stash);
     laps.to("draw: signals");
-    traffic.drawSignals(b, v.eye);
-    laps.to("draw: trains, animals, jobs, rest");
-    rounds.draw(b, s, v);
-    fires.draw(b, s, v);
-    if (mode == PLAY && net.on()) {
-      static const double t0 = Net::real();
-      ads.count((float)(Net::real() - t0), [](vec3 a, vec3 b) { return W.clear(a, b); });
+    if (!stash) traffic.drawSignals(b, v.eye);  // also draws riders in live traffic
+    if (stash) places.draw(b,s,v);  // keep the launch ramps and leave the jobs out
+    else {
+      laps.to("draw: trains, animals, jobs, rest");
+      rounds.draw(b, s, v);
+      fires.draw(b, s, v);
+      if (mode == PLAY && net.on()) {
+        static const double t0 = Net::real();
+        ads.count((float)(Net::real() - t0), [](vec3 a, vec3 b) { return W.clear(a, b); });
+      }
+      trains.draw(b, s, v);
+      swings.draw(b, s, v);
+      wild.draw(b, s, v);
+      if (!gTown.on) harbor.draw(b, v);
+      missions.draw(b, s, v);
+      MallWork::draw(b, s, v);
+      Trades::cables(b, s, v);
+      stories.draw(b, s, v);
+      tale::domeDraw(b, v), tale::locals::roads();
+      if (mode != REPLAY) beam.draw(s, v);
+      riding.draw(b, s, v);
+      rails.draw(b, s, v);
+      fair.draw(b, s, v);
+      speedway.draw(b, v);
+      sportsDraw(b, s, v);
+      garages.draw(v);
+      customShop.drawBay(v);
+      deeds.draw(b, s, v);
+      if (mode != REPLAY) burgle.draw(b, s, v);
+      if (mode != REPLAY) cards.draw(b, v, s.t);
     }
-    trains.draw(b, s, v);
-    swings.draw(b, s, v);
-    wild.draw(b, s, v);
-    if (!gTown.on) harbor.draw(b, v);
-    missions.draw(b, s, v);
-    MallWork::draw(b, s, v);
-    Trades::cables(b, s, v);
-    stories.draw(b, s, v);
-    tale::domeDraw(b, v), tale::locals::roads();
-    if (mode != REPLAY) beam.draw(s, v);
-    riding.draw(b, s, v);
-    rails.draw(b, s, v);
-    fair.draw(b, s, v);
-    speedway.draw(b, v);
-    sportsDraw(b, s, v);
-    garages.draw(v);
-    customShop.drawBay(v);
-    deeds.draw(b, s, v);
-    if (mode != REPLAY) burgle.draw(b, s, v);
-    if (mode != REPLAY) cards.draw(b, v, s.t);
     laps.to("draw: moving mesh to the card (dyn.upload)");
     R.dyn.upload(m, true);
     laps.to("draw: particles");
-    fx.emitQuads(v);
+    if (stash) squirrelReplay.effects(v);
+    else fx.emitQuads(v);
     laps.to("draw: rest");
     R.render(v, s.pos + vec3{0, .8f, 0}, fb, pw, ph);
+    if (stash) {
+      ads.portable = false;
+      std::swap<WiperState>(shields,squirrelReplay.glass);
+      gEnv = sky;
+    }
   }
 };
 static Game game;
@@ -1297,7 +1381,7 @@ struct Held {
     if (d && src < SRC_PAD) pads.keys();
     if (d) {
       bound[src] = mapKey(src);
-      if (game.mode == Game::PLAY && handset.choosing()) {
+      if ((game.mode == Game::PLAY && handset.choosing()) || squirrelReplay.on) {
         if (src >= 123 && src <= 126) bound[src] = K_NAVU + bound[src] - K_UP;
         if (src == SRC_LEFT || src == SRC_RIGHT) bound[src] = src == SRC_LEFT ? K_TOUCH : K_BACK;
       }

@@ -5676,7 +5676,7 @@ struct Garage {
   void blast(vec3 at, int by, int from = -1);
   void leaks(float dt);
   void hurt(int i, vec3 p, vec3 dir, float amount, int by = -1, bool shot = false);
-  void draw(const Snap &s, const View &v);  // below, once Snap is known
+  void draw(const Snap &s, const View &v, bool portable = false);  // below, once Snap is known
 };
 static Garage cars;
 // ---- one instant of the world ------------------------------------------------
@@ -6510,16 +6510,7 @@ struct Fx {
             r.r(4,7), .024f, .34f, c, .033f, VAPOUR, -.094f, .63f);
       }
     }
-    if (s.flags & SNF_GRIND) {
-      bool mt = s.flags & SNF_METAL;
-      for (int i = rate(10, mt ? 260 : 60, dt); i > 0; i--) {
-        vec3 v = s.vel * r.r(-.15f, .55f) + r.dir() * r.r(.4f, 1.9f) + vec3{0, r.r(.3f, 1.7f), 0};
-        if (mt)
-          add(s.boardP + vec3{0, .01f, 0} + r.dir() * .05f, v, r.r(.10f, .55f), r.r(.003f, .006f), .002f, {9.f, 5.2f, 2.0f}, 1, SPARK, 7.5f, .6f);
-        else
-          add(s.boardP, v * .4f, .7f, .03f, .20f, {.78f, .74f, .68f}, .24f, VAPOUR, .5f, 2);
-      }
-    }
+    grind(s,dt);
     if ((s.flags & SNF_WET) && sp > 1) {  // rooster tail off the wheels, and rings in the puddle
       vec3 side = norm(cross(norm(s.vel), {0, 1, 0}));
       for (int i = rate(11, 60 * sp, dt); i > 0; i--) {
@@ -6536,6 +6527,21 @@ struct Fx {
     }
     if ((s.flags & SNF_BRAKE) && sp > 2)
       for (int i = rate(12, 30, dt); i > 0; i--) add(s.boardP, s.vel * .2f + r.dir() * .3f, .6f, .05f, .32f, {.72f, .68f, .62f}, .18f, VAPOUR, -.1f, 2);
+    moveParticles(dt);
+  }
+  void grind(const Snap &s, float dt) {
+    if (s.flags & SNF_GRIND) {
+      bool mt = s.flags & SNF_METAL;
+      for (int i = rate(10, mt ? 260 : 60, dt); i > 0; i--) {
+        vec3 v = s.vel * r.r(-.15f, .55f) + r.dir() * r.r(.4f, 1.9f) + vec3{0, r.r(.3f, 1.7f), 0};
+        if (mt)
+          add(s.boardP + vec3{0, .01f, 0} + r.dir() * .05f, v, r.r(.10f, .55f), r.r(.003f, .006f), .002f, {9.f, 5.2f, 2.0f}, 1, SPARK, 7.5f, .6f);
+        else
+          add(s.boardP, v * .4f, .7f, .03f, .20f, {.78f, .74f, .68f}, .24f, VAPOUR, .5f, 2);
+      }
+    }
+  }
+  void moveParticles(float dt) {
     size_t n = 0;
     for (auto &p : ps) {
       p.life -= dt;
@@ -6664,7 +6670,22 @@ struct Fx {
       }
     }
   }
-  void emitQuads(const View &v) {  // everything translucent, sorted back to front
+  void emitShades(const View &v, vec3 f) {
+    // over the marks: a tyre mark drawn on top of it would shine in the dark under the car
+    for (const Shade &q : shades) {
+      const vec3 e = q.c - v.eye;
+      const float L = len(e), A = len(q.a), B = len(q.b);
+      if (A < .001f || B < .001f || dot(e, f) < -(A + B + q.rim)) continue;
+      const float ma = 1 + q.rim / A, mb = 1 + q.rim / B;
+      const vec3 a = q.a * ma, b = q.b * mb, m = q.c + vec3{0, L * .0006f, 0}, k[4] = {m - a - b, m + a - b, m + a + b, m - a + b};
+      const float x = A * ma, z = B * mb, u[4][2] = {{-x, -z}, {x, -z}, {x, z}, {-x, z}};
+      quad(0, k, u, {std::min(1.f, q.rim), 0, 0}, q.k, SHADE, B, A);
+      for (int i : {0, 1, 2, 0, 2, 3}) R.parts.push_back(qs.back().v[i]);
+    }
+    shades.clear();
+    qs.clear();
+  }
+  void emitQuads(const View &v, bool portable = false) {  // everything translucent, sorted back to front
     R.parts.clear();
     qs.clear();
     vec3 f = norm(v.at - v.eye), rt = norm(cross(f, {0, 1, 0})), up = cross(rt, f);
@@ -6695,19 +6716,8 @@ struct Fx {
       for (int n : {0, 1, 2, 0, 2, 3}) R.parts.push_back(o.v[n]);
     }
     qs.clear();
-    // over the marks: a tyre mark drawn on top of it would shine in the dark under the car
-    for (const Shade &q : shades) {
-      const vec3 e = q.c - v.eye;
-      const float L = len(e), A = len(q.a), B = len(q.b), ma = 1 + q.rim / A, mb = 1 + q.rim / B;
-      if (dot(e, f) < -(A + B + q.rim)) continue;
-      const vec3 a = q.a * ma, b = q.b * mb, m = q.c + vec3{0, L * .0006f, 0}, k[4] = {m - a - b, m + a - b, m + a + b, m - a + b};
-      const float x = A * ma, z = B * mb, u[4][2] = {{-x, -z}, {x, -z}, {x, z}, {-x, z}};
-      quad(0, k, u, {std::min(1.f, q.rim), 0, 0}, q.k, SHADE, B, A);
-      for (int i : {0, 1, 2, 0, 2, 3}) R.parts.push_back(qs.back().v[i]);
-    }
-    shades.clear();
-    qs.clear();
-    streams(v, f);
+    emitShades(v,f);
+    if (!portable) streams(v, f);
     for (const Particle &p : ps) {
       float d = dot(p.p - v.eye, f);
       if (d < .15f || d > 120) continue;

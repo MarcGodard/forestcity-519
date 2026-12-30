@@ -328,6 +328,7 @@ struct Ads {
   }
   static constexpr float FAR = 900;  // billboards show this far
   bool changing = false;
+  bool portable = false;  // no ad placement travels in a stunt
   bool film = false;  // the program that films a clip: everything hangs as recorded, nothing changes and nothing is counted, see ClipTape::Hung
   long wall = 0;  // the second on the clocks of that time, 0: now
   int force = -1;  // for scripted takes: 1 as if online, 0 as if not
@@ -346,6 +347,7 @@ struct Ads {
       }
       if (!two) b = -1;
     }
+    if (portable) a = b = -1;
     return 1u << 30 | (uint32_t)two << 20 | (uint32_t)(b + 1) << 10 | (uint32_t)(a + 1);
   }
   const Ad *of(uint32_t tag, int face) const {

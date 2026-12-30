@@ -652,6 +652,10 @@ struct World {
   }
 
   // ---- tiles ----
+  // gTime has gone back after a replay. What came in meanwhile is not from the future.
+  void rewound() {
+    for (auto &t : tile) if (t) t->swap = std::min(t->swap, gTime);
+  }
   void addTile(TileKind k, int a, int b, float x0, float x1, float z0, float z1) {
     auto t = std::make_unique<Tile>();
     t->id = (int)tile.size();
@@ -1532,7 +1536,7 @@ struct World {
     });
   }
   // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
-  void stream(vec3 p, vec3 v, bool block = false) {
+  void stream(vec3 p, vec3 v, bool block = false, bool preparing = false) {
     LAP("World::stream (lists)");
     if (block) ahead = {1e6f, 0, 1e6f};
     if (gTown.on) farStream(p, block), mend(), ice(p), fair(p), sendLamps();
@@ -1582,11 +1586,12 @@ struct World {
           if (done || !send(*t, room)) break;
         }
         commit(*t);
-        if (!block) t->swap = gTime;
+        if (!block && !preparing) t->swap = gTime;
         done++;
       }
       for (auto &t : tile)
         if (t->state != Tile::LIVE && t->kind != TK_WATER && t->kind != TK_LAND) gap |= block ? t->d < NEAR_R : t->d < 1;
+      if (preparing) return;  // the replay is still behind its cover, nobody needs ground yet
       if (!gap) {
         if (!arcades.empty() && Mall::nearby({p.x, p.z})) passGrille(p);
         if (!heldGrilles.empty()) releaseGrilles(p);
@@ -1649,8 +1654,8 @@ struct World {
     }
   }
   // Whether the streets within r of p stand, and the look from afar of everything within far. For films, which can wait.
-  bool whole(vec3 p, float r, float far) const {
-    if (lampJobs) return false;
+  bool whole(vec3 p, float r, float far, bool lamps = true) const {
+    if (lamps && lampJobs) return false;
     for (auto &t : tile) {
       if (t->kind == TK_WATER || t->kind == TK_LAND) continue;
       const float d = t->dist(p);

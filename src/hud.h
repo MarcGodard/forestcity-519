@@ -219,6 +219,7 @@ static KeySheet keySheetNow(int g) {
   return k;
 }
 
+static float squirrelCue(float y);
 struct Hud {
   typedef Ink::Fx Fx;
   bool help = false;
@@ -1680,6 +1681,7 @@ struct Hud {
         take(x, y, w, 34);
         y += 43;
       }
+      if (!over && !phoneWrite && !wait) y = squirrelCue(y);
       if (bigLow) y = titleLow(y + 2, dt);
       if (wheel(s)) y = style(k, y + 2);
       notes(k, y + 2, wheel(s));

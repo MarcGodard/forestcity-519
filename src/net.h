@@ -254,7 +254,7 @@ struct Net {
   void say(const std::string &s) { wire.send(true, s); }
   std::string wear() const { return fmt("{\"outfit\":%d,\"hair\":%d,\"karma\":%d", shopping.outfit, shopping.hair, (int)karma.v) + (shopping.me.made() ? ",\"person\":" + shopping.me.text() : "") + "}"; }
   void greet() {
-    const std::string head = fmt("\"v\":%d,\"friends\":1,\"race\":1,\"look\":", VERSION) + wear();
+    const std::string head = fmt("\"v\":%d,\"friends\":1,\"race\":1,\"squirrel\":1,\"look\":", VERSION) + wear();
     if (!farewell.empty()) say(signout(farewell));
     else if (!pass.empty()) say("{\"t\":\"account\"," + head + ",\"token\":" + Js::quote(pass) + "}"), wipe(pass), phase = CHECKING, knows = false, greetT = clock;
     else if (token.empty()) say("{\"t\":\"signin\"," + head + "}");
@@ -321,7 +321,17 @@ struct Net {
     for (auto &q : guest) q.second.sayT += dt;
     if (phase == CALLING && wire.state == Wire::UP && !greeted) greeted = true, greet();
     Wire::Msg m;
-    for (int k = 0; k < 400 && wire.next(m); k++) m.text ? hear(Js::read(m.s)) : m.s.empty() ? void() : m.s[0] == 2 ? near(m.s) : m.s[0] == 4 || m.s[0] == 5 ? rival(m.s, m.at) : void();  // 3 was a dot for everybody on the map: only friends are on it, friends.h
+    for (int k = 0; k < 400 && wire.next(m); k++) {
+      if (m.text) {
+        int bad;
+        Js message = Js::read(m.s,&bad);
+        if (!bad && m.s.find('\0') == std::string::npos) hear(message);
+      } else if (!m.s.empty()) {
+        if (m.s[0] == 2) near(m.s);
+        if (m.s[0] == 4 || m.s[0] == 5) rival(m.s,m.at);
+        if (m.s[0] == 6) acorn(m.s);
+      }
+    }
     if (phase == CHECKING && !knows && clock - greetT > 5) {  // an older server passes over what it does not know, and waits 10 s for something it does
       note = "This server cannot sign you in from here yet, so do it once in the browser.";
       phase = CALLING;
@@ -418,11 +428,15 @@ struct Net {
   // He begins again. Told to the server with the id he has seen, so that a message that comes twice or late does nothing.
   void restart() { say("{\"t\":\"reset\",\"id\":\"" + id() + "\",\"base\":\"" + sid + "\"}"); }
 
+  void acorn(const Js &m);  // squirrel_net.inc
+  void acorn(const std::string &data);
   bool phone(const Js &m);  // friends.h. True: it was for the contacts alone
   bool track(const Js &m);  // rivals.h, the same for races
   void rival(const std::string &b, double at);
   void hear(const Js &m) {
     const std::string &t = m["t"].s;
+    if (t == "squirrel") return acorn(m);
+    if (t == "welcome") acorn(m);
     if (phone(m) || track(m)) return;
     if (t == "signin") {
       phase = SIGNIN;
