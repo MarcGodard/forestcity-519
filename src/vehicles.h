@@ -4091,8 +4091,10 @@ struct CarBuild {
           w.m.st = tint;
           w.grid(U, V, [&](float x, float y) { return P(x, y, .03f); }, 0, [&](int i, int j) { return !hole(i, j); });
           k.m.st = S(0xd8a81a, M_METAL, .3f, 0, .3f);
-          vec3 p = P(b - .10f, 1.0f, .08f);
-          k.m.cyl(p, p + vec3{0, .5f, 0}, .014f, .014f, 6);
+          // The little grab handle travels with the stile of the door.
+          vec3 p = P(b - .035f, 1.0f, .11f), q = P(b - .035f, 1.50f, .11f);
+          k.m.cyl(p, q, .014f, .014f, 6);
+          for (vec3 end : {p, q}) k.m.cyl(end, end + vec3{0, 0, town ? .08f : .09f}, .013f, .013f, 6, false);
         }
       }
       {
@@ -4139,17 +4141,23 @@ struct CarBuild {
     Pen k(&o.body);
     k.in = true;
     k.m.st = S(0xd8d8d2, M_PLAIN, .8f);
-    k.grid(cuts(0, 1, .1f), lin(-.97f, .97f, 8), [&](float s_, float b) {
-      vec3 p = sh.roof(s_, b);
-      p.y -= .06f;
-      return p;
-    });
+    auto ceiling = [&](float u, float b) { return sh.roof(u, b) - vec3{0, .06f, 0}; };
+    k.grid(cuts(0, 1, .1f), lin(-.97f, .97f, 8), ceiling);
+    // The older bus has a higher crown. Sink the socket into the lining at each pole.
+    const Finish bracket = S(0x62686c, M_METAL, .38f, 0, .6f);
+    auto socket = [&](float x, float z) {
+      const float u = sh.sX(x, x, 1), y = ceiling(u, z / sh.G(u, 1).z).y;
+      m.st = bracket;
+      m.cyl({x, y - .037f, z}, {x, y + .024f, z}, .028f, .055f, 8);
+      return vec3{x, y - .025f, z};
+    };
+    const float lightZ = town ? .80f : .72f, lightY = 2.80f;
     both(o.body, [&](Pen &h) {
       h.in = true;
       h.m.st = S(0xb8bcbc, M_PLAIN, .8f);
       if (!town) lining(h, -5.4f - N, 5.2f + N);
       h.m.st = S(0xe4e8e4, M_PLAIN, .4f);
-      h.m.box({-.2f, 2.66f, .80f}, {4.9f + N, .02f, .06f});
+      h.m.bbox({-5.1f - N, lightY, lightZ - .065f}, {4.7f + N, 2.916f, lightZ + .065f});
     });
     if (town)
       for (bool left : {true, false}) {
@@ -4172,8 +4180,10 @@ struct CarBuild {
             const float z1 = std::min(out(y), out(y + .14f)) - .025f;
             j.m.bbox({x - .012f, y, z1 - .075f}, {x + .012f, y + .14f, z1});
           }
+          const float post = x + in_ * .13f;
+          const vec3 top = socket(post, z - .26f);
           m.st = S(0xd8a81a, M_METAL, .3f, 0, .3f);
-          m.cyl({x + in_ * .13f, fy, z - .20f}, {x + in_ * .13f, 2.45f, z - .26f}, .017f, .017f, 8, false);
+          m.cyl({post, fy, z - .20f}, top, .017f, .017f, 8, false);
         }
         m.st = S(0x2c2f33, M_PLAIN, .85f);
         m.bbox({g.x, .37f, 1.15f}, {g.y, fy, z - .03f});
@@ -4182,7 +4192,7 @@ struct CarBuild {
       }
     both(o.lit[LT_ROOF], [&](Pen &h) {
       h.m.st = S(0xf0f6ee, M_GLOW, .4f, .25f);
-      h.m.box({-.2f, 2.655f, .80f}, {4.9f + N, .02f, .062f});
+      h.m.box({-.2f, lightY, lightZ}, {4.89f + N, .012f, .06f});
     });
     Finish sf = S(0x2a4a8a, M_PLAIN, .55f), rail_ = S(0xc4a020, M_METAL, .3f, 0, .35f);
     auto pew = [&](float x, float y, float z, bool two) {
@@ -4207,10 +4217,22 @@ struct CarBuild {
     m.st = sf;
     m.roundBox({-5.2f - N, ry + .42f, 0}, {.2f, .05f, 1.1f}, .03f);
     m.roundBox({-5.38f - N, ry + .78f, 0}, {.05f, .36f, 1.1f}, .03f);
-    m.st = rail_;
-    for (float x : {3.4f, 1.8f, .7f, -.7f, -1.5f, -3.4f})
-      for (float q_ : {-1.f, 1.f}) m.cyl({x, x < xs ? ry : fy, q_ * .32f}, {x, 2.85f, q_ * .36f}, .017f, .017f, 7, false);
-    for (float q_ : {-1.f, 1.f}) m.cyl({-5.0f - N, 2.52f, q_ * .42f}, {3.9f + N, 2.52f, q_ * .42f}, .016f, .016f, 6, false);
+    // The aisle poles meet the rail at the same offset as the standing riders' grips.
+    // Over the last seats and the front wheel wells only the ceiling hangers remain.
+    for (float z : {-.34f, .34f}) {
+      const float rear = -5.0f - N, front = 3.9f + N, railY = 2.52f;
+      m.st = rail_;
+      m.cyl({rear, railY, z}, {front, railY, z}, .016f, .016f, 8);
+      for (float x : {rear, -3.4f, -1.5f, -.7f, .7f, 1.8f, 3.4f, front}) {
+        const vec3 top = socket(x, z);
+        const bool hanger = x == rear || x == front;
+        const float base = hanger ? railY : x < xs ? ry : fy;
+        m.cyl({x, railY - .026f, z}, {x, railY + .026f, z}, .025f, .025f, 8);
+        if (!hanger) m.cyl({x, base, z}, {x, base + .04f, z}, .045f, .026f, 8);
+        m.st = rail_;
+        m.cyl({x, base, z}, top, .017f, .017f, 8, false);
+      }
+    }
     seat(o.body, {s.seat.x, s.seat.y, s.seat.z}, .24f, S(0x26282c, M_CLOTH, .8f), .18f, .36f);
     if (town) {  // from the foot of the windscreen a shelf, and its front down to the floor
       k.m.st = S(0x25282c, M_PLAIN, .75f);
