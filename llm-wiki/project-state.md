@@ -250,6 +250,15 @@ Construction sites at random places (2026-12-23): later. Until then real road wo
 left out of the map, which shows the finished road. Aerial photos of real ones are kept
 for inspiration in `citydata/london-on/construction/` (not in git), with an `index.txt`.
 
+Real road works from the City's live list (2026-12-29): the owner wants it once realism is
+nailed down, not before they say so.
+`https://maps.london.ca/RenewLondonWebService/RoadClosureService.svc/GetRoadClosures`, XML,
+no key: street, polyline in lat and lon, kind of work, start and end. That day 272 entries,
+229 running, about 20 roads closed, 183 lane restrictions. Plan: the server fetches it once a
+day and hands it to the game, players' computers never ask the City; begin with the closed
+roads and the larger lane closures; drums, detour signs, a crew; traffic, buses, jobs and
+races find a way round; a switch in Options. Check the City's terms for the data first.
+
 ## Accounts in the game
 
 MULTIPLAYER creates an account and signs in without the browser (`src/account.h`), tried
