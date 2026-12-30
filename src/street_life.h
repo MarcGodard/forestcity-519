@@ -2805,7 +2805,7 @@ struct Life {
   void staff(bool now) {
     auto free_ = [&](vec3 p) {
       float d = len(p - me);
-      return d < 85 && !crowded(p, .6f) && (now || (!gTown.on && d > 60) || !seen(p));
+      return d < 85 && !crowded(p, .6f) && (now || d > (gTown.on ? 72 : 60) || !seen(p));
     };
     const auto &ps = posts();
     const bool party = gTown.on && Kit::pitParty();
@@ -5113,7 +5113,11 @@ struct Life {
     vec3 p;
     if (i < 0) return;
     int id = somewhere(now ? rIn : spd > 6 ? rIn + 25 : rIn, rOut, s, lat, p);
-    if (id < 0 || (!now && (gTown.on || len(p - me) < rOut - 9) && (seen(p) || (spd > 8 && len(p - me) < 80)))) return;
+    if (id < 0) return;
+    const float d = len(p - me);
+    // On the move they come in over the far rim ahead, small and in sight as they may be, or the street in front would run empty: all that comes unseen comes behind.
+    const bool rim = gTown.on && !now && spd > 3 && d > std::min(rOut - 9, std::max(rOut - 35, 105.f)) && dot(p - me, mv) > 0;
+    if (gTown.on ? !now && (spd > 3 ? !rim : seen(p)) : !now && d < rOut - 9 && (seen(p) || (spd > 8 && d < 80))) return;
     if (gTown.on && at(id).kind == WalkNet::PATH && blocked(p, .32f)) return;
     Npc n;
     n.link = id;
@@ -5137,7 +5141,7 @@ struct Life {
     if (gTown.on && at(id).kind == WalkNet::PATH && (beside < at(id).lo || beside > at(id).hi)) return;
     if (gTown.on) {
       const vec3 p = spot(at(id), s, beside);
-      if ((!now && seen(p)) || (at(id).kind == WalkNet::PATH && blocked(p, .32f))) return;
+      if ((!now && !rim && seen(p)) || (at(id).kind == WalkNet::PATH && blocked(p, .32f))) return;
     }
     int m = blank();
     if (m < 0) return;

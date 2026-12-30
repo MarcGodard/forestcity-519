@@ -1475,10 +1475,18 @@ static int onward(int id) {
   const auto &l = life.at(id);
   int best = -1;
   float straight = .45f;
-  for (int i : life.net.node[l.b].out) {
+  const auto &out = life.net.node[l.b].out;
+  for (int i : out) {
     const auto &q = life.at(i);
     if (q.trail == 3 && dot(l.d, q.d) > straight) best = i, straight = dot(l.d, q.d);
   }
+  if (best < 0)  // over a short piece between two of its ends
+    for (int i : out) {
+      const auto &q = life.at(i);
+      if (q.kind != WalkNet::PATH || q.trail == 3 || q.len > 8 || dot(l.d, q.d) <= straight) continue;
+      for (int j : life.net.node[q.b].out)
+        if (life.at(j).trail == 3 && dot(q.d, life.at(j).d) > .3f) best = i;
+    }
   return best;
 }
 inline void Traffic::parkway(vec3 c, bool fresh) {
@@ -1547,6 +1555,13 @@ inline void Traffic::pedal(Agent &a, float dt) {
       if (left.d > right.d + 2) a.latT = -width, clear = left.d;
     }
     a.want = std::min(a.pace, sqrtf(5 * std::max(0.f, std::min(gap, clear) - 2.f)));
+  }
+  if (const auto &l = life.at(a.path); a.wait > 1 && l.len - a.s < 4.5f && onward(a.path) < 0) {  // the end of the path: he turns the bike about and rides back
+    const float yaw = Life::toYaw(a.dir), off = wrapPi(Life::toYaw(l.d * -1.f) - yaw), wb = VEH[VK_BMX].axF - VEH[VK_BMX].axR;
+    const vec3 to = yawDir(yaw + clampf(off, -1.7f * dt, 1.7f * dt)) * wb;
+    a.T = {a.F.x - to.x, a.T.y, a.F.z - to.z}, a.v = 0;
+    if (fabsf(off) < .05f) a.path = l.rev, a.s = l.len - a.s, a.lat = -a.lat, a.wait = 0;
+    return axles(a, a.dir, dt);
   }
   a.v += clampf(a.want - a.v, -4 * dt, 1.4f * dt);
   a.lat += clampf(a.latT - a.lat, -dt, dt);

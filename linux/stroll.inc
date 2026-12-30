@@ -188,11 +188,15 @@ static void walkers(float radius) {
       dogs += !!(f.kit & KT_DOG);
       jog += !!(f.kit & Life::FG_JOG);
     }
+  int ahead = 0;  // of those on his way: what is left of the crowd in front of somebody who drives
+  const auto front = [&](vec3 p) { const vec3 d = flat(p - hero.p); ahead += len(d) > 20 && len(d) < 140 && dot(norm(d), flat(hero.look)) > .94f; };
+  for (auto &n : life.folk()) if (n.on) front(n.p);
+  for (auto &f : life.fig) if (f.link >= 0) front(life.spot(life.at(f.link), f.s, f.lat));
   int riding = 0;
   for (const auto &a : traffic.ag)
     if (a.on && a.path >= 0 && len(flat(a.p) - centre) <= radius) riding++;
-  fprintf(stderr, "walkers: %.0f %.0f hour %.2f radius %.0f sidewalk %d/%.0fm path %d/%.0fm crossing %d/%.0fm other %d seated %d pairs %d dogs %d jogging %d cycling %d\n",
-          centre.x, centre.z, gEnv.hour, radius, people[0], metres[0], people[1], metres[1], people[2], metres[2], people[3], seated, pairs, dogs, jog, riding);
+  fprintf(stderr, "walkers: %.0f %.0f hour %.2f radius %.0f sidewalk %d/%.0fm path %d/%.0fm crossing %d/%.0fm other %d seated %d pairs %d dogs %d jogging %d cycling %d ahead %d\n",
+          centre.x, centre.z, gEnv.hour, radius, people[0], metres[0], people[1], metres[1], people[2], metres[2], people[3], seated, pairs, dogs, jog, riding, ahead);
 }
 // walknet: what lies under the ways of people on foot, how many of them hang together, how many end in nothing. Every town street of the city.
 static void walkNet() {
