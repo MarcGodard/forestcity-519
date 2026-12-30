@@ -4,7 +4,7 @@
     if (!Grounds::here()) return;
     const auto mine = [&](float x, float z) { return x >= t.x0 && z >= t.z0 && x < t.x0 + Town::T && z < t.z0 + Town::T; };
     props.erase(std::remove_if(props.begin(), props.end(), [](const Prop &q) {
-                  if (!(q.kind >= PR_FENCE && q.kind <= PR_FENCE_END)) return Grounds::keepOff({q.p.x, q.p.z});
+                  if (!isFence(q.kind)) return Grounds::keepOff({q.p.x, q.p.z});
                   for (auto &l : Grounds::locks())
                     if (const vec2 e = Grounds::into(l.X, q.p); fabsf(e.x) < l.l + 1.2f && fabsf(e.y) < l.W + 1) return true;
                   return false;

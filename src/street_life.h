@@ -12,6 +12,15 @@ struct Lines {
   int n;
   const char *const *here = nullptr;  // in a city pack, see street_talk.inc
   int nHere = 0;
+  const char *const *GRUFF = nullptr, *const *PLAIN = nullptr, *const *KIND = nullptr;  // to him, by his karma
+  int nGRUFF = 0, nPLAIN = 0, nKIND = 0;
+  bool felt(const char *s) const {  // kept for one of those moods
+    for (int i = 0; i < nGRUFF; i++)
+      if (!strcmp(GRUFF[i], s)) return true;
+    for (int i = 0; i < nKIND; i++)
+      if (!strcmp(KIND[i], s)) return true;
+    return false;
+  }
 };
 #define SAY(name, ...)                                 \
   static const char *const name##_v[] = {__VA_ARGS__}; \
@@ -874,11 +883,25 @@ struct Footwork {
     vec3 at{}, dir{};
     float pitch = 0, lift = 0;
   } foot[2], from;
-  vec3 last{}, offset[2]{}, velocity[2]{};
-  float time = 0, swing[2]{}, progress = 0, launch = 0;
+  vec3 last{}, offset[2]{}, velocity[2]{}, knee[2]{};
+  float time = 0, swing[2]{}, phase[2]{}, progress = 0, launch = 0;
   int who = -1, stepping = -1;
   bool slow = false;
+  float pace = 0;
 
+  // The body can stop immediately. Give the swinging leg time to finish its step.
+  NpcS stride(const NpcS &n, float now) {
+    const float dt = now-time;
+    NpcS sample=n;
+    if (!recordedWalk.on || who!=n.id || dt<0 || dt>.15f || len(n.p-last)>.14f+dt*8) {
+      pace=n.speed;
+    } else {
+      const float limit=dt*(pace>3.f ? 12.f : 7.f);
+      pace+=clampf(n.speed-pace,-limit,limit);
+      sample.speed=pace;
+    }
+    return sample;
+  }
   void fit(Skel &k, const NpcS &n, const Look &l, float now) {
     if (!recordedWalk.on || (n.pose != PK_NONE && n.pose != PK_RUN) || n.hold == HD_RIDE || n.hold == HD_DANCE ||
         n.hold == HD_DIVE || n.hold == HD_LIMP || n.react > .1f || n.cheer > .02f) {
@@ -890,7 +913,7 @@ struct Footwork {
     const bool reset = who != n.id || now < time || now - time > .15f || len(n.p - last) > .14f + dt * 8;
     const bool small = n.speed < (!reset && slow ? .66f : .55f);
     launch = reset ? 1 : small ? 0 : sat(launch + dt * 5);
-    const float duty = RecordedWalk::contact(RecordedWalk::running(n.speed), cycleOf(l, n.speed) / sc);
+    const float duty = RecordedWalk::contact(RecordedWalk::running(pace), cycleOf(l, pace) / sc);
     vec3 pole[2];
     if (reset || !small) stepping = -1;
     for (int q = 0; q < 2; q++) {
@@ -909,8 +932,11 @@ struct Footwork {
       } else if (!small) {
         // A new landing takes the position from the clip. During the
         // swing, give back any correction made on the previous support.
-        if (slow || (air == 0 && swing[q] == 0)) offset[q] = s.at - next.at;
-        if (air == 0 && swing[q] > 0 && !slow) offset[q] = {};
+        // Slowing down can move toe off back past the shoe. Only a new
+        // cycle is a fresh landing.
+        const bool landed = c < phase[q] && !slow;
+        if (slow || (air == 0 && !landed)) offset[q] = s.at - next.at;
+        if (landed) offset[q] = {};
         const float limit = sc * .19f;
         if (air == 0 && len(offset[q]) > limit) offset[q] = norm(offset[q]) * limit;
         next.at += offset[q] * (1 - air);
@@ -920,11 +946,22 @@ struct Footwork {
           next.lift = lerp(s.lift, next.lift, launch);
         }
         float turn = sat((air - swing[q]) / std::max(.001f, 1 - swing[q]));
-        if (dot(s.dir, dir) > .6f && !(air == 0 && swing[q] > 0)) next.dir = norm(lerp(s.dir, dir, turn));
+        if (dot(s.dir, dir) > .6f && !landed) next.dir = norm(lerp(s.dir, dir, turn));
+        // A new stride can place the swinging shoe much farther ahead.
+        // Give it time to get there without snapping the knee straight.
+        const vec3 origin = s.at + flat(n.p - last);
+        const vec3 travel = next.at - origin + U * (next.lift - s.lift);
+        const float reach = dt * std::max(4.8f * sc, n.speed * 1.3f);
+        if (dot(travel, travel) > reach * reach) {
+          const vec3 step = travel * (reach / len(travel));
+          next.at = origin + flat(step);
+          next.lift = s.lift + step.y;
+        }
+        next.pitch = s.pitch + clampf(next.pitch - s.pitch, -14 * dt, 14 * dt);
         if (dt > 0) velocity[q] = (next.at - s.at) / dt;
         s = next;
       }
-      swing[q] = air;
+      swing[q] = air, phase[q] = c;
     }
     if (small && !reset && dt > 0) {
       // Take short alternating steps to gather the feet or turn in place.
@@ -980,12 +1017,34 @@ struct Footwork {
     }
     for (int j : {J_PELVIS, J_HIPL, J_HIPR, J_CHEST, J_NECK, J_HEAD, J_LOOK, J_SHL, J_SHR, J_ELL, J_ELR, J_HAL, J_HAR, J_PML, J_PMR})
       k.j[j].y -= std::min(lower, .09f * sc);
+    float rise = 0;
     for (int q = 0; q < 2; q++) {
       int h = q ? J_HIPR : J_HIPL;
       vec3 was = k.j[h + 2];
       k.j[h + 1] = ik2(k.j[h], k.j[h + 2], THIGH * sc, SHIN * sc, pole[q]);
+      // Near full extension even a small change of reach can snap the
+      // knee. Limit its swing, letting the shoe follow the shin.
+      const vec3 delta = k.j[h + 1] - n.p - knee[q];
+      const float step = dt * 4.85f * sc;
+      if (!reset && dot(delta, delta) > step * step) {
+        // On the sphere about the hip, part of that distance is already
+        // spent following the hip. Use the rest to turn the thigh.
+        const float thigh = THIGH * sc;
+        const vec3 prev = n.p + knee[q] - k.j[h], dir = (k.j[h+1] - k.j[h]) / thigh;
+        const float radius = std::max(.001f,len(prev)), radial = radius-thigh;
+        const float chord = sqrtf(std::max(0.f,step*step-radial*radial)/(radius*thigh));
+        const vec3 axis = prev/radius, travel = dir-axis;
+        k.j[h+1] = k.j[h] + norm(axis + travel*sat(chord/std::max(.0001f,len(travel))))*thigh;
+        k.j[h + 2] = k.j[h + 1] + norm(was - k.j[h + 1]) * (SHIN * sc);
+        rise = std::max(rise, was.y - k.j[h + 2].y - foot[q].lift);
+      }
+      knee[q] = k.j[h + 1] - n.p;
       k.j[q ? J_TOER : J_TOEL] += k.j[h + 2] - was;
       k.j[q ? J_SOR : J_SOL] += k.j[h + 2] - was;
+    }
+    if (rise > 0) {
+      for (auto &p : k.j) p.y += rise;
+      for (vec3 &p : knee) p.y += rise;
     }
   }
 };
@@ -998,6 +1057,7 @@ struct Shown {
   bool keepPace = false;
   float rigTime = 0;
   Footwork feet;
+  int gesture = -1;
 };
 static std::vector<Shown> gShown;  // a line-up for pictures, see "folk" in linux/play.inc; empty in play
 
@@ -1138,18 +1198,21 @@ static Skel personSkel(const NpcS &n, const Look &L, const Snap &s) {
         break;
       }
       case HD_CAMERA:
+        for (int q = 0; q < 2; q++) {
+          const vec3 side = q ? Rt : -Rt;
+          reach(q, hd + (F * .207f - U * .12f + side * .096f) * sc, w, side * .48f - U, side * -.07f);
+        }
+        lk = lerp(lk, norm(F - U*.10f), w);
+        break;
       case HD_PAPER:
       case HD_MAP: {
-        bool cam = n.hold == HD_CAMERA;
-        vec3 c = cam ? hd + F * .175f - U * .02f : ch + F * .34f + U * (n.pose == PK_SIT ? .02f : .06f);
-        float g = cam ? .055f : .25f;
+        vec3 c = ch + F * .34f + U * (n.pose == PK_SIT ? .02f : .06f);
         for (int q = 0; q < 2; q++) {
-          if (!q && L.hold) continue;
-          if (q && left && !cam) continue;
+          if ((!q && L.hold) || (q && left)) continue;
           float z = q ? 1.f : -1.f;
-          reach(q, c + Rt * (z * g), w, Rt * z * .8f - U, cam ? Rt * (z * -.06f) : Rt * (z * -.03f) + U * .07f);
+          reach(q, c + Rt * (z * .25f), w, Rt * z * .8f - U, Rt * (z * -.03f) + U * .07f);
         }
-        if (!cam) lk = lerp(lk, norm(F * .8f - U * .45f), w * .9f);
+        lk = lerp(lk, norm(F * .8f - U * .45f), w * .9f);
         break;
       }
       case HD_HAIL:
@@ -1338,12 +1401,46 @@ static void footing(Skel &k, const NpcS &n, const Look &L, bool fine) {
   }
 }
 // Where his eyes are: on the player when he is close, on whom he talks to, else about.
-static void eyesOf(const NpcS &n, const Skel &k, const Snap &s) {
+static void eyesOf(const NpcS &n, const Skel &k, const Snap &s, bool inside = false) {
   const vec3 hd = k.j[J_HEAD], f = k.j[J_LOOK] - hd, to = s.sk.j[J_HEAD] - hd;
   const vec2 e = darting(s.t, n.id);
   gFace.side = e.x, gFace.up = e.y, gFace.talk = n.talk;
-  if (const float d = len(to); d > .3f && d < 6 && fmodf(s.t * .13f + n.id * .37f, 1) < .6f)
-    if (const float a = wrapPi(atan2f(to.z, to.x) - atan2f(f.z, f.x)); fabsf(a) < .62f) gFace.side = a / .48f, gFace.up = clampf((to.y - f.y * 5 * d) / d * 3, -1, 1);
+  // Reuse the action in the snapshot so that the fingers also move in a replay.
+  HandNow &hand = gFace.hands[n.kit & KT_LEFT ? 0 : 1];
+  const float w = smooth(.08f, .85f, n.phone);
+  if (n.pose == PK_HANDSUP) gFace.hands[0] = gFace.hands[1] = {HP_SPREAD, .96f};
+  else if (n.pose == PK_NONE || n.pose == PK_SIT) switch (n.hold) {
+    case HD_CALL:
+    case HD_TEXT: hand = {HP_MOBILE, w}; break;
+    case HD_BOOTH: hand = {HP_HANDLE, w}; break;
+    case HD_POINT: hand = {HP_POINT, w}; break;
+    case HD_HAIL: hand = {HP_SPREAD, w}; break;
+    case HD_FOLD:
+      gFace.hands[0] = {HP_SPREAD, .43f * w};
+      gFace.hands[1] = {HP_SPREAD, .19f * w};
+      break;
+    case HD_CAMERA: gFace.hands[0] = gFace.hands[1] = {HP_SHUTTER, w}; break;
+  }
+  const vec3 forward = norm(f), right = norm(cross(forward, hd - k.j[J_NECK])), up = cross(right, forward);
+  vec3 target = to;
+  const bool text = n.hold == HD_TEXT && w > .6f;
+  if (text) {
+    const int q = n.kit & KT_LEFT ? 0 : 1;
+    target = xform(BodyKit::palm(k, q), {0, -.088f, q ? -.031f : .031f}) - hd;
+  }
+  const float d = len(target);
+  if (text || (d > .3f && d < 6 && dot(target, forward) > .83f*d && fmodf(s.t * .13f + n.id * .37f, 1) < .6f)) {
+    const vec3 aim = norm(target);
+    gFace.side = clampf(3.1f * dot(aim, right), -1, 1);
+    gFace.up = clampf(5.2f * dot(aim, up), -1, 1);
+  }
+  if (!inside) {
+    const vec3 sun = gEnv.sunAt(gEnv.day, gEnv.hour);
+    gFace.glare = smooth(.02f, .22f, sun.y) * smooth(.30f, .94f, dot(sun,forward)) * (1 - sat(gEnv.cloud));
+    gFace.cold = smooth(2, -14, gEnv.temp);
+  }
+  gFace.fear = n.pose == PK_COWER || n.pose == PK_HANDSUP ? 1.f : sat(n.react);
+  gFace.joy = sat(n.cheer + n.clap);
 }
 
 static void dog(MB &b, const NpcS &n, bool fine) {
@@ -1404,6 +1501,81 @@ static void leash(MB &b, vec3 a, vec3 c) {
   }
 }
 
+// A tourist carries the same camera by its strap or in both hands.
+static void touristCamera(MB &b, const Skel &k, const Look &L, vec3 F, vec3 U, float lift, bool fine, bool flash) {
+  const mat4 was = b.X;
+  const vec3 *j = k.j;
+  const float sc = L.scale;
+  const vec3 up = norm(j[J_NECK]-j[J_CHEST]), side = norm(j[J_SHR]-j[J_SHL]), front = norm(cross(up,side));
+  const float depth = .143f*L.bulk + .045f*L.belly + (L.topT ? .035f : .019f);
+  const vec3 rest = j[J_CHEST] + (front*depth-up*.124f)*sc;
+  float half = .065f;
+  vec3 at = rest, x = norm(front-up*.21f), z = side;
+  if (lift > 0) {
+    const mat4 l = BodyKit::palm(k, 0), r = BodyKit::palm(k, 1);
+    const vec3 a = xform(l, vec3{.030f, -.088f, .027f} * sc), d = xform(r, vec3{.030f, -.088f, -.027f} * sc);
+    const vec3 aim = norm(F * .7f + xdir(l, {-1,0,0}) + xdir(r, {-1,0,0}));
+    x = norm(lerp(x,aim,lift));
+    z = norm(lerp(z,norm(cross(x,U)+(d-a)*4.f),lift));
+    at = lerp(rest,(a+d)*.5f,lift);
+    half = lerp(half,clampf(len(d-a)*.5f,.060f,.076f),lift);
+  }
+  if (L.wear & WR_CAMERA) {
+    b.st = S(0x222329, M_CLOTH, .8f);
+    for (float s : {-1.f,1.f}) {
+      const vec3 neck = j[J_NECK] + side*(s*.072f*sc) - up*(.012f*sc);
+      const vec3 end = at + z*(s*half) + up*.018f;
+      const vec3 bend = front*(.052f+.024f*lift)-up*(.114f*lift)+side*(.009f*s);
+      vec3 last = neck;
+      for (int i=1; i<=5; ++i) {
+        const float t = .2f*i;
+        const vec3 here = lerp(neck,end,t) + bend*(4*t*(1-t)*sc);
+        b.cyl(last, here, .0045f,.0045f,4,false);
+        last = here;
+      }
+    }
+  }
+  b.X = BodyKit::fr(x, norm(cross(z,x)), norm(projPlane(z,x)), at);
+  b.st = S(0x26272a, M_PLAIN, .46f);
+  if (fine) b.roundBox({}, {.015f, .031f, half}, .004f);
+  else b.box({}, {.015f, .031f, half});
+  b.st = S(0x131518, M_RUBBER, .66f);
+  b.box({0, .034f, -.003f}, {.019f,.007f,.019f});
+  b.cyl({.014f,0,0}, {.068f,0,0}, .030f, .032f, fine ? 20 : 9);
+  if (fine) {
+    b.st = S(0x646567, M_METAL, .32f, 0, .7f);
+    b.box({0,.027f,0}, {.0154f,.002f,half});
+    b.cyl({.015f,0,0}, {.021f,0,0}, .0315f,.0315f,20,false);
+    b.cyl({0,.031f,half-.018f}, {0,.037f,half-.018f}, .007f,.006f,12);
+    b.st = S(0x38393d, M_PLAIN, .41f);
+    b.cyl({0,.031f,-half+.019f}, {0,.036f,-half+.019f}, .010f,.010f,14);
+    for (int i=0; i<5; ++i) {
+      const float t = .029f + i * .004f;
+      b.cyl({t,0,0}, {t+.002f,0,0}, .0325f,.0325f,18,false);
+    }
+    b.roundBox({-.016f, .032f, -.003f}, {.007f,.009f,.013f}, .003f);
+    b.st = S(0x080c10, M_PLAIN, .16f);
+    b.box({-.0155f,-.004f,-.002f}, {.001f,.022f,.034f});
+    b.box({-.023f,.032f,-.003f}, {.001f,.006f,.01f});
+    b.cyl({.068f,0,0}, {.069f,0,0}, .027f,.027f,20);
+  }
+  b.st = S(0x152530, M_PLAIN, .10f, .05f);
+  b.cyl({.069f,0,0}, {.070f,0,0}, .022f,.021f, fine ? 18 : 9);
+  if (fine) {
+    b.st = S(0x080c11, M_PLAIN, .15f);
+    b.cyl({.070f,0,0}, {.0707f,0,0}, .017f,.014f,18);
+    b.st = S(0x302339, M_PLAIN, .12f, .03f);
+    b.cyl({.0707f,0,0}, {.071f,0,0}, .012f,.011f,16);
+    b.st = S(0x06060a, M_PLAIN, .16f);
+    b.cyl({.071f,0,0}, {.0715f,0,0}, .007f,.006f,9);
+    b.st = S(0x869eb2, M_PLAIN, .15f);
+    b.cyl({.070f,.009f,-.008f}, {.072f,.009f,-.008f}, .002f,.002f,8);
+  }
+  b.st = flash ? S(0xffffff, M_GLOW, .5f, 9) : S(0xbcbdbc, M_PLAIN, .26f);
+  b.box({.019f,.035f,-.003f}, {.001f,.004f,.012f});
+  b.X = was;
+}
+
 // What n has in his hands. k is his skeleton after personSkel.
 static void carry(MB &b, const NpcS &n, const Look &L, const Skel &k, const Snap &s, bool fine) {
   const vec3 F = yawDir(n.yaw), U{0, 1, 0}, Rt{-F.z, 0, F.x}, *j = k.j;
@@ -1411,6 +1583,26 @@ static void carry(MB &b, const NpcS &n, const Look &L, const Skel &k, const Snap
   const int ha = left ? J_HAL : J_HAR;
   const float S0 = left ? -1.f : 1.f;
   const bool up = n.pose == PK_NONE || n.pose == PK_SIT;
+  if (n.pose == PK_SIT && n.b == -2 && n.a > .5f) {  // a tray on his half of the table
+    MB tray(b.out);
+    tray.X = mAt(n.p + F * .46f + U * .31f, n.yaw);
+    tray.st = Kit::insideMall(n.id % 3 ? 0x5b2633 : 0x425466);
+    tray.box({}, {.164f, .009f, .236f});
+    tray.st = Kit::insideMall(0xf5ebd4);
+    tray.box({0, .012f, -.07f}, {.142f, .004f, .133f});
+    tray.cyl({.068f, .01f, .15f}, {.068f, .158f, .15f}, .041f, .056f, 8);
+    tray.cyl({0, .017f, -.05f}, {0, .067f, -.05f}, .069f, .096f, 8);
+    tray.st = Kit::insideMall(n.id % 2 ? 0xce8737 : 0x93a543);
+    tray.cyl({0, .067f, -.05f}, {0, .082f, -.05f}, .087f, .065f, 8);
+    tray.st = Kit::insideMall(0x9e2427);
+    tray.cyl({.068f, .159f, .15f}, {.068f, .17f, .15f}, .06f, .058f, 8);
+    if (fine) tray.cyl({.068f, .17f, .15f}, {.044f, .235f, .14f}, .004f, .004f, 4);
+  }
+  const bool shooting = up && heldBy(n,L) == HD_CAMERA;
+  if ((shooting && n.phone > .5f) || (bodyKit.on && (L.wear & WR_CAMERA))) {
+    const float lift = shooting ? smooth(.26f,.85f,n.phone) : 0;
+    touristCamera(b,k,L,F,U,lift,fine,lift>.96f && fmodf(s.t * .29f + n.id * .43f, 1.f) < .02f);
+  }
   if (n.phone > .5f && up) switch (heldBy(n, L)) {
       case HD_CALL:
       case HD_BOOTH: {
@@ -1432,25 +1624,14 @@ static void carry(MB &b, const NpcS &n, const Look &L, const Skel &k, const Snap
             p = q;
           }
         } else {
-          const vec3 pm = norm(j[left ? J_PML : J_PMR] - h), al = norm(projPlane(h - j[left ? J_ELL : J_ELR], pm));
-          b.X = mTrans(h + al * .072f + pm * .022f) * mQuat(qbasis(al, pm));
-          b.st = S(0x1c1e24, M_PLAIN, .3f);
-          b.roundBox({0, 0, 0}, PHONE, .0035f);
           b.X = X;
+          Figures::mobile(b, k, left ? 0 : 1, L.scale, false, fine);
         }
         break;
       }
-      case HD_TEXT: {
-        const vec3 f = norm(j[left ? J_PML : J_PMR] - j[ha]), d = norm(projPlane(j[ha] - j[left ? J_ELL : J_ELR], f)), c = j[ha] + d * .076f + f * .022f;
-        mat4 X = b.X;
-        b.X = mTrans(c) * mQuat(qbasis(d, f));
-        b.st = S(0x1c1e24, M_PLAIN, .3f);
-        b.roundBox({0, 0, 0}, PHONE, .0035f);
-        b.st = S(0xa8bcc8, M_GLOW, .4f, .03f);
-        b.box({0, PHONE.y, 0}, {PHONE.x - .004f, .0010f, PHONE.z - .003f});
-        b.X = X;
+      case HD_TEXT:
+        Figures::mobile(b, k, left ? 0 : 1, L.scale, true, fine);
         break;
-      }
       case HD_SMOKE: {
         vec3 c = j[ha] + F * .07f + U * .02f;
         b.st = S(0xf0ece2, M_PLAIN, .7f);
@@ -1467,23 +1648,6 @@ static void carry(MB &b, const NpcS &n, const Look &L, const Skel &k, const Snap
         b.cyl(c - Rt * .080f + U * .014f, c + Rt * .080f + U * .014f, .015f, .015f, 6);
         b.st = S(0xe0b020, M_PLAIN, .4f);
         b.cyl(c - Rt * .060f + U * .029f, c + Rt * .060f + U * .029f, .004f, .004f, 4);
-        break;
-      }
-      case HD_CAMERA: {
-        vec3 c = (j[J_HAL] + j[J_HAR]) * .5f;
-        c = lerp(c, j[J_HEAD] + F * .17f, .6f);
-        mat4 X = b.X;
-        b.X = mTrans(c) * mQuat(qbasis(F, U));
-        b.st = S(0x202226, M_PLAIN, .4f);
-        b.box({0, 0, 0}, {.030f, .040f, .065f});
-        b.st = S(0xb8bcc0, M_METAL, .3f, 0, .7f);
-        b.cyl({.03f, 0, 0}, {.065f, 0, 0}, .028f, .026f, 8);
-        float u = fmodf(s.t * .29f + n.id * .43f, 1.f);
-        if (u < .02f) {
-          b.st = S(0xffffff, M_GLOW, .5f, 9);
-          b.box({.034f, .032f, .04f}, {.006f, .02f, .03f});
-        }
-        b.X = X;
         break;
       }
       case HD_PAPER:
@@ -1646,6 +1810,7 @@ static void pigeon(MB &b, const BirdS &q, int i, bool fine) {
 
 static void lawHit(int i, vec3 at, vec3 dv, float dmg);  // an officer or gangster is struck: see the police module
 static void lawShot(int i);
+static bool guestSeated(vec3 seat);  // net.h
 struct Life {
   enum Mode {
     M_WALK,
@@ -1696,8 +1861,12 @@ struct Life {
     int voice = -1;     // of voices.h
     uint32_t tone = 0;  // and how high he has it
     bool aloud = false;  // what he says can be heard
+    int8_t feel = 0;     // Life::mood of his last words
+    bool other = false;  // lines: about somebody else, not the player
     int pal = -1, mode = M_WALK, act = AC_NONE, lk = -1, link = -1, next = -1, mate = -1, site = -1, post = -1, car = -1, hold = HD_NONE, kit = 0, by = 0,
         pose = PK_NONE;
+    int mall = 0, seatProp = -1;
+    bool depart = false;
     bool ward = false;  // belongs into a hall: there is no pavement for him to go back to
     bool lead = true, jog = false, fan = false, tourist = false, vendor = false, jay = false, puppet = false, mood = false;
     const Lines *lines = nullptr;  // lk: his clothes in gWardrobe. lead: of a pair, the one who picks the way. pal: who sits next to him. by: who floored him.
@@ -1994,6 +2163,7 @@ struct Life {
     o.dir = l.d;
     o.yaw = n.yaw;
     o.look = randomLook(r);
+    localDress(o.look,e);
     if (o.look.bag > 1) o.look.bag = 0;
     o.look.hold = 0;
     o.want = n.want = std::min(n.want, 1.25f);
@@ -2033,6 +2203,21 @@ struct Life {
     }
     n.hold = HD_NONE;
   }
+  // Give a few regulars their local clothes without changing the street's random sequence.
+  static void localDress(Look &l, vec3 p, bool sitting=false) {
+    if (gTown.file!="london-on" || l.part!=PART_STREET || (l.hatT>=6 && l.hatT<=8) ||
+        l.wear & (WR_BELT|WR_BADGE|WR_VEST|WR_APRON|WR_CAMERA|WR_BRASS)) return;
+    const bool market=fabsf(p.x+57)<113 && fabsf(p.z-115)<109;
+    const bool campus=hypotf(p.x+1918,p.z+2745)<575 || hypotf(p.x-3950,p.z+3130)<392;
+    Rng lot=ownDice(l,13312577u);
+    if (campus && l.age<.44f && lot.chance(.88f)) {
+      l.part=PART_CAMPUS;
+      // Choose before the seat or a walking companion rules out a bag.
+      if (!sitting && !l.bag && lot.chance(.72f)) l.bag=lot.chance(.74f) ? 1 : 4;
+    } else if (market && gEnv.hour<16 && l.age>.21f && lot.chance(.44f)) l.part=PART_MARKET;
+    else if (sitting && l.age>.64f) l.part=PART_PARK;
+    else if (!sitting && fabsf(p.x)<503 && fabsf(p.z+156)<415 && gEnv.hour>7 && gEnv.hour<18 && lot.chance(.38f)) l.part=PART_OFFICE;
+  }
   // Makes somebody of him: clothes, pace, temper and what he carries, by place and hour.
   void cast(Npc &n) {
     const vec3 p = n.p;
@@ -2042,6 +2227,7 @@ struct Life {
     n.want = r.r(1.05f, 1.62f);
     n.lat = clampf(n.lat, at(n.link).lo, at(n.link).hi);
     n.look = randomLook(r);
+    localDress(n.look,p);
     n.want *= 1 - .32f * smooth(.5f, 1.05f, n.look.age);
     const bool green = kind == WalkNet::PATH || kind == WalkNet::DRIVE || kind == WalkNet::PIER,
                home = kind == WalkNet::TOWN || ds == DS_HELLS || ds == DS_TURTLE || ds == DS_UPPER;
@@ -2268,7 +2454,7 @@ struct Life {
     n.on = true;
     n.id = ++ids & 0x7fff;
     n.look = randomLook(r);
-    if (n.look.bag == 2 || n.look.bag == 3) n.look.bag = 0;
+    if (mode == M_SIT || n.look.bag == 2 || n.look.bag == 3) n.look.bag = 0;
     n.p = n.home = n.goal = p;
     n.yaw = n.face = yaw;
     n.dir = yawDir(yaw);
@@ -2303,7 +2489,7 @@ struct Life {
         n.fan = ps[k].fan;
         for (int t = 0; party && t < 20 && ((n.look.hatT > 5 && n.look.hatT < 9) || n.look.wear & (WR_BELT | WR_BADGE | WR_VEST | WR_APRON | WR_BRASS | WR_TIE)); t++) n.look = randomLook(r);  // nobody comes from work in a cook's hat
         n.look.hold = 0;
-        if (n.look.bag == 2 || n.look.bag == 3) n.look.bag = 0;
+        if (n.mode == M_SIT || n.look.bag == 2 || n.look.bag == 3) n.look.bag = 0;
         n.b = (float)(k % 3);
         n.lk = gWardrobe.put(n.look);
       }
@@ -2359,7 +2545,7 @@ struct Life {
         int i = settle(s.p, s.yaw, M_SIT, r.chance(.25f) ? AC_PAPER : r.chance(.2f) ? AC_BUY : AC_REST);
         if (i < 0) return;
         Npc &n = npc[i];
-        n.look.bag = n.look.bag == 1 ? 0 : n.look.bag;
+        localDress(n.look,s.p,true);
         n.site = (int)k;
         s.who = i;
         n.t = r.r(30, 160);
@@ -2610,7 +2796,13 @@ struct Life {
     return n.mode == M_FLEE || n.mode == M_COWER || n.mode == M_FIGHT || n.mode == M_CHASE || n.mode == M_HANDS || n.mode == M_DIVE;
   }
   // One voice at a time in a huddle, and nothing that was heard a moment ago. loud: he speaks over whatever is being said.
-  void speak(Npc &n, const Lines &l, bool loud = false) {
+  float karma = 0;  // his, -1..1: people feel it
+  // -1 short with him, 1 sorry and glad to see him. At either end all of them, about none of them in the middle.
+  int mood() {
+    const float k = gTown.on ? clampf(karma * 1.12f, -1, 1) : 0;
+    return r.chance(fabsf(k)) ? (k < 0 ? -1 : 1) : 0;
+  }
+  void speak(Npc &n, const Lines &l, bool loud = false, bool him = true) {  // him: it is said to the player
     if ((n.sayT > 0 && !loud) || len(n.p - me) > 24) return;
     int near = 0;
     for (auto &m : folk())
@@ -2619,23 +2811,34 @@ struct Life {
         if (!loud && len(m.p - n.p) < 4.5f) return;
       }
     if (near >= (loud ? 6 : 4)) return;
-    const char *w = nullptr;
+    const char *w = nullptr, *again = nullptr;
     const bool cold = gEnv.season == Env::WINTER || gEnv.air() < 4, fair = !cold && gEnv.air() > 19 && gEnv.rain < .1f && gEnv.night() < .5f;
     const Kit::Past *past = &l == &L_CHAT || &l == &L_WALK || &l == &L_NIGHT || &l == &L_PARK ? Kit::pastNear({n.p.x, n.p.z}, 90) : nullptr;  // what stood here, for those who knew it
     const Voices &vo = voices_();
     voiced(n);
+    const int feel = l.KIND && him ? mood() : 0;
+    n.feel = (int8_t)feel;
+    const char *const *own = feel < 0 ? l.GRUFF : feel > 0 ? l.KIND : l.PLAIN;
+    const int nOwn = feel < 0 ? l.nGRUFF : feel > 0 ? l.nKIND : l.nPLAIN;
     for (int k = 0; k < 14; k++) {
-      const char *q = past && k < 3 && r.chance(.4f) ? past->say[r.i((int)past->say.size())] : gTown.on && l.here ? l.here[r.i(l.nHere)] : here(l.v[r.i(l.n)]);
+      const char *q = own && gTown.on && (feel || r.i(l.nHere + nOwn) < nOwn * 2) ? own[r.i(nOwn)]
+                      : past && k < 3 && r.chance(.4f)                             ? past->say[r.i((int)past->say.size())]
+                      : gTown.on && l.here                                         ? l.here[r.i(l.nHere)]
+                                                                                   : here(l.v[r.i(l.n)]);
+      if (!feel && l.KIND && gTown.on && l.felt(q)) continue;
       if ((*q == '*' && !cold) || (*q == '+' && !fair)) continue;
       q += *q == '*' || *q == '+';
       if (vo.on() && k < 10 && !(past && k < 3) && vo.find(n.voice, q) < 0) continue;  // rather something he can say aloud
-      bool old = false;
+      bool old = false, just = false;
       for (const char *h : heard) old |= h == q;
       if (!old) {
         w = q;
         break;
       }
+      for (int j = 1; j < 7; j++) just |= heard[(heardAt - j) & 31] == q;
+      if (own && !just && (!again || vo.find(n.voice, q) >= 0)) again = q;  // the lists of a mood are short: rather once more than nothing
     }
+    if (!w) w = again;
     if (!w) return;
     heard[heardAt++ & 31] = w;
     n.say = w;
@@ -2658,10 +2861,12 @@ struct Life {
     n.voice = voices_().pick(n.look.fem, n.look.age, sat((lum - .2f) / .5f), n.tone);
   }
   static void aloud(const Npc &n, int clip, float vol) { snd.voice(clip, n.p + vec3{0, 1.6f, 0}, vol, .95f + .1f * (n.tone % 101) / 100.f, (uint32_t)n.id + 1); }
-  void shout(Npc &n, float vol) {
+  void shout(Npc &n, float vol, bool him = false) {  // him: at the player, so by his karma
     if (n.aloud && n.sayT > 0) return;  // he is saying something
+    const int feel = him ? mood() : 0;
+    if (feel > 0 || (him && n.sayT > 0 && n.feel > 0)) return;
     voiced(n);
-    if (const int c = voices_().on() ? voices_().find(n.voice, r.chance(.5f) ? "Hey! Watch it!" : "Whoa, whoa, whoa!") : -1; c >= 0)
+    if (const int c = voices_().on() ? voices_().find(n.voice, feel < 0 || (!(him && gTown.on) && r.chance(.5f)) ? "Hey! Watch it!" : "Whoa, whoa, whoa!") : -1; c >= 0)
       aloud(n, c, std::min(1.f, vol * 2));
     else
       noiseAt(SX_SHOUT, n.p, vol, n.look.fem ? r.r(1.45f, 1.7f) : r.r(.85f, 1.05f));
@@ -2707,7 +2912,16 @@ struct Life {
 
   // ---- changes of heart ----
   // Back to the ordinary business of the day.
+#include "mall_life.inc"
   void resume(Npc &n) {
+    if (n.mall) {
+      n.mode = M_WALK, n.act = AC_NONE, n.hold = HD_NONE;
+      n.t = n.a = n.b = n.fuss = n.dread = 0;
+      n.next = n.link = n.seatProp = -1;
+      n.goal = n.p, n.stopT = r.r(8, 28);
+      if (n.mall != GUARD) n.mall = CUSTOMER;
+      return;
+    }
     if (n.ward) {
       n.act = AC_NONE;
       n.hold = HD_NONE;
@@ -2787,6 +3001,7 @@ struct Life {
       return;
     }
     n.mode = M_FLEE;
+    if (n.mall) return;
     int l = net.find(n.p, 30);
     if (l >= 0) n.link = l;
     if (n.link >= 0) {
@@ -2960,7 +3175,7 @@ struct Life {
           for (auto &n : folk())
             if (up(n) && !upset(n) && len(n.p - e.p) < 9 && ++c < 5) {
               startle(n, e.p, len(n.p - e.p) < 5 ? .6f : .2f);
-              if (n.link >= 0 && at(n.link).kind == WalkNet::CROSS && r.chance(.3f)) speak(n, L_HORN);
+              if (n.link >= 0 && at(n.link).kind == WalkNet::CROSS && r.chance(.3f)) speak(n, L_HORN, false, e.by == DR_PLAYER);
             }
           break;
         }
@@ -3035,8 +3250,8 @@ struct Life {
       n.slide = out * (1.2f + e.mag * .5f);
       n.stun = .5f;
       n.react = 1;
-      speak(n, L_DODGE);
-      shout(n, .3f);
+      speak(n, L_DODGE, false, e.by == 0);
+      shout(n, .3f, e.by == 0);
       if (!upset(n)) {
         n.dread = .4f;
         n.from = c->p;
@@ -3309,12 +3524,19 @@ struct Life {
   static float kerbSide(const WalkNet::Link &l) { return l.hi > -l.lo ? -1.f : 1.f; }  // which hand the road is on: 1 right, -1 left
   void unseat(Npc &n) {
     vec3 f = yawDir(n.yaw) * (n.b < 0 ? -.55f : .55f);
+    if (n.b == -2 && n.mall) {  // slide sideways out of a booth
+      vec3 d = side(yawDir(n.yaw)) * .98f;
+      vec3 ground = n.p - vec3{0, .475f, 0};
+      if (!blocked(ground + d, .24f)) f = d;
+      else if (!blocked(ground - d, .24f)) f = -d;
+    }
     n.p += f;
     n.p.y = W.ground(n.p.x, n.p.z, n.p.y + .2f).y;
     n.a = n.b = 0;
   }
   void sit(Npc &n, const Site &s) {
     n.mode = M_SIT;
+    if (n.look.bag) n.look.bag = 0, n.lk = gWardrobe.put(n.look);
     n.p = s.p;
     n.yaw = n.face = s.yaw;
     n.a = 0;
@@ -3373,8 +3595,8 @@ struct Life {
           n.kit &= KT_LEFT | KT_DOG;
           n.act = AC_NONE;
           n.slide = n.dir * 1.2f;
-          speak(n, L_DODGE, true);
-          shout(n, .4f);
+          speak(n, L_DODGE, true, by == DR_PLAYER);
+          shout(n, .4f, by == DR_PLAYER);
           if (by == DR_PLAYER) gEvents.push(EV_PED_SCARED, n.p, v, i, 0);
         } else if (wild && t < 1.5f && n.cool <= 0 && len(c.v) > 4) {
           vec3 out = rt * (fabsf(o) > .1f ? sgn(o) : 1.f);
@@ -3384,13 +3606,13 @@ struct Life {
           if (n.mode == M_SIT) continue;
           if (W.ray(n.p + vec3{0, .8f, 0}, out, 1.6f, true) > 1.3f && W.ground(n.p.x + out.x, n.p.z + out.z, n.p.y + .4f).y > n.p.y - .4f)
             n.slide = out * clampf((w + .9f - fabsf(o)) * 3.4f, 1.f, 5.5f);
-          if (r.chance(.5f)) speak(n, L_DODGE);
-          if (r.chance(.4f)) shout(n, .3f);
+          if (r.chance(.5f)) speak(n, L_DODGE, false, by == DR_PLAYER);
+          if (r.chance(.4f)) shout(n, .3f, by == DR_PLAYER);
           if (c.p.y > n.p.y - .05f && r.chance(.6f)) {
             n.dread = .5f;
             n.from = c.p;
             n.fuss = 5;
-            n.lines = &L_DODGE;
+            n.lines = &L_DODGE, n.other = by != DR_PLAYER;
           }
         }
       }
@@ -3411,6 +3633,11 @@ struct Life {
         return;
       }
       if (d < 1.8f && spd > .5f && n.sp > .5f && hero.mode == PM_FOOT) {
+        speak(n, L_THANKS);
+        return;
+      }
+      if (d < 5 && hero.mode == PM_FOOT && gTown.on && r.chance(fabsf(karma) * .5f)) {  // his name goes before him
+        look(n, me, 2);
         speak(n, L_THANKS);
         return;
       }
@@ -3729,7 +3956,7 @@ struct Life {
     if (n.dread > 0 && (n.dread -= dt) <= 0 && up(n) && !upset(n)) {
       const Lines *l = n.lines;
       flee(i, n.from, n.fuss);
-      if (r.chance(.5f)) speak(n, l ? *l : L_FLEE);
+      if (r.chance(.5f)) speak(n, l ? *l : L_FLEE, false, !n.other);
       if (r.chance(.3f)) shout(n, .35f);
     }
     if (slot_ && (tick + i) % 12 == 0 && d < 14 && hero.aim > .3f && up(n) && !upset(n) && hero.weapon >= WP_PISTOL && !hero.dead &&
@@ -3762,6 +3989,10 @@ struct Life {
     n.t += dt;
     switch (n.mode) {
       case M_WALK: {
+        if (n.mall) {
+          speed = mallMove(n);
+          break;
+        }
         if (n.link < 0) {
           n.link = net.find(n.p, 34);
           if (n.link < 0) {
@@ -3942,7 +4173,11 @@ struct Life {
         turnTo = true;
         arm = n.act == AC_PAPER && n.a > .95f ? 1.f : 0.f;
         if (n.act == AC_PAPER) n.hold = HD_PAPER;
-        if (n.site < 0 && n.post < 0 && !leaving) n.fuss = .01f;
+        if (n.mall && n.seatProp != -2 && (n.seatProp < 0 || n.seatProp >= (int)W.props.size() || W.props[n.seatProp].broken)) {
+          flee(i, me, 10);
+          break;
+        }
+        if (!n.mall && n.site < 0 && n.post < 0 && !leaving) n.fuss = .01f;
         if ((tick + i) % 90 == 0) {
           n.pal = -1;
           for (int k = 0; k < NPC_N; k++)
@@ -3957,6 +4192,10 @@ struct Life {
         break;
       }
       case M_FLEE: {
+        if (n.mall) {
+          speed = mallMove(n);
+          break;
+        }
         if (n.link >= 0) {
           follow(n, 3.2f, true);
           speed = n.limp > 0 ? 1.4f : lerp(3.6f, 5.3f, fmodf(n.id * .377f, 1.f)) * lerp(1.f, .72f, smooth(6, 14, n.t));
@@ -4117,7 +4356,7 @@ struct Life {
         n.cool = 1.7f;
         look(n, me, 3);
         speak(n, L_NEAR);
-        shout(n, .2f);
+        shout(n, .2f, true);
       }
     }  // hops off the ledge before the board arrives
     if (!bailed && level && fast && n.stun <= 0 && n.mode != M_SIT && n.mode != M_DIVE && n.mode != M_FIGHT && spd > 2.4f && d < 9) {
@@ -4141,7 +4380,7 @@ struct Life {
         if (n.mode == M_GO || n.mode == M_ACT) resume(n);
         if (r.chance(.65f)) {
           speak(n, L_NEAR);
-          shout(n, .22f);
+          shout(n, .22f, true);
         }
       }
     }
@@ -4154,7 +4393,7 @@ struct Life {
       if (n.mode != M_SIT) n.slide = norm(sd + norm(to + sd * .01f) * .7f) * std::min(4.8f, 2.6f + spd * .28f);
       if (n.mode == M_GO || n.mode == M_ACT) resume(n);
       speak(n, L_BUMP, true);
-      shout(n, .34f);
+      shout(n, .34f, true);
     }
 
     // ---- move
@@ -4252,6 +4491,11 @@ struct Life {
   }
   // No progress for a while: turn round, or give up on what he was heading for.
   void unstick(Npc &n, int i) {
+    if (n.mall && n.mode == M_WALK) {
+      n.goal = n.p;
+      n.dir = -n.dir;
+      return;
+    }
     if (n.mode == M_WALK && n.link >= 0 && (n.lead || n.mate < 0)) {
       n.lat = -n.lat;
       n.think = 0;
@@ -4287,12 +4531,13 @@ struct Life {
       return !(s.thin && s.yb > p.y + 40) && s.local(p.x, p.z, u, v, .16f) && s.y0 < p.y + .3f && s.top(clampf(u, -s.hx, s.hx)) > p.y + .05f;
     });
   }
+  static bool openSky(vec3 p) { return W.ground(p.x, p.z, p.y + 6).y < p.y + .3f; }  // he comes from above, not under an awning
   vec3 roost(vec3 c) {
     for (int k = 0; k < 14; k++) {
       vec3 p = c + vec3{r.r(-2.8f, 2.8f), 0, r.r(-1.8f, 1.8f)};
       Ground g = W.ground(p.x, p.z, c.y + .6f);
       p.y = g.y;
-      if (fabsf(p.y - c.y) < .8f && g.n.y > .97f && openGround(p)) return p;
+      if (fabsf(p.y - c.y) < .8f && g.n.y > .97f && openGround(p) && openSky(p)) return p;
     }
     return c;
   }
@@ -4317,7 +4562,7 @@ struct Life {
       Ground g = W.ground(p.x, p.z, p.y + 1);
       if (fabsf(g.y - p.y) > 1.2f || g.y < waterY(p.x, p.z) + .1f) continue;
       p.y = g.y;
-      if (!openGround(p) || carAt(p, 1.5f) >= 0) continue;
+      if (!openGround(p) || !openSky(p) || carAt(p, 1.5f) >= 0) continue;
       bool far = true;
       for (int i = 0; i < n; i++) far &= len(h[i] - p) > 9;
       if (far) h[n++] = p;
@@ -4329,7 +4574,7 @@ struct Life {
         b.st = -1;
         continue;
       }
-      vec3 c = h[i < 10 ? 0 : i < 15 ? std::min(1, n - 1) : n - 1];
+      vec3 c = h[i < 5 ? 0 : i < 8 ? std::min(1, n - 1) : n - 1];
       if (b.st == 0 && len(b.p - me) < 30 && len(b.home - c) < 60) continue;
       b = Bird();
       b.home = b.p = b.tgt = roost(c);
@@ -4440,6 +4685,7 @@ struct Life {
           float top = W.ground(b.p.x + b.v.x * .2f, b.p.z + b.v.z * .2f, b.p.y + 6).y;
           b.top = b.p.y < top + .25f && len(flat(b.tgt - b.p)) > .3f ? 26.f : 0;
           b.low = W.ground(b.p.x, b.p.z, b.p.y + .2f).y;
+          if (down && b.t < -5 && b.low > b.p.y - 4) b.tgt = {b.p.x, b.low, b.p.z};  // something is in the way of his place: he sits down on it
         }
         b.v.y += b.top * dt;
         b.p += b.v * dt;
@@ -4450,6 +4696,7 @@ struct Life {
         b.p.y = std::max(b.p.y, b.low);
         if (down && len(b.p - b.tgt) < .12f) {
           b.st = 0;
+          if (fabsf(b.p.y - b.home.y) > .3f) b.home = b.p;
           b.home.y = b.p.y;
           b.v = {0, 0, 0};
           b.t = r.r(.4f, 1.4f);
@@ -4518,6 +4765,7 @@ struct Life {
     int m = blank();
     if (m < 0) return;
     Look k = randomLook(r);
+    localDress(k,n.p);
     if (k.bag > 1) k.bag = 0;
     k.hold = 0;
     f.want = std::min(f.want, 1.25f);
@@ -4751,7 +4999,7 @@ struct Life {
     }
     int i = (int)(tick % NPC_N);
     Npc &n = npc[i];
-    if (n.on && !n.puppet) {
+    if (n.on && !n.puppet && !n.mall) {
       vec3 d = n.p - me;
       float L = len(flat(d));
       const bool hid = L > 24 && !seen(n.p);
@@ -4784,6 +5032,7 @@ struct Life {
     if (fresh || len(flat(me - poolAt)) > 14) poll();
     hear(dt, bailed);
     if (tick % 3 == 0) threats(dt * 3);
+    if ((visiting || !W.arcades.empty()) && (fresh || tick % 36 == 1 || (!visiting && tick % 8 == 0))) mallCrowd(fresh);
     if (fresh)
       fill();
     else
@@ -4891,7 +5140,7 @@ struct Life {
   // Everybody in view, from a snapshot. The nearest get every detail; how near counts by their size on the screen.
   void draw(MB &b, const Snap &s, const View &v) {
     const vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f);
-    const float ty = tanf(v.fov * .5f), tx = ty * R.W / std::max(1, R.H), zoom = ty / tanf(.5f);
+    const float fy = tanf(v.fov * .5f), ty = std::max(fy, gWide), tx = std::max(fy * R.W / std::max(1, R.H), gWide), zoom = fy / tanf(.5f);
     struct D {
       float d;
       int i;
@@ -4910,26 +5159,30 @@ struct Life {
     std::sort(q, q + n, [](const D &a, const D &c) { return a.d < c.d; });
     for (int k = 0; k < n; k++) {
       const NpcS &o = s.npc[q[k].i];
+      bool inside = !W.arcades.empty() && W.mallAt(o.p);
       const Look &l = gWardrobe.out(o.look);
       int lod = q[k].d < 8.5f && k < 7 ? 0 : q[k].d < 25 && k < 30 ? 1 : 2;
-      Skel sk = personSkel(o, l, s);
+      static Footwork feet[NPC_N];
+      Footwork &step = feet[q[k].i];
+      Skel sk = personSkel(lod < 2 ? step.stride(o,s.t) : o, l, s);
       if (lod < 2) {
-        static Footwork feet[NPC_N];
-        feet[q[k].i].fit(sk, o, l, s.t);
+        step.fit(sk, o, l, s.t);
         footing(sk, o, l, !lod);
       }
-      if (!lod) eyesOf(o, sk, s);
-      drawPerson(b, sk, l, lod);
+      if (!lod) eyesOf(o, sk, s, inside);
+      // Across a crowded hall only the people nearest us need finger and face shapes.
+      if (inside && bodyKit.on && !l.hero) ::figures.draw(b, sk, l, lod, q[k].d < 8.5f ? 0 : q[k].d < 20 ? 2 : 3);
+      else drawPerson(b, sk, l, lod);
       gFace = {};
       fx.feet(sk, len(o.p - v.eye));
-      if (q[k].d < 60 && (o.hold || o.kit)) carry(b, o, l, sk, s, lod == 0);
+      if (q[k].d < 60 && (o.hold || o.kit || (lod < 2 && (l.wear & WR_CAMERA)))) carry(b, o, l, sk, s, lod == 0);
     }
     for (Shown &o : gShown) {
       if (o.rig >= 0) {
         rocketCast.actor[o.rig].draw(*b.out, 3 * o.rig, o.n.p, o.n.yaw, o.n.phase / TAU, o.action, o.rigTime);
         continue;
       }
-      Skel sk = o.action ? o.sample : personSkel(o.n, o.l, s);
+      Skel sk = o.action ? o.sample : personSkel(o.feet.stride(o.n,s.t), o.l, s);
       if (!o.action) o.feet.fit(sk, o.n, o.l, s.t);
       if (o.action == 3 || (!o.action && o.n.pose == PK_SIT)) {
         b.st = S(0x755139, M_CLOTH, .8f);
@@ -4942,11 +5195,12 @@ struct Life {
         b.X = mat4();
       }
       const float d = len(o.n.p + vec3{0, .9f, 0} - v.eye) * zoom;
-      if (d < 25) footing(sk, o.n, o.l, d < 8.5f), eyesOf(o.n, sk, s);
+      if (d < 25) footing(sk, o.n, o.l, d < 8.5f), eyesOf(o.n, sk, s, false);
+      if (o.gesture >= 0) gFace.hands[0] = gFace.hands[1] = {o.gesture, 1};
       if (d < 58) drawPerson(b, sk, o.l, d < 8.5f ? 0 : d < 25 ? 1 : 2);
       else drawFar(b, sk, o.l);
       gFace = {};
-      if (o.n.hold || o.n.kit) carry(b, o.n, o.l, sk, s, d < 8.5f);
+      if (o.n.hold || o.n.kit || (o.l.wear & WR_CAMERA)) carry(b, o.n, o.l, sk, s, d < 8.5f);
     }
     for (const FarS &o : s.far) {
       if ((size_t)o.link >= net.link.size()) continue;
@@ -4990,6 +5244,7 @@ static Life life;
 struct Take;
 struct Rounds;
 struct Buses;
+struct GolfCarts;
 struct Traffic {
   static const int AG = 560, KEEP = 14, FAR_N = 30 * 29;  // agents; slots of `cars` left to others; far records kept, 30 a second for as long as a replay can reach back
   // How many of its own the traffic makes real, and how many of those may stand parked. The rest of the pool is for wrecks: without room the living are only drawn, and shots and people go through them.
@@ -5092,7 +5347,7 @@ struct Traffic {
     float yaw = 0;
     uint32_t id = 0;  // gen of its car: from PARKED on. The same in every game, as a wreck goes to the other players by it
     int8_t kind = -1;
-    bool locked = false, medic = false, kept = false;
+    bool locked = false, medic = false, kept = false, golf = false;  // golf: of the row at a clubhouse, see golf.h
     uint8_t kerb = 0;    // at a kerb, see kerb.h: 1 of a street with shops, 2 before houses
     int8_t clear = -1;   // is that kerb for parking? -1: not asked yet
     uint8_t lot = 0;  // on a parking lot: how full it has to be for this one to be taken, of 255. 0: somebody lives here
@@ -5165,6 +5420,7 @@ struct Traffic {
   uint32_t tickets = 0;
   vec3 last{1e6f, 0, 0}, mid{1e6f, 0, 0}, spotMid{1e6f, 0, 0};
   vec3 onCross{0, 0, 0};  // somebody on the arm of the player is getting over the road here, see deeds.h; 0 nobody
+  vec3 crossTo{0, 0, 0};  // and where to
   float actT = 0, jam = 0, hum = 0, hornAt = 0, clock_ = 0, ease = 1;
   bool ready = false;
   int kerb = 0;  // ease: share of the usual traffic, set by a running job every tick. clock_: the time the drivers live in; behind gTime while the streets are
@@ -5260,6 +5516,7 @@ struct Traffic {
   int leaving = 0;  // how many have pulled over before a road that is closed
   friend struct ::Rounds;
   friend struct ::Buses;
+  friend struct ::GolfCarts;
   friend struct ::Take;  // linux/play.inc counts who goes in plain sight
   static bool over(vec3 p, vec3 d) {  // a bus there would stand on him: beside it he may wait
     const vec3 e = flat(hero.p - p);

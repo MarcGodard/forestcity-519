@@ -110,6 +110,8 @@ enum Sfx {
   SX_SQUEAK,  // rubber soles stopping on a hard court
   SX_ARC,     // current jumping from a wire that is down
   SX_VOICE,   // somebody says a line, see voices.h
+  SX_BUZZ, SX_HINGE, SX_TAP,
+  SX_STEP_STAIR,
   SX_N
 };
 
@@ -172,7 +174,7 @@ struct Hiss {
     return (int32_t)s * 4.6566e-10f;
   }
 };
-static bool isStep(int s) { return (s >= SX_STEP && s <= SX_STEP_WET) || (s >= SX_STEP_SNOW && s <= SX_STEP_LEAVES); }
+static bool isStep(int s) { return (s >= SX_STEP && s <= SX_STEP_WET) || (s >= SX_STEP_SNOW && s <= SX_STEP_LEAVES) || s == SX_STEP_STAIR; }
 static float osc(float cycles) {
   float x = cycles - floorf(cycles + .5f);
   float y = x * (8 - 16 * fabsf(x));
@@ -1497,6 +1499,7 @@ struct Noises : Foley {
         }
         break;
       case SX_STEP:
+      case SX_STEP_STAIR:
         for (int v = 0; v < 10; v++) {
           Wave w = len(.13f);
           burst(w, 0, 1050 + (v * 7 % 10) * 66, .7f, 150, .9f, .0007f);
@@ -1941,8 +1944,33 @@ struct Noises : Foley {
   }
   static float noteHz(int m) { return 440 * powf(2, (m - 69) / 12.f); }
 #include "town_sounds.inc"
+  Wave handsetSound(int kind) {
+    Wave w = len(kind == SX_BUZZ ? .54f : .13f);
+    if (kind == SX_BUZZ) {
+      // The motor takes a moment to get up to speed against cloth.
+      float ph = 0;
+      for (size_t i = 0; i < w.size(); i++) {
+        const float t = fmodf(i / SR, .27f), e = smooth(0, .028f, t) * smooth(.19f, .12f, t);
+        ph += (114 + 52 * e) / SR;
+        w[i] = e * (osc(ph) + .36f * osc(ph * 2) + .14f * osc(ph * 4) + .04f * nz());
+      }
+    } else if (kind == SX_HINGE) {
+      burst(w, 0, 1200, .75f, 44, .24f, .016f);
+      burst(w, .037f, 3400, .85f, 260, .7f);
+      mode(w, .037f, 392, 77, .65f);
+      mode(w, .041f, 1710, 98, .22f);
+      burst(w, .047f, 700, .8f, 125, .5f);
+    } else {
+      burst(w, 0, 1600, .8f, 280, .36f);
+      mode(w, 0, 683, 107, .6f);
+      mode(w, .001f, 2130, 163, .17f);
+    }
+    level(w, kind == SX_BUZZ ? .41f : .55f);
+    return w;
+  }
   std::vector<Wave> get(int kind) {
-    if (kind >= SX_ROBIN) return town(kind);
+    if (kind >= SX_BUZZ && kind <= SX_TAP) return {handsetSound(kind)};
+    if (kind >= SX_ROBIN && kind != SX_STEP_STAIR) return town(kind);
     std::vector<Wave> o = city(kind);
     return o.empty() ? make(kind) : o;
   }
@@ -2104,7 +2132,8 @@ static const MotorSpec MOTOR[VK_N] = {
     {0, {}, 0, 0, 0, 1, 1, 0, 100, 100, 100, 100, 100, 0, 100, 0, 0, 100, 0, 1, 0, 1, 0},
     {8, {0, .125f, .25f, .375f, .5f, .625f, .75f, .875f}, 0x96, .20f, 950, 6700, 6.8f, .70f, 300, 1900, 2300, 7200, 92, 1.1f, 260, .85f, .05f, 1900, .012f, 13.4f, .030f, 2.6f, 1.75f},
     {6, {0, .1667f, .3333f, .5f, .6667f, .8333f}, 0, .10f, 620, 2200, 12.2f, .47f, 118, 455, 380, 1200, 58, 1.6f, 132, .39f, .58f, 1250, .038f, 18.6f, .007f, 1.45f, 1.45f},
-    {6, {0, .1667f, .3333f, .5f, .6667f, .8333f}, 0, .10f, 640, 2300, 12.0f, .48f, 122, 470, 390, 1250, 60, 1.6f, 136, .40f, .56f, 1280, .040f, 18.9f, .007f, 1.45f, 1.45f}};  // stock car: no silencers to speak of
+    {6, {0, .1667f, .3333f, .5f, .6667f, .8333f}, 0, .10f, 640, 2300, 12.0f, .48f, 122, 470, 390, 1250, 60, 1.6f, 136, .40f, .56f, 1280, .040f, 18.9f, .007f, 1.45f, 1.45f},
+    {0, {}, 0, 0, 0, 1, 1, 0, 100, 100, 100, 100, 100, 0, 100, 0, 0, 100, 0, 1, 0, 1, 0}};  // stock car: no silencers to speak of
 static const MotorSpec MOWER = {1, {0}, 0, .3f, 1500, 3300, 3.4f, .5f, 260, 1500, 1500, 3600, 190, .8f, 520, .5f, .5f, 2300, .02f, 9, .03f, 2.2f, 1};
 struct Motor {
   enum { CAP = 1024 };
@@ -2201,7 +2230,7 @@ static const HornSpec HORN[VK_N] = {{{404, 511, 0, 0}, 2300, 90, .9f},       {{3
                                     {{415, 0, 0, 0}, 2200, 100, .8f},        {{622, 0, 0, 0}, 3400, 140, .5f},    {{2480, 0, 0, 0}, 9000, 400, 0}, {{185, 233, 0, 0}, 1500, 20, 1.15f},
                                     {{392, 494, 0, 0}, 2300, 100, .85f},     {{311, 392, 0, 0}, 2100, 80, 1},     {{415, 523, 0, 0}, 2400, 100, .85f},
                                     {{440, 0, 0, 0}, 2600, 110, .75f},       {{370, 466, 0, 0}, 2200, 90, .85f},
-                                    {{147, 185, 220, 294}, 1500, 14, 1.35f}, {}, {}, {{370, 466, 0, 0}, 2200, 90, .85f}, {{165, 208, 247, 330}, 1900, 14, 1.45f}};
+                                    {{147, 185, 220, 294}, 1500, 14, 1.35f}, {}, {}, {{370, 466, 0, 0}, 2200, 90, .85f}, {{165, 208, 247, 330}, 1900, 14, 1.45f}, {{880, 0, 0, 0}, 3200, 200, .35f}};
 
 // What the audio thread is told about one vehicle, every frame.
 struct RideIn {
@@ -2299,7 +2328,7 @@ struct Ride {
         el1 = el2 = q_[n - 1];
     }
     if (humG > 1e-5f) {  // electric: so that people hear it come, a soft chord that climbs with the speed
-      const float f = 190 + 24 * speed;
+      const float f = kind == VK_CART ? 120 + 105 * speed : 190 + 24 * speed;  // motor and gears of a cart sing, and sink with it as it stops
       for (int i = 0; i < n; i++) {
         for (int k = 0; k < 2; k++) hum[k] += f * (k ? 1.502f : 1) * dop / SR, hum[k] -= floorf(hum[k]);
         q_[i] += (osc(hum[0]) + .7f * osc(hum[1]) + .3f * osc(hum[0] * 2) + .4f * nz()) * (hum0 + (humG - hum0) * (i + 1) / n);
@@ -2424,7 +2453,7 @@ struct Ride {
       }
     } else
       hornT = 0;
-    if (t.beep && ((kind >= VK_VAN && kind <= VK_BUS) || kind == VK_PUMPER || longNose(kind))) {
+    if (t.beep && ((kind >= VK_VAN && kind <= VK_BUS) || kind == VK_PUMPER || kind == VK_CART || longNose(kind))) {
       beepT += dt;
       if (beepT > 1) beepT -= 1;
       float on = beepT < .5f ? .10f : 0;
@@ -4507,6 +4536,7 @@ struct Scene {
   float mow = 0, mowPan = 0;               // somebody's lawn mower or snow blower
   bool held = false;                       // the pause page: nothing out there is listened to
   float pane = 0;                          // rain on the window and the roof of the room he is in
+  float dishes = 0;
   float room = 0, snow = 0;                // 1 between four walls; how much snow lies about
   bool town = false;                       // a city pack: a middling town, not Midtown
   int season = 2;
@@ -4929,6 +4959,20 @@ struct Mixer {
         nl[i] += x, nr[i] += x * .8f;
       }
     }
+    if (in.dishes > .001f && uni() < dt * 1.25f * in.dishes) {
+      clink = in.dishes * ampOf(52) * (.4f + .8f * uni());
+      plate = 1230 + uni() * 930;
+      dishPan = .68f * nz();
+    }
+    if (clink > 1e-6f) {  // cutlery, a tray coming down
+      for (int i = 0; i < n; i++) {
+        dishPhase += plate / SR;
+        dishPhase -= floorf(dishPhase);
+        float x = (osc(dishPhase) + .28f * osc(2 * dishPhase) + nz() * .21f) * clink * volNow[2];
+        clink *= 1 - 24 / SR;
+        nl[i] += x * (1 - dishPan), nr[i] += x * (1 + dishPan), send[i] += x * .32f;
+      }
+    }
     if (am.inside > .002f) {
       const float a = 1 - expf(-TAU * lerp(15000, 1300, sqrtf(am.inside)) / SR), k = 1 - .62f * am.inside;
       for (int i = 0; i < n; i++) {
@@ -5231,6 +5275,7 @@ struct Mixer {
 
   // ---- the city, the weather, the park, the river ----
   Band8 bedB[2];
+  float clink = 0, dishPhase = 0, plate = 0, dishPan = 0;
   float bedP[2][8] = {}, sway[4] = {}, tap[2] = {}, frog[6] = {}, frogT[6] = {.1f, .3f, .2f, .5f, .4f, .6f}, frogP[6] = {}, lapT = 1, lapE = 0, lapP = 0, lapV = 0, buzz = 0, cicT = 6, cicE = 0, cicP = 0, mowG = 0, mowP = 0, mowW = 0, lp3 = 0, fanP = 0, fanN = 0, fanG = 1, eBug[4] = {}, eRoom = 0;
   int lapN = 0;
   Motor mower;
@@ -5885,8 +5930,10 @@ struct Audio : Mixer {
   float tuned = -99, genMs = 0;  // tuned: when the dial was last touched
 
   // Sounds the player makes himself, or that belong to the screen. Volume 1 is loud.
+  float buzzAt = -99;
   void play(int sfx, float vol = 1, float pan = 0, float pitch = 1) {
-    bool ui = sfx == SX_BANK || sfx == SX_CASH || sfx == SX_STAR || sfx == SX_TAPE || (sfx >= SX_PAGER && sfx <= SX_CHECKPOINT);
+    if (sfx == SX_BUZZ) buzzAt = gTime;
+    bool ui = (sfx >= SX_BUZZ && sfx <= SX_TAP) || sfx == SX_BANK || sfx == SX_CASH || sfx == SX_STAR || sfx == SX_TAPE || (sfx >= SX_PAGER && sfx <= SX_CHECKPOINT);
     jot({gTime, hero.p, vol, pan, pitch, (int16_t)sfx, (int8_t)(ui ? AT_SCREEN : AT_HERO)});
   }
   // Sounds that happen somewhere. vol is how loud it is from a few steps away; distance, direction, walls and the time sound takes to arrive are worked out
@@ -5912,17 +5959,19 @@ struct Audio : Mixer {
   }
   Note said[24];
   // A footfall at speed v on a kind of ground.
-  enum { STONES = 100, LEAVES };  // grounds that only the ear knows
-  static int underfoot(vec3 p, int surf) {  // what lies on it: snow, gravel, in October the leaves
+  enum { STONES = 100, LEAVES, STAIR };  // grounds that only the ear knows
+  static bool wet(vec3 p) { return gEnv.wet > .6f && W.ray(p + vec3{0, .5f, 0}, {0, 1, 0}, 12) > 11.9f; }  // rain does not reach a floor under a roof
+  static int underfoot(vec3 p, const Ground &g) {  // what lies on it: snow, gravel, in October the leaves
+    const int surf = g.id >= 0 && g.n.y < .93f && g.surf == SF_CONCRETE ? (int)STAIR : g.surf;  // a flight is one slope to the feet
     if (gEnv.snow > .5f && surf != SF_WOOD && surf != SF_METAL && W.ray(p + vec3{0, .5f, 0}, {0, 1, 0}, 12) > 11.9f) return SF_SNOW;
-    if (!gTown.on || surf == SF_WOOD || surf == SF_METAL) return surf;
+    if (!gTown.on || surf == SF_WOOD || surf == SF_METAL || surf == STAIR) return surf;
     const TownClass c = gTown.at(p.x, p.z);
     if (c == TC_GRAVEL || (c == TC_PATH && surf != SF_ASPHALT && surf != SF_CONCRETE)) return STONES;
     const float d = gEnv.leafDay();
     return (c == TC_WOOD || c == TC_GRASS || c == TC_YARD) && d > 288 && d < 335 ? LEAVES : surf;
   }
-  void step(int surf, bool wet, float v) {
-    const int s = stepSfx(surf >= SF_SNOW ? surf : underfoot(hero.p, surf), wet);
+  void step(const Ground &g, bool snow, bool wet, float v) {
+    const int s = stepSfx(snow ? (int)SF_SNOW : underfoot(hero.p, g), wet);
     play(s, loud[s] > 0 ? volFor(s, std::min(63.f, 47 + 2.6f * v + (s == SX_STEP_GRAVEL || s == SX_STEP_SNOW ? 4 : 0))) : .1f, 0, .94f + .012f * v);
   }
   static int stepSfx(int surf, bool wet) {
@@ -5930,6 +5979,7 @@ struct Audio : Mixer {
     if (surf == STONES) return SX_STEP_GRAVEL;
     if (surf == LEAVES && !wet) return SX_STEP_LEAVES;
     if (surf == LEAVES) return SX_STEP_SOFT;
+    if (surf == STAIR && !wet) return SX_STEP_STAIR;
     return wet ? SX_STEP_WET : surf == SF_METAL ? SX_STEP_METAL : surf == SF_WOOD ? SX_STEP_WOOD : surf == SF_GRASS || surf == SF_DIRT ? SX_STEP_SOFT : SX_STEP;
   }
   void jot(const Note &q) { note[notes++ % NOTES] = q; }
@@ -6310,7 +6360,7 @@ struct Ears {
       case SX_FLUTTER: return 46;
       case SX_RACKET: return 70;
       case SX_SQUEAK: return 58;
-      case SX_ARC: return 84;
+      case SX_ARC: return 74;  // below what pressed() evens out: up there making it quieter was hardly heard
       default: return 0;
     }
   }
@@ -6340,6 +6390,7 @@ struct Ears {
       case SX_STEP_GRAVEL:
       case SX_STEP_LEAVES:
       case SX_STEP:
+      case SX_STEP_STAIR:
       case SX_STEP_SOFT:
       case SX_STEP_METAL:
       case SX_STEP_WOOD:
@@ -6593,8 +6644,9 @@ struct Ears {
       if (at >= 0) o.mach[at] = {best[k]->key, q.sfx, g[k], q.vol, pan(q.p), sat(len(q.p - eye) / 700 + .25f * best[k]->wall)};
     }
   }
+  int lastContact = -1;
   Scene last;  // what was handed over most recently, for tests
-  void hear(const Snap &s, vec3 from, vec3 look, bool rp, bool paused, float rate, const std::function<bool(int)> &woman) {
+  void hear(const Snap &s, vec3 from, vec3 look, bool rp, bool paused, float rate, const std::function<bool(int)> &woman, bool portable = false) {
     Scene &o = snd.post.put();
     o = Scene();
     eye = from;
@@ -6636,19 +6688,30 @@ struct Ears {
       for (long i = std::max(snd.told, snd.notes - Audio::NOTES); i < snd.notes; i++)
         if (snd.note[i % Audio::NOTES].where == Audio::AT_SCREEN) tell(snd.note[i % Audio::NOTES], s, 1, false);
       snd.told = snd.notes;
-      if (dt > 0)
+      if (!portable && dt > 0)
         for (long i = std::max(0L, snd.notes - Audio::NOTES); i < snd.notes; i++) {
           const Audio::Note &q = snd.note[i % Audio::NOTES];
           if (q.t > t0 && q.t <= s.t && q.where != Audio::AT_SCREEN) tell(q, s, slow, true);
         }
     }
+    // No sound commands travel in a portable clip. Hear the deck leave and touch down.
+    if (portable && !paused && (brd || s.mode == PM_BIKE)) {
+      int contact = s.flags & (SNF_GROUND | SNF_GRIND);
+      if (dt > 0 && lastContact >= 0 && contact != lastContact) {
+        if (contact) snd.push({SX_LAND,-1,.48f,pan(s.pos),slow,0,0,true});
+        else if (s.vel.y > 1) snd.push({SX_POP,-1,.57f,pan(s.pos),slow,0,0,true});
+      }
+      lastContact = contact;
+    } else lastContact = -1;
     rides(o, s, own, rp, slow, cold);
-    people(o, s, dt, slow, own, woman);
-    place(o, s, brd, cold);
-    wireless(o, s, own, rp);
-    overhead(o, s, dt, slow, own && !rp, cold);
-    runs(o, s, cold);
-    louds(o, s, own, rp, slow, cold);
+    if (!portable) {
+      people(o, s, dt, slow, own, woman);
+      place(o, s, brd, cold);
+      wireless(o, s, own, rp);
+      overhead(o, s, dt, slow, own && !rp, cold);
+      runs(o, s, cold);
+      louds(o, s, own, rp, slow, cold);
+    }
     if (own && !rp && o.radio > 0 && o.inside < .1f && cold > 0) gLoudAt = s.pos, gLoudT = gTime;  // an open car or a motorcycle: heads turn
     if (own) o.hush(.7f), o.subway = 0;
     if (title) {
@@ -6658,15 +6721,15 @@ struct Ears {
     }  // at the wheel the engine and the radio come first
 
     if (const float d = gTown.outside(eye); d > 0 && !title) {  // past the border the city falls silent, then the radio; engine and wind are left, and what hums under it all
-      const float k = 1 - smooth(20, 280, d);
+      const float k = 1 - smooth(20, 480, d);
       o.hush(k);
       for (float *q : {&o.water, &o.subway, &o.works}) *q *= k;
-      for (float *q : {&o.rain, &o.roof}) *q *= 1 - smooth(150, 420, d);
-      o.fuzz = smooth(110, 300, d) * cold;
-      o.radio *= 1 - smooth(320, 400, d);
-      o.boom *= 1 - smooth(320, 400, d);
-      for (auto &e : o.gusts) for (int i = 0; i < 4; i++) e[i] += ampOf(56 - 6 * i) * ampOf(56 - 6 * i) * smooth(150, 400, d) * cold;
-      o.deep = smooth(380, 700, d) * cold;
+      for (float *q : {&o.rain, &o.roof}) *q *= 1 - smooth(350, 620, d);
+      o.fuzz = smooth(310, 500, d) * cold;
+      o.radio *= 1 - smooth(520, 600, d);
+      o.boom *= 1 - smooth(520, 600, d);
+      for (auto &e : o.gusts) for (int i = 0; i < 4; i++) e[i] += ampOf(56 - 6 * i) * ampOf(56 - 6 * i) * smooth(350, 600, d) * cold;
+      o.deep = smooth(580, 900, d) * cold;
     }
     // the board, as it always sounded: speed, ground and grinding
     if (brd && !paused) {
@@ -6734,8 +6797,8 @@ struct Ears {
         if (static const float iron[8] = {2, 3, 2, 0, -6, -10, -13, -16}; c.kind == VK_TANK)  // tracks have no tread to hiss with
           for (int j = 0; j < 8; j++) t.road.v[j] *= Oct::up(iron[j]);
         const MotorSpec &m = MOTOR[c.kind];
-        t.current = byCurrent(c.kind, c.gen) && !mine && !cars.v[i].his && !cars.v[i].stolen;
-        const float rev = m.cyl ? sat((t.rpm - m.idle) / (m.red - m.idle)) : 0, L = !c.engine ? 0 : t.current ? 58 : m.cyl ? Din::engine(c.kind, rev, t.load) : 0;
+        t.current = c.kind == VK_CART || (byCurrent(c.kind, c.gen) && !mine && !cars.v[i].his && !cars.v[i].stolen);
+        const float rev = m.cyl ? sat((t.rpm - m.idle) / (m.red - m.idle)) : 0, L = !c.engine ? 0 : c.kind == VK_CART ? 59 + 9 * t.load : t.current ? 58 : m.cyl ? Din::engine(c.kind, rev, t.load) : 0;
         float e = L > 0 ? Oct::up(L) * Din::both(Din::motorColour(cls == Din::LORRY), w).loud() / Din::motorColour(cls == Din::LORRY).loud() * mute : 0;
         if (const float over = Oct::down(e + 1e-9f) - 50; !mine && c.kind != VK_STOCK && over > 0) e *= Oct::up(-.7f * over);  // a bus or a tank that idles beside him: true to life it drowns everything else
         t.eng = sqrtf(e * msq);
@@ -6898,7 +6961,7 @@ struct Ears {
   // What he drives himself. From behind it, it sounds as it does in the street, but the engine a little nearer and the tyres a little further off than they are: a driver hears his motor through
   // the body of the car. On the seat the body keeps out the treble and booms, 58 dBA at 50 km/h and 69 at 100, and the wind comes with the cube of the speed.
   void ownCar(RideIn &q, const Track &t, const VehS &c, bool radio) {
-    const bool shut = VEH[c.kind].cls == VC_CAR && t.d < VEH[c.kind].half.x + .4f;
+    const bool shut = VEH[c.kind].cls == VC_CAR && c.kind != VK_CART && t.d < VEH[c.kind].half.x + .4f;
     static const float body[8] = {-7, -9, -13, -17, -23, -27, -30, -32};
     static const Oct wind = Oct::of({52, 55, 56, 55, 52, 47, 41, 34});
     const Oct air = wind.at((shut ? 66 : 60) + 55 * log10f(std::max(t.sp, 1.f) * 3.6f / 100));
@@ -6973,7 +7036,7 @@ struct Ears {
         steps++;
         const bool heel = woman(i) && n.id % 3 == 0 && n.speed < 2.5f;
         const Ground g = W.ground(n.p.x, n.p.z, n.p.y + .3f);
-        const int k_ = Audio::stepSfx(Audio::underfoot(n.p, g.surf), gEnv.wet > .6f);
+        const int k_ = Audio::stepSfx(Audio::underfoot(n.p, g), Audio::wet(n.p));
         snd.push({k_, -1, snd.volFor(k_, 45 + 2.5f * n.speed + (heel ? 4 : 0) + r.r(-2, 2) - 20 * log10f(std::max(1.2f, d) / 1.6f)), pan(n.p, 1),
                   (heel ? 1.45f : r.r(.92f, 1.1f)) * slow, 0, 0, indoors > .5f});
       }
@@ -7017,7 +7080,7 @@ struct Ears {
       for (int i = 0; i < VEH_MAX; i++) {
         const Track &t = tr[i];
         const VehS &c = s.veh_[i];
-        if (!t.seen || !c.engine || (own && i == s.veh) || VEH[c.kind].cls != VC_CAR || c.kind == VK_BUS || c.kind == VK_POLICE || c.kind == VK_STOCK || armoured(c.kind)) continue;
+        if (!t.seen || !c.engine || (own && i == s.veh) || VEH[c.kind].cls != VC_CAR || c.kind == VK_BUS || c.kind == VK_POLICE || c.kind == VK_STOCK || c.kind == VK_CART || armoured(c.kind)) continue;
         const uint32_t h = t.gen * 2246822519u ^ t.gen >> 7;
         if ((h >> 12) % 10000 >= share * 10000) continue;
         const float d = t.d * (t.gen == loudGen ? .75f : 1);  // the one he hears keeps the line
@@ -7162,6 +7225,19 @@ struct Ears {
       o.bug[0] = ampOf(30) * (north + jersey * .9f) * smooth(.6f, 1, night) * dry * cold;
     o.temp = gEnv.temp, o.spring = gEnv.leafDay() < 202, o.held = cold <= 0, o.town = gTown.on, o.season = gEnv.season, o.snow = gEnv.snow;
     within(o, p);
+    if (auto a = W.mallAt(p)) {
+      float diners = 0;
+      for (const NpcS &person : s.npc)
+        if (person.id >= 0 && person.pose == PK_SIT && person.b == -2) diners += smooth(32, 5, len(person.p - p));
+      o.dishes = sat(diners / 13) * cold;
+      bool cinema = a->mall->cinemaRoom(p);
+      bool trading = a->mall->open(cinema ? Mall::CINEMA : a->mall->gamesRoom(p) ? Mall::GAMES : Mall::SHOP);
+      o.crowd = std::min(.58f, o.crowd * (trading ? 1.f : .13f) + .19f * o.dishes);
+      if (cinema) o.crowd *= .36f;
+      o.street = 1.1f + .28f * o.dishes;
+      o.pane *= .12f;
+      o.birds = o.gulls = 0;
+    }
     // the weather: rain on the ground, wind in the trees and round the ears
     {
       static const Oct drops = Oct::of({38, 38, 40, 43, 46, 48, 49, 46}), leaf = Oct::of({20, 22, 25, 31, 37, 41, 42, 37}), twig = Oct::of({30, 33, 36, 38, 36, 32, 27, 20}), open = Oct::of({60, 53, 46, 39, 32, 25, 18, 10}),
@@ -7180,7 +7256,7 @@ struct Ears {
     o.wet = gEnv.wet;
     int pg = 0;
     for (int i = 0; i < PIGEONS; i++) pg += dot(s.bird[i].p - p, s.bird[i].p - p) < 30 * 30 && s.bird[i].p.y > -50 && len(s.bird[i].p) > .1f;
-    o.pigeons = sat(pg / 7.f) * day * cold;
+    o.pigeons = sat(pg / 4.f) * day * cold;
     if (gTown.on && !rp_) bells(s);
     if (gTown.on) mowers(o, s, cold);
     o.hydrant = near_[0].g;
@@ -7212,7 +7288,7 @@ struct Ears {
       int shut = 0;
       for (float w : wall) shut += w < 16;
       float to = shut > 4 && p.y < terrainY(p.x, p.z) + 60 && W.ray(p, {0, 1, 0}, 14) < 13.9f ? 1.f : 0.f;
-      if (gTown.on && Grounds::domeAt(p)) to = 1;  // too wide for that rule
+      if (gTown.on && (Grounds::domeAt(p) || W.mallAt(p))) to = 1;  // too wide for that rule
       if (seated) to = 0;
       const bool deck = to < .5f && !seated && W.ray(p, {0, 1, 0}, 9) < 8.9f;  // a bridge or a parkade overhead, open at the sides: all of it comes back
       under_ += ((deck ? 1.f : 0.f) - under_) * .5f;
@@ -7480,7 +7556,7 @@ struct Ears {
                                                 {ST_GUTTER, ST_GUTTER, ST_BLUE},     {ST_CANDELA, ST_MIRROR, ST_CANDELA}, {}, {ST_CHATTER, ST_BLUE, ST_CRATE},
                                                 {ST_CHATTER, ST_MIRROR, ST_CRATE},   {ST_GUTTER, ST_CHATTER, ST_BLUE},    {ST_CHATTER, ST_BLUE, ST_MIRROR},
                                                 {ST_MIRROR, ST_CRATE, ST_GUTTER},    {ST_CANDELA, ST_CHATTER, ST_MIRROR},
-                                                {ST_GUTTER, ST_CHATTER, ST_BLUE},    {}, {ST_GUTTER, ST_CRATE, ST_GUTTER}, {ST_MIRROR, ST_CRATE, ST_GUTTER}, {ST_CHATTER, ST_BLUE, ST_CRATE}};
+                                                {ST_GUTTER, ST_CHATTER, ST_BLUE},    {}, {ST_GUTTER, ST_CRATE, ST_GUTTER}, {ST_MIRROR, ST_CRATE, ST_GUTTER}, {ST_CHATTER, ST_BLUE, ST_CRATE}, {}};
           dialGen[in] = c.gen;
           dial[in] = mute ? (int)ST_OFF : !liveStations().empty() && snd.radio->air.reach ? ST_LIVE + (int)(c.gen % liveStations().size()) : rode ? TASTE[c.kind][c.gen % 3] : (int)ST_MIRROR;
           rode = true;

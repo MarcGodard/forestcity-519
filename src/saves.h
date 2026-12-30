@@ -9,6 +9,7 @@
 // ============================================================================
 
 struct SaveData {
+  Stamps::Book book;
   uint64_t jobs = 0, guns = 1, tapes = 0, jumps = 0, races = 0, spots = 0, list = 0, known = 0;
   long cash = 40, earned = 0, score = 0, combo = 0;  // sets of small numbers, a bit for each. list: what Lorraine still wants; known: lessons he needs no more
   int weapon = 0, ammo[WP_N] = {}, pick = 0, bought = 0, outfit = 0, hair = 0, prayed = 0, deeds = 0, stolen = 0, crashes = 0, wrecks = 0, cruisers = 0, armour = 0, birds = 0, army = 0, busts = 0, wipes = 0, told[Hud::L_N] = {}, coach[3] = {};
@@ -18,6 +19,7 @@ struct SaveData {
   float gigStars = Gigs::FIRST;  // the phone's work, see gigs.h
   int busCoin = 0;          // fifty cents he has over from his last fare, see riding.h
   int sport[Sports::KEEP] = {};  // see sports.h
+  int cabinet[2] = {};  // High Score, Masonville
   int gigRides = 0, gigDrops = 0;
   long gigPaid = 0;
   int trades[Trades::KINDS] = {};  // jobs done and how well, see trades.h
@@ -103,6 +105,7 @@ struct SaveData {
     v.num("gig_rating", gigStars, 1, 5);
     v.num("bus_coin", busCoin, 0, 1);
     v.row("sport", sport, Sports::KEEP, 0, 99999);
+    v.row("cabinet", cabinet, 2, 0, 9999999);
     v.num("gig_rides", gigRides, 0, 9999999);
     v.num("gig_deliveries", gigDrops, 0, 9999999);
     v.num("gig_earned", gigPaid, 0, 999999999);
@@ -156,6 +159,23 @@ struct SaveData {
     v.num("edge", edge, 0, 1);
     v.row("pin", pin, 2, -30000, 30000);
     v.num("day", day, 0, 99999);
+    v.row("stamps", book.day, Stamps::N, -1, 99999);
+    v.num("tarts_eaten", book.eaten, 0, Stamps::N);
+    v.num("book", book.kept, 0, 1);
+    v.num("poles", book.poles, 0, 99999999);
+    v.num("fish", book.fish, 0, 99999999);
+    v.num("earlier_fish", book.moreFish, 0, 1);
+    v.num("awake", book.nights, 0, 9999999);
+    v.num("cycled", book.cycled, 0, 1e11);
+    v.num("swum", book.swum, 0, 1e11);
+    v.num("bus_metres", book.bus, 0, 1e11);
+    v.num("red_seconds", book.lights, 0, 1e9);
+    v.num("off_foot", book.offFoot, 0, 1e10);
+    v.num("highest", book.highest, 0, 1e5);
+    v.num("longest", book.longest, 0, 1e5);
+    v.row("driving_seconds", book.driving, VK_N, 0, 1e10);
+    v.row("dial_seconds", book.dial, 96, 0, 1e10);
+    v.name("streets", book.streets, 16384);
   }
   // What fits by itself but not together.
   void mend() {
@@ -178,6 +198,7 @@ struct Options {
   int clip = 15;         // how many seconds of them
   int vol[3] = {10, 10, 10};  // see Mixer::vol
   bool seen = false;  // others see him near his home
+  bool full = false;  // the whole screen
   template <class V>
   void each(V &v) {
     v.num("music", music, 0, 1);
@@ -189,6 +210,7 @@ struct Options {
     v.num("arcade", arcade, 0, 1);
     v.num("stick", stick, 0, 1);
     v.num("sharp", sharp, 0, 2);
+    v.num("full_screen", full, 0, 1);
     v.num("map_off", hide, 0, 2147483647);
     v.num("map_quiet", quiet, 0, 2147483647);
     v.num("updates", updates, 0, 1);
@@ -260,7 +282,7 @@ struct SaveOut {
   void names(const char *k, std::vector<std::string> &v, size_t = 0) {
     for (auto &q : v) put(k, " " + q);
   }
-  void name(const char *k, std::string &v) {
+  void name(const char *k, std::string &v, size_t = 80) {
     if (!v.empty()) put(k, " " + v);
   }
 };
@@ -321,12 +343,12 @@ struct SaveIn {
       if (*p >= 32 && *p < 127) o += *p;
     if (!o.empty() && v.size() < 200 && std::find(v.begin(), v.end(), o) == v.end()) v.push_back(o);
   }
-  void name(const char *k, std::string &v) {  // letters above 127 as well
+  void name(const char *k, std::string &v, size_t limit = 80) {  // letters above 127 as well
     if (!mine(k)) return;
     v = p;
     v.erase(0, std::min(v.size(), v.find_first_not_of(" \t")));
     v.erase(std::remove_if(v.begin(), v.end(), [](char c) { return (unsigned char)c < 32 || c == 127; }), v.end());
-    if (v.size() > 80) v.resize(80);
+    if (v.size() > limit) v.resize(limit);
   }
 };
 
@@ -562,7 +584,7 @@ struct Saves {
   }
   int vacant() const {
     for (int i = 0; i < PLACES; i++)
-      if (!place[i].has && !place[i].bad) return i;
+      if (!runs(i) && !place[i].has && !place[i].bad) return i;
     return -1;
   }
   void rest() {  // no game runs
@@ -706,6 +728,7 @@ struct Saves {
   // The last word, on every way out.
   void quit() {
     if (off) return;
+    if (highScore.on) highScore.finish(true);
     casino.refund();
     flush();
     off = true;
@@ -713,6 +736,7 @@ struct Saves {
 
   // ---- the page of the saved games ----
   bool runs(int i) const { return on && !away && i == slot; }
+  bool pending(int i) const { return runs(i) && (!ours || !place[i].has); }
   bool drop(int i) {
     std::string s;
     if (runs(i)) return false;
@@ -725,8 +749,9 @@ struct Saves {
   }
   bool copy(int i, const std::string &title) {
     const int to = vacant();
-    if (to < 0 || !place[i].has || (runs(i) && !flush())) return false;
-    SaveData d = place[i].d;
+    if (to < 0 || (runs(i) ? !flush() : !place[i].has)) return false;
+    SaveData d = pending(i) ? take() : place[i].d;
+    if (pending(i)) d.played = time(nullptr);
     d.title = title, d.played = std::max(1., d.played - 1);  // CONTINUE stays with the one it was made from
     if (!write(dir, name(to), text(d))) return false;
     disk[to] = text(d);
@@ -772,7 +797,7 @@ struct Saves {
   void mark() const {  // a small tape under the bars at the upper right
     if (markT > 1.9f || missions.talking()) return;
     Ink::Dim d(ink, .85f * sat(markT * 6) * sat((1.9f - markT) * 2.5f));
-    const float x = ink.W - 28, y = hud.cornerY + 14, w = ink.width(FN_CAPS, 12.5f, "SAVED", .06f);
+    const float x = ink.W - 28 - hud.phoneRoom, y = hud.cornerY + 14, w = ink.width(FN_CAPS, 12.5f, "SAVED", .06f);
     Ink::Fx f = Hud::ol(1.8f);
     f.track = .06f;
     ink.text(FN_CAPS, 12.5f, x, y, Ink::C(Ink::PAPER), "SAVED", 1, f);

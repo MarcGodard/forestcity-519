@@ -161,6 +161,7 @@ struct Cards {
   }
   void reset(uint64_t h) { have = h & ((1ull << N) - 1), glint = have, bright = false; }
   void take(int i) {
+    stamps.earn(Stamps::CARD);
     have |= 1ull << i;
     bright = true, last = i;
     const Card &c = card(i);

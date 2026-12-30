@@ -30,11 +30,15 @@ bundle supplies continuity, provenance, and progressive discovery.
   remember, its sources, and what is a guess.
 - [Sidewalks, paths, curbs and dead ends](streets.md): where they come from, the program
   that walks the whole city, baking single tiles.
+- [Squirrel](squirrel.md) covers stunt detection, private clips, replay cameras and the daily contest.
 - [Delaware Speedway](speedway.md): what is measured and what is guessed, what the
-  wider map changes, a design for races among friends.
+  wider map changes, races among friends as built, with numbers.
+- [Menus](menus.md) covers the title and pause layouts, input and navigation.
+- [VR and three screens](vr.md): how one moment becomes several pictures, comfort rules, what it costs, how to test
+  without a headset, what still needs a real one.
 - [Banks of creeks and rivers](banks.md): what is measured, how the pack stores slopes, traps.
-- [Small tasks at local businesses](locals.md): what is played at each, and why
-  every one is off until the business agreed.
+- [Small tasks at local businesses](locals.md): what is played at each and how
+  to turn one off when a business wants out.
 - [How to write a story](stories.md): the table, the steps, how to test it.
 - [High Water](tales/high-water.md), a story that is built: what in it is fact, and where
   that was read.

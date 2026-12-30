@@ -194,7 +194,7 @@
         for (auto &o : t.tree) ok &= len(o.p - q) > .9f;
         for (auto &h : t.house)
           if (h.y0 <= 0 && ok && len(h.p[0] - q) < 90) ok = clearOf(h, q, .5f);
-        if (!ok) continue;
+        if (!ok || gTown.onCrossing(q, 2, true)) continue;
         prop(PR_ROADSIGN, {q.x, CURB, q.y}, atan2f(n.y, n.x), (uint32_t)f + 1);
         had.push_back(q), mine.push_back(q);
         return true;

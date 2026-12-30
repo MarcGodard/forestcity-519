@@ -12,6 +12,7 @@
 {H, E | N, 15, LIGHT, "\"Is that you, Gordon?\" I am not Gordon."},
 {H, N, 15, LIGHT, "\"Who's there?\" Nobody. Nobody is leaving now."},
 {H, D | E, 15, CURTAIN, "A curtain moves next door."},
+{H, D | E | N, 15, PEEP, "Somebody is behind this door, looking at me."},
 {H, D | E | N, 15, CURTAIN, "The neighbour looks out. She has a telephone and all evening."},
 {H, D | E, 15, CURTAIN, "The neighbour waves. Now she knows my face."},
 {H, D, 15, CURTAIN, "Somebody across the road has stopped raking to look."},

@@ -3,6 +3,7 @@ static void paintBikes();
 static void paintPlaces();
 static void paintBurgle();  // burgle.h
 #include <future>
+#include "mall_paths.h"
 
 enum TileKind { TK_BLOCK, TK_SHORE, TK_EAST, TK_PARK, TK_EDGE_N, TK_EDGE_S, TK_BRIDGE, TK_JERSEY, TK_WATER, TK_TOWN, TK_LAND };  // TK_TOWN: tile a, b of a city pack. TK_LAND: what lies beyond the loaded ones
 struct Tile {
@@ -29,6 +30,9 @@ struct Tile {
   } wood[18];  // the last two: wires and transformers, see wires.h, and low walls
   std::vector<Kit::Ledge> ledges;
   std::vector<Kit::Cable> cable;
+  std::vector<MallPaths> paths;
+  std::vector<int> grilles;
+  int minute = -1;
   int made = 0;  // how often it has been put up
   GpuMesh bank, rink;  // ploughed snow, and ice, made when first wanted
   std::future<Cooked> shovel;
@@ -103,10 +107,39 @@ struct World {
   mutable std::vector<uint32_t> mark;
   mutable uint32_t stamp = 0;
   std::vector<std::unique_ptr<Tile>> tile;
+  std::vector<const MallPaths *> arcades;
+  const MallPaths *mallAt(vec3 p) const {
+    for (auto a : arcades)
+      if (a->inside(p)) return a;
+    // At the last step the upper slab still has a hole. Keep the crowd and pursuit alive.
+    for (auto a : arcades)
+      if (a->mall->above && fabsf(p.y - a->o.y - a->mall->roof) < 1 && a->hops[a->cell(p)] != MallPaths::outside) return a;
+    return nullptr;
+  }
+  // The camera over a stairwell or against a wall is on neither floor. Its light stays that of the hall as long as there is one beside it.
+  float hallK = 0, hallT = 0;  // how far its light has come up on people, and when that was
+  vec3 hallEye;
+  float hallAt = -9;  // when the one it looks at was last in a mall
+  bool mallAround(vec3 p) const {
+    if (arcades.empty() || mallAt(p) || gTime < hallAt || gTime - hallAt > 1.5f) return !arcades.empty() && mallAt(p);
+    for (int i = 0; i < 16; i++) {
+      const vec3 q = p + yawDir(i * PI / 4) * (i < 8 ? 2.5f : 6.f);
+      for (float y : {0.f, -2.f, 2.f})
+        if (mallAt(q + vec3{0, y, 0})) return true;
+    }
+    return false;
+  }
+  bool onMallRoof(vec3 p) const {
+    for (auto a : arcades) {
+      float y = a->o.y + a->mall->roof;
+      if (!a->mall->above && p.y >= y - .2f && p.y < y + 6 && a->hops[a->cell(p)] != MallPaths::outside) return true;
+    }
+    return false;
+  }
   vec3 fountain = gTown.on ? vec3{1e5f, 0, 1e5f} : vec3{-17, 0, 18.5f};
   float fountainR = 3.7f, fountainY = .42f;
   int version = 0;
-  GpuMesh propMesh[PR_COUNT], propGlass[PR_COUNT];
+  GpuMesh propMesh[PR_COUNT], propGlass[PR_COUNT], poleShape[4];
   int rollerId = -1;
   GpuMesh rollerMarker[2];  // standing and broken, ready for the frame of contact
   Kit proto[PR_COUNT];
@@ -353,6 +386,7 @@ struct World {
     for (int k = 0; k < q.nrail; k++)
       for (auto &p : rails[q.rail0 + k].p) p.y = -1e6f;
   }
+  void tear(int i) { props[i].hurt = 1, props[i].hurtAt = gTime, felled.push_back(i); }  // its own corners go, drawLedge draws it from now on
   static constexpr float HEAP = .13f;  // how high a low wall still is when it has been run down
   void crumble(int i) {
     const Prop &q = props[i];
@@ -365,27 +399,31 @@ struct World {
         return;
       }
   }
-  GpuMesh rubble[5][3], block[5];  // of low walls, by colour: what is left, and a whole stretch a metre long, high and wide
+  GpuMesh rubble[9][3], block[9], torn[9];  // of low walls and noise walls, by colour: what is left, and a whole stretch a metre long, high and wide; torn: after the first blow
   void drawLedge(const Tile &t, const Prop &q) {
     const Kit::Ledge &g = t.ledges[q.ledge];
-    const bool down = q.down();
-    GpuMesh &m = down ? rubble[g.look][abs((int)(q.p.x * 3) + (int)(q.p.z * 5)) % 3] : block[g.look];
+    const bool down = q.down(), hit = q.hurt && gTime >= q.hurtAt && !down;
+    GpuMesh &m = hit ? torn[g.look] : down ? rubble[g.look][abs((int)(q.p.x * 3) + (int)(q.p.z * 5)) % 3] : block[g.look];
     if (!m.n) {
       Mesh o;
       if (down) o = Kit::ledgeRubble(g.look, (int)(&m - rubble[g.look]));
+      else if (hit) {
+        o = Kit::ledgeTorn(g.look);
+        for (auto &v : o.v) v.uv = {v.uv.x * len(g.b - g.a), v.uv.y * g.h};  // drawn stretched: bricks keep their size
+      }
       else {
         MB b(&o);
-        b.st = S(Kit::ledgeColour(g.look), g.look == 4 ? M_BRICK : M_STONE, .85f, 0, .6f);
+        b.st = S(Kit::ledgeColour(g.look), Kit::ledgeMat(g.look), .85f, 0, .6f);
         b.bbox({-.5f, -.5f, -.5f}, {.5f, 1, .5f});
       }
       m.upload(o);
     }
-    const vec3 x = down ? (g.b - g.a) / 2.4f : g.b - g.a, z = norm(cross(x, vec3{0, 1, 0})), y{0, down ? 1.f : g.h, 0}, s = z * (down ? 1.f : .34f);
+    const vec3 x = down ? (g.b - g.a) / 2.4f : g.b - g.a, z = norm(cross(x, vec3{0, 1, 0})), y{0, down ? 1.f : g.h, 0}, s = z * (down ? (q.tall() ? 1.7f : 1.f) : q.tall() ? .2f : .34f);
     mat4 X;
     for (int k = 0; k < 3; k++) X.m[k] = (&x.x)[k], X.m[4 + k] = (&y.x)[k], X.m[8 + k] = (&s.x)[k], X.m[12 + k] = (&q.p.x)[k];
     R.inst(&m, X);
   }
-  static bool inWood(int kind) { return (kind >= PR_YARD && kind <= PR_TALL_END) || (kind >= PR_FENCE && kind <= PR_FENCE_END) || (kind >= PR_SPRUCE && kind <= PR_CEDAR); }
+  static bool inWood(int kind) { return (kind >= PR_YARD && kind <= PR_TALL_END) || isFence(kind) || (kind >= PR_SPRUCE && kind <= PR_CEDAR); }
   std::vector<int> felled;  // since the last picture
   std::vector<int> polesDown;  // every one that lies there now: their wires are down, see wires.h
   int linesVer = 0;
@@ -394,34 +432,82 @@ struct World {
   struct InWay {
     std::vector<const TownHouse *> house;
     struct Wire {
-      vec2 a, b;
-      float top;
+      vec2 a, d;
+      float inv, y, rise, sag;
+      bool drop;
+      float width = 0;  // transmission corridor
+      float along(vec2 p) const { return sat(dot(p - a, d) * inv); }
+      float low(float f) const { return y + rise * f - sag * 4 * f * (1 - f); }
     };
     std::vector<Wire> wire;
-    InWay(const Tile &t, vec2 lo, vec2 hi) {
+    std::vector<const Wire *> near;
+    InWay(const Tile &t, vec2 lo, vec2 hi, bool trunks = false) {
       const float M = 11;
       for (int j = std::max(0, t.b - 1); j <= std::min(gTown.nz - 1, t.b + 1); j++)
         for (int i = std::max(0, t.a - 1); i <= std::min(gTown.nx - 1, t.a + 1); i++) {
           const TownTile &o = gTown.get(i, j);
           const auto off = [&](vec2 p, vec2 q) { return p.x > hi.x + M || p.y > hi.y + M || q.x < lo.x - M || q.y < lo.y - M; };
-          for (auto &h : o.house) {
+          if (!trunks) for (auto &h : o.house) {
             vec2 p{1e9f, 1e9f}, q{-1e9f, -1e9f};
             for (vec2 v : h.p) p = {std::min(p.x, v.x), std::min(p.y, v.y)}, q = {std::max(q.x, v.x), std::max(q.y, v.y)};
             if (!off(p, q)) house.push_back(&h);
           }
-          for (auto &w : o.wire) {
-            const vec2 a = gTown.wireEnd({w.x, w.y}), b = gTown.wireEnd({w.z, w.w});
-            if (!off({std::min(a.x, b.x), std::min(a.y, b.y)}, {std::max(a.x, b.x), std::max(a.y, b.y)})) wire.push_back({a, b, Kit::mainPole(a) ? 13.f : 11.3f});
+          const auto add = [&](vec2 a, vec2 b, bool drop, float y) {
+            if (off({std::min(a.x, b.x), std::min(a.y, b.y)}, {std::max(a.x, b.x), std::max(a.y, b.y)})) return;
+            const vec2 d = b - a;
+            const float l2 = dot(d, d), base = Kit::poleBase(a);
+            const float start = base + (drop ? 6.6f : 6.37f) * Kit::wirePost(a).poleScale();
+            const float end = drop ? std::max(y, gTown.lift(b.x, b.y) + 3.25f) : Kit::poleBase(b) + 6.37f * Kit::wirePost(b).poleScale();
+            wire.push_back({a, d, 1.f / std::max(.01f, l2), start, end - start, drop ? .24f : std::min(1.02f, .00055f * l2), drop});
+          };
+          for (auto &l : o.transmission) {
+            const auto &a = l.first, &b = l.second;
+            const vec2 d = b.p - a.p;
+            if (off({std::min(a.p.x, b.p.x), std::min(a.p.y, b.p.y)}, {std::max(a.p.x, b.p.x), std::max(a.p.y, b.p.y)})) continue;
+            const float y = Kit::gridBase(a).y + a.lower();
+            wire.push_back({a.p, d, 1.f / std::max(.01f, dot(d, d)), y, Kit::gridBase(b).y + b.lower() - y, Kit::gridSag(len(d)), false, 1.3f + std::max(a.width(), b.width())});
           }
+          for (auto &p : o.station) wire.push_back({p.p, {}, 0, Kit::gridBase(p).y, 0, 0, false, 6});
+          for (auto &w : o.wire) add(gTown.wireEnd({w.x, w.y}), gTown.wireEnd({w.z, w.w}), false, 0);
+          for (auto &s : o.service) add(gTown.wireEnd(s.pole), {s.wall.x, s.wall.z}, true, s.wall.y);
         }
     }
     static float off(vec2 p, vec2 a, vec2 b) {
       const vec2 e = b - a, w = p - a;
       return len(w - e * clampf(dot(w, e) / std::max(.01f, dot(e, e)), 0, 1));
     }
-    bool operator()(vec3 p, float foot, bool leaves) const {  // foot: of the tree
+    // Where the trunk itself would reach the cables, grow a smaller tree.
+    void sizeTree(Prop &q) const {
+      const vec2 p{q.p.x, q.p.z};
+      const float h = Kit::treeHigh(q.kind);
+      for (auto &w : wire) {
+        const float f = w.along(p), y = w.low(f) - q.p.y;
+        if (!w.width && y > h * q.size.y + 1) continue;
+        const vec2 d = p - (w.a + w.d * f);
+        const float room = w.width ? w.width : w.drop ? .9f : 1.85f;
+        if (len(d) > room && len(d + q.lean * y) > room) continue;
+        q.size.y = std::min(q.size.y, std::max(1.5f, w.width ? std::min(6.f, y - 2) : y - .7f) / h);
+        q.size.x = std::min(q.size.x, q.size.y * 1.25f);
+      }
+    }
+    void beside(vec3 p) {
+      near.clear();
       const vec2 q{p.x, p.z};
-      if (leaves && p.y < foot + 4.6f && Town::low(gTown.at(p.x, p.z))) return true;
+      for (auto &w : wire)
+        if (len(q - (w.a + w.d * w.along(q))) < 13) near.push_back(&w);
+    }
+    bool clips(vec3 p, float radius) const {
+      const vec2 q{p.x, p.z};
+      for (const Wire *w : near) {
+        const float f = w->along(q), y = w->low(f);
+        if (p.y < y - radius - .45f || p.y > y + radius + (w->drop ? .45f : 9.5f)) continue;
+        if (len(q - (w->a + w->d * f)) < radius + (w->width ? w->width : w->drop ? .35f : 1.45f)) return true;
+      }
+      return false;
+    }
+    bool operator()(vec3 p, float foot, float reach) const {  // foot: of the tree
+      const vec2 q{p.x, p.z};
+      if (reach && p.y < foot + 4.6f && Town::low(gTown.at(p.x, p.z))) return true;
       for (const TownHouse *h : house) {
         if (p.y > h->base + h->H + (h->kind == TB_HOUSE ? 2.2f : .8f) || p.y < h->base + h->y0 - 1) continue;
         bool in = false;
@@ -433,30 +519,49 @@ struct World {
         }
         if (in || d < .75f) return true;
       }
-      for (auto &w : wire)
-        if (p.y > foot + 5.9f && p.y < foot + w.top && off(q, w.a, w.b) < 1.2f) return true;
-      return false;
+      return clips(p, reach);
     }
   };
   Cooked woodMesh(const Tile &t, const Prop *q, int n, int c, std::vector<std::array<int, 3>> &at) const {
     Mesh m;
     at.clear();
     const vec2 lo{t.x0 + 64.f * (c & 3), t.z0 + 64.f * (c >> 2)};
-    const InWay stop(t, lo, lo + vec2{64, 64});
+    InWay stop(t, lo, lo + vec2{64, 64});
     std::vector<uint8_t> gone;
     std::vector<uint32_t> own;
     for (int id = 0; id < n; id++, q++) {
       if (!inWood(q->kind) || q->broken || woodAt(t, q->p) != c) continue;
       const Kit &k = proto[q->kind];
-      const mat4 X = Kit::stand(*q);
+      mat4 X = Kit::stand(*q);
+      const bool mirror = q->kind >= PR_WICKET && q->kind < PR_ENDPOST && q->lean.y;
+      if (mirror) X.m[8] *= -1, X.m[10] *= -1;
+      mat4 normal = X, post = X;
+      if (isFence(q->kind)) {
+        // Keep the posts upright and the light perpendicular to the sloping rails.
+        post.m[0] /= q->size.x;
+        post.m[2] /= q->size.x;
+        post.m[1] = 0;
+        normal.m[0] = post.m[0] / q->size.x;
+        normal.m[2] = post.m[2] / q->size.x;
+        normal.m[1] = 0;
+        normal.m[4] = -X.m[1] * normal.m[0];
+        normal.m[6] = -X.m[1] * normal.m[2];
+      }
       const uint32_t b = (uint32_t)m.v.size();
       own.resize(b + k.mesh.v.size(), (uint32_t)id);
       const bool red = gTown.on && q->kind <= PR_TALL_END && q->kind >= PR_YARD && Kit::redTree({q->p.x, q->p.z});
       const uint8_t own_ = Kit::leafOwn({q->p.x, q->p.z});
       at.push_back({id, (int)b, (int)k.mesh.v.size()});
-      for (Vtx v : k.mesh.v) {
+      const float width = k.yardPostStart ? PROPS[q->kind].r : 0;
+      for (size_t i = 0; i < k.mesh.v.size(); i++) {
+        Vtx v = k.mesh.v[i];
+        if (v.m[0] == M_FENCE) v.uv.x *= q->size.x;
+        if (k.yardPostStart && i >= k.yardPostStart) {
+          v.p.x = (v.p.x + width) / q->size.x - width;
+          v.p.y -= (v.p.x + width) * X.m[1];
+          v.n = xdir(post, v.n);
+        } else v.n = norm(xdir(normal, v.n));
         v.p = xform(X, v.p);
-        v.n = norm(xform(X, v.n) - q->p);
         if (v.m[0] == M_LEAF && v.m[3] < 190) {
           if (gTown.on) v.m[2] = own_;
           if (red) v.m[3] += 13;  // a dark red maple: the shader knows it by this
@@ -467,14 +572,21 @@ struct World {
       const auto copy = [&](uint32_t e) {
         for (; i < e; i++) m.i.push_back(b + k.mesh.i[i]);
       };
+      if (!k.bough.empty()) stop.beside(q->p);
       gone.assign(k.bough.size(), 0);
       for (size_t j = 0; j < k.bough.size(); j++) {
         const Kit::Bough &o = k.bough[j];
-        if (!(gone[j] = (o.on >= 0 && gone[o.on]) || stop(xform(X, o.at), q->p.y, m.v[b + k.mesh.i[o.a]].m[0] == M_LEAF))) continue;
+        gone[j] = (o.on >= 0 && gone[o.on]) || stop(xform(X, o.at), q->p.y, o.reach * std::max(q->size.x, q->size.y));
+        if (!gone[j] && !o.reach && !stop.near.empty() && j + 1 < k.bone.size())
+          for (vec3 v : k.bone[j + 1].p)
+            if (stop.clips(xform(X, v), .35f)) { gone[j] = 1; break; }
+        if (!gone[j]) continue;
         copy(o.a);
         i = o.b;
       }
       copy((uint32_t)k.mesh.i.size());
+      if (mirror)
+        for (size_t j = m.i.size() - k.mesh.i.size(); j < m.i.size(); j += 3) std::swap(m.i[j], m.i[j + 1]);
     }
     return cook(m, 32, true, &own);
   }
@@ -515,6 +627,16 @@ struct World {
       o.y0 += q.p.y;
       o.ya += q.p.y;
       o.yb += q.p.y;
+      if (stretches(q.kind)) {
+        o.hx *= q.size.x;
+        if (q.lean.x) {
+          o.t = SOL_WEDGE;
+          o.ya -= q.lean.x;
+          o.yb += q.lean.x;
+          o.y0 -= fabsf(q.lean.x);
+        }
+      }
+      if (q.kind == PR_GRILLE) o.hx *= q.size.x, o.R *= std::max(1.f, q.size.x);
       so.push_back(o);
     }
     for (Rail r : k.rails) {
@@ -530,6 +652,10 @@ struct World {
   }
 
   // ---- tiles ----
+  // gTime has gone back after a replay. What came in meanwhile is not from the future.
+  void rewound() {
+    for (auto &t : tile) if (t) t->swap = std::min(t->swap, gTime);
+  }
   void addTile(TileKind k, int a, int b, float x0, float x1, float z0, float z1) {
     auto t = std::make_unique<Tile>();
     t->id = (int)tile.size();
@@ -604,6 +730,11 @@ struct World {
     }
     k.edges();
     k.settle();
+    if (t.kind == TK_TOWN) {
+      const InWay stop(t, {t.x0, t.z0}, {t.x1, t.z1}, true);
+      for (Prop &q : k.props)
+        if ((q.kind >= PR_TREE_A && q.kind <= PR_TREE_C) || (q.kind >= PR_YARD && q.kind <= PR_TALL_END) || (q.kind >= PR_SPRUCE && q.kind <= PR_CEDAR)) stop.sizeTree(q);
+    }
   }
   static void buildFar(const Tile &t, Kit &k) {
     switch (t.kind) {
@@ -667,6 +798,8 @@ struct World {
   // Everything a worker can do for a tile without touching the World.
   void prepare(Tile &t) const {
     Kit *k = assemble(t);
+    t.paths.clear();
+    for (auto &m : k->malls) t.paths.emplace_back(*k, m);
     t.cm = cook(k->mesh, 16);
     t.cg = cook(k->glass, 32);
     k->mesh = Mesh();
@@ -704,6 +837,80 @@ struct World {
     }
     return true;
   }
+  // A grille can be pushed open from inside even if the tile loaded at night.
+  std::vector<std::pair<int, float>> heldGrilles;
+  void setGrille(int i, bool lift) {
+    Solid &s = sol[props[i].sol0];
+    if (lift == (s.yb < -500)) return;
+    float by = lift ? -1024.f : 1024.f;
+    s.y0 += by, s.ya += by, s.yb += by;
+  }
+  void passGrille(vec3 who, bool key = false) {
+    near(who.x, who.z, 3, [&](int, const Solid &s) {
+      if (s.prop < 0) return false;
+      const Prop &q = props[s.prop];
+      if (q.kind != PR_GRILLE) return false;
+      vec3 d = who - q.p;
+      if (fabsf(d.y) > 2 || dot(d, d) > 9) return false;
+      vec3 u = yawDir(q.yaw);
+      if (fabsf(dot(d, u)) > s.hx + .4f) return false;
+      float side = dot(d, vec3{-u.z, 0, u.x});
+      if (!key && (q.tag == Mall::CINEMA_LINK || q.tag == Mall::GAMES_LINK)) return false;
+      if (!key && (side > (s.yb < -500 ? .82f : 0.f) || fabsf(dot(d, u)) > s.hx + .4f)) return false;
+      for (auto &hold : heldGrilles)
+        if (hold.first == s.prop) {
+          hold.second = gTime + .65f;
+          return false;
+        }
+      if (s.yb > -500) {
+        heldGrilles.emplace_back(s.prop, gTime + .65f);
+        setGrille(s.prop, true);
+      }
+      return false;
+    });
+  }
+  void releaseGrilles(vec3 who) {
+    for (size_t j = 0; j < heldGrilles.size();) {
+      auto [i, until] = heldGrilles[j];
+      if ((until > gTime && until < gTime + 1) || len(who - props[i].p) < 1.6f) {
+        j++;
+        continue;
+      }
+      const Prop &q = props[i];
+      if (len(q.p - who) < 1.6f && until < gTime + 1) {  // not onto him
+        heldGrilles[j++].second = gTime + .2f;
+        continue;
+      }
+      auto m = Mall::nearby({q.p.x, q.p.z});
+      if (m) setGrille(i, m->open(q.tag));
+      heldGrilles[j] = heldGrilles.back();
+      heldGrilles.pop_back();
+    }
+  }
+  void shutters(Tile &t, vec3 who) {
+    const int now = gEnv.day * 1440 + int(gEnv.hour * 60);
+    if (t.minute == now) return;
+    t.minute = now;
+    const Mall *last = nullptr;
+    bool lifted[Mall::HOURS]{};
+    for (int i : t.grilles) {
+      Prop &q = props[i];
+      const Mall *p = Mall::nearby({q.p.x, q.p.z});
+      if (!p) continue;
+      if (last != p) {
+        last = p;
+        for (int k = 0; k < Mall::HOURS; k++) lifted[k] = p->open(k);
+      }
+      if (!lifted[q.tag]) {
+        if (sol[q.sol0].yb > -500) continue;
+        if (len(q.p - who) < 1.2f) continue;
+        const Mall *floor = p->above && q.p.y > p->base + p->roof - 1 ? p->above : p;
+        if (q.tag == Mall::SHOP && floor->clearing(q.p, q.yaw, who)) continue;
+        if (std::any_of(heldGrilles.begin(), heldGrilles.end(), [&](auto h) { return h.first == i; })) continue;
+      }
+      setGrille(i, lifted[q.tag]);
+    }
+  }
   void commit(Tile &t) {
     LAP("World::commit (solids, rails, props)");
     Kit &k = *t.kit;
@@ -731,12 +938,16 @@ struct World {
         if (c.empty() || c.back() != t.rail0 + i) c.push_back(t.rail0 + i);
       });
     }
+    for (auto &a : t.paths) arcades.push_back(&a);
+    t.grilles.clear(), t.minute = -1;
     for (int i = 0; i < t.nprop; i++) {
       Prop &q = props[t.prop0 + i] = k.props[i];
       q.sol0 += t.sol0;
       q.rail0 += t.rail0;
-      label(q);
+      if (q.kind == PR_GRILLE) t.grilles.push_back(t.prop0 + i);
+      else if (q.kind != PR_STOCK) label(q);
     }
+    if (!t.grilles.empty()) shutters(t, {1e6f, 0, 0});
     if (const auto b = ads.boardIn.find({t.a, t.b}); t.kind == TK_TOWN && b != ads.boardIn.end())
       for (int i : b->second) {  // one that found no room is not to be seen from afar either
         ads.board[i].gone = true;
@@ -792,6 +1003,12 @@ struct World {
   }
   void drop(Tile &t) {
     LAP("World::drop");
+    for (auto &a : t.paths) arcades.erase(std::remove(arcades.begin(), arcades.end(), &a), arcades.end());
+    t.paths.clear();
+    if (!t.grilles.empty())
+      heldGrilles.erase(std::remove_if(heldGrilles.begin(), heldGrilles.end(), [&](auto h) {
+        return h.first >= t.prop0 && h.first < t.prop0 + t.nprop;
+      }), heldGrilles.end());
     for (int i = t.prop0; i < t.prop0 + t.nprop; i++)
       if (const Prop &q = props[i]; q.broken && q.tag && gTown.on && Kit::isBoard(q.kind)) ads.board[q.tag - 1].down = true;
     for (int i = t.sol0; i < t.sol0 + t.nsol; i++) {
@@ -837,7 +1054,10 @@ struct World {
     for (auto &t : tile) {
       if (t->state != Tile::LIVE) continue;
       bool any = false;
-      for (int i = t->prop0; i < t->prop0 + t->nprop && !any; i++) any = props[i].broken;
+      for (int i = t->prop0; i < t->prop0 + t->nprop && !any; i++) {
+        if (props[i].kind == PR_ENTRY || props[i].kind == PR_SHOPDOOR) setGrille(i, false);
+        any = props[i].broken;
+      }
       if (!any) continue;
       drop(*t);
       if (const auto b = ads.boardIn.find({t->a, t->b}); b != ads.boardIn.end())
@@ -1071,7 +1291,7 @@ struct World {
   }
 
   void init(const std::function<void(float)> &show) {  // show: told now and then how far it has come
-    gCross.build();  // before anything is made of the rails
+    gCross.build(), gTies.build();  // before anything is made of the rails
     gMap.build();
     loadWords();
     gAtlas.begin();
@@ -1111,6 +1331,11 @@ struct World {
     }
     listTiles();
     if (gTown.on) {
+      for (int arms = -1; arms <= 2; arms++) {
+        Mesh shape;
+        Kit::farPole(MB(&shape), arms);
+        poleShape[arms + 1].upload(shape);
+      }
       for (const auto &p : Wrecks::pieces())
         if (p.stone) {
           rollerId = p.id;
@@ -1311,7 +1536,7 @@ struct World {
     });
   }
   // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
-  void stream(vec3 p, vec3 v, bool block = false) {
+  void stream(vec3 p, vec3 v, bool block = false, bool preparing = false) {
     LAP("World::stream (lists)");
     if (block) ahead = {1e6f, 0, 1e6f};
     if (gTown.on) farStream(p, block), mend(), ice(p), fair(p), sendLamps();
@@ -1325,6 +1550,7 @@ struct World {
         int s = t->state;
         if (s == Tile::QUEUED) busy++;
         if (s == Tile::LIVE) {
+          if (!t->grilles.empty()) shutters(*t, p);
           const bool out = t->d > DROP_R && !hold;
           if (out != t->going) {
             t->going = out;
@@ -1360,12 +1586,17 @@ struct World {
           if (done || !send(*t, room)) break;
         }
         commit(*t);
-        if (!block) t->swap = gTime;
+        if (!block && !preparing) t->swap = gTime;
         done++;
       }
       for (auto &t : tile)
         if (t->state != Tile::LIVE && t->kind != TK_WATER && t->kind != TK_LAND) gap |= block ? t->d < NEAR_R : t->d < 1;
-      if (!gap) return;
+      if (preparing) return;  // the replay is still behind its cover, nobody needs ground yet
+      if (!gap) {
+        if (!arcades.empty() && Mall::nearby({p.x, p.z})) passGrille(p);
+        if (!heldGrilles.empty()) releaseGrilles(p);
+        return;
+      }
       LAP("World::stream (WAITING for the tile under him)");
       std::this_thread::sleep_for(std::chrono::milliseconds(1));  // the ground under the player must exist before the next step
     }
@@ -1382,16 +1613,33 @@ struct World {
     for (int i = t.prop0; i < t.prop0 + t.nprop; i++) {
       Prop &q = props[i];
       if (q.kind == PR_LEDGE) {
-        if (q.broken && len(q.p - eye) < 160) drawLedge(t, q);
+        if ((q.broken || q.hurt) && len(q.p - eye) < (q.tall() ? 500 : 160)) drawLedge(t, q);
         continue;
       }
       if (q.down() && isSignal(q.kind)) noSignal.push_back(q.p);
       if (q.broken ? q.down() : inWood(q.kind)) continue;  // a felled tree stands again while the replay shows the time before
       vec3 d = q.p - eye;
       float L = len(d);
+      if (q.kind == PR_GRILLE && sol[q.sol0].yb < -500) continue;
+      if (q.kind == PR_SHEER && d.x > 0) continue;
+      if (q.kind >= PR_DISPLAY && q.kind <= PR_GRILLE && (L > (q.kind == PR_DISPLAY ? 80 : 48) || (!gBehind && dot(d, fwd) < -5))) continue;
+      // A wire in this tile still reaches a pole past the prop cutoff.
+      if (t.kind == TK_TOWN && ((isPole(q.kind) && L > 145) || (L > 210 && (q.kind == PR_LAMP || q.kind == PR_LAMPG || isSignal(q.kind))))) {
+        const int shape = !isPole(q.kind) ? 0 : q.kind >= PR_POLE_MAIN ? 3 : q.kind >= PR_POLE_NEW ? 2 : 1;
+        if (dot(d, fwd) > -30 || gBehind) {
+          const mat4 X = Kit::stand(q);
+          R.inst(&poleShape[shape], X);
+          if (L <= 210 && gEnv.lamps() && isPoleLamp(q.kind)) R.lamp(xform(X, {2.32f, 7.7f, 0}), q.p);  // its light still fades there
+        }
+        continue;
+      }
       if (L > (Kit::isBoard(q.kind) ? Ads::FAR : 210) || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30 && !gBehind)) continue;
       mat4 X = Kit::stand(q);
-      if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {1, 1, 1, -1});
+      if (q.kind == PR_ENTRY && sol[q.sol0].yb < -500)
+        X = X * mTrans({-.617f,0,0}) * mYaw(-PI/2) * mTrans({.617f,0,0});
+      if (q.kind == PR_SHOPDOOR && sol[q.sol0].yb < -500)  // open against the jamb
+        X = X * mTrans({.65f,0,0}) * mYaw(-PI/2) * mTrans({-.65f,0,0});
+      if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {q.kind == PR_STOCK ? 1.f + q.tag : 1.f, 1, 1, -1});
       if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
       if (q.tag && hasAd(q.kind)) label(q), adSeen(q.kind, q.tag, X);
       if (q.own >= 0 && (L < 130 || q.kind >= PR_PRICE))
@@ -1406,8 +1654,8 @@ struct World {
     }
   }
   // Whether the streets within r of p stand, and the look from afar of everything within far. For films, which can wait.
-  bool whole(vec3 p, float r, float far) const {
-    if (lampJobs) return false;
+  bool whole(vec3 p, float r, float far, bool lamps = true) const {
+    if (lamps && lampJobs) return false;
     for (auto &t : tile) {
       if (t->kind == TK_WATER || t->kind == TK_LAND) continue;
       const float d = t->dist(p);
@@ -1461,6 +1709,37 @@ struct World {
     const Kit::Ward *const hall = Kit::wardAt(eye);
     LAP("World::draw (lists)");
     horizon(eye);
+    const Mall *mall = gTown.on ? Mall::nearby({eye.x, eye.z}) : nullptr;
+    if (mall) {
+      vec3 a = mall->at(mall->square), b = mall->at(mall->desk);
+      R.courts = {a.x, a.z, b.x, b.z};
+    }
+    {  // not from one step to the next at the door: it is up by the time he gets there, for who looks in sees people in the light
+      float in = mallAround(eye) && !onMallRoof(eye) ? 1.f : 0.f, near_ = 0;
+      R.gate = {};
+      const float w = mallAt(eye) ? 2.f : 1.f;
+      for (auto a : arcades)  // who stands before the door has none of it
+        for (auto &g : a->gates)
+          if (const float k = 1 - smooth(5, 16, len(flat(eye - g.p))); !g.freight && fabsf(eye.y - g.p.y) < 5 && k > near_) near_ = k, R.gate = {g.p.x, g.p.z, g.out.x * w, g.out.z * w};
+      in = std::max(in, near_);
+      const float k = clampf(gTime - hallT, 0, .1f);
+      hallK = len(eye - hallEye) > 12 ? in : clampf(in, hallK - k, hallK + k);
+      hallT = gTime, hallEye = eye;
+    }
+    R.concourse = {hallK, mall && mall->above ? -mall->roof : mall && mall->seed == 62131 && mall->open(Mall::NORTH) ? 1.f : 0.f,
+                   mall ? mall->X.m[0] : 0.f, mall ? mall->X.m[2] : 0.f};
+    R.games = R.cinema = {};
+    if (mall && mall->seed == 15344) {
+      vec3 c = mall->at({995, 549});
+      R.cinema = {c.x, c.z, mall->open(Mall::CINEMA) ? .83f : mall->open(Mall::CINEMA_DOOR) ? .36f : .015f, 1};
+      vec3 g = mall->at({411, 776});
+      R.games = {g.x, g.z, mall->open(Mall::GAMES) ? .86f : mall->open(Mall::GAMES_DOOR) ? .35f : .015f, 1};
+    }
+    R.arcade = mall ? mall->lighting() : vec4{0, 0, 0, 1};
+    if (mall)
+      for (auto a : arcades)
+        if (a->mall == mall && !gWrecks.of(a->house).down)
+          R.roofShade = [a](vec3 c, float r, vec3 sun) { return a->shaded(c, r, sun); };
     clearFelled();
     noSignal.clear();
     size_t room = 1 << 20;  // of snow banks to the card in one picture
@@ -1535,6 +1814,11 @@ struct World {
       if (hall && !gEnv.lamps())  // under a roof they burn by day as well
         for (auto &l : t->lights)
           if (len(l.p - eye) < 45 && Kit::wardAt(l.p) == hall && R.power(l.p) > .5f) R.light(l.p, l.c * .5f, l.r, l.d, l.cone);
+      if (fabsf(eye.x - RowHouse::x) < 36 && fabsf(eye.z - RowHouse::z) < 36) {
+        float day = gEnv.lamps() ? 1 - gEnv.night() : 1;
+        for (auto &l : t->lights)
+          if (day > .01f && RowHouse::inside(l.p) && R.power(l.p) > .5f) R.light(l.p, l.c * (.5f * day), l.r, l.d, l.cone);
+      }
       drawProps(*t, eye, fwd);
     }
     if (gEnv.lamps())
@@ -1544,6 +1828,20 @@ struct World {
   }
 };
 static World W;
+// A room: a lid overhead, and to all sides but one either a wall at hand or more of the lid. Under an awning the sky is a step away, under a bridge the view is open.
+static bool indoorsAt(vec3 p) {
+  if (!gTown.on) return false;
+  if (Grounds::domeAt(p) || W.mallAround(p)) return true;  // too wide for that, and over an escalator on neither floor
+  if (const TownClass on = gTown.at(p.x, p.z); on == TC_ROAD || on == TC_WALK || on == TC_DECK) return false;  // King Street under the mall has walls and a lid too
+  if (W.ray(p, {0, 1, 0}, 30) > 29.9f) return false;  // the nave of a cathedral
+  int gaps = 0;  // one: the door
+  for (int i = 0; i < 8 && gaps < 2; i++) {
+    const vec3 d = yawDir(i * PI / 4);
+    const float far = W.ray(p, d, 60);
+    gaps += far > 59.9f || (far > 2.4f && W.ray(p + d * 2.3f, {0, 1, 0}, 30) > 29.9f);
+  }
+  return gaps < 2;
+}
 // ---- what just happened ------------------------------------------------------
 // Systems tell each other things through this list. Events raised during one tick can be read by everyone until the end of the next.
 enum EvType {

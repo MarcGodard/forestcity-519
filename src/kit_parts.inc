@@ -11,11 +11,15 @@
   // arcade      how many blind bows side by side under the roof: n:colour
   // paint       letters painted down the wall (up with paintup): TEXT:x:y of its middle:length:size:colour
   // At the ground:
-  // more        more boards x:y:w:h:back:ink:TEXT[:font], w under 0 a share of the width; TEXT "*" a picture of bright shapes, "=" lines of small print
+  // display     records, books or pottery in the windows of a front whose trade leaves it open
+  // shirts      pairs of T-shirts hung in a window, x:upper colour:lower colour
+  // paving      depth of the concrete walk from the wall across the setback
+  // more        more boards x:y:w:h:back:ink:TEXT[:font], w under 0 a share of the width; TEXT "*" bright shapes, "@" a camera lens, "%" a flower print, "=" lines of small print
   // sub subc    a second line under the name, its colour        rim    colour of a thick edge round the board        tilt  degrees the letters climb        "~" in say: the emblem stands there
+  // beside      share of the lettering for sub beside the name, negative to the left    carts  book carts on the pavement, x:colour
   // mark        also: cherry cards flame cup star sun clover racket           sidesign  any value: the name round the corner too
   // awnk        round (a dome, awnsay on its front) or flat (a slab); awnt: awnsay that tall on the slope of a plain one     awnings=door only over the doors          wlamp  lamps on bent arms x:y
-  // flag        Canadian ones x:y     tubs  planters x:colour   fold  folding gate over openings i,i or all          flowers  painted round opening i:colour:colour...
+  // flag        Canadian x:y     tubs  planters x:colour   fold  folding gate over openings i,i or all          flowers  painted round opening i:colour:colour...
   // patio       iron fence x0:x1:depth, before windows only     paras  parasols x:colour, on the patio
   // deck        height of a raised shop with steps to the door and a plinth under its patio
   // font        0 grotesque 1 slab 2 condensed 3 roman capitals; with small letters, so say wants them as they are: 4 round script 5 brush 6 comic 7 round 8 geometric 9 thin
@@ -879,6 +883,29 @@
     m.box({c, 3.9f, .241f}, {.23f, .095f, .13f});
   }
   void groundParts(MB &m, const Dress &k, const std::vector<Bay_> &bay, float x0, float w, float H, float proud, int font, uint32_t seed) {
+    for (auto &q : partList(k.get("shirts"))) {
+      const float x = x0 + partNum(q, 0, .5f) * w;
+      for (const auto &b : bay) {
+        if (b.k != 'w' || x < b.a + .45f || x > b.b - .45f) continue;
+        const float top = H - .17f;
+        m.st = S(0x34302e, M_METAL, .6f);
+        flatWall(m, x - .009f, x + .009f, top - .85f, H, -.15f);
+        for (int i = 0; i < 2; ++i) {
+          const float y = top - .84f * i, z = -.135f;
+          m.st = S(partInk(q, 1 + i, 0x444448), M_CLOTH, .9f);
+          flatWall(m, x - .24f, x + .24f, y - .73f, y - .08f, z);
+          m.quad({x - .24f, y - .08f, z}, {x + .24f, y - .08f, z}, {x + .1f, y, z}, {x - .1f, y, z});
+          m.quad({x - .42f, y - .27f, z}, {x - .31f, y - .35f, z}, {x - .24f, y - .23f, z}, {x - .24f, y - .08f, z});
+          m.quad({x + .24f, y - .23f, z}, {x + .31f, y - .35f, z}, {x + .42f, y - .27f, z}, {x + .24f, y - .08f, z});
+          m.st = S(0x242428, M_CLOTH, .9f);
+          m.quad({x - .04f, y - .06f, z + .005f}, {x + .04f, y - .06f, z + .005f}, {x + .1f, y, z + .005f}, {x - .1f, y, z + .005f});
+        }
+      }
+    }
+    if (const float d = k.num("paving", 0); d > 0) {
+      m.st = S(0xb4aca0, M_SIDEWALK, .9f);
+      m.bbox({x0, -.14f, 0}, {x0 + w, .018f, d}, 4);
+    }
     if (const float d = k.num("entrypad", 0); d > 0) {
       m.st = S(0xaba69c, M_SIDEWALK, .86f);
       m.bbox({x0, -.25f, 0}, {x0 + w, k.num("padtop", .045f), d}, 16);
@@ -889,7 +916,30 @@
       m.bbox({x - bw * .5f, y, 0}, {x + bw * .5f, y + bh, z}, 16);
       if (q.size() < 7 || q[6].empty()) continue;
       if (q[6] == "*") cardPicture(m, x, y + bh * .5f, bw - .08f, bh - .08f, z + .006f, seed + (uint32_t)(x * 31));
-      else if (q[6] == "=") {
+      else if (q[6] == "%") {
+        const float r = std::min(bw, bh) * .46f;
+        const Finish petals = S(partInk(q, 5, 0xf0a840), M_PLAIN, .65f);
+        for (int i = 0; i < 3; i++) {
+          const float cx = x + (i - 1) * (bw * .5f - .63f * r), cy = y + bh * (i == 1 ? .5f : i ? .33f : .67f);
+          const float size = r * (i == 1 ? 1 : .61f), face = z + .006f + (i == 1 ? .014f : 0);
+          for (int j = 0; j < 8; j++) {
+            const float a = j * TAU / 8 + i;
+            disc(m, cx + .63f * size * cosf(a), cy + .63f * size * sinf(a), .36f * size, face, petals, 10);
+          }
+          disc(m, cx, cy, .41f * size, face + .006f, S(0x722638, M_PLAIN, .6f), 14);
+          disc(m, cx, cy, .29f * size, face + .01f, S(0xffbf32, M_PLAIN, .6f), 12);
+        }
+      } else if (q[6] == "@") {
+        const float r = std::min(bw, bh) * .46f, cy = y + bh * .5f;
+        const auto lens = [&](float size, float depth, unsigned c) { disc(m, x, cy, size * r, z + depth, S(c, M_PLAIN, .4f), 24); };
+        lens(1, .005f, 0x191a1f);
+        lens(.91f, .01f, 0x868a8b);
+        lens(.87f, .015f, 0x25252a);
+        lens(.72f, .02f, 0x0c0c10);
+        lens(.61f, .025f, 0x213c50);
+        lens(.46f, .03f, 0x11141f);
+        disc(m, x - .26f * r, cy + .32f * r, r * .14f, z + .035f, S(0x88c0cc, M_PLAIN, .4f), 12);
+      } else if (q[6] == "=") {
         m.st = S(partInk(q, 5, 0x1c1c1e), M_PLAIN, .6f);
         Rng r(seed + 5);
         for (float v = y + bh - .16f; v > y + .08f; v -= .17f) {
@@ -930,6 +980,30 @@
         const vec3 o{s * .012f, 0, 0}, u = d * .13f, v{0, .17f, 0};
         s > 0 ? m.quad(c + o - v, c + o - u, c + o + v, c + o + u) : m.quad(c + o - v, c + o + u, c + o + v, c + o - u);
       }
+    }
+    for (auto &q : partList(k.get("carts"))) {
+      const float x = x0 + partNum(q, 0, .2f) * w;
+      const Finish rail = S(partInk(q, 1, 0xb42830), M_METAL, .5f);
+      for (float a : {x - .55f, x + .51f})
+        for (float z : {.26f, .74f}) {
+          m.st = S(0x242426, M_PLAIN, .8f);
+          m.bbox({a - .02f, 0, z - .03f}, {a + .06f, .12f, z + .07f}, 4);
+          m.st = rail;
+          m.bbox({a, .12f, z}, {a + .04f, .88f, z + .04f}, 0);
+        }
+      Rng r(seed + (uint32_t)((x - x0) * 100));
+      static const unsigned covers[] = {0x795447, 0x345479, 0xe4c98e, 0xc85438, 0x345848, 0xe4ded0};
+      for (float y : {.13f, .66f}) {
+        m.st = rail;
+        m.bbox({x - .57f, y, .24f}, {x + .57f, y + .08f, .8f}, 0);
+        for (float a = x - .48f; a < x + .44f;) {
+          const float t = r.r(.035f, .08f), h = r.r(.25f, .34f);
+          m.st = S(covers[r.i(6)], M_PLAIN, .8f);
+          m.bbox({a, y + .08f, .47f}, {a + t, y + h, .72f}, 4);
+          a += t + .005f;
+        }
+      }
+      hold(m, {x - .57f, 0, .24f}, {x + .57f, .88f, .8f}, SF_METAL);
     }
     for (auto &q : partList(k.get("tubs"))) {
       const float x = x0 + partNum(q, 0, .1f) * w, z = .5f;

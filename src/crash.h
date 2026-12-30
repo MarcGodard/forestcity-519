@@ -31,7 +31,8 @@ static const Feel FEEL[VK_N] = {{1.02f, 1.06f, .95f, 1.0f, 1.00f, .96f, 4, 5400,
                                         {.95f, 1.14f, .95f, .60f, .10f, .92f, 12, 2100, 1.5f},    {1, 1, .95f, 1, 0, .92f, 1, 2100, 1},
                                         {1.0f, 1.03f, .55f, 1.25f, 1.10f, 1.25f, 3, 6600, 1},
                                         {.96f, 1.12f, .95f, .62f, .15f, .92f, 8, 2200, 1.6f},
-                                        {.98f, 1.12f, .90f, .72f, .20f, .92f, 6, 2300, 1.75f}};
+                                        {.98f, 1.12f, .90f, .72f, .20f, .92f, 6, 2300, 1.75f},
+                                        {1.0f, 1.06f, 1.0f, 1.0f, .30f, .92f, 1, 4000, 1}};
 
 // What a kind of vehicle is like from outside: where its skin is, how far each node may move and what it takes to bend it.
 struct Hull {
@@ -68,7 +69,8 @@ struct Hull {
                                       {1, 1, 1, 1, 1, 1, 1},
                                       {.74f, .80f, .97f, 1, .80f, .60f, .42f},
                                       {.80f, .80f, .80f, 1, 1, .60f, .40f},
-                                      {1, 1, 1, 1, 1, .92f, .90f}};
+                                      {1, 1, 1, 1, 1, .92f, .90f},
+                                      {.50f, .56f, 1, 1, 1, .52f, .40f}};
     const VehSpec &s = VEH[kind];
     vec3 h = s.half;
     float sx = 2 * h.x / (LX - 1), sy = 2 * h.y / (LY - 1), sz = 2 * h.z / (LZ - 1);
@@ -342,15 +344,16 @@ struct Contacts {
   // the sprockets. Follow the actual shoe path around both ends, even on a slope.
   static void crushMarker(const Shell &s, const Solid &q) {
     for (const vec3 &a : TankArt::path().p)
-      for (float side : {-TANK_Z, TANK_Z})
-        for (float edge : {-.20f, 0.f, .20f}) {
-          const vec3 p = s.world({a.x, a.y, side + edge});
-          float u, v;
-          const float shoe = .04f;
-          if (p.y + shoe < q.y0 || p.y - shoe > q.yb || !q.local(p.x, p.z, u, v, shoe)) continue;
-          batter(q.house, p, {0, 1, 0}, 0, 0, 1000, cars.culprit(*s.c));
-          return;
-        }
+      for (int i = -6; i <= 6; i++) {
+        const float z = i * (TANK_Z + .2f) / 6;
+        const bool belly = fabsf(z) < TANK_Z - .22f;  // the stone end-on fits between the tracks
+        const vec3 p = s.world({a.x, belly ? std::max(a.y, .44f) : a.y, z});
+        float u, v;
+        const float shoe = .04f;
+        if (p.y + shoe < q.y0 || p.y - shoe > q.yb || !q.local(p.x, p.z, u, v, shoe)) continue;
+        batter(q.house, p, {0, 1, 0}, 0, 0, 1000, cars.culprit(*s.c));
+        return;
+      }
   }
   // Contacts of a body with the land and everything standing on it.
   void world(Shell &s) {
@@ -789,6 +792,7 @@ static void partBox(int kind, int part, vec3 &c, vec3 &h) {
 }
 static bool hasPart(int kind, int part) {
   if (noCabin(kind)) return false;
+  if (kind == VK_CART) return part == VP_GLASS_F || part >= VP_WHEEL_FL;
   if (part == VP_DOOR_RL || part == VP_DOOR_RR)
     return kind != VK_COMPACT && kind != VK_SPORT && kind != VK_MUSCLE && kind != VK_BUS && kind != VK_TRUCK && kind != VK_VAN && !longNose(kind);
   if (kind == VK_BUS) return part != VP_HOOD && part != VP_TRUNK && part != VP_DOOR_FL && part != VP_DOOR_FR;
@@ -844,7 +848,12 @@ struct Debris {
     const PropDef &d = PROPS[q.kind];
     vec3 h{d.r, d.h * .5f, d.r}, off{0, d.h * .5f, 0};
     if (q.kind == PR_BENCH || q.kind == PR_SAWHORSE || q.kind == PR_HOTDOG || q.kind == PR_BIKERACK || q.kind == PR_RACK1 || q.kind == PR_RACK0 || q.kind == PR_SHELTER || q.kind == PR_SHELTER_B) h.z = d.r * .45f;
-    if (q.kind == PR_LAWNSIGN || q.kind == PR_FORSALE || (q.kind >= PR_FENCE && q.kind <= PR_FENCE_END) || q.kind == PR_FENCE3 || q.kind == PR_BEAVER || q.kind == PR_NET || q.kind == PR_BARRIER || q.kind == PR_BARRIER_OLD) h.z = .06f;
+    if (q.kind == PR_LAWNSIGN || q.kind == PR_FORSALE || stretches(q.kind) || q.kind == PR_NET || q.kind == PR_BARRIER || q.kind == PR_BARRIER_OLD) h.z = .06f;
+    if (q.kind >= PR_RACK && q.kind < PR_GRILLE && q.kind != PR_DINING && q.kind != PR_CAFE) h.z = d.r * .46f;
+    if (stretches(q.kind)) {
+      h.x *= q.size.x;
+      if (q.kind == PR_FENCE_END) h.z = .3f;
+    }
     if (q.kind == PR_SHUT) h.x = .06f;
     if (Kit::isBoard(q.kind)) h = {.3f, d.h * .5f, q.kind == PR_BB_FRAME ? Kit::BW * .5f : Kit::MW * .5f};
     if (q.kind == PR_SHED) {
@@ -858,9 +867,12 @@ struct Debris {
     const quat face = qaxis({0, 1, 0}, -q.yaw);
     vec3 c = q.p + qrot(face, off), arm = hitAt - c;
     vec3 ax = cross(arm, v);
+    // A rack catches on its feet. The kick turns it about the base.
+    if (q.kind >= PR_RACK && q.kind < PR_GRILLE && d.h > 1.3f)
+      ax = cross(flat(arm) + vec3{0, d.h, 0}, v);
     float k = d.h > 2.5f ? .55f : 1.f;
-    add(q.own >= 0 ? World::OWN0 + q.own : q.kind, q.p, face, off, h, d.mass, v * k, ax * (1.4f / (h.y * h.y + .15f)) * (d.h > 2.5f ? .8f : .35f) + r.dir() * (d.h > 2.5f ? .2f : 2.f), {q.size.x, q.size.y, q.size.x},
-        -1);
+    add(q.own >= 0 ? World::OWN0 + q.own : DebS::fixture(q.kind), q.p, face, off, h, d.mass, v * k, ax * (1.4f / (h.y * h.y + .15f)) * (d.h > 2.5f ? .8f : .35f) + r.dir() * (d.h > 2.5f ? .2f : 2.f), {q.size.x, q.size.y, stretches(q.kind) ? 1.f : q.size.x},
+        -1, q.kind == PR_STOCK ? (int16_t)q.tag : 0);
   }
   void step(float dt) {
     for (Bit &o : b) {
@@ -879,7 +891,7 @@ struct Debris {
       o.v.y -= CAR_G * dt;
       o.v *= 1 - .12f * dt;
       o.w *= 1 - .5f * dt;
-      if (o.mesh >= 100 && o.t < 3 && o.h.z > 3 * o.h.y && o.h.z > 1.5f * o.h.x) {
+      if (o.mesh >= 100 && o.mesh < DebS::EXTRA && o.t < 3 && o.h.z > 3 * o.h.y && o.h.z > 1.5f * o.h.x) {
         const vec3 L = qrot(o.q, {0, 0, 1}), T = cross(L, vec3{0, 1, 0});
         o.w -= T * ((L.y * 34 + dot(o.w, T) * 7) * dt / std::max(.05f, dot(T, T)));
       }
@@ -916,7 +928,7 @@ struct Debris {
         float kn = 1 / (1 + dot(ra, ra) / I), j = -v.y * (v.y < -1.2f ? 1.32f : 1) * kn;
         o.v.y += j;
         o.w += ra * (j / I);
-        if (v.y < -2.2f && o.m > 6) noiseAt(o.mesh >= 100 && o.mesh < World::OWN0 ? SX_CLANK : SX_THUD, p, sat(-v.y / 14) * .5f, o.mesh >= 100 && o.mesh < World::OWN0 ? .8f : 1.2f);
+        if (v.y < -2.2f && o.m > 6) noiseAt(o.mesh >= 100 && o.mesh < DebS::EXTRA ? SX_CLANK : SX_THUD, p, sat(-v.y / 14) * .5f, o.mesh >= 100 && o.mesh < DebS::EXTRA ? .8f : 1.2f);
         vec3 t = flat(o.v + cross(o.w, a));
         float tl = len(t);
         if (tl > .02f) {
@@ -925,7 +937,7 @@ struct Debris {
           float kt = 1 / (1 + dot(rt, rt) / I), f = std::min(tl * kt, .5f * j + .25f * CAR_G * dt);
           o.v -= t * f;
           o.w -= rt * (f / I);
-          if (tl > 5 && o.mesh >= 100 && r.chance(.12f)) fx.sparks(p, t * tl, 2);
+          if (tl > 5 && o.mesh >= 100 && o.mesh < DebS::EXTRA && r.chance(.12f)) fx.sparks(p, t * tl, 2);
         }
       }
       o.c.y += lift * .6f;
@@ -1144,7 +1156,11 @@ static bool gives(int kind, float v, float m, float *lim = nullptr) {
   static const float need[] = {5,  6,    4,    3,   1.4f, .7f, 3, 1.6f, 0,    .8f,  2.5f, 7,  7,  7,    7.5f, 5.5f,
                                99, 2.6f, 2.2f, .4f, .2f,  2,   6, 4.5f, 1.4f, 1.4f, 1.4f, 6,  99, 2.4f, 3,  .3f, 1.6f,
                                4.5f, 4.5f, 6,  6,    8,    8,   28, 28,   28,   28,  28,  99, 99, 99, 99, 1.6f, 1.4f, 2.4f, 2.4f, 2.8f, 2.6f, 1, 3.2f, 4, 12, 12, 1.6f, 1.6f, 2.6f, 2.6f, 1, 2.8f, .4f, 6, 5,
-                               7.5f, 12, 12, 13, 13, 28, 5, 4, 7, .4f, 1.6f, 1.6f, 1.6f, 1.6f, 1.4f, .5f, .5f, 1.6f, 11, 12, 9, 26, 99, 99, .2f, .2f, .2f, .2f, .3f, 3, 18};
+                               7.5f, 12, 12, 13, 13, 28, 5, 4, 7, .4f, 1.6f, 1.6f, 1.6f, 1.6f, 1.4f, .5f, .5f, 1.6f, 11, 12, 9, 26, 99, 99, .2f, .2f, .2f, .2f, .3f, 3, 18, .4f, .7f, .7f, 1.7f, 1.2f, 1, .6f, 2, 1, 2.3f, 1.4f, 1, .9f, 1, .6f, 99, 99, 99,
+                               2, 3, 1.4f, 2.4f,
+                               2, 2, 2.2f, 1.7f, 2.5f, 1.7f, 2.4f, 1, 2,
+                               2.4f, 2.4f, 2.8f, 2, 2.8f, 2, 3, 1.4f, 2.4f,
+                               2.4f, 2.4f, 2.8f, 2, 2.8f, 2, 3, 1.4f, 2.4f, 99};
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
   if (m > 20000) l = std::min(l, .02f);  // a tank leans on it until it goes
@@ -1160,19 +1176,39 @@ struct Leak {
 };
 static std::vector<Leak> gLeaks;  // broken petrol pumps: a jet of fire, then the big one, then it burns for a while
 static std::vector<int> gFell;  // props this player has knocked over since net.h looked last
+// Match cable ends as Wires::gone does, only on the fall that could earn the stamp.
+static bool wiredPole(vec3 p) {
+  const auto foot = [p](vec2 a) { return fabsf(p.x - a.x) < .3f && fabsf(p.z - a.y) < .3f; };
+  for (const auto &t : W.tile)
+    if (t->state == Tile::LIVE)
+      for (const Kit::Cable &l : t->cable)
+        if (!l.can && (foot(l.a) || (!l.house && foot(l.b)))) return true;
+  return false;
+}
 static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   const Prop q = W.props[pi];
   const PropDef &d = PROPS[q.kind];
   const bool heavy = d.mass > 50;
   if (by == DR_PLAYER && !q.broken && gFell.size() < 400) gFell.push_back(pi);
+  if (stamps.live && by == DR_PLAYER && !q.broken && (isPole(q.kind) || World::isLamp(q.kind) || isSignal(q.kind))) {
+    stamps.book.poles++;
+    if (!stamps.has(Stamps::POLE) && wiredPole(q.p)) stamps.earn(Stamps::POLE);
+  }
   W.breakProp(pi);
   holes.fell(q.p);
-  if (gTown.outside(q.p) > 320) return;  // only its lines were left, see edge.h
+  if (gTown.outside(q.p) > EdgeAt::GO0 + 150) return;  // only its lines were left, see edge.h
+  if (q.kind == PR_DISPLAY) {
+    fx.shards(q.p + vec3{0, 1.6f, 0}, vc * .4f, 42);
+    noiseAt(SX_GLASS, at, .85f, debris.r.r(.92f, 1.1f));
+    gEvents.push(EV_PROP, at, v, pi, by);
+    return;
+  }
   if (q.kind == PR_LEDGE) {
     Rng &r = debris.r;
+    const bool tall = q.tall();
     const vec3 along = yawDir(q.yaw), go = flat(vc) * .35f + flat(n) * (-v * .15f);
-    for (int i = 0; i < 6; i++) {
-      const vec3 p = q.p + along * r.r(-1.1f, 1.1f) + vec3{0, r.r(.25f, .5f), 0};
+    for (int i = 0; i < (tall ? 22 : 6); i++) {
+      const vec3 p = q.p + along * (tall ? r.r(-1.8f, 1.8f) : r.r(-1.1f, 1.1f)) + vec3{0, r.r(.25f, tall ? 2.1f : .5f), 0};
       debris.add(PR_BRICKS, p, quat(), {0, .15f, 0}, {.24f, .14f, .11f}, 40, go * r.r(.5f, 1.4f) + vec3{r.r(-1, 1), r.r(.6f, 2.4f), r.r(-1, 1)}, r.dir() * 5.f, {1, 1, 1}, -1);
       fx.dust(p, go * .5f + vec3{0, .5f, 0}, 1.2f);
     }
@@ -1189,6 +1225,29 @@ static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
   if (q.kind == PR_PUMP) gLeaks.push_back({q.p, debris.r.r(-.5f, .2f), by});
   if (q.kind == PR_PHONE || q.kind == PR_NEWSBOX || (q.kind >= PR_NEWS2 && q.kind <= PR_NEWS4) || q.kind == PR_CART) fx.shards(at, vc * .4f, 14);
   if (q.kind == PR_LAMP || q.kind == PR_LAMP2 || q.kind == PR_LAMPG || q.kind == PR_LOTLIGHT || q.kind == PR_POSTTOP || isPole(q.kind) || q.kind == PR_BB_DIGITAL || q.kind == PR_SIGNAL || q.kind == PR_SIGNAL_B || q.kind == PR_SIGPOLE) fx.sparks(q.p + vec3{0, d.h * .7f, 0}, vc * .2f, 16);
+}
+// A panel of a noise wall takes one heavy blow, a shell or a tank, and falls at the second. True when it fell.
+static bool bash(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
+  static float when = -9;
+  static vec3 gap;
+  Prop &q = W.props[pi];
+  if (q.broken) return false;
+  const bool wide = gTime >= when && gTime - when < 1.5f && len(flat(at - gap)) < 5;  // a tank is wider than a panel: what it touches beside the gap goes with it
+  if (!q.hurt && !wide) {
+    W.tear(pi);
+    Rng &r = debris.r;
+    for (int i = 0; i < 9; i++) {
+      const vec3 p = at + yawDir(q.yaw) * r.r(-.8f, .8f) + n * .3f + vec3{0, r.r(-.2f, .8f), 0};
+      debris.add(PR_BRICKS, p, quat(), {0, .15f, 0}, {.24f, .14f, .11f}, 40, n * r.r(.5f, 3.5f) + vec3{r.r(-1, 1), r.r(.6f, 3), r.r(-1, 1)}, r.dir() * 5.f, {1, 1, 1}, -1);
+      if (i < 5) fx.dust(p, n * 1.2f + vec3{0, .5f, 0}, 1.4f);
+    }
+    noiseAt(SX_CRASH, at, .7f, .7f);
+    return false;
+  }
+  if (!wide && gTime - q.hurtAt < .5f) return false;  // still the same blow
+  topple(pi, at, n, v, vc, by);
+  when = gTime, gap = q.p;
+  return true;
 }
 // Feet, boards and bicycle wheels kick traffic cones over.
 static void kickCones(vec3 p, vec3 v, int by) {
@@ -1219,6 +1278,13 @@ bool Contacts::knock(Shell &s, int id, int from) {
     }
   }
   const float m = s.c->s().mass;
+  if (q.tall()) {
+    if (m < 5000 || v < (m > 20000 ? 1.2f : 7.f)) return false;  // a truck at speed can, a car never
+    const Hit h = hit[b];
+    if (!bash(pi, h.p, h.n, v, s.vel(h.p), cars.culprit(*s.c))) return false;
+    s.push(h.p, h.n * (m * v * .15f));
+    return true;
+  }
   if (!gives(q.kind, v, m, &lim)) return false;
   Hit h = hit[b];
   vec3 vc = s.vel(h.p);
@@ -1371,7 +1437,7 @@ static float surfaceDrag(int sf, float kg) {
 static Ground underWheel(vec3 p, vec3 dir, float r, float yMax, float *mid = nullptr) {
   Ground g = W.ground(p.x, p.z, yMax);
   if (mid) *mid = g.y;
-  g.y += gCross.up(p.x, p.z);
+  g.y += gCross.up(p.x, p.z) + gTies.up({p.x, g.y, p.z});
   for (float q : {.66f, -.66f}) {
     Ground a = W.ground(p.x + dir.x * r * q, p.z + dir.z * r * q, yMax);
     a.y -= r * .249f;
@@ -1436,6 +1502,7 @@ static void fourInLine(const float *y, float T, float &front, float &back) {
   front = A + B * LAV_AX[0], back = A + B * LAV_AX[3];
 }
 static float gearTop(const VehSpec &s, const Feel &f, int g) {
+  if (f.gears < 2) return s.vmax * 1.05f;
   return s.vmax * 1.05f * powf(.27f, (float)(f.gears - g) / (f.gears - 1));
 }  // speed at the red line in gear g
 static std::vector<int> gBoom;  // aircraft that hit something for good: they go up in the next tick
@@ -1455,7 +1522,7 @@ static void aero(Shell &b, float G_, bool dead, float dt) {
     const float d = gTown.outside(c.p);
     const vec3 n = d > 0 ? vec3{c.p.x - clampf(c.p.x, gTown.x0, gTown.x1), 0, c.p.z - clampf(c.p.z, gTown.z0, gTown.z1)} / d
                          : std::min(c.p.x - gTown.x0, gTown.x1 - c.p.x) < std::min(c.p.z - gTown.z0, gTown.z1 - c.p.z) ? vec3{c.p.x * 2 > gTown.x0 + gTown.x1 ? 1.f : -1.f, 0, 0} : vec3{0, 0, c.p.z * 2 > gTown.z0 + gTown.z1 ? 1.f : -1.f};
-    const float to = d > 0 ? 870 - d : 870 + std::min({c.p.x - gTown.x0, gTown.x1 - c.p.x, c.p.z - gTown.z0, gTown.z1 - c.p.z}), h = len(flat(c.v)), o = dot(c.v, n);
+    const float to = d > 0 ? EdgeAt::END - 30 - d : EdgeAt::END - 30 + std::min({c.p.x - gTown.x0, gTown.x1 - c.p.x, c.p.z - gTown.z0, gTown.z1 - c.p.z}), h = len(flat(c.v)), o = dot(c.v, n);
     away = heli ? to < 230 : o > 0 && to < h * h / (G_ * tanf(h < PLANE_STALL * .9f ? .3f : .85f)) * (1 - sqrtf(std::max(0.f, 1 - o * o / std::max(1.f, h * h)))) + o * 1.8f;
   }
   if (alive && !ground && away) {
@@ -1576,7 +1643,7 @@ static void driveCar(Shell &b, float dt) {
     c.gear = 0;
   else if (c.gear < 1)
     c.gear = 1;
-  float vg = rev ? armoured(c.kind) ? 4.2f : 9.5f : gearTop(s, f, c.gear),  // thirty tons hardly move in the reverse gear of a car
+  float vg = rev ? armoured(c.kind) || c.kind == VK_CART ? 4.2f : 9.5f : gearTop(s, f, c.gear),  // thirty tons hardly move in the reverse gear of a car
         x = fabsf(fwd) / vg;
   if (stick) {
     c.gear = std::max(0, rev ? 0 : std::max(1, sim.engaged));
@@ -1898,7 +1965,7 @@ static void driveCar(Shell &b, float dt) {
     c.sndT[0] = .24f;
   }
   if (a > 1 || c.thr > .1f) c.exh += dt * (c.thr > .5f ? 14 : 7);
-  if (c.engine && !dead && c.exh > 1 && len(b.G - hero.p) < 45 && a < 12) {
+  if (c.engine && !dead && c.exh > 1 && c.kind != VK_CART && len(b.G - hero.p) < 45 && a < 12) {
     c.exh = 0;
     fx.exhaust(b.world({-s.half.x - .05f, s.cy - s.half.y + .16f, s.half.z * .55f}), c.v * .4f - b.X * .9f, .3f + .5f * c.thr);
   }
@@ -2173,11 +2240,19 @@ inline void Garage::blast(vec3 at, int by, int from) {
     batter(house, at - vec3{0, 1.2f, 0}, norm(vec3{at.x - c.x, .01f, at.z - c.y}), 2.6f, 2.5f, 40, by);
   }
   raked(at, 3.5f, by);
-  std::vector<int> fell;
+  std::vector<int> fell, wall;
   W.near(at.x, at.z, 4.5f, [&](int, const Solid &q) {
-    if (q.prop >= 0 && !W.props[q.prop].broken && PROPS[W.props[q.prop].kind].mass > 0) fell.push_back(q.prop);
+    float u, v;
+    if (q.prop >= 0 && W.props[q.prop].tall()) {
+      if (!W.props[q.prop].broken && q.yb > at.y - 1 && q.y0 < at.y && q.local(at.x, at.z, u, v, 1.4f)) wall.push_back(q.prop);
+    } else if (q.prop >= 0 && !W.props[q.prop].broken && PROPS[W.props[q.prop].kind].mass > 0) fell.push_back(q.prop);
     return false;
   });
+  for (int p : wall) {
+    const Prop &q = W.props[p];
+    const vec3 z{-sinf(q.yaw), 0, cosf(q.yaw)};
+    bash(p, at, dot(at - q.p, z) < 0 ? -z : z, 9, flat(q.p - at) * 2.f, by);
+  }
   for (int p : fell)
     if (!W.props[p].broken) {
       const vec3 b = W.props[p].p + vec3{0, .5f, 0}, n = norm(flat(b - at) + vec3{.01f, 0, 0});
@@ -2380,7 +2455,7 @@ inline void Garage::step(float dt) {
     Shell &a = sh[i];
     done[i] = true;
     for (Vehicle &o : v) {
-      if (!o.on || done[o.id] || riding(o)) continue;
+      if (!o.on || done[o.id] || riding(o) || o.airy || a.c->airy) continue;
       float R = a.h->R + gHull[o.kind].R;
       vec3 d = o.p - a.O;
       if (dot(d, d) > R * R) continue;
@@ -4946,13 +5021,13 @@ static float inTheWay(vec3 p, quat q, vec3 mid, vec3 half, const View &v, bool l
     }
   return std::max(w, smooth(-.04f, .14f, -deep));
 }
-static void drawTank(const VehS &o, const mat4 &X, bool scope) {  // what moves on it: turret, gun, wheels and every shoe of the tracks
+static void drawTank(const VehS &o, const mat4 &X, vec4 coat, bool scope) {  // what moves on it: turret, gun, wheels and every shoe of the tracks
   const CarArt &A = carArt;
   const mat4 T = X * mTrans(TANK_RING) * mQuat(qaxis({0, 1, 0}, -o.ex[0]));
   const int was = R.thin;
   if (scope) R.thin = 4;  // none of the four samples: only its shadow is left
-  R.inst(&A.tank[0], T);
-  R.inst(&A.tank[1], T * mTrans(TANK_GUN - vec3{o.ex[2] * .35f, 0, 0}) * mQuat(qaxis({0, 0, 1}, o.ex[1])));
+  R.inst(&A.tank[0], T, coat);
+  R.inst(&A.tank[1], T * mTrans(TANK_GUN - vec3{o.ex[2] * .35f, 0, 0}) * mQuat(qaxis({0, 0, 1}, o.ex[1])), coat);
   R.thin = was;
   const TankArt::Path &w = TankArt::path();
   const int n = (int)(w.len / TANK_LINK);
@@ -4962,23 +5037,23 @@ static void drawTank(const VehS &o, const mat4 &X, bool scope) {  // what moves 
     for (int i = 0; i < n; i++) {
       vec2 d{1, 0};
       const vec2 p = w.at(i * w.len / n + off, d);
-      R.inst(&A.tank[2], X * mTrans({p.x, p.y, z}) * mQuat(qaxis({0, 0, 1}, atan2f(d.y, d.x) + PI)));
+      R.inst(&A.tank[2], X * mTrans({p.x, p.y, z}) * mQuat(qaxis({0, 0, 1}, atan2f(d.y, d.x) + PI)), coat);
     }
     for (float b : {-1.45f, 0.f, 1.45f})
-      for (float e : {-.36f, .36f}) R.inst(&A.tank[3], X * mTrans({b + e, .31f, z}) * mQuat(qaxis({0, 0, 1}, -fmodf(run / .255f, TAU))));
-    R.inst(&A.tank[4], X * mTrans({2.32f, .76f, z}) * mQuat(qaxis({0, 0, 1}, -fmodf(run / .32f, TAU))));
-    R.inst(&A.tank[3], X * mTrans({-2.36f, .66f, z}) * mQuat(qaxis({0, 0, 1}, -fmodf(run / .255f, TAU))));
+      for (float e : {-.36f, .36f}) R.inst(&A.tank[3], X * mTrans({b + e, .31f, z}) * mQuat(qaxis({0, 0, 1}, -fmodf(run / .255f, TAU))), coat);
+    R.inst(&A.tank[4], X * mTrans({2.32f, .76f, z}) * mQuat(qaxis({0, 0, 1}, -fmodf(run / .32f, TAU))), coat);
+    R.inst(&A.tank[3], X * mTrans({-2.36f, .66f, z}) * mQuat(qaxis({0, 0, 1}, -fmodf(run / .255f, TAU))), coat);
   }
 }
 // Turret, gun and eight wheels. Each wheel stands on the ground below it: with four numbers for the springs the middle ones would float over a dip and sink into a kerb.
-static void drawLav(const VehS &o, const mat4 &X, int at, float Z, bool burnt, bool scope = false) {
+static void drawLav(const VehS &o, const mat4 &X, int at, float Z, bool burnt, vec4 coat, bool scope = false) {
   const GpuMesh *A = carArt.lav[burnt];
   const int far_ = Z > 35;
   const mat4 T = X * mTrans(LAV_RING) * mQuat(qaxis({0, 1, 0}, -o.ex[0]));
   const int was = R.thin;
   if (scope) R.thin = 4;
-  R.inst(&A[far_], T);
-  R.inst(&A[2], T * mTrans(LAV_GUN - vec3{o.ex[2] * .10f, 0, 0}) * mQuat(qaxis({0, 0, 1}, o.ex[1])));
+  R.inst(&A[far_], T, coat);
+  R.inst(&A[2], T * mTrans(LAV_GUN - vec3{o.ex[2] * .10f, 0, 0}) * mQuat(qaxis({0, 0, 1}, o.ex[1])), coat);
   R.thin = was;
   if (Z > 60 && !burnt) return;  // the wheels are part of the shape from there on, but not of a wreck's
   static struct Feet {
@@ -5002,10 +5077,10 @@ static void drawLav(const VehS &o, const mat4 &X, int at, float Z, bool burnt, b
   for (int i = 0; i < 8; i++) {
     const int ax = i >> 1;
     const float turn = ax < 2 ? atanf(tanf(o.steer) * (LAV_AX[ax] - mid) / wb) : 0;  // all axles go round one point between the rear two
-    R.inst(&A[Z > 22 ? 4 : 3], X * mTrans({LAV_AX[ax], LAV_R + f.up[i], i & 1 ? LAV_TRACK : -LAV_TRACK}) * mQuat(qmul(qaxis({0, 1, 0}, -turn), qaxis({0, 0, 1}, -(ax < 2 ? o.spinF : o.spinR)))));
+    R.inst(&A[Z > 22 ? 4 : 3], X * mTrans({LAV_AX[ax], LAV_R + f.up[i], i & 1 ? LAV_TRACK : -LAV_TRACK}) * mQuat(qmul(qaxis({0, 1, 0}, -turn), qaxis({0, 0, 1}, -(ax < 2 ? o.spinF : o.spinR)))), coat);
   }
 }
-inline void Garage::draw(const Snap &s, const View &vw) {
+inline void Garage::draw(const Snap &s, const View &vw, bool portable) {
   static Hang hang[VEH_MAX + 1];
   // Which force a police car belongs to is settled when it is first seen and stays with it.
   static struct {
@@ -5015,7 +5090,9 @@ inline void Garage::draw(const Snap &s, const View &vw) {
   const vec3 look = norm(vw.at - vw.eye);
   const float zoom = tanf(vw.fov * .5f) / .55f, night = gEnv.night();
   static const mat4 I;
-  const std::vector<VehS> &more = farTraffic(s, vw);
+  // The viewer's parked cars can stand right in the path of a recorded run.
+  static const std::vector<VehS> none;
+  const std::vector<VehS> &more = portable ? none : farTraffic(s, vw);
   static std::vector<std::pair<float, int>> near;
   near.resize(VEH_MAX + more.size());
   int n = 0;
@@ -5038,7 +5115,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const float D = near[e].first, Z = D * zoom;
     const int k = o.kind;
     const VehSpec &sp = VEH[k];
-    if (at == s.veh && gBeamThin > 3) continue;
+    if (!portable && at == s.veh && gBeamThin > 3) continue;
     bool two = false;
     if (gTown.on && k == VK_POLICE) {
       auto &f = force[std::min(at, VEH_MAX)];
@@ -5056,7 +5133,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     fx.under(o, D);
     const bool rides = s.mode == PM_RIDE && o.gen == gRideGen;  // he looks out of it
     const BusLook *bl = nullptr;
-    if (k == VK_BUS)
+    if (!portable && k == VK_BUS)
       if (const auto b = gBusLook.find(o.gen); b != gBusLook.end()) bl = &b->second;
     // The pivot can still be inside the trailer for a moment after the hitch opens.
     const bool following = vw.trailerGen && o.gen == vw.trailerGen;
@@ -5065,13 +5142,14 @@ inline void Garage::draw(const Snap &s, const View &vw) {
                                                               [&](float x) { return sp.cls == VC_CAR ? bodyTop(k, x) : sp.cy + sp.half.y; }) +
                                                       .5f)
                                               : 0;
-    if (at == s.veh && gBeamThin) R.thin = gBeamThin;
+    if (!portable && at == s.veh && gBeamThin) R.thin = gBeamThin;
+    if (!portable && at < VEH_MAX && at != s.veh && v[at].airy && v[at].on && v[at].gen == o.gen) R.thin = 2;
     if (sp.cls != VC_CAR) {
       drawBike(o, vw, D);
       continue;
     }
     Hang &hg = hang[std::min(at, VEH_MAX)];
-    hg.step(o, s.t);
+    if (!portable) hg.step(o, s.t);  // the short tape has no loose panels
     const mat4 X = mTrans(o.p) * mQuat(o.q);
     const uint32_t id = (o.gen * 2654435761u) >> 8;
     const vec3 fwd = qrot(o.q, {1, 0, 0}), up = qrot(o.q, {0, 1, 0}), rt = qrot(o.q, {0, 0, 1});
@@ -5081,7 +5159,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     dirt *= dirt * (k == VK_LIMO || k == VK_SPORT || k == VK_POLICE ? .06f : .20f);
     float char_ = sat(o.burn * 1.4f);
     vec3 c = lerp(lerp(o.col, vec3{.36f, .33f, .28f}, dirt), vec3{.030f, .026f, .024f}, char_ * .94f);
-    vec4 tint{c.x, c.y, c.z, 1};
+    vec4 tint{c.x, c.y, c.z, sprayed(k, o.col) ? .75f : 1.f};  // .75: over the olive of armour, see the vertex shader
     if (kitted && Z < 260) tint.w = KitArt::rows(kit, k, c, char_);
     const bool dressed = tint.w > 1.5f;
     // lamps burn at any distance
@@ -5146,7 +5224,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         if (h.n && (i < 0 || !(gone >> i & 1))) R.inst(&h, i >= 0 && o.loose >> i & 1 ? X * hg.pose(o, i) : X, {1, 1, 1, 0}, row);
       }
       if (k == VK_LAV) {
-        drawLav(o, X, at, Z, true);
+        drawLav(o, X, at, Z, true, {1, 1, 1, 0});
         continue;
       }
       if (A.husk[k].guts.n && gone & (1u << VP_HOOD | 1u << VP_TRUNK)) R.inst(&A.husk[k].guts, X, {1, 1, 1, 0}, row);
@@ -5156,6 +5234,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
                                        mQuat(qmul(qaxis({1, 0, 0}, i & 1 ? .08f : -.08f), i & 1 ? quat() : qaxis({0, 1, 0}, PI))));
       continue;
     }
+    const vec4 coat = tint.w < 1 ? tint : vec4{1, 1, 1, 0};  // turret, gun and wheels of armour
     const int lv = id >> 4 & 3;
     const bool ambu = medic(k, o.col);
     if (ploughs(k, o.col) && Z < 300) {
@@ -5186,6 +5265,11 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       R.inst(&A.monitor[0], X, {1, 1, 1, 0}, row);
       R.inst(&A.monitor[1], X * mTrans(CarBuild::pumpGun()) * mQuat(qmul(qaxis({0, 1, 0}, -o.ex[0]), qaxis({0, 0, 1}, o.ex[1]))), {1, 1, 1, 0}, row);
     }
+    if (k == VK_CART && Z < 170) {
+      const int what = cartOf(o.col);
+      if (what < 2) R.inst(&A.cart[0][l], X, {1, 1, 1, 0}, row);
+      if (what) R.inst(&A.cart[what][l], X, {1 - char_, 1 - char_, 1 - char_, 0}, row);
+    }
     const int hauler = hauls(k, o.col);
     if (hauler && Z < 300) {
       const GpuMesh *H = A.haul[hauler - 1];
@@ -5211,7 +5295,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       vec3 sc = k == VK_MUSCLE ? lerp(lv ? vec3{.05f, .05f, .055f} : vec3{.85f, .85f, .83f}, {.03f, .026f, .024f}, char_) : c;
       if (k == VK_MUSCLE && lv == (o.col.x + o.col.y + o.col.z < 1.2f)) sc = vec3{.9f, .9f, .9f} - sc;
       R.inst(sign, X, {sc.x, sc.y, sc.z, 1}, row);
-      if (k == VK_BUS && gTown.on) {
+      if (!portable && k == VK_BUS && gTown.on) {
         static const vec3 at[3] = {BusAds::middle(0), BusAds::middle(1), BusAds::middle(2)};
         const int *ad = ads.onBus(o.gen, o.p);
         for (int q = 0; q < 3; q++)
@@ -5220,9 +5304,9 @@ inline void Garage::draw(const Snap &s, const View &vw) {
             ads.offer(1ull << 40 | (uint64_t)o.gen << 2 | q, &ads.all[ad[q]], xform(X, at[q]), norm(xdir(X, q == 2 ? vec3{-1, 0, 0} : vec3{0, 0, q ? -1.f : 1.f})), q == 2 ? .8f : 1.05f);
           }
       }
-      if (k == VK_BUS && (!gTown.line.empty() || transit.on) && Z < 140) R.inst(&BusSigns::of(o.gen), X, {1, 1, 1, 1}, row);
+      if (!portable && k == VK_BUS && (!gTown.line.empty() || transit.on) && Z < 140) R.inst(&BusSigns::of(o.gen), X, {1, 1, 1, 1}, row);
     }
-    if (k == VK_LAV) drawLav(o, X, at, Z, false, sim.scope && at == s.veh);
+    if (k == VK_LAV) drawLav(o, X, at, Z, false, coat, sim.scope && at == s.veh);
     if (Z > 170) {
       R.inst(hauler ? &A.bareFar : &A.far[k], X, tint);
       continue;
@@ -5328,7 +5412,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
         if (l == 0 && (out || o.loose >> bit & 1)) R.inst(out ? &A.shard[k][i] : &A.crack[k][i], Y, {1, 1, 1, 0}, row);
       }
     }
-    if (Z < 60 && !hauler) holes.car(o, dn, vw.eye, [&](int i) { return i >= 0 ? place(i) : X; });
+    if (!portable && Z < 60 && !hauler) holes.car(o, dn, vw.eye, [&](int i) { return i >= 0 ? place(i) : X; });
     if (l == 0 && char_ <= .85f && shelled(k)) {
       const Shield &sc = A.shield[k];
       if (sc.blades && !(gone >> VP_GLASS_F & 1)) {
@@ -5346,13 +5430,13 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     }
     if (k == VK_PLANE && char_ <= .85f) R.inst(&A.air[2], X * mTrans(PLANE_PROP + vec3{.12f, 0, 0}) * mQuat(qaxis({1, 0, 0}, o.ex[3])));
     if (k == VK_TANK) {
-      R.inst(&A.tank[nameless(k, o.col) ? 5 : 6], X);
-      if (Z < 60) drawTank(o, X, sim.scope && at == s.veh);
-      else R.inst(&A.tank[0], X * mTrans(TANK_RING) * mQuat(qaxis({0, 1, 0}, -o.ex[0])));
+      R.inst(&A.tank[nameless(k, o.col) ? 5 : 6], X, coat);
+      if (Z < 60) drawTank(o, X, coat, sim.scope && at == s.veh);
+      else R.inst(&A.tank[0], X * mTrans(TANK_RING) * mQuat(qaxis({0, 1, 0}, -o.ex[0])), coat);
     }
     // wheels: suspension, steering, spin, and pushed askew by a bent body
     const int ws = id % A.wheels[k];
-    const float spd = len(hg.v);
+    const float spd = portable ? (at == s.veh ? len(s.vel) : 0) : len(hg.v);
     for (int i = k == VK_TRAILER ? 2 : 0; i < (noCabin(k) && k != VK_TRAILER ? 0 : 4); i++) {
       if (gone >> (VP_WHEEL_FL + i) & 1) continue;
       vec3 h = CarArt::hub(k, i, o.susp[i]);
@@ -5405,7 +5489,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     if (Z < 36)
       for (int q = 0; q < 2; q++) {
         int on_ = f.plateOn[q];
-        if (on_ >= 0 && gone >> on_ & 1) continue;
+        if ((on_ >= 0 && gone >> on_ & 1) || k == VK_CART) continue;
         if (!q && k != VK_BUS && (id >> 20 & 15) == 0) continue;
         mat4 P = f.plate[q];
         if (dn) P = mTrans(latticeAt(sp, dn, {P.m[12], P.m[13], P.m[14]})) * P;
@@ -5413,21 +5497,22 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       }
     // people: posed and steering close by, frozen stand-ins farther off, fares and passengers in the back
     if (Z > 40 || (R.thin > 1 && at != s.veh)) continue;  // posed people never thin out: in a car that is nearly gone he would sit in mid air
-    for (auto &q : gFares)
+    if (!portable) for (auto &q : gFares)
       if (q.gen == o.gen && s.t >= q.t0 && s.t < q.t1) drawPerson(cm, fareSkel(o, q.back), q.look, Z < 7 ? 0 : 1);
     if (o.driver >= 0) {
       bool me = o.driver == DR_PLAYER;
       vec3 hd = o.p + qrot(o.q, sp.seat + vec3{0, .7f, 0});
       if (me && !(s.flags & SNF_HIDE)) {
       } else if (len(hd - vw.eye) < .5f) {
-      } else if (me || (Z < 13 && crews < 3)) {
+      } else if (me || (Z < (k == VK_CART ? 26 : 13) && crews < 3)) {
         crews++;
         drawPerson(cm, driverSkel(o), CarArt::crewLook(o.gen, o.driver), me || Z < 7 ? 0 : 1);
       } else
         R.inst(&A.sitter[0][o.driver == DR_COP ? CarArt::CREW - 1 : id % (CarArt::CREW - 1)], in({sp.seat.x, std::min(sp.seat.y, f.roofY - .71f), sp.seat.z}));
       if (k == VK_POLICE && id >> 5 & 1) R.inst(&A.sitter[1][CarArt::CREW - 1], in({sp.seat.x, sp.seat.y, -sp.seat.z}));
-      if (pupil && !me) R.inst(&A.sitter[1][(id >> 3) % (CarArt::CREW - 1)], in({sp.seat.x, std::min(sp.seat.y, f.roofY - .71f), -sp.seat.z}));  // the instructor
-      if (k == VK_CAB && !me && !(L & VL_TAXI)) R.inst(&A.sitter[1][(id >> 3) % (CarArt::CREW - 1)], in(vec3{-.84f, .60f, id >> 6 & 1 ? .40f : -.40f} * gFit[k]));
+      if (!portable && k == VK_CART && !me && cartOf(o.col) == 1 && id >> 6 & 1) R.inst(&A.sitter[1][(id >> 3) % (CarArt::CREW - 1)], in({sp.seat.x, sp.seat.y, -sp.seat.z}));
+      if (!portable && pupil && !me) R.inst(&A.sitter[1][(id >> 3) % (CarArt::CREW - 1)], in({sp.seat.x, std::min(sp.seat.y, f.roofY - .71f), -sp.seat.z}));  // the instructor
+      if (!portable && k == VK_CAB && !me && !(L & VL_TAXI)) R.inst(&A.sitter[1][(id >> 3) % (CarArt::CREW - 1)], in(vec3{-.84f, .60f, id >> 6 & 1 ? .40f : -.40f} * gFit[k]));
       if (bl)
         for (int q = 0; q < 30; q++) {
           if (!(bl->seats >> q & 1)) continue;
@@ -5460,9 +5545,10 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     if (d.mesh < 0 || len(d.p - vw.eye) > 130) continue;
     const CarArt &A = carArt;
     mat4 X = mTrans(d.p) * mQuat(d.q);
+    const int fixture = d.prop();
     if (R.thin = 0; vw.live && len(d.p - vw.eye) < 16) {
-      const GpuMesh *m = d.mesh < PR_COUNT                                       ? &W.propMesh[d.mesh]
-                         : d.mesh >= 100 && d.mesh < World::OWN0 && shelled((d.mesh - 100) / VP_N) ? &A.lod[(d.mesh - 100) / VP_N][0].part[(d.mesh - 100) % VP_N]
+      const GpuMesh *m = fixture >= 0 && fixture < PR_COUNT ? &W.propMesh[fixture]
+                         : d.mesh >= 100 && d.mesh < 100 + VK_N * VP_N && shelled((d.mesh - 100) / VP_N) ? &A.lod[(d.mesh - 100) / VP_N][0].part[(d.mesh - 100) % VP_N]
                                                                                  : nullptr;
       if (m && m->n && len(m->h) > .35f) R.thin = (int)(3 * inTheWay(d.p, d.q, m->c, m->h, vw, true, [&](float) { return m->c.y + m->h.y; }) + .5f);
     }
@@ -5470,13 +5556,14 @@ inline void Garage::draw(const Snap &s, const View &vw) {
       if (const GpuMesh *m = W.ownOff(d.mesh - World::OWN0)) R.inst(m, X), R.inst(W.offMesh(W.own[d.mesh - World::OWN0].kind), X);
       continue;
     }
-    if (d.mesh < 100) {
+    if (fixture >= 0) {
       for (int i = 0; i < 12; i++) X.m[i] *= i < 4 ? d.col.x : i < 8 ? d.col.y : d.col.z;  // trees are not all of one size
-      if (d.mesh < PR_COUNT) R.inst(W.offMesh(d.mesh), X);
+      if (fixture == PR_STOCK) R.inst(W.offMesh(fixture), X, {1.f + d.kit, 1, 1, 0});
+      else if (fixture < PR_COUNT) R.inst(W.offMesh(fixture), X);
       continue;
     }
     int k = (d.mesh - 100) / VP_N, i = (d.mesh - 100) % VP_N;
-    if (!shelled(k)) continue;
+    if (k >= VK_N || !shelled(k)) continue;
     vec4 t{d.col.x, d.col.y, d.col.z, 1};
     if (d.kit > 0 && KitArt::takes(k)) t.w = KitArt::rows(gKits.at(d.kit), k, d.col, 0);
     const int row = d.dent >= 0 && len(d.p - vw.eye) < 45 ? R.defRow(VEH[k].half, VEH[k].cy, gDents.d[d.dent].d) : -1;

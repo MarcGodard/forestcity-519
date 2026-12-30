@@ -17,10 +17,21 @@
 2. Try them. So far nobody is offered anything.
 3. `bash scripts/publish-update.sh 0.2` loads the two zips and the tar.gz, compares them with `SHA256SUMS.txt`, signs them (the password store asks for its key) and writes `updates/stable.json`.
 4. Commit that file to `main` and push. Within about five minutes every game that starts sees the new version at its title and asks the player.
+5. Website, same day: the checksums of `Forest-City-Setup.exe`, `Forest-City.dmg` and `Forest-City-Linux.tar.gz` on the downloads page, copied from the `SHA256SUMS.txt` of this release, with a link to `releases/latest/download/SHA256SUMS.txt` and how to compare them. Load each file once and compare it with what the page says.
 
 To take a bad version back: `git revert` that commit and push. Who has it already keeps it until a higher version comes; a game never goes to a lower one. A version that twice does not reach its title goes back to the old one by itself.
 
 Versions are numbers with dots, `0.2` or `0.2.1`, each higher than the last. The package names must stay as they are: the game accepts no others, and the website links to `releases/latest/download/<name>`.
+
+## Where a download comes from
+
+From the first release after 0.5 on, GitHub signs a statement for every file: built by `release.yml` in this repository from this tag. Anybody can check it with GitHub's command line tool, and compare the file with `SHA256SUMS.txt`:
+
+```bash
+gh attestation verify Forest-City-Setup.exe --repo MarcGodard/forestcity-519
+```
+
+That says who built it. It is not the signature Windows asks for, SmartScreen still warns.
 
 ## What a release holds
 

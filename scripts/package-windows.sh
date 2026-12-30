@@ -11,6 +11,7 @@ cp $S/libssl-3-x64.dll $S/libcrypto-3-x64.dll "$D/"
 [ -e build/radio/windows/radio.exe ] || bash scripts/build-radio.sh windows
 cp build/radio/windows/radio.exe "$D/"
 bash scripts/radio-licence.sh windows > "$D/RADIO LICENCE.txt"
+bash scripts/build-openxr.sh windows "$D"  # for a VR headset
 again=1
 while [ "$again" ]; do  # what the libraries need themselves
   again=

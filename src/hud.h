@@ -71,7 +71,7 @@ static const KeySheet &keySheet(int g) {
        {{"W", "Push"}, {"A D", "Steer"}, {"SPACE", "Ollie"}, {"J K L", "Flips"}, {"N M", "Grabs"}, {"SHIFT", "Manual"}, {"G", "Step off"}},
        {{"RIDE",
          {{"W", "Push"},
-          {"S", "Brake"},
+          {"S", "Brake, hold: roll back"},
           {"A D", "Steer, spin in the air"},
           {"SPACE", "Hold, let go to ollie"},
           {"SHIFT", "Hold: manual, W S balance"},
@@ -219,15 +219,17 @@ static KeySheet keySheetNow(int g) {
   return k;
 }
 
+static float squirrelCue(float y);
 struct Hud {
   typedef Ink::Fx Fx;
   bool help = false;
+  float aside = 0;  // the left column begins so much further right: what a race shows stands there, see Speedway::show()
   float helpA = 0, t = 0;
   mat4 VP;
   struct Box {
     float x, y, w, h;
   };
-  std::vector<Box> busy, was;  // busy: what the HUD has covered this frame, so that speech keeps clear of it
+  std::vector<Box> busy, was, speechBoxes;  // busy: what the HUD has covered this frame, so that speech keeps clear of it
   static vec4 C(unsigned h, float a = 1) { return Ink::C(h, a); }
   static Fx ol(float w, unsigned c = Ink::NIGHT, float drop = 0) {
     Fx f;
@@ -397,7 +399,7 @@ struct Hud {
     const float gap = 15;
     auto wide = [&](const KeyRow &r) { return ink.keysW(r.k, z) + 6 + ink.width(FN_BODY, z * 1.2f, r.d) + gap; };
     const KeyRow last{"TAB", "All keys"};
-    float w = wide(last) - gap;
+    float w = (phoneWrite ? 0.f : wide(last)) - gap;
     std::vector<KeyRow> show;
     for (auto &r : row) {
       if (pads.on && pads.caps(r.k).empty()) continue;
@@ -406,7 +408,7 @@ struct Hud {
       w += q;
       show.push_back(r);
     }
-    show.push_back(last);
+    if (!phoneWrite) show.push_back(last);
     ink.plate(cx - w * .5f - 14, y - 15, w + 28, 30, .72f, 8);
     take(cx - w * .5f - 14, y - 15, w + 28, 30);
     float x = cx - w * .5f;
@@ -425,7 +427,7 @@ struct Hud {
     const float rh = z * 1.5f, hh = z * 1.75f;
     size_t rows = 0;
     for (auto &q : k.all) rows += q.row.size();
-    int cols = rows > 11 ? 3 : 2;
+    int cols = rows > 11 && (w >= 740 || h < 530) ? 3 : 2;
     float cw = w / cols, X = x, Y = y, low = y;
     int col = 0;
     float total = 0;
@@ -440,7 +442,7 @@ struct Hud {
         Y = y;
       }
       if (draw) {
-        ink.text(FN_STEN, z * .98f, X, Y + hh * .42f, C(Ink::CAB), q.name);
+        ink.text(FN_CAPS, z, X, Y + hh * .42f, C(Ink::CAB), q.name);
       }
       Y += hh;
       float kw = 0;
@@ -593,7 +595,8 @@ struct Hud {
     cornerY = y;
   }
   long gain = 0;
-  float cornerY = 0, karmaA = 0;
+  float cornerY = 0, karmaA = 0, phoneRoom = 0;
+  bool phoneKeys = false, phoneBack = false, phoneWrite = false, phoneOffer = false;
 
   // ---- the instrument on the right when riding ----
   float dialA = 0, needle = 0, nameT = 9;
@@ -918,12 +921,13 @@ struct Hud {
     if (nameT < 3.6f && dialA > .1f && gDash.taxi < 0) {  // the meter hangs there
       float q = sat(nameT * 4) * sat((3.6f - nameT) * 2.4f), z = 29;
       const std::string &n = dialName;
-      float w = ink.width(FN_MARK, z, n), x = ink.W - 30, yy = ink.H - 28 - 168 - 30;
+      float w = ink.width(FN_MARK, z, n), x = ink.W - phoneRoom - 30, yy = ink.H - 28 - 168 - 30;
       Ink::Dim d(ink, q);
       Ink::Turn r(ink, x, yy, -.045f);
       {
         Ink::Turn back(ink, x - 6 - w * .5f, yy, PI);
-        ink.brush(x - w - 108, yy - 25, w + 162, 50, C(Ink::CAB), .61f, .98f * smooth(0, .22f, nameT));
+        const float trim = std::min(phoneRoom, 58.f);
+        ink.brush(x - w - 108 + trim, yy - 25, w + 162 - trim, 50, C(Ink::CAB), .61f, .98f * smooth(0, .22f, nameT));
       }
       ink.text(FN_MARK, z, x - 6, yy, C(Ink::NIGHT), n, 1);
       take(x - w - 26, yy - 26, w + 40, 54);
@@ -1406,7 +1410,8 @@ struct Hud {
       gDash.lineT = 0;
       return 0;
     }
-    const float X = ink.W * .5f, z = 22, room = std::min(ink.W - 2 * 240, 760.f), ww = l.who.empty() ? 0 : ink.width(FN_CAPS, z * .92f, l.who + ":") + 9;
+    const float span = ink.W - (missions.talking() ? 0 : phoneRoom);
+    const float X = span * .5f, z = 22, room = std::min(span - 2 * 240, 760.f), ww = l.who.empty() ? 0 : ink.width(FN_CAPS, z * .92f, l.who + ":") + 9;
     auto v = ink.even(FN_BODY, z, l.text, room - ww);
     if (v.empty()) return 0;
     float h = v.size() * 27.f + 8, wide = 0;
@@ -1480,7 +1485,7 @@ struct Hud {
   float lessonT = 0, quiet = 0, wallT = 0;
   std::string heard;
   std::string teach(const Skater &k, const Snap &s, float dt, bool &done) {
-    const bool foot = s.mode == PM_FOOT, wall = foot && !book[L_WALL].done && len(player.hv) < .5f && [] {
+    const bool foot = s.mode == PM_FOOT, wall = foot && !(s.flags & SNF_TRAY) && !book[L_WALL].done && len(player.hv) < .5f && [] {
       Player::Ledge l;
       return player.findLedge(yawDir(hero.yaw), .7f, 2.35f, l);
     }();
@@ -1492,16 +1497,18 @@ struct Hud {
       heard = station;
     }
     if (hero.riding()) book[L_CAR].done = true;
+    bool indoors = ::W.mallAt(s.pos) || ::W.onMallRoof(s.pos) || RowHouse::inside(s.pos);
+    if (indoors && (lesson == L_CAR || lesson == L_HURT)) lesson = -1;
     if (hero.aim > .6f && gun()) book[L_GUN].done = true;
     if (foot && (player.act == Player::A_CLIMB || player.act == Player::A_FENCE || player.act == Player::A_VAULT)) book[L_WALL].done = true;
     if (k.manual) book[L_MANUAL].done = true;
     if (foot && book[L_SWIM].told) book[L_SWIM].done = true;
     const bool on[L_N] = {s.mode == PM_SWIM && modeT > 2.5f,
-                          hero.hp < .45f && !hero.riding() && !hero.heat,
+                          hero.hp < .45f && !hero.riding() && !hero.heat && !indoors,
                           hero.stars() > 0 && s.mode == PM_CAR && wantT > 14,
                           foot && gun(),
                           wallT > .5f,
-                          foot && modeT > 7 && player.nearVeh < 0,
+                          foot && modeT > 7 && player.nearVeh < 0 && !indoors && !hero.heat,
                           !heard.empty() && modeT > 7,
                           s.mode == PM_BIKE && modeT > 16,
                           s.mode == PM_BOARD && hint > 3 && modeT > 9,
@@ -1549,6 +1556,7 @@ struct Hud {
     }
     std::sort(b.begin(), b.end(), [](const B &p, const B &q) { return p.d < q.d; });
     std::vector<Box> held = was;
+    if (phoneRoom > 0) held.push_back({ink.W - 318, 0, 318, ink.H});
     int shown_ = 0;
     for (auto &q : b) {
       if (shown_ >= 3) break;
@@ -1568,6 +1576,7 @@ struct Hud {
         if (::W.ray(to, td / L, L) < L - .5f) continue;
       }
       held.push_back({x, y, q.w, h + 8});
+      if (!stamps.pending.empty() || stamps.old) speechBoxes.push_back(held.back());  // never in was, or the speaker hides himself next frame
       shown_++;
       Ink::Dim d(ink, q.a);
       ink.shade(x, y + 2, q.w, h, h * .4f, 5, C(0, .35f));
@@ -1584,15 +1593,16 @@ struct Hud {
   std::string rideName, hereSeen;  // hereSet: what one can do right here
   float hereA = 0;
   bool stealing = false;
-  void live(const Skater &k, const Snap &s, const View &v, float dt) {
+  void live(const Skater &k, const Snap &s, const View &v, float dt, bool panel) {
     t += dt;
     playT += dt;
     vec3 f = norm(v.at - v.eye);
     VP = mPersp(v.fov, ink.W / ink.H, R.nearZ, R.farZ) * mLook(v.eye, v.at, qrot(qaxis(f, v.roll), v.up));
+    if (gSheet.on) VP = gSheet.VP;
     const float H = ink.H, X = ink.W * .5f;
     helpA = damp(helpA, help ? 1.f : 0.f, 14, dt);
     was.swap(busy);
-    busy.clear();
+    busy.clear(), speechBoxes.clear();
     int g = guide(s.mode, s.veh);
     if (g != guideWas) {
       modeT = 0;
@@ -1619,16 +1629,20 @@ struct Hud {
     bubbles(s, v);
     bool over = hero.dead || hero.busted;
     Ink::Dim all(ink, over ? sat(1 - hero.deadT * 2.5f) : 1);
+    ink.W -= phoneRoom;
     corner(dt);
     dial(s, dt);
     float yc;
     {
       Ink::Dim calm(ink, 1 - helpA);
-      place(s, dt);
       yc = topCentre(s, dt);
+      ink.W += phoneRoom;
+      place(s, dt);
     }
     // left column. Advice waits while a big title needs the room
     {
+      Ink::Turn beside(ink, 0, 0, 0);
+      ink.tf.x += aside * ink.tf.k;
       float y = score(k, s, dt, 24);
       Ink::Dim calm(ink, 1 - helpA);
       y = task(y, dt);
@@ -1647,7 +1661,7 @@ struct Hud {
         line = coach(k, s, dt, done);
         if (line.empty() && !over) line = teach(k, s, dt, done);
       }
-      y = tip(y, dt, line, left, done);
+      if (!phoneWrite) y = tip(y, dt, line, left, done);
       float age = (float)(k.tick - k.last.t1) / 120;
       if (age > .15f && k.last.valid && k.last.t1 != promptOf) {
         promptOf = k.last.t1;
@@ -1657,7 +1671,7 @@ struct Hud {
       bool show = k.last.valid && hushed != k.last.t1 && age > .15f && age < (prompts > 6 && k.last.pts < 500 ? 0.f : 9.f) &&
                   (k.st == SK_GROUND || k.st == SK_BAIL) && !over && !wait;
       promptT = damp(promptT, show ? 1.f : 0.f, 10, dt);
-      if (promptT > .02f) {
+      if (!phoneWrite && promptT > .02f) {
         const char *m = k.last.bail ? "Watch the slam" : "Watch it again";
         float x = 28 - 40 * (1 - promptT), kw = ink.keyW("Z", 15), w = kw + 32 + ink.width(FN_BODY, 18, m);
         Ink::Dim d(ink, promptT);
@@ -1667,24 +1681,31 @@ struct Hud {
         take(x, y, w, 34);
         y += 43;
       }
+      if (!over && !phoneWrite && !wait) y = squirrelCue(y);
       if (bigLow) y = titleLow(y + 2, dt);
       if (wheel(s)) y = style(k, y + 2);
       notes(k, y + 2, wheel(s));
     }
     // from the foot of the screen upwards
     float yb = H - 14;
-    bool strips = (playT < 240 || modeT < 20 || stillT > 6 || s.mode == PM_RIDE || s.mode == PM_SPORT) && !over && !(pads.on && pads.at.ctx == Pads::CASINO);  // the table says itself which buttons it takes
+    bool strips = (phoneKeys || playT < 240 || modeT < 20 || stillT > 6 || s.mode == PM_RIDE || s.mode == PM_SPORT) && !over && !(pads.on && pads.at.ctx == Pads::CASINO);  // the table says itself which buttons it takes
     stripA = damp(stripA, strips ? 1.f : 0.f, 6, dt);
     const float side = 28 + 168 + 14, dialSide = dialA > .5f ? side + (s.mode == PM_CAR ? 58 : 0) : 28;
-    float x0 = side, x1 = ink.W - dialSide;
-    if (stripA > .02f) {
+    float x0 = side, x1 = ink.W - dialSide - phoneRoom;
+    if (stripA > .02f && !panel) {
       Ink::Dim d(ink, stripA);
       std::vector<KeyRow> row = keySheet(g).brief;
-      if (g == GU_FOOT) deckless(row);
+      if (g == GU_FOOT) {
+        deckless(row);
+        if (::W.mallAt(s.pos)) {
+          for (auto &key : row)
+            if (!strcmp(key.k, "F")) key = {"E", "Shop, work"};
+        } else if (::W.onMallRoof(s.pos) || RowHouse::inside(s.pos))
+          row.erase(std::remove_if(row.begin(), row.end(), [](const KeyRow &q) { return !strcmp(q.k, "F"); }), row.end());
+      }
       if (s.mode == PM_RIDE && gRail.on == 1) row = {{"E", "Sleep until there"}, {"F", "Get off"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE && gRail.on == 9) row = {{"E", "Let me out"}, {"MOUSE", "Look around"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE && gRail.on) row = {{"W S", "Up, down, walk"}, {"SPACE", "Jump"}, {"X", "Get down"}, {"F", "Off"}, {"C", "Camera"}, {"M", "Map"}};
-      else if (s.mode == PM_RIDE && gRideList) row = {{"E", "Go there"}, {"T", "Next"}, {"W S", "Up, down"}, {"F", "Close the list"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE && gRideOut) row = {{"E", "Get off"}, {"F", "By the other door"}, {"T", "Ride on to a stop"}, {"C", "Camera"}, {"M", "Map"}};
       else if (s.mode == PM_RIDE) row = {{"E", "Ring the bell"}, {"F", "Stand up, sit down"}, {"W S", "Along the aisle"}, {"T", "Ride on to a stop"}, {"C", "Camera"}, {"M", "Map"}};
       if (s.mode == PM_SPORT) row = sportRow();
@@ -1698,11 +1719,15 @@ struct Hud {
       if (g == GU_CAR && s.veh >= 0 && cars.v[s.veh].wails())
         for (auto &r : row)
           if (!strcmp(r.d, "Horn")) r.d = "Siren";
+      if (phoneKeys) row = {{"ARROWS", "Choose"}, {"E", "Select"}, {"T", phoneBack ? "Back" : "Close"}, {"M", "Map"}};
+      if (phoneOffer) row = {{"E", "Accept"}, {"T", "Decline"}};
+      if (phoneWrite) row = {{"ENTER", "Send"}, {"ESC", "Stop writing"}};
       strip((x0 + x1) * .5f, yb - 15 + 20 * (1 - stripA), x1 - x0, row);
       yb -= 38 * stripA;
     }
     {
       Ink::Dim calm(ink, 1 - helpA);
+      if (panel) yb = H - 405;
       yb -= talk(yb, dt);
       int nv = missions.pull >= 0 && missions.reach(missions.pull) ? missions.pull : player.nearVeh;
       bool ride = nv >= 0 && nv < VEH_MAX && cars.v[nv].on && (s.mode == PM_FOOT || s.mode == PM_BOARD || s.mode == PM_SWIM) && !over;
@@ -1711,7 +1736,7 @@ struct Hud {
         stealing = cars.v[nv].driver > 0;
       }
       rideA = damp(rideA, ride ? 1.f : 0.f, 12, dt);
-      if (rideA > .02f) {
+      if (!phoneWrite && rideA > .02f) {
         const bool second = stealing && gBusOffer && rideName == "City Bus";  // E gets him on, and comes first
         Ink::Dim d(ink, second ? rideA * .55f : rideA);
         std::string m = std::string(stealing ? "Steal the " : "Take the ") + rideName;
@@ -1726,7 +1751,7 @@ struct Hud {
       const bool here = gDash.tipT > 0 && gDash.tipNow && !gDash.tip.empty() && !over;
       if (here && gDash.tip != hereSeen) hereSeen = gDash.tip, hereSet = set(19, hereSeen, 560);
       hereA = damp(hereA, here ? 1.f : 0.f, 12, dt);
-      if (hereA > .02f && !hereSet.empty()) {
+      if (!phoneWrite && hereA > .02f && !hereSet.empty()) {
         float w = 0;
         for (auto &l : hereSet) w = std::max(w, lineW(l, 19));
         const float h = 10 + hereSet.size() * 26.f;

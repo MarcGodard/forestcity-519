@@ -5,7 +5,10 @@ set -e
 V=9.0.3 SUM=ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da  # its signature was checked by hand, key FCF986EA15E6E293A5644F10B4322F04D67658D8
 B=$PWD/build/radio T=$PWD/build/radio/ffmpeg-$V.tar.xz; mkdir -p "$B"
 sum() { if command -v sha256sum > /dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
-[ -e "$T" ] && [ "$(sum "$T")" = $SUM ] || curl -sSfL --retry 3 -o "$T" https://ffmpeg.org/releases/ffmpeg-$V.tar.xz
+# A line that broke off halfway stopped a release: curl calls that no reason to try again unless told so. The second place is what we hand out ourselves, the same file.
+for u in https://ffmpeg.org/releases/ffmpeg-$V.tar.xz https://github.com/MarcGodard/forestcity-519/releases/latest/download/radio-source.tar.xz; do
+  [ -e "$T" ] && [ "$(sum "$T")" = $SUM ] || curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 --connect-timeout 20 -o "$T" $u || true
+done
 [ "$(sum "$T")" = $SUM ] || { echo "not the ffmpeg we know"; exit 1; }
 make_one() {  # folder, licence, options
   local d=$B/$1 lic=$2; shift 2; rm -rf "$d/src"; mkdir -p "$d/src"; tar -C "$d/src" --strip-components 1 -xf "$T"; cd "$d/src"

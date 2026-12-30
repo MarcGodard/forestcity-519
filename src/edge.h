@@ -7,16 +7,12 @@
 //     it become solid again. In the city none of this runs.
 //     The land here is in Town (heights, for wheels and feet as well as for
 //     the picture), the shader's half in GLSL_COMMON, in metres past the border:
-//       170 .. 470  squares, trees and road lose their surface
-//       200 .. 640  the sky goes over into the dark
-//       560 .. 900  lines grow thin and leave off
-//             900   the last line. Nobody drives over it
+//       370 .. 670  squares, trees and road lose their surface
+//       400 .. 840  the sky goes over into the dark
+//       420 .. 900  the daylight goes out, also over the city behind
+//       760 .. 1100 lines grow thin and leave off
+//            1100   the last line. Nobody drives over it
 // ============================================================================
-struct EdgeAt {
-  static constexpr float GO0 = 170, GO1 = 470, END = 900, LAW = 14;  // LAW: nobody but the player and his guests goes further than this
-  static constexpr float RISE = .35f, SIDE = 3.2f;                   // roads lie on a low bank out there; width of its slope
-};
-
 // ---- the lie of the land ----
 void Town::fringe() {
   const int A = nx * 16, B = nz * 16, P = 2 * (A + B);
@@ -143,7 +139,7 @@ float Town::verge(float x, float z, bool *road) const {
 
 // ---- what is drawn and stood on ----
 struct Edge {
-  static constexpr float T = Town::T, SEE = 1000;
+  static constexpr float T = Town::T, SEE = 1200;
   struct Tree {
     vec3 p;
     float yaw, gone;
@@ -300,7 +296,7 @@ struct Edge {
     Rng r{(uint32_t)(a * 7919 + 104729) ^ (uint32_t)(b * 6271 + 15485863)};
     const auto plant = [&](float x, float z, int kind) {
       const float d = gTown.outside(x, z);
-      if (d < 12 || d > EdgeAt::END - 60 || r.chance(smooth(300, 850, d) * .6f)) return;
+      if (d < 12 || d > EdgeAt::END - 60 || r.chance(smooth(500, 1050, d) * .6f)) return;
       for (auto &w : gTown.ways)
         for (size_t i = 1; i < w.p.size(); i++) {
           const vec2 p = w.p[i - 1], e = w.p[i] - p, q = vec2{x, z} - p;
@@ -355,9 +351,9 @@ struct Edge {
     if (!gTown.on) return;
     const float in = std::min({p.x - gTown.x0, gTown.x1 - p.x, p.z - gTown.z0, gTown.z1 - p.z});
     if (in > SEE && piece.empty()) return;
-    if (const float d = gTown.outside(p); d > 850 && !there)
+    if (const float d = gTown.outside(p); d > EdgeAt::END - 50 && !there)
       there = true, restore(p);
-    else if (d < 600)
+    else if (d < EdgeAt::END - 300)
       there = false;
     for (size_t i = 0; i < piece.size(); i++)
       if (piece[i]->t.dist(p) > SEE + 200) {
@@ -387,12 +383,13 @@ struct Edge {
   void draw(vec3 eye, vec3 fwd) {
     auto &e = R.edge;
     e.wire.clear();
-    e.k = {0, 0, 0, 0};
+    e.k = {0, 0, 0, 0}, e.dark = 0;
     if (!gTown.on) return;
     const float o = gTown.outside(eye);
     if (o > 0) {
       e.box = {gTown.x0, gTown.z0, gTown.x1, gTown.z1};
-      e.k = {smooth(0, 110, o), smooth(200, 640, o), 0, smooth(150, 420, o)};
+      e.k = {smooth(0, 110, o), smooth(400, 840, o), 0, smooth(350, 620, o)};
+      e.dark = smooth(420, 900, o);
     }
     for (auto &q : piece) {
       R.statics.push_back(&q->t.mesh);
@@ -421,7 +418,7 @@ struct Edge {
         if (smooth(EdgeAt::GO0, EdgeAt::GO1, d) * e.k.x < t.gone) {
           if (L < 750) R.inst(&W.propMesh[t.kind], mAt(t.p, t.yaw), {1, 1, 1, -1});
         } else
-          e.wire.push_back({t.p, PROPS[t.kind].h, t.kind == PR_SPRUCE, .62f * (1 - smooth(560, 880, d)) * expf(-L / 500)});
+          e.wire.push_back({t.p, PROPS[t.kind].h, t.kind == PR_SPRUCE, .62f * (1 - smooth(760, 1080, d)) * expf(-L / 500)});
       }
     }
   }
@@ -460,7 +457,7 @@ struct Edge {
     }
     if (police.heli.on && !police.heli.down) slow(police.heli.p, police.heli.v, 40, 5);
     if (hero.mode == PM_BOARD && gTown.outside(sk8.pos) > 0) slow(sk8.pos, sk8.vel, EdgeAt::END - 3, 3);
-    if (!told && gTown.outside(hero.p) > 330) {
+    if (!told && gTown.outside(hero.p) > EdgeAt::GO0 + 160) {
       told = true;
       gDash.hint(fmt("This is as far as %s goes.", gTown.name.substr(0, gTown.name.find(',')).c_str()), 7);
     }

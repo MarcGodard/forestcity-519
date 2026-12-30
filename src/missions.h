@@ -162,7 +162,8 @@ struct CastMember {
     vec3 p;
     float yaw, sp, ph;
   };
-  bool on = false, vanish = false;
+  bool on = false, vanish = false, heeds = false;  // heeds: waits for cars and goes round those that stand. Not for who walks up to one to get in
+  float held = 0;  // how long one has stood in the way
   int who = 0, pose = 0;  // pose: PoseKind he holds while he stands
   int hold = 0;           // what his hands do then, see Hold: HD_HAIL waves, HD_DANCE dances
   Look look;
@@ -205,12 +206,42 @@ struct CastMember {
           if (tick % 90 == 0) snd.play(SX_SHOUT, .5f, 0, look.fem ? 1.6f : 1);
         }
       }  // out of the way of cars
+    if (heeds && want > 0 && want < 4) {
+      const vec3 u = norm(w);
+      const Vehicle *stands = nullptr;
+      bool comes = false;
+      for (auto &c : cars.v) {
+        if (!c.on || c.s().cls == VC_BICYCLE || fabsf(c.p.y - p.y) > 2.5f || len2(flat(c.p - p)) > 400) continue;
+        const vec3 h = c.s().half;
+        const float v = c.speed(), reach = fabsf(v) > .3f ? fabsf(v) * 1.2f : 0;  // where it will be by the time she is there
+        const auto in = [&](vec3 at) {
+          const vec3 q = c.local(at);
+          return fabsf(q.z) < h.z + .4f && q.x < h.x + .4f + (v > 0 ? reach : 0) && q.x > -h.x - .4f - (v < 0 ? reach : 0);
+        };
+        if (in(p)) continue;  // before its nose already: standing still is no help
+        for (float k : {.4f, .9f, 1.4f})
+          if (k < d + .5f && in(p + u * k)) (reach > 0 ? comes = true : (stands = &c, true));
+      }
+      if (comes || stands) stuck = 0;  // that is for walls and benches
+      if (comes) want = 0;
+      else if (stands && (held += dt) < 1.5f) want = 0;
+      else if (stands) w = flat(stands->fwd()) * (stands->local(p).x >= 0 ? 1.f : -1.f), d = 9;
+      else held = std::max(0.f, held - dt * .5f);
+    }
     sp = damp(sp, want, 8, dt);
     if (d > .35f) {
       vec3 dir = norm(w), was = p, n;
       face = atan2f(dir.z, dir.x);
       p += dir * (std::min(sp, d * 4) * dt);
       W.collide(p, .27f, .42f, 1.6f, n);
+      if (heeds) {
+        for (auto &c : cars.v)  // and never through one
+          if (c.on && c.s().cls != VC_BICYCLE && fabsf(c.p.y - p.y) < 2.5f && len2(flat(c.p - p)) < 100) {
+            const vec3 h = c.s().half, q = c.local(p);
+            const float x = h.x + .3f - fabsf(q.x), z = h.z + .3f - fabsf(q.z);
+            if (x > 0 && z > 0) stuck = 0, p += x < z ? norm(flat(c.fwd())) * (q.x >= 0 ? x : -x) : norm(flat(c.right())) * (q.z >= 0 ? z : -z);
+          }
+      }
       p.y = W.ground(p.x, p.z, p.y + .45f).y;
       if (len(p - was) < sp * dt * .3f) {
         if ((stuck += dt) > 1.2f) {
@@ -510,7 +541,7 @@ static const std::vector<vec3> RUN_CARS = {{1804, 1, -763}, {1584, 1, -765}, {12
                                            {792, 1, 330},   {704, 1, 375},   {352, 1, 375},   {0, 1, 375},    {-350, 1, 375}, {-434, 1, 260}, {-434, 1, 86}};
 
 struct Missions {
-  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, BUS, GIG = 40, TRADE, STORY };  // GIG: an order of the phone, see gigs.h. TRADE: see trades.h; STORY: a chapter, see stories.h
+  enum { TAXI = 20, VIGIL, STREET, CROSS, TRICKS, BUS, GIG = 40, TRADE, STORY, MALL };  // GIG: an order of the phone, see gigs.h. TRADE: see trades.h; STORY: a chapter, see stories.h
   int cur = -1, st = 0;
   float t = 0, total = 0;
   bool fresh = false, enter = false;
@@ -537,6 +568,7 @@ struct Missions {
   struct Beat {
     int who;
     const char *text;
+    bool bench = false;
   };
   std::vector<Beat> scene;
   size_t beat = 0;
@@ -828,6 +860,7 @@ struct Missions {
     return i;
   }  // one of Lott's Boot Boys, on guard until roused
   void clean() {
+    if (cur == MALL) mallOff();
     fareOut();
     police.callOff();
     goons.clear();
@@ -1046,7 +1079,7 @@ struct Missions {
   // ---- what is on offer while nothing is running ----
   CastMember host[DEF_N];
   uint32_t told = 0;
-  float callT = 0, awake = -1, bell = 0, rangT = -9, giftT = 0;
+  float callT = 0, awake = -1, bell = 0, giftT = 0;
   Slot gift;
   std::vector<uint32_t> bought_;  // the cars he owns, as they have stood outside his place
   bool his(const Vehicle &c) const { return std::find(bought_.begin(), bought_.end(), c.gen) != bought_.end(); }
@@ -1086,6 +1119,7 @@ struct Missions {
     streak = 0;
   }
   vec3 kerb(vec3 c, float r0, float r1);
+  static float cabFare(float metres) { return 16 + metres * .09f; }
   void taxi(float dt);
   void fareLeaves();
   struct BusRun {
@@ -1114,6 +1148,8 @@ struct Missions {
   void gig(float dt);
   void gigIdle(float dt);
   void trade(float dt);
+  void mallShift(float dt);
+  void mallOff();
   void gigOver(bool dead);
   void tale_(float dt);
   void taleAgain();
@@ -1122,13 +1158,18 @@ struct Missions {
   void tricks(float dt);
   void yard();
   void step(float dt);
+  bool onBench() const { return talking() && scene.front().bench && hero.mode == PM_FOOT && !hero.dead && !hero.busted; }
+  void benchPose(Snap &s) const {
+    s.sk = walkSkel(hero.p, hero.yaw, 0, 0, 0, 0, true, player.look, 3);
+    s.flags &= ~SNF_BOARD, s.item = 0, s.aim = {};
+  }
   void sceneStep(float dt) {
     if (scene.empty()) return;
     if (hero.veh >= 0) cars.v[hero.veh].v *= .96f;
     if ((gKeys.ok && beatT > .3f) || hero.dead || hero.busted) beatD = 0;  // a line stays until he has read it; dead men press nothing
     beatT += dt;
     gKeys.ok = false;
-    {  // the two look at each other, he at whoever speaks
+    if (!onBench()) {  // the two look at each other, he at whoever speaks
       CastMember *o = &act[with];
       if (beat > 0)
         for (auto &a : act)
@@ -1194,8 +1235,25 @@ struct Missions {
            : hero.mode == PM_BOARD              ? sk8.sk.j[J_HEAD]
                                                 : player.sk.j[J_HEAD];
   }
+  void benchView(View &v) const {
+    const vec3 row = norm(flat(hero.p - act[with].p)), f{row.z, 0, -row.x};
+    const vec3 mid = (act[with].p + hero.p) * .5f;
+    const float push = std::min(beatT, 7.f) * .04f;
+    v = View();
+    if (beat == 1) {
+      v.eye = mid - f * (2.2f - push) + vec3{0, 1.65f, 0};
+      v.at = mid + f * 1.5f + vec3{0, .65f, 0}, v.fov = .92f;
+    } else {
+      const float side = scene[beat - 1].who == C_DEX ? -1.f : 1.f;
+      v.at = mid + vec3{0, .49f, 0} - row * (side * .18f);
+      v.eye = mid + f * (1.95f - push) + row * (side * .77f) + vec3{0, .78f, 0};
+      v.fov = .70f;
+    }
+    v.fade *= 1 - places.dark();
+  }
   // Last word on the camera: talking scenes, the jump camera and the dip to black.
   void film(View &v) const {
+    if (onBench() && beat) return benchView(v);
     if (!scene.empty() && beat > 0) {
       int who = scene[beat - 1].who;
       vec3 S_ = headOf(who), O = headOf(who == C_DEX ? act[with].who : C_DEX);
@@ -2583,7 +2641,7 @@ void Missions::taxi(float dt) {
       const auto w = gMap.route(hero.p, mark[0], c->fwd());
       for (size_t i = 1; i < w.size(); i++) way += len(w[i] - w[i - 1]);
       num[0] = std::max(d * 1.25f, way) / 7 + 40;
-      num[1] = 16 + d * .09f;
+      num[1] = cabFare(d);
       num[2] = c->health;
       num[3] = std::max(way, d);
       num[4] = 0;
@@ -2851,6 +2909,7 @@ void Missions::busShift(float dt) {
   if (last || !busNext(bus.stop + 1)) {
     const long d_ = (long)(bus.served * 25 * bus.ease);
     shift += d_;
+    stamps.earn(Stamps::BUS);
     places.pay(d_, bus.ease > .9f ? "The whole line, and nobody spilled a coffee" : "The whole line");
     quit("END OF THE LINE");
     return;
@@ -3161,6 +3220,9 @@ void Missions::side(float dt) {
     case GIG:
       gig(dt);
       break;
+    case MALL:
+      mallShift(dt);
+      break;
     case TRADE:
       trade(dt);
       break;
@@ -3313,9 +3375,7 @@ void Missions::step(float dt) {
   if (!call.empty() && !talking()) {  // the next key would wipe it away unread
     call.front().t -= dt;
     if (call.front().t <= 0 && gDash.line.size() < 3) {
-      if (fabsf(gTime - rangT) > 5) snd.play(SX_PAGER, .5f);
-      rangT = gTime;
-      gDash.talk(castName(call.front().who), call.front().text);
+      gDash.talk(castName(call.front().who), call.front().text, 0, call.front().who);
       call.erase(call.begin());
     }
   }
@@ -3374,7 +3434,7 @@ void Missions::step(float dt) {
       failed == STORY ? taleAgain() : begin(failed, true, true);
     }
   }
-  police.cap = cur < 0 || cur == BUS || cur == GIG || cur == TRADE || cur == STORY ? 5.f : 0.f;
+  police.cap = cur < 0 || cur == BUS || cur == GIG || cur == TRADE || cur == MALL || cur == STORY ? 5.f : 0.f;
   police.grip = 1;
   traffic.ease = cur == STREET ? .2f : cur == TAXI || cur == VIGIL ? .45f : 1.f;
   fresh = enter;

@@ -10,6 +10,7 @@ struct Sim {
   bool over = false;               // that mirror is laid over the picture
   bool seat = false;               // this picture is taken from behind the wheel
   bool scope = false;              // or through the sight of his armour: own turret and gun only throw their shadow
+  bool vr = false;                 // this picture is taken by the head of the player himself, see vr.h
   int shift = 0;                   // gears asked for since the last tick
   int blink = 0;                   // VL_LEFT or VL_RIGHT
   bool turned = false;             // the wheel has gone the way of the signal: coming back it cancels it
@@ -25,6 +26,9 @@ struct Sim {
   float grindT = 0, stallT = 0, startT = 0;
   // What the front wheels tell the hands, see Rims::force. pull: turns the wheel back, positive to the right; kick: a blow that dies away; rough: ground that rattles
   float pull = 0, kick = 0, rough = 0, sag = 0;
+  // How much of pull reaches the motor. Racing tyres pressed down by the air pull twice as hard as those of the street: with the same share the motor is at its end through the whole of a turn,
+  // and he cannot feel the front begin to slide. Measured with the word wheelfeel of linux/rivals.inc.
+  static float share(bool race) { return race ? .36f : .85f; }
   bool sticks(int driver) const { return drives(driver) && manual && lever != Input::NO_LEVER; }
   // Puts the lever's gear in if engine, road and clutch allow it. top: speed at the red line in a gear.
   template <class Top> int engage(float sp, int n, float &shiftT, float dt, Top top) {

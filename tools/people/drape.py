@@ -1,4 +1,8 @@
 import bpy,pickle,sys,numpy as np,time
+# Blender 4.2 ships NumPy 1.24. Clothes made with NumPy 2 use the new module name.
+if int(np.__version__.split('.')[0]) < 2:
+    sys.modules['numpy._core.multiarray']=np.core.multiarray
+    sys.modules['numpy._core.numeric']=np.core.numeric
 for p in sys.argv[sys.argv.index('--')+1:]:
     t=time.time();d=pickle.load(open(p,'rb'));bpy.ops.wm.read_factory_settings(use_empty=True)
     def ob(n,V,F):

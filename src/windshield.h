@@ -99,7 +99,7 @@ struct Shield {  // the windshield of one kind of vehicle, in body axes
   }
 };
 
-struct Windshields {
+struct WiperState {
   // A wiper motor: once up and down in T, then it rests until P has gone by. Every vehicle listens to one of them.
   struct Motor {
     float u = 1e4f, T = 1.3f, P = 1.3f;
@@ -118,6 +118,8 @@ struct Windshields {
   float wet = 0, cap = 0, run = 0, flow = 0;       // of his own glass: how much falls on it, snow that stays where no blade comes, metres the drops have run and how fast
   float salt = 0;                                  // film of road salt in winter, but where the blades go
   float allWet = 0, allCap = 0, last = -1, dryT = 1e3f;  // of everybody's
+};
+struct Windshields : WiperState {
   struct Pane {
     const GpuMesh *m;
     mat4 x;
@@ -238,7 +240,7 @@ void main(){
     vec3 up=envAt(vec3(0.,1.,0.),.4,vP.y),lit=mix(up*.85+uSunCol*.08,veil,.15)*(uMine>.5?.80:1.); lit=mix(lit,vec3(lum(lit)),.75)*(.9+.2*n); c=mix(c,vec4(lit,1.),m); }
   if(uSalt>.01&&c.a<.9){ // salt: a grey film, thinner and in fine arcs where the blades have been, thickest on the rear window
     float g=.75+.35*ns(p*vec2(1.7,.9))+.15*texture(uNoise,p*9.).b,a=front?(arc(p)?.045+.05*smoothstep(.45,.75,ns(vec2(length(p-uB0[0].xy)*14.,.7))):.30+.18*smoothstep(.35,.0,p.y)):side?.13+.12*smoothstep(1.35,.85,vB.y):.34; a*=uSalt*g*(1.-.6*wet)*(uMine>.5?.75:1.); vec3 l=envAt(vec3(0.,1.,0.),.4,vP.y)*.42+uSunCol*.05; l=mix(l,vec3(lum(l)),.6); c=mix(vec4(l,1.)*a+c*(1.-a),c,c.a); }
-  if(c.a<.003) discard; oC=c; }
+  c=sound(c); if(c.a<.003) discard; oC=c; }
 )GLSL";
 
 inline void Windshields::init() { p = makeProg("windshield", VS_SCENE, FS_SHIELD, "#define COLOUR\n#define P_BASE\n"); }
@@ -268,5 +270,5 @@ inline void Windshields::draw(const mat4 &view, vec3 eye, float w, float h) {  /
     glBindVertexArray(q.m->vao);
     for (auto &c : q.m->ch) glDrawElements(GL_TRIANGLES, (GLsizei)c.n[0], GL_UNSIGNED_INT, (void *)(size_t)(c.first[0] * 4));
   }
-  list.clear();
+  if (!R.more) list.clear();
 }

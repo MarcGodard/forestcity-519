@@ -96,6 +96,7 @@ struct Game {
   double acc = 0;
   Snap prev, cur, shown;
   float liveTime = 0;
+  View seen;  // of the last picture, for devwatch.h
   int variant = 0;
   Moment clip;
   float hour0 = 0, rain0 = 0, wet0 = 0, fog0 = 0;
@@ -151,6 +152,7 @@ struct Game {
     traffic.init();
     showToys();
     work.init();
+    mallWork.init();
     burgle.init(), burgle.initWatch();
     trades.init();
     sportsBegin(), sportsMap();
@@ -289,10 +291,11 @@ struct Game {
   }
   // One 120 Hz step of the whole world.
   void tick(bool control) {
+    stamps.live = control && mode == PLAY && Cards::here();
     Cost::Laps laps;
     laps.to("tick: player, keys");
     Input none;
-    const Input &k = control && !beam.on() && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() && !fair.keys(in) && !burgle.keys(in) ? in : none;
+    const Input &k = control && !beam.on() && !highScore.keys(in) && !missions.keys(in) && !casino.keys(in) && !estate.keys(in) && !garages.busy() && !fair.keys(in) && !burgle.keys(in) ? in : none;
     Input mute;
     if (missions.ask && &k != &none) mute = k, mute.hit[K_ACT] = mute.down[K_ACT] = false;  // E answers the phone, not a bumper or a pump
     const Input &keys = missions.ask && &k != &none ? mute : k;
@@ -333,13 +336,16 @@ struct Game {
     for (auto &q : army.wreck) traffic.stray.push_back({q.first, q.second, gTime});
     army.wreck.clear();
     net.place();
+    rivals.place();
     trains.step(DT);
     edge.step();
     laps.to("tick: cars (physics)");
     speedway.steer(DT);
+    rivals.steer(DT);
     cars.step(DT);
     wires.spark(DT);
     laps.to("tick: people");
+    life.karma = karma.v * .01f;
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {
       sk8.bump(flat(life.npc[h].p - sk8.pos));
@@ -362,8 +368,10 @@ struct Game {
     gigs.listen();  // before the shops: a phone that asks and the door of an order come first
     tale::oak::work(DT);
     stories.step(DT);   // beside somebody of a story as well
+    if (!W.arcades.empty()) mallWork.offer();
+    if (highScore.on || !W.arcades.empty()) highScore.step();
     work.step();        // in its ring E is for the shift, also with a shop door in reach
-    shopping.step(DT);  // at the door of a shop E is for what it sells
+    shopping.step(DT, estate.idle.kind);  // at the door of a shop E is for what it sells
     garages.step(DT);
     customShop.step();
     deeds.step(DT);
@@ -373,10 +381,13 @@ struct Game {
     carvings.step(DT);
     remember.step();
     cards.step();
+    rivals.step(DT);
     speedway.step(DT);
+    rivals.record();
     estate.step(DT);  // before the bed upstairs, which is at the same door
     fires.step(DT);  // before the trades: beside the truck E is for the hose
     trades.step(DT);
+    golfCarts.step(DT);
     swept.step(DT);
     riding.ask(DT);   // at a stop: behind every door, see Keys
     rails.ask();
@@ -387,6 +398,8 @@ struct Game {
     mendInTime();
     nobodys();
     sane();
+    if (stamps.live) stamps.step(DT);
+    stamps.live = false;
     laps.to("tick: snapshot for replay");
     prev = cur;
     cur = Snap();
@@ -394,8 +407,15 @@ struct Game {
     cur.hour = gEnv.hour, cur.rail = gEnv.railHour();
     if (hero.mode == PM_BOARD) sk8.write(cur);
     player.write(cur);
+    if (missions.onBench()) missions.benchPose(cur);
+    if (missions.cur == Missions::MALL) mallWork.write(cur);
     estate.write(cur);
+    if (highScore.on) highScore.write(cur);
     tale::oak::tick(cur);
+    if (shopping.order && !estate.idle.kind && !highScore.on && !handset.lift) shopping.carry(cur);
+    if (mode == PLAY && handset.lift > 0 && !(cur.flags & SNF_TRAY) && !missions.talking() && !gHose.held && !player.deckOut &&
+        (cur.mode != PM_FOOT || player.act == Player::A_MOVE) && (cur.mode != PM_BOARD || sk8.st == SK_GROUND))
+      HandsetWorld::pose(cur, handset.lift, handset.fold);
     cars.write(cur);
     net.write(cur);
     life.write(cur);
@@ -403,6 +423,8 @@ struct Game {
     rounds.write(cur);
     police.write(cur);
     recd.push(cur);
+    laps.to("tick: Squirrel");
+    stunts.record(cur, mode == PLAY);
     laps.to("tick: effects");
     fx.step(cur, DT);
   }
@@ -412,6 +434,17 @@ struct Game {
     const bool rp = mode == REPLAY && replay.on, brd = shown.mode == PM_BOARD;
     const vec3 eye = rp ? replay.eye : brd ? cam.eye : mcam.oldEye;
     ears.title = mode == TITLE;
+    if (squirrelReplay.loading) {
+      ears.hear(cur,eye,replay.at-eye,true,true,1,[](int) { return false; },true);
+      return;
+    }
+    if (squirrelReplay.on) {
+      Env sky = gEnv;
+      gEnv = squirrelReplay.cut.env;
+      ears.hear(shown,eye,replay.at-eye,true,false,squirrelReplay.speed,[](int) { return false; },true);
+      gEnv = sky;
+      return;
+    }
     ears.hear(shown, eye,
               rp    ? replay.at - eye
               : brd ? yawDir(cam.yaw)
@@ -419,6 +452,23 @@ struct Game {
               rp, mode == PAUSE, rp && replay.cur < replay.shots.size() ? replay.shots[replay.cur].speed : 1, [](int i) { return life.npc[i].look.fem; });
   }
   float wantRep = 0;
+  void watchStunt() {
+    nuts.watch = false;
+    if (!nuts.on() || (nuts.page != SquirrelPage::DETAIL && nuts.page != SquirrelPage::ENTRY)) return;
+    auto &r = squirrelReplay;
+    if (!nuts.feature() || !r.load(nuts.feature()->find.tape,nuts.prize())) {
+      squirrel.note = "Can't play this clip.";
+      return;
+    }
+    wantRep = 0;
+    W.hold = true;
+    r.ahead = W.ahead, W.ahead = hero.p;
+    r.age = 0, r.loading = r.on = true;
+    liveTime = gTime;
+    mode = REPLAY;
+    replay.on = true;
+    snd.play(SX_TAPE,.5f);
+  }
   void startReplay() {
     if (mode != REPLAY && hero.mode == PM_BOARD && sk8.st != SK_GROUND && sk8.st != SK_BAIL) return;
     if (mode != REPLAY) {
@@ -451,14 +501,21 @@ struct Game {
     replay.on = false;
     mode = PLAY;
     W.hold = false;
-    gTime = liveTime;
-    gEnv.hour = hour0;
-    gEnv.rain = rain0;
-    gEnv.wet = wet0;
-    gEnv.fog = fog0;
-    gSignals = signals0;
-    for (auto &q : R.rip) q.w = 0;
-    fx.step(cur, 1e-4f);
+    if (squirrelReplay.on) {
+      squirrelReplay.on = squirrelReplay.loading = false;
+      W.ahead = squirrelReplay.ahead;
+      gTime = liveTime;
+      W.rewound();
+    } else {
+      gTime = liveTime;
+      gEnv.hour = hour0;
+      gEnv.rain = rain0;
+      gEnv.wet = wet0;
+      gEnv.fog = fog0;
+      gSignals = signals0;
+      for (auto &q : R.rip) q.w = 0;
+      fx.step(cur, 1e-4f);
+    }
     snd.play(SX_TAPE, .5f, 0, 1.2f);
     acc = 0;
     hud.t = 0;
@@ -495,6 +552,8 @@ struct Game {
     lowBridge = LowBridge();
     for (auto &q : lots.held) q.gone = false;
     shopping.restT = shopping.signT = 0, shopping.teller.clear();
+    shopping.visitT = 0, shopping.parcels = 0;
+    shopping.order = nullptr;
     for (float &t : karma.restT) t = 0;
     burgle.drop();
     army = Army(), police.back = false;
@@ -505,6 +564,10 @@ struct Game {
     gEnv.slept = 0;
     moments.kept.clear(), moments.open = false;
     snd.play(SX_TAPE, .5f, 0, 1.2f);
+    stunts.recent = {}, stunts.cue = -1, stunts.mode = -1;
+    if (nuts.on()) gigs.row.clear();
+    nuts.watch = false;
+    squirrel.reset();
     saves.apply(d), beam.told = -1;
     estate.old.clear();
     gEnv.day = Front::dayOf(d);
@@ -555,6 +618,7 @@ struct Game {
     prev = cur;
   }
   void refund() {  // the wheel still turns: no money is lost on the way out
+    if (highScore.on) highScore.finish(true);  // the record of a run he leaves in the middle
     front.tally.cashWas += casino.refund();
   }
   // A game alone, from the title or in place of the one he is in.
@@ -729,6 +793,7 @@ struct Game {
       mode = TITLE;
       front.title = true, front.leg = -1, front.sel = 0;
     }
+    front.above = front.title && update.offer();
     for (auto &q : front.items())
       if (q.second == 11) break;
       else front.sel++;
@@ -738,8 +803,10 @@ struct Game {
   // ---- a pad ----
   Pads::Where doing() const {
     Pads::Where w;
-    w.ctx = mode == TITLE || mode == PAUSE ? front.page == Front::CHART ? Pads::CHART : Pads::MENU : mode == REPLAY ? (int)Pads::TAPE : casino.at >= 0 ? (int)Pads::CASINO : Hud::guide(hero.mode, hero.veh);
-    w.person = w.ctx == Pads::MENU && front.page == Front::PERSON;
+    w.ctx = mode == TITLE || mode == PAUSE ? front.page == Front::CHART ? Pads::CHART : Pads::MENU : mode == REPLAY ? (int)Pads::TAPE : (casino.at >= 0 || mallWork.panel || highScore.on) ? (int)Pads::CASINO : Hud::guide(hero.mode, hero.veh);
+    w.phone = mode == PLAY && handset.choosing();
+    w.cabinet = mode == PLAY && highScore.on;
+    w.person = w.ctx == Pads::MENU && (front.page == Front::PERSON || front.page == Front::THINGS || front.page == Front::CUSTOM);
     if (w.ctx == Pads::BOARD) w.air = sk8.st == SK_AIR, w.loose = sk8.st != SK_GROUND || sk8.manual, w.bumper = sk8.tow >= 0 || sk8.towCan >= 0;
     if (hero.veh < 0) return w;
     w.gears = sim.on && sim.manual;
@@ -760,7 +827,7 @@ struct Game {
       if (!sim.on || flies(c.kind) || armoured(c.kind))
         pull -= at * .4f * roll;
       else
-        pull += sim.pull * .85f * roll + sim.kick + sim.rough * .6f * sinf(gTime * 130) * sinf(gTime * 41);
+        pull += sim.pull * Sim::share(c.kind == VK_STOCK) * roll + sim.kick + sim.rough * .6f * sinf(gTime * 130) * sinf(gTime * 41);
       soft = .12f + .2f * sat(speed / 25);
       if (speed > 4) slide = sat((fabsf(dot(c.v, norm(cross(c.fwd(), c.up())))) / speed - .12f) * 3);
     }
@@ -768,7 +835,9 @@ struct Game {
     if (!pads.p.id) return;
     const bool on = play && pads.on && rims.shake;
     const float low = std::max(player.shake, sk8.shake) * 1.5f, high = wheel ? slide * .35f + sim.rough * .8f + fabsf(sim.kick) * .4f : 0;
-    platRumble(pads.p.id, on && low > .04f ? sat(low) : 0, on ? sat(high) : 0);
+    const float age = gTime - snd.buzzAt;
+    const float buzz = age >= 0 && age < .46f && fmodf(age, .27f) < .17f ? .42f : 0;
+    platRumble(pads.p.id, on && low > .04f ? sat(low) : 0, on ? sat(high + buzz) : 0);
   }
   // Before every picture: reads the pad into in, and the keys it holds into want. True when it was touched.
   bool feed(bool *want, float dt, bool here) {
@@ -797,7 +866,22 @@ struct Game {
     if (pressed(K_WRONG) && front.mayTell()) trouble.want = true, trouble.street = false;
     account.live = (mode == TITLE || mode == PAUSE) && front.page == Front::ONLINE;
     if (net.entered) come();
-    clips.step(dt, in.down[K_CLIP], mode == PLAY && !net.typing, mode == REPLAY);
+    clips.step(dt, in.down[K_CLIP], mode == PLAY && !net.typing, mode == REPLAY && !squirrelReplay.on);
+    if (mode == PLAY && nuts.watch) {
+      watchStunt();
+      memset(in.hit,0,sizeof in.hit);
+      return;
+    }
+    if (mode == REPLAY && squirrelReplay.on) {
+      if (pressed(K_PAUSE) || pressed(K_BACK) || pressed(K_T) || pressed(K_OLLIE) || pressed(K_OK) || pressed(K_ACT)) {
+        endReplay();
+        in.down[K_OLLIE] = false;
+      } else if (pressed(K_REPLAY) || pressed(K_CAM) || pressed(K_TOUCH)) {
+        if (!squirrelReplay.loading) squirrelReplay.plan(squirrelReplay.angle+1);
+      }
+      memset(in.hit,0,sizeof in.hit);
+      return;
+    }
     if (clips.wants) {
       clips.wants = false;
       if (mode == REPLAY) endReplay();
@@ -806,17 +890,12 @@ struct Game {
       memset(in.hit, 0, sizeof in.hit);
       return;
     }
-    if (friends.wants && mode == PLAY) {
-      friends.wants = false;
+    if (mode == PLAY && handset.launch) {
       mode = PAUSE;
-      front.openPhone();
-      memset(in.hit, 0, sizeof in.hit);
-      return;
-    }
-    if (stories.wants && mode == PLAY) {
-      stories.wants = false;
-      mode = PAUSE;
-      front.openTales();
+      if (handset.launch == Gigs::PLAN) front.openMap(true);
+      else if (handset.launch == Gigs::ALBUM) front.openThings(), thingsPage.tab = 2;
+      else front.openClips();
+      handset.launch = 0;
       memset(in.hit, 0, sizeof in.hit);
       return;
     }
@@ -825,6 +904,12 @@ struct Game {
       mode = PAUSE;
       front.openMap(true);
       busPage.on = false, busPage.toggle();
+      if (busPage.requested >= 0) {
+        busPage.stop = busPage.requested;
+        chart.look = transit.stop[busPage.stop].p;
+        chart.magTo = 1.25f;
+        busPage.requested = -1;
+      }
       memset(in.hit, 0, sizeof in.hit);
       return;
     }
@@ -858,6 +943,7 @@ struct Game {
       memset(in.hit, 0, sizeof in.hit);
       return;
     }  // the title, the pause menu and the big map
+    if (mode == PLAY && handset.active() && (!net.typing || friends.writing()) && !missions.talking()) handset.keys(in, dt);
     if (beam.on() && mode == PLAY)
       for (int k = 0; k < K_COUNT; k++) in.hit[k] &= k == K_PAUSE;
     const bool stunt = (hero.mode == PM_BOARD ? in.down[K_OLLIE] || sk8.st != SK_GROUND || sk8.charging
@@ -876,7 +962,7 @@ struct Game {
       memset(in.hit, 0, sizeof in.hit);
       return;
     }
-    if (mode == PLAY && net.on() && in.hit[K_OK] && !missions.talking() && !places.busy() && casino.at < 0) {
+    if (mode == PLAY && net.on() && in.hit[K_OK] && !missions.talking() && !places.busy() && casino.at < 0 && !highScore.on) {
       in.hit[K_OK] = false;
       net.type();
     }
@@ -897,6 +983,8 @@ struct Game {
     } else if (mode == PLAY && rep) {
       startReplay();
       if (mode != REPLAY) wantRep = 1.8f;
+    } else if (cam_ && mode == PLAY && visor.kind != Visor::SCREEN) {
+      visor.recentre();  // his own eyes are the only camera
     } else if (cam_ && mode == PLAY) {
       cam.mode = (cam.mode + 1) % 3;
       mcam.mode = (mcam.mode + 1) % (hero.mode == PM_CAR ? 4 : 3);
@@ -910,6 +998,7 @@ struct Game {
     }  // Z in the air is kept until the landing
   }
   // Advances the replay or the world by dt and returns the camera for this frame. The test harness calls this too.
+  bool filmed = false;  // another camera than the one that follows him has the picture
   View advance(float dt, bool fixed = false) {
     View v;
     bool was = mode == REPLAY;
@@ -918,7 +1007,18 @@ struct Game {
     account.frame();
     menu(dt);
     if (mode != REPLAY && saves.away && !net.shared()) home();
-    if (mode == REPLAY) {
+    if (mode == REPLAY && squirrelReplay.on) {
+      if (squirrelReplay.loading && !squirrelReplay.prepare(dt)) {
+        shown = cur;
+        v.at = hero.p, v.eye = hero.p + vec3{0,1,3};
+        replay.eye = v.eye, replay.at = v.at;
+      } else if (!squirrelReplay.step(dt,shown,v)) endReplay();
+      else {
+        gTime += dt*squirrelReplay.speed;  // rain, water and tiles that come in go by it
+        W.stream(shown.pos,shown.vel);
+        sim.seat = sim.glass = sim.scope = false;
+      }
+    } else if (mode == REPLAY) {
       float sdt = 0;
       if (!replay.step(dt, sdt))
         endReplay();
@@ -939,8 +1039,10 @@ struct Game {
     }
     if (mode != REPLAY) {
       if (mode == PLAY) {
+        if (shopping.visitT > 0) shopping.visitT = std::max(0., shopping.visitT - dt);
         float g = Front::gainOf(front.gain);
-        mcam.look(in.mx * g, in.my * (front.invert ? -g : g));
+        if (visor.kind == Visor::SCREEN) mcam.look(in.mx * g, in.my * (front.invert ? -g : g));
+        else visor.steer(in, g, dt);
       }
       if (mode == PLAY && beam.step(dt)) beamed();
       if (mode != PAUSE && !was) acc += dt;
@@ -962,22 +1064,27 @@ struct Game {
         mcam.yaw = cam.yaw;
         mcam.init = true;
       } else {
+        const int own = mcam.mode;
+        if (visor.live && visor.fits(shown, false) == Visor::SEAT) mcam.mode = 3;  // behind the wheel, whatever C has chosen
         v = mcam.update(shown, cd);
+        mcam.mode = own;
         cam.yaw = mcam.yaw;
       }
       if (mode == TITLE) v = front.fly(dt), sim.seat = sim.glass = sim.scope = false;
+      const vec3 e = v.eye;
       if (mode == PAUSE) estate.film(v);
       if (mode == PLAY) {
-        const vec3 e = v.eye;
         missions.film(v);
         estate.film(v);
         fair.film(v);
+        if (highScore.on) highScore.film(v);
         v.fade *= 1 - beam.dark();
         if (len(v.eye - e) > .05f) sim.seat = sim.glass = sim.scope = false;  // somebody else's camera
         clips.see(v, sim.seat || sim.glass);
         LAP("frame: Saves::step");
         saves.step(dt);
       }
+      filmed = len(v.eye - e) > .05f || highScore.on || estate.watching() || estate.dining() || tale::plays.whole();
     }
     if (!(fine(v.eye) && fine(v.at) && fabsf(v.fov) < 4)) {
       cam = ChaseCam();
@@ -988,6 +1095,8 @@ struct Game {
       v.at = hero.p + vec3{0, 1.2f, 0};
       v.eye = v.at + vec3{-3, 1, 0};
     }
+    if (mode == PLAY) handset.step(dt);
+    else if (gigs.inBook()) friends.close(), gigs.row.clear();
     if (mode == REPLAY || mode == PAUSE) memset(in.hit, 0, sizeof in.hit), in.wheel = 0;
     in.any = false;
     in.mx = in.my = 0;
@@ -995,14 +1104,89 @@ struct Game {
     if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
     LAP("frame: edge.stream");
     edge.stream(v.eye);
-    tale::domeView(v);
+    if (!squirrelReplay.on) tale::domeView(v);
     return v;
   }
   void frame(float dt, GLuint fb, int pw, int ph, float scale) {
     dt = std::min(dt, .05f);
-    View v = advance(dt);
+    View v = seen = advance(dt);
     mix();
-    draw(v, dt, fb, pw, ph, scale);
+    if (visor.live && !trouble.want) headset(v, dt, pw, ph);
+    else draw(v, dt, fb, pw, ph, scale);
+  }
+  // The same picture for a headset: through his own eyes with the writing on a sheet of glass, or all of it on a large screen. See vr.h.
+  void headset(View v, float dt, int pw, int ph) {
+    const int w = Headset::SW, h = Headset::SH;
+    const bool menu = mode == PAUSE && !front.preview();
+    const bool eyes = visor.place(shown, v, filmed || (mode != PLAY && !menu), mode == PAUSE || mode == TITLE, dt);
+    R.narrow = visor.narrow, R.head = eyes, R.roam = true, R.most = 2, sim.vr = eyes, views.now = false;
+    if (eyes) {
+      leaveBackdrop();
+      v.fade *= 1 - places.dark();
+      for (int i = 0; i < 2; i++) R.lenses[i].fb = visor.set.take(i);
+      scene(v, dt, 0, visor.set.w, visor.set.h, R.scale);
+      R.lenses.clear(), gWide = 0;
+      const GLuint fb = visor.set.take(2);
+      Pane::wipe(fb, 0, 0, w, h, 0);
+      gSheet.on = gSheet.clear = true;
+      front.paint(mode == PLAY, false, shown, v, dt, fb, w, h);
+      gSheet.on = gSheet.clear = false;
+    } else
+      show(v, dt, visor.set.take(2), w, h, R.scale);
+    if (mode != PLAY && front.mouse.x >= 0 && mode != REPLAY) {  // the pointer of the window is not there
+      ink.begin(visor.set.at(2), w, h);
+      const vec2 m = front.mouse;
+      ink.poly({m, m + vec2{0, 25}, m + vec2{7, 19}, m + vec2{17, 18}}, Ink::C(0x000000));
+      ink.poly({m + vec2{1.5f, 3.5f}, m + vec2{1.5f, 21}, m + vec2{6, 16.5f}, m + vec2{13, 16.3f}}, Ink::C(0xffffff));
+      ink.flush();
+    }
+    visor.finish(pw, ph);
+    sim.vr = R.head = false, R.narrow = 0;
+  }
+  void wideScene(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
+    const int w = pw / 3;
+    views.lenses(v, pw, ph, sim.seat);
+    for (Facet &q : R.lenses) q.fb = fb;
+    if (3 * w < pw) Pane::wipe(fb, 3 * w, 0, pw - 3 * w, ph, 1);
+    gWide = Views::reach(), gSheet.VP = R.lenses[0].P(R.nearZ, R.farZ) * R.lenses[0].V();
+    scene(v, dt, fb, w, ph, scale);
+    R.lenses.clear(), gWide = 0;
+  }
+  // Keep the same view behind the live portrait without drawing the city twice.
+  Pane backdrop;
+  void leaveBackdrop() {
+    if (!backdrop.tex) return;
+    for (Pane *p : {&backdrop, &front.portrait}) {
+      glDeleteTextures(1, &p->tex), glDeleteFramebuffers(1, &p->fb);
+      p->tex = p->fb = 0;
+    }
+  }
+  void portrait(View v, float dt, GLuint fb, int pw, int ph, float scale) {
+    if (!backdrop.tex || backdrop.w != pw || backdrop.h != ph) {
+      const GLuint bg = backdrop.take(pw, ph);
+      if (mode == TITLE) v.fade = 1;
+      if (views.now) wideScene(v, dt, bg, pw, ph, scale);
+      else scene(v, dt, bg, pw, ph, scale);
+    }
+    backdrop.lay(backdrop.tex, fb, 0, 0, pw, ph, false);
+    const bool games = front.page == Front::GAMES, gearPage = front.page == Front::THINGS;
+    if ((games && !gamesPage.who()) || (gearPage && (thingsPage.sure || (thingsPage.tab && !thingsPage.self())))) return;
+    const int side = std::max(64, ph * 7 / 10);
+    if (front.page == Front::CUSTOM) return customShop.scene(hero.p, front.portrait.take(side, side), side, side, scale);
+    personPage.scene(mode == TITLE ? front.focus : hero.p, front.portrait.take(side, side), side, side, scale, games || gearPage, games ? gamesPage.who() : gearPage ? &player.look : nullptr);
+  }
+  // Three screens side by side in one window. Pages with a stage stay on the middle one.
+  void three(View v, float dt, GLuint fb, int pw, int ph, float scale, bool bare) {
+    const int w = pw / 3;
+    v.fade *= 1 - places.dark();
+    R.most = 3;
+    if (!bare && (mode == TITLE || mode == PAUSE) && front.preview()) portrait(v, dt, fb, pw, ph, scale);
+    else wideScene(v, dt, fb, pw, ph, scale), gSheet.on = true;
+    gSheet.clear = true;
+    front.paint(mode == PLAY || (bare && mode == PAUSE), mode == REPLAY, shown, v, dt, visor.pane.take(w, ph), w, ph);
+    gSheet.on = gSheet.clear = false;
+    visor.pane.lay(visor.pane.tex, fb, w, 0, w, ph, true);
+    glViewport(0, 0, pw, ph);
   }
   // Straight down like an aerial photograph, so many metres high, north up: ground, roads and paint alone. What stands over 5.5 m is in front of the near plane.
   void chartOf(vec3 at, float metres, int pw, int ph) {
@@ -1036,11 +1220,10 @@ struct Game {
   }
   void show(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
     const bool bare = trouble.want && (trouble.street || front.named());  // the street without the page over it
-    if (bare) scene(v, dt, fb, pw, ph, scale);
-    else if ((mode == TITLE || mode == PAUSE) && front.page == Front::GAMES) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale, true, gamesPage.who());
-    else if ((mode == TITLE || mode == PAUSE) && front.page == Front::THINGS && (!thingsPage.tab || thingsPage.self())) personPage.scene(hero.p, fb, pw, ph, scale, true, &player.look);
-    else if ((mode == TITLE || mode == PAUSE) && front.page == Front::PERSON) personPage.scene(mode == TITLE ? front.focus : hero.p, fb, pw, ph, scale);
-    else if (mode == PAUSE && front.page == Front::CUSTOM && customShop.mine()) customShop.scene(hero.p, fb, pw, ph, scale);
+    if (!visor.live) R.most = 1, R.roam = false;
+    if (bare || !front.preview() || (mode != TITLE && mode != PAUSE)) leaveBackdrop();
+    if (views.now = !visor.live && !fb && views.fits(pw, ph); views.now) return three(v, dt, fb, pw, ph, scale, bare);
+    if (!bare && (mode == TITLE || mode == PAUSE) && front.preview()) portrait(v, dt, fb, pw, ph, scale);
     else scene(v, dt, fb, pw, ph, scale);
     if (Cost::without(Cost::OVER)) return;
     LAP("draw: HUD (front.paint)");
@@ -1061,6 +1244,14 @@ struct Game {
     }
   }
   void scene(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {  // without anything written over it
+    if (squirrelReplay.loading) return;
+    const bool stash = squirrelReplay.on;
+    const Env sky = gEnv;
+    if (stash) {
+      gEnv = squirrelReplay.cut.env;
+      std::swap<WiperState>(shields,squirrelReplay.glass);
+      ads.portable = true;
+    }
     gFolkEye = v.eye, gFolkEyeOn = true;
     R.resize(std::max(64, (int)(pw * scale)), std::max(64, (int)(ph * scale)));
     R.insts.clear();
@@ -1068,8 +1259,10 @@ struct Game {
     Cost::Laps laps;
     laps.to("draw: ads, edge, lanterns");
     sim.over = sim.glass && !R.lite && !sim.seat;  // from the seat he sees the mirrors on the car
-    gBehind = sim.glass && shown.mode == PM_CAR && !R.lite;
-    ads.frame(v, (float)pw / std::max(1, ph), net.on(), gEnv.day);
+    gBehind = (sim.glass && shown.mode == PM_CAR && !R.lite) || gWide > 8;
+    if (!stash) ads.frame(v, (float)pw / std::max(1, ph), net.on(), gEnv.day);
+    for (float y : {0.f, -1.6f, 1.6f})
+      if (W.mallAt(v.at + vec3{0, y, 0})) W.hallAt = gTime;
     W.draw(v.eye, norm(v.at - v.eye));
     edge.draw(v.eye, norm(v.at - v.eye));
     Snow::chart(v.eye);
@@ -1088,8 +1281,11 @@ struct Game {
     MB b(&m, true);
     const Snap &s = shown;
     if (!gTown.on) Kit::westLive(b, v.eye);
+    for (auto a : W.arcades)
+      if (a->mall->above && !gWrecks.of(a->house).down) Kit::mallTreads(b, *a->mall, s.t, v.eye);
     laps.to("draw: player");
-    if (gBeamThin && mode != REPLAY) {
+    if (stash) squirrelReplay.actors(b,s,v);
+    else if (gBeamThin && mode != REPLAY) {
       static Mesh h;
       static GpuMesh him;
       h.clear();
@@ -1097,54 +1293,63 @@ struct Game {
       R.thin = gBeamThin;
       if (gBeamThin < 4) player.draw(q, s, v), him.upload(h, true), R.inst(&him, mat4());
       R.thin = 0;
-    } else
+    } else if (!(mode == PLAY && highScore.on && len(v.eye - highScore.screen) < 1))
       player.draw(b, s, v);
-    R.thin = gBeamThin;
-    if (gBeamThin < 4 && (s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
+    R.thin = stash ? 0 : gBeamThin;
+    if (R.thin < 4 && (s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
       R.inst(&life.boardMesh, mTrans(s.boardP) * mQuat(s.boardQ));
     R.thin = 0;
     laps.to("draw: people");
-    if (!Cost::without(Cost::PEOPLE)) life.draw(b, s, v), police.draw(b, s, v);
+    if (!stash && !Cost::without(Cost::PEOPLE)) life.draw(b, s, v), police.draw(b, s, v);
     laps.to("draw: cars and riders");
     if (!Cost::without(Cost::CARS)) drawRiders(b, s, v);
     if (mode != REPLAY) net.draw(b, s, v);
-    holes.draw(v);
-    wires.draw();
-    if (!Cost::without(Cost::CARS)) cars.draw(s, v);
+    if (!stash) holes.draw(v), wires.draw();
+    if (!Cost::without(Cost::CARS)) cars.draw(s, v, stash);
     laps.to("draw: signals");
-    traffic.drawSignals(b, v.eye);
-    laps.to("draw: trains, animals, jobs, rest");
-    rounds.draw(b, s, v);
-    fires.draw(b, s, v);
-    if (mode == PLAY && net.on()) {
-      static const double t0 = Net::real();
-      ads.count((float)(Net::real() - t0), [](vec3 a, vec3 b) { return W.clear(a, b); });
+    if (!stash) traffic.drawSignals(b, v.eye);  // also draws riders in live traffic
+    if (stash) places.draw(b,s,v);  // keep the launch ramps and leave the jobs out
+    else {
+      laps.to("draw: trains, animals, jobs, rest");
+      rounds.draw(b, s, v);
+      fires.draw(b, s, v);
+      if (mode == PLAY && net.on()) {
+        static const double t0 = Net::real();
+        ads.count((float)(Net::real() - t0), [](vec3 a, vec3 b) { return W.clear(a, b); });
+      }
+      trains.draw(b, s, v);
+      swings.draw(b, s, v);
+      wild.draw(b, s, v);
+      if (!gTown.on) harbor.draw(b, v);
+      missions.draw(b, s, v);
+      MallWork::draw(b, s, v);
+      Trades::cables(b, s, v);
+      stories.draw(b, s, v);
+      tale::domeDraw(b, v), tale::locals::roads();
+      if (mode != REPLAY) beam.draw(s, v);
+      riding.draw(b, s, v);
+      rails.draw(b, s, v);
+      fair.draw(b, s, v);
+      speedway.draw(b, v);
+      sportsDraw(b, s, v);
+      garages.draw(v);
+      customShop.drawBay(v);
+      deeds.draw(b, s, v);
+      if (mode != REPLAY) burgle.draw(b, s, v);
+      if (mode != REPLAY) cards.draw(b, v, s.t);
     }
-    trains.draw(b, s, v);
-    swings.draw(b, s, v);
-    wild.draw(b, s, v);
-    if (!gTown.on) harbor.draw(b, v);
-    missions.draw(b, s, v);
-    Trades::cables(b, s, v);
-    stories.draw(b, s, v);
-    tale::domeDraw(b, v), tale::locals::roads();
-    if (mode != REPLAY) beam.draw(s, v);
-    riding.draw(b, s, v);
-    rails.draw(b, s, v);
-    fair.draw(b, s, v);
-    speedway.draw(b, v);
-    sportsDraw(b, s, v);
-    garages.draw(v);
-    customShop.drawBay(v);
-    deeds.draw(b, s, v);
-    if (mode != REPLAY) burgle.draw(b, s, v);
-    if (mode != REPLAY) cards.draw(b, v, s.t);
     laps.to("draw: moving mesh to the card (dyn.upload)");
     R.dyn.upload(m, true);
     laps.to("draw: particles");
-    fx.emitQuads(v);
+    if (stash) squirrelReplay.effects(v);
+    else fx.emitQuads(v);
     laps.to("draw: rest");
     R.render(v, s.pos + vec3{0, .8f, 0}, fb, pw, ph);
+    if (stash) {
+      ads.portable = false;
+      std::swap<WiperState>(shields,squirrelReplay.glass);
+      gEnv = sky;
+    }
   }
 };
 static Game game;
@@ -1168,17 +1373,25 @@ static int mapKey(int code) {
 }
 struct Held {
   bool on[SRC_N] = {};
+  int bound[SRC_N] = {};  // keep the same key through putting the phone away
   // An action stays down as long as one of its sources is: letting go of W does not stop who holds the up arrow too.
   void set(int src, bool d, Input &in) {
     if (src < 0 || src >= SRC_N || on[src] == d) return;
     on[src] = d;
     if (d && src < SRC_PAD) pads.keys();
-    const int k = mapKey(src);
+    if (d) {
+      bound[src] = mapKey(src);
+      if ((game.mode == Game::PLAY && handset.choosing()) || squirrelReplay.on) {
+        if (src >= 123 && src <= 126) bound[src] = K_NAVU + bound[src] - K_UP;
+        if (src == SRC_LEFT || src == SRC_RIGHT) bound[src] = src == SRC_LEFT ? K_TOUCH : K_BACK;
+      }
+    }
+    const int k = bound[src];
     if (d && src < SRC_PAD) rims.keys(k);
     if (d) in.any = true;
     if (k < 0) return;
     bool any = false;
-    for (int i = 0; i < SRC_N && !any; i++) any = on[i] && mapKey(i) == k;
+    for (int i = 0; i < SRC_N && !any; i++) any = on[i] && bound[i] == k;
     if (any && !in.down[k]) in.hit[k] = true;
     in.down[k] = any;
   }
@@ -1208,14 +1421,17 @@ struct Pacer {
   bool trying = false;  // the picture is made softer to see whether every beat can be had
   bool loose = false, smooth = true;  // smooth: every beat of a fast screen, at the price of a softer picture
   int pause = 600;  // pictures until the next try, longer after each that failed
+  static constexpr int SOON = 90;
+  int easy = 0, need = SOON;  // pictures in a row that every beat would have had room for as they are, and how many are asked for: twice as many after each time it did not last
+  float low = .72f;           // how soft a picture on every beat may be
   float cpu = 0;
-  int held = 0;
+  int held = 0, since = 0;  // pictures on every beat; since: this time
   void screen(double h) {
     if (!(h >= 24 && h <= 500)) h = 60;
     if (fabs(h - hz) < .5) return;
     hz = h;
     each = h > 90 ? 2 : 1;
-    good = bad = rest = 0;
+    good = bad = rest = easy = since = 0;
     owe = 0;
   }
   float step(double t) {
@@ -1251,26 +1467,34 @@ struct Pacer {
         each = 2;
         bad = good = 0;
         rest = pause, pause = std::min(pause * 2, 9600);
+        need = since < 10 * hz ? std::min(need * 2, 9600) : std::max(need / 2, SOON);
+        since = easy = 0;
       }
     } else {
       good = ms < .92 * P ? good + 1 : 0;
-      if (good > 40 && rest <= 0 && (trying || (R.scale == 1 && ms < .80 * P))) {  // or it would do as it is, sharp
+      // What was measured needs no try and so no rest: an arrival that stumbled is over, and the place it led to may be an empty one.
+      // Both are smoothed: one slow picture among many does not count.
+      const bool room = cpu < .86f * P && gpu < .86 * P && (smooth ? R.fits(.86f * (float)P) > low + .03f : R.scale == 1);
+      easy = room ? easy + 1 : std::max(0, easy - 8);
+      if ((good > 40 && rest <= 0 && (trying || (R.scale == 1 && ms < .80 * P))) || easy > need) {
         each = 1;
-        good = bad = 0;
+        good = bad = easy = since = 0;
       }
     }
   }
   bool softer = false;
   // Tells the renderer how long it may take. A place too heavy for every beat even at the lowest sharpness gets the sharp picture back, for ten seconds at first.
   void tell(bool smooth_, bool soft = false) {  // soft: much softer still, for every beat of a very wide screen
-    if (smooth_ != smooth || soft != softer) smooth = smooth_, softer = soft, rest = 0, pause = 600;
-    const float P = (float)(1000 / hz), low = soft ? .6f : .72f;
+    if (smooth_ != smooth || soft != softer) smooth = smooth_, softer = soft, rest = 0, pause = 600, easy = 0, need = SOON;
+    const float P = (float)(1000 / hz);
+    low = soft ? .6f : .72f;
     const bool able = hz > 90 && smooth && cpu < .65f * P;  // a processor too slow for it is not helped by fewer points
     // Not tried blindly: only where the card would keep up at a sharpness that is still allowed, told from what it needs now.
     trying = each > 1 && able && rest <= 0 && tried <= 180 && R.gpuMs > 0 && R.fits(.86f * P) > low + (trying ? -.06f : .03f);
     const bool fast = each == 1 ? hz > 90 && smooth : trying;
     if (tried > 0 && !fast) rest = pause, pause = std::min(pause * 2, 9600);  // given up, for whatever reason: the picture was soft for nothing
     tried = trying ? tried + 1 : 0;
+    since += each == 1;
     if (each == 1 && ++held > 3600) held = 0, pause = 600;
     R.least = fast ? low : .55f;  // softer than that a sharp picture on every other beat is the better one
     R.budget = std::min(13.5f, P * (fast ? each == 1 ? .90f : .86f : hz > 90 ? 1.62f : .82f));

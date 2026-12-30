@@ -1230,7 +1230,7 @@ struct ChaseCam {
     for (int ti : W.list(e, 1.2f)) {
       const Solid &t = W.sol[ti];
       float r = std::max(t.hx, t.hz) + .30f;
-      if (!t.thin || r > .8f || t.yb < e.y || t.y0 > e.y) continue;
+      if (!t.thin || r > .8f || t.yb < e.y || t.y0 > e.y || std::min(t.hx, t.hz) < .5f * std::max(t.hx, t.hz)) continue;  // a flat piece belongs to a rail: past a handrail the view would jump at every one
       vec3 c = flat(vec3{t.cx - e.x, 0, t.cz - e.z});
       float al = dot(c, b), la = dot(c, rt), half = sqrtf(std::max(0.f, r * r - al * al));
       if (fabsf(la) < half) e += rt * ((la > 0 ? -1.f : 1.f) * (half - fabsf(la)));
@@ -1267,12 +1267,12 @@ struct ChaseCam {
     vec3 o = bail ? s.sk.j[J_PELVIS] + vec3{0, .3f, 0} : s.pos + vec3{0, .95f, 0};
     if (init && len(o - tgt) > 3) init = false;
     if (!init) {
-      yaw = s.heading;
+      yaw = s.heading + (k.back ? PI : 0);
       yawV = lift = dodge = dodgeTo = 0;
       boom = 9;
     }
     // heading: a damped spring towards the direction of travel, held still over the lip of a quarter pipe
-    float want = sp > 1.2f && !bail ? atan2f(s.vel.z, s.vel.x) : s.heading,
+    float want = (sp > 1.2f && !bail ? atan2f(s.vel.z, s.vel.x) : s.heading) + (k.back ? PI : 0),
           w = bail || k.vert   ? 0
               : k.st == SK_AIR ? 3.f
                                : lerp(4.4f, 6.4f, sat(sp / 6)),
@@ -1455,6 +1455,14 @@ struct ModeCam {
     if (f < 1) m = std::min(m, f * L - .25f);
     return std::max(m, .10f);
   }
+  // Beside a wall the edge of a wide picture reaches through it, and one looks out from behind its face. How far to the right the lens has to go: the feelers of
+  // room() leave space for a picture of 16 to 9, one of 32 to 9 is twice as wide.
+  static float beside(vec3 e, vec3 rt, float fov) {
+    const float need = R.nearZ * tanf(fov * .5f) * R.W / std::max(1, R.H) + .07f;
+    const float l = W.ray(e, rt * -1.f, need), r = W.ray(e, rt, need);
+    return l < need && r < need ? (r - l) * .5f : l < need ? need - l : r - need;
+  }
+  float slid = 0;
   float parked(vec3 o, vec3 d, float L, int skip) const {
     float t = L;
     for (auto &c : cars.v)
@@ -1743,6 +1751,7 @@ struct ModeCam {
         x = q.half.x + .08f;
         y = q.cy + q.half.y * .45f;
       }
+      if (vs->kind == VK_CART) x = .74f, y = 1.10f;  // before the windshield, not on that thin roof
       if (longNose(vs->kind)) x = vs->kind == VK_WORK ? 2.0f + WORK_FWD : 2.0f, y = 2.40f;
       if (!bike && !flies(vs->kind)) {  // on the roof there may be no room between the windscreen and the road
         const float inverted = smooth(-.35f, -.95f, qrot(vs->q, {0, 1, 0}).y);
@@ -1889,6 +1898,9 @@ struct ModeCam {
             w = waterY(eye.x, eye.z) + .22f;
       ChaseCam::aside(eye, flat(d) * -1.f, rt);
       eye.y = std::max(eye.y, std::max(g, w));
+      const float want = beside(eye, rt, fov);
+      slid = init ? damp(slid, want, fabsf(want) > fabsf(slid) || want * slid < 0 ? 28.f : 5.f, dt) : want;  // quickly out of a wall, slowly back
+      eye += rt * slid;
       if (vs) eye.y = std::max(eye.y, overSignals(eye));
       if (vs && !bike) {  // pushed up against his own car, by a wall or whoever stands behind: over it, not into it
         auto above = [&](const VehS &c) {
@@ -1900,7 +1912,7 @@ struct ModeCam {
         above(*vs);
         if (trailer >= 0) above(s.veh_[trailer]);
       }
-      at = p0 + vec3{0, vs ? .12f + tall * .1f : .06f, 0} - d * .5f;
+      at = p0 + rt * slid + vec3{0, vs ? .12f + tall * .1f : .06f, 0} - d * .5f;
       if (all < pitch) {
         const vec3 l = at - eye;
         const float w = std::max(.01f, len(flat(l))), up = std::min(1.45f, atan2f(l.y, w) + pitch - all);
@@ -2160,7 +2172,7 @@ struct Moments {
   static std::string a_(int kind) {
     static const char *n[VK_N] = {"A CAB", "A SEDAN", "A COMPACT", "A SPORTS CAR", "A MUSCLE CAR", "AN SUV",    "A LIMO",   "A POLICE CAR",
                                   "A VAN", "A TRUCK", "A BUS",     "A TANK", "A HELICOPTER", "A PLANE", "A MOTORCYCLE", "A CHOPPER",    "A SCOOTER", "A BICYCLE", "A LAV",
-                                  "AN SUV", "A PICKUP", "A SEDAN", "A HATCHBACK", "A MINIVAN", "A TRACTOR TRAILER", "A TRAILER", "A STOCK CAR", "A HEAVY TRUCK", "A FIRE TRUCK"};
+                                  "AN SUV", "A PICKUP", "A SEDAN", "A HATCHBACK", "A MINIVAN", "A TRACTOR TRAILER", "A TRAILER", "A STOCK CAR", "A HEAVY TRUCK", "A FIRE TRUCK", "A GOLF CART"};
     return n[kind];
   }
   void close() {
@@ -2524,7 +2536,8 @@ struct Moments {
       return;
     }
     if (!fall.on) {
-      if (vy < -2.5f) fall.on = true, fall.t0 = t - 26, fall.top = y;
+      // Sprinting down a flight of stairs is fast enough to look like a fall.
+      if (vy < -2.5f && !(hero.mode == PM_FOOT && player.ground)) fall.on = true, fall.t0 = t - 26, fall.top = y;
       return;
     }
     if (vy < -2.5f && hero.mode != PM_SWIM) return;

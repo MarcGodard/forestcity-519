@@ -119,6 +119,7 @@ static void shiftAsks(bool on) {
   SystemParametersInfoW(SPI_SETFILTERKEYS, sizeof f1, &f1, 0);
   SystemParametersInfoW(SPI_SETTOGGLEKEYS, sizeof t1, &t1, 0);
 }
+static bool full = false, asked = false;  // asked: for the full screen, but not there yet
 static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b) {
   switch (m) {
     case WM_CLOSE: return put(PE_CLOSE), 0;
@@ -126,6 +127,7 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b) {
       shown = a != SIZE_MINIMIZED;
       if (shown) W_ = std::max(1, (int)LOWORD(b)), H_ = std::max(1, (int)HIWORD(b));
       if (grabbed && shown) clip();
+      if (a == SIZE_MAXIMIZED && !full && !asked) asked = true, put(PE_FULL);  // pushed against the top of the screen, or by a key of Windows
       return put(PE_PLACE), 0;
     case WM_MOVE:
       if (grabbed) clip();
@@ -138,6 +140,7 @@ static LRESULT CALLBACK proc(HWND w, UINT m, WPARAM a, LPARAM b) {
       if (LOWORD(b) == HTCLIENT) return SetCursor(grabbed ? nullptr : LoadCursorW(nullptr, IDC_ARROW)), TRUE;
       break;
     case WM_SYSCOMMAND:
+      if ((a & 0xfff0) == SC_MAXIMIZE) return put(PE_FULL), 0;  // the large button and a double click on the title
       if ((a & 0xfff0) == SC_KEYMENU || (a & 0xfff0) == SC_SCREENSAVE || (a & 0xfff0) == SC_MONITORPOWER) return 0;  // Alt opens no menu under the player's hands
       break;
     case WM_MOUSEMOVE:
@@ -246,16 +249,41 @@ void platClose() {
   shiftAsks(true);
   ShowWindow(W, SW_HIDE);  // context stays: game's GL objects may still go away after this
 }
+void platBeat(bool on) {
+  if (auto si = (BOOL(WINAPI *)(int))(void *)wglGetProcAddress("wglSwapIntervalEXT")) si(on);
+}
+void platCurrent() {
+  if (C && wglGetCurrentContext() != C) wglMakeCurrent(DC, C);
+}
+void platGraphics(void *o[5]) { o[0] = DC, o[1] = C; }
+const char *platGraphicsExtension() { return nullptr; }
+static bool span = false;
+static RECT area(HMONITOR one) {
+  if (span) {
+    const LONG x = GetSystemMetrics(SM_XVIRTUALSCREEN), y = GetSystemMetrics(SM_YVIRTUALSCREEN);
+    return {x, y, x + GetSystemMetrics(SM_CXVIRTUALSCREEN), y + GetSystemMetrics(SM_CYVIRTUALSCREEN)};
+  }
+  MONITORINFO m{sizeof m};
+  GetMonitorInfoW(one, &m);
+  return m.rcMonitor;
+}
+void platSpan(bool on) {
+  if (span == on) return;
+  const HMONITOR one = MonitorFromWindow(W, MONITOR_DEFAULTTONEAREST);
+  span = on;
+  const RECT r = area(one);
+  if (full) SetWindowPos(W, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED);
+}
 void platFull() {
-  static bool full = false;
   static WINDOWPLACEMENT was{sizeof was};
-  full = !full;
+  full = !full, asked = false;
   if (full) {
-    MONITORINFO m{sizeof m};
     GetWindowPlacement(W, &was);
-    GetMonitorInfoW(MonitorFromWindow(W, MONITOR_DEFAULTTONEAREST), &m);
+    was.showCmd = SW_SHOWNORMAL;  // back to its own size, neither large nor small
+    if (IsZoomed(W) || IsIconic(W)) ShowWindow(W, SW_RESTORE);
+    const RECT r = area(MonitorFromWindow(W, MONITOR_DEFAULTTONEAREST));
     SetWindowLongPtrW(W, GWL_STYLE, WS_POPUP | WS_VISIBLE);
-    SetWindowPos(W, HWND_TOP, m.rcMonitor.left, m.rcMonitor.top, m.rcMonitor.right - m.rcMonitor.left, m.rcMonitor.bottom - m.rcMonitor.top, SWP_FRAMECHANGED);
+    SetWindowPos(W, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED);
   } else {
     SetWindowLongPtrW(W, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
     SetWindowPlacement(W, &was);

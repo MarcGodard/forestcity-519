@@ -13,6 +13,8 @@ struct Garages {
   uint32_t gen = 0, done = 0;          // which one; the last that was
   long due = 0;                        // paid when the work is done
   float t = 0, look = 0;
+  float shedLook = 0;
+  std::vector<float> shedUp;  // the one of the bandshell: only its door, nobody works there
   int struck = 0;
   static constexpr float WORK = 6;  // seconds
 
@@ -68,6 +70,10 @@ struct Garages {
   bool busy() const { return at >= 0; }
   void step(float dt) {
     if (!gTown.on) return;
+    if (const Kit::Garage *s = Kit::shed(); s && len2(flat(hero.p - s->p)) < 150 * 150 && !gWrecks.of(Kit::shedHouse).down) {
+      if (shedUp.empty()) shedUp.push_back(open(*s) ? 1.f : 0.f);
+      std::swap(look, shedLook), doors(*s, shedUp, dt), std::swap(look, shedLook);
+    }
     const auto &all = Kit::garages();
     if (up.size() != all.size()) {
       up.clear();
@@ -144,8 +150,11 @@ struct Garages {
   void draw(const View &v) {
     if (!gTown.on) return;
     const auto &all = Kit::garages();
-    for (size_t i = 0; i < all.size() && i < up.size(); i++) {
-      const Kit::Garage &g = all[i];
+    const Kit::Garage *shed = shedUp.empty() ? nullptr : Kit::shed();
+    for (size_t i = 0; i <= all.size(); i++) {
+      if (i == all.size() ? !shed || gWrecks.of(Kit::shedHouse).down : i >= up.size()) continue;
+      const Kit::Garage &g = i == all.size() ? *shed : all[i];
+      const std::vector<float> &u_ = i == all.size() ? shedUp : up[i];
       if (len2(flat(g.p - v.eye)) > 400 * 400) continue;
       if (!leaf.n) {
         Mesh m;
@@ -161,13 +170,13 @@ struct Garages {
       for (size_t k = 0; k < g.bay.size(); k++) {
         const auto &b = g.bay[k];
         const mat4 X = mTrans(g.at(b.mid)) * mYaw(b.yaw);
-        const float u = smooth(0, 1, up[i][k]), h = b.h * (1 - u);
+        const float u = smooth(0, 1, u_[k]), h = b.h * (1 - u);
         if (h > .02f) {
           mat4 Q;
           Q.m[5] = h, Q.m[10] = b.w;
           R.inst(&leaf, X * mTrans({-.12f, u * b.h, 0}) * Q);
         }
-        if (up[i][k] > .3f && len2(flat(g.p - v.eye)) < 90 * 90) R.light(xform(X, {-std::min(b.deep * .5f, 3.2f), b.h - .15f, 0}), vec3{1, .98f, .92f} * (1.4f * up[i][k]), 6);
+        if (u_[k] > .3f && len2(flat(g.p - v.eye)) < 90 * 90) R.light(xform(X, {-std::min(b.deep * .5f, 3.2f), b.h - .15f, 0}), vec3{1, .98f, .92f} * (1.4f * u_[k]), 6);
       }
     }
   }

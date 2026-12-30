@@ -21,6 +21,7 @@ static void rideKeys(const Input &in);
 static Skel sportSkel();  // sports.h
 static void sportKeys(const Input &in);
 static bool denAt(vec3 p);  // burgle.h: a room behind a door, where he sees out of his own eyes
+#include "mall_tray.h"
 struct Player {
   // ---- state ----
   enum Act { A_MOVE, A_AIR, A_LAND, A_ROLL, A_CLIMB, A_VAULT, A_FENCE, A_HIT };
@@ -248,7 +249,11 @@ struct Player {
   // Looks for the top edge of whatever stands in the way: reach metres ahead, no higher than hi above the feet. Fences have holes for the toes and may be
   // higher.
   static bool fence(int sol) {
-    return sol >= 0 && W.sol[sol].thin && std::min(W.sol[sol].hx, W.sol[sol].hz) < .1f && std::max(W.sol[sol].hx, W.sol[sol].hz) > 1;
+    if (sol < 0) return false;
+    const Solid &s = W.sol[sol];
+    if (!s.thin || std::min(s.hx, s.hz) >= .1f) return false;
+    // The gate in a tall fence can be narrower than a full panel.
+    return std::max(s.hx, s.hz) > 1 || (s.hx > .15f && s.prop >= 0 && isFence(W.props[s.prop].kind));
   }
   bool findLedge(vec3 d, float reach, float hi, Ledge &o) const {
     float t = 1e9f, top = -1e9f;
@@ -305,7 +310,7 @@ struct Player {
     if (o.over) {
       o.land = o.edge - o.n * (thick + .40f);
       gy = floorAt(o.land, top + .1f);
-      if (gy < hero.p.y - 5 && waterY(o.land.x, o.land.z) < gy) return false;
+      if (gy < hero.p.y - (W.mallAt(hero.p) ? 7 : 5) && waterY(o.land.x, o.land.z) < gy) return false;  // from the upper floor of a mall he may
       o.land.y = gy;
       if (!roomAt({o.land.x, std::max(gy, top - .9f), o.land.z}) || (car >= 0 && !roomAt(o.land))) {
         if (thick < .5f) return false;
@@ -428,13 +433,14 @@ struct Player {
     shake = std::max(shake, sat((imp - 5) / 10) * .4f);
     float sp = len(hv);
     if (imp > 3) snd.play(SX_LAND, .25f + .05f * imp, 0, .8f);
-    if (imp > 10.2f) {
-      hero.hurt((imp - 9.2f) * .085f);
+    const bool rolls = W.mallAt(hero.p) && sp > 1.2f && imp > 10.2f && imp < 12.9f;  // one floor of a mall, moving: he rolls out of it
+    if (imp > 10.2f) hero.hurt((imp - 9.2f) * (rolls ? .03f : .085f));
+    if (imp > 10.2f && !rolls) {
       snd.play(SX_BAIL, .8f);
       thrown(hv * .6f + vec3{0, -1.5f, 0});
       return;
     }
-    if (imp > 6.4f && sp > 2.2f) {
+    if (rolls || (imp > 6.4f && sp > 2.2f)) {
       go(A_ROLL, CL_ROLL.len(), .10f);
       return;
     }
@@ -466,7 +472,7 @@ struct Player {
           hero.hurt(std::max(0.f, close - 4) * (two ? .018f : .030f));
           gEvents.push(EV_PED_HIT, at, close, -2, cars.culprit(c));
           shake = std::max(shake, sat(close / 12));
-          vec3 v = f * (own * 1.05f) + flat(cv) * .25f + vec3{0, 1.2f + own * .16f, 0};
+          vec3 v = f * (own * .58f) + flat(cv) * .16f + vec3{0, 1.2f + own * .08f, 0};  // people are thrown some 20 m at 60 km/h
           vec3 sp = cross(f, vec3{0, 1, 0}) * -(.8f + own * .22f);
           thrown(v, sp);
           snd.play(SX_CRASH, .4f, 0, 1.2f);
@@ -486,6 +492,8 @@ struct Player {
   void walkOn(float dt) {  // one step of the body through the world: walls, floors, kerbs, drops
     kickCones(hero.p, hv, DR_PLAYER);
     vec3 p0 = hero.p, p = p0 + hv * dt, n;
+    if (ground)
+      for (auto a : W.arcades) p += a->mall->belt(p0) * dt;
     if (plat >= 0) {
       Vehicle &c = cars.v[plat];
       if (!c.on || c.gen != platGen || c.up().y < .75f)
@@ -713,13 +721,13 @@ struct Player {
     bool sprint = in.down[K_MANUAL] && wl > .1f && !aiming && windedT <= 0;
     const float lawn = ground && !Snow::lies() && W.ground(hero.p.x, hero.p.z, hero.p.y + .1f).surf == SF_GRASS ? (gear.on(Gear::STICK) ? 0 : sim.on ? 1.f : .5f) * (1 + .5f * sat(gEnv.wet)) : 0;  // soft ground gives under every step
     if (sprint) {
-      hero.stamina -= dt / 14 * (1 + .2f * lawn);
+      hero.stamina -= dt / (stamps.level() >= 1 ? 14.7f : 14.f) * (1 + .2f * lawn);
       if (hero.stamina <= 0) {
         hero.stamina = 0;
         windedT = 2.5f;
       }
     } else
-      hero.stamina = std::min(1.f, hero.stamina + dt / 9 * breath());
+      hero.stamina = std::min(1.f, hero.stamina + dt / 9 * breath() * (stamps.level() >= 3 ? 1.05f : 1.f));
     windedT -= dt;
     float top = sneaking ? 1.6f : aiming ? 2.3f : sprint ? 7.1f : 4.0f;
     top *= 1 - (sprint ? .12f : .05f) * lawn;
@@ -776,7 +784,7 @@ struct Player {
       swim0();
       return;
     }
-    idleT = gait > .1f || aiming || act != A_MOVE || holdT > 0 || sneaking ? 0 : idleT + dt;
+    idleT = gait > .1f || aiming || hero.weapon || deckOut || act != A_MOVE || holdT > 0 || sneaking ? 0 : idleT + dt;
     if (idleT > 9 && idleClip < 0) {
       idleClip = r.i(3);
       actT = 0;
@@ -798,7 +806,7 @@ struct Player {
       Ground g = W.ground(hero.p.x, hero.p.z, hero.p.y + .1f);
       float wet = waterY(hero.p.x, hero.p.z) > hero.p.y ? 1.f : 0;
       const bool white = Snow::lies() && Snow::foot(hero.p, hero.yaw, (int)floorf(a) & 1, 1);
-      snd.step(white ? (int)SF_SNOW : g.surf, !white && (wet > 0 || gEnv.wet > .6f), v);
+      snd.step(g, white, !white && (wet > 0 || Audio::wet(hero.p)), v);
       if (wet > 0) fx.splash({hero.p.x, waterY(hero.p.x, hero.p.z), hero.p.z}, .4f);
     }
   }  // a footfall every half cycle
@@ -832,7 +840,7 @@ struct Player {
     float wl = len(w);
     bool fast = in.down[K_MANUAL] && windedT <= 0 && wl > .1f;
     if (fast) {
-      hero.stamina -= dt / (gear.on(Gear::WINGS) ? 20 : 10);
+      hero.stamina -= dt / (gear.on(Gear::WINGS) ? 20 : 10) / (stamps.level() >= 2 ? 1.05f : 1.f);
       if (hero.stamina <= 0) windedT = 3;
     } else
       hero.stamina = std::min(1.f, hero.stamina + dt / 14);
@@ -888,6 +896,9 @@ struct Player {
       for (float s = .2f; s < .95f; s += .15f) {
         vec3 q = hero.p + e * s;
         float y = W.ground(q.x, q.z, hero.p.y + 6.6f).y;
+        // Ask from the swimmer's height. Even a low deck leaves water below.
+        if (const float wq = waterY(q.x, q.z); gTown.on && wq > -100 && y > wq + 1.1f)
+          y = W.ground(q.x, q.z, hero.p.y + .5f).y;
         if (y < hero.p.y + 1.3f) continue;
         vec3 z = q + e * .45f;
         z.y = floorAt(z, y + .3f);
@@ -1115,7 +1126,9 @@ struct Player {
     vec3 f = yawDir(hero.yaw), o = hero.p + vec3{0, leg ? .95f : 1.3f, 0};
     float reach = bat ? 1.55f : leg ? 1.25f : 1.05f;
     int bi = -1;
-    float bd = reach + .2f;
+    int fixture = -1;
+    float hit = W.arcades.empty() ? reach : W.ray(o, f, reach, true, &fixture);
+    float bd = fixture >= 0 ? hit : reach + .2f;
     for (int i = 0; i < NPC_ALL; i++) {
       auto &n = life.npc[i];
       if (!n.on) continue;
@@ -1139,7 +1152,7 @@ struct Player {
       return;
     }
     int c = -1;
-    float t = carsRay(o, f, reach, &c);
+    float t = carsRay(o, f, hit, &c);
     if (c >= 0) {
       cars.hurt(c, o + f * t, f, bat ? .03f : .008f, 0);
       snd.play(SX_THUD, .7f, 0, bat ? 1.2f : 1);
@@ -1147,7 +1160,15 @@ struct Player {
       shake = std::max(shake, .08f);
       return;
     }
-    if (W.ray(o, f, reach, true) < reach) {
+    if (int pi = fixture >= 0 ? W.sol[fixture].prop : -1; pi >= 0 && !W.props[pi].broken) {
+      int k = W.props[pi].kind;
+      if (k == PR_DISPLAY || ((bat || leg) && k >= PR_RACK && k < PR_GRILLE)) {
+        topple(pi, o + f * hit, -f, bat ? 6 : 4, f * (bat ? 5.f : 2.6f), DR_PLAYER);
+        shake = std::max(shake, .085f);
+        return;
+      }
+    }
+    if (fixture >= 0 || W.ray(o, f, reach, true) < reach) {
       snd.play(SX_THUD, .4f, 0, 1.4f);
       gEvents.push(EV_PUNCH, o, .5f, -1, 0);
     }
@@ -1290,6 +1311,13 @@ struct Player {
         if (by == 0) police.crime(.5f, 3, at, true);
       }
     } else if (t < range - .1f) {
+      if (int pi = sol >= 0 ? W.sol[sol].prop : -1; pi >= 0 && !W.props[pi].broken) {
+        int k = W.props[pi].kind;
+        if (k == PR_DISPLAY || k == PR_RACK || k == PR_DENIM || (k == PR_KIOSK && dmg > .7f)) {
+          topple(pi, at, -d, 4, d * 3.f, by);
+          return t;
+        }
+      }
       bool hard = sol >= 0 && W.sol[sol].surf == SF_METAL;
       if (const int pi = sol >= 0 ? W.sol[sol].prop : -1; pi >= 0 && W.props[pi].kind == PR_PUMP && !W.props[pi].broken && r.chance(.1f)) topple(pi, at, d * -1.f, 4, d * 2.f, by);
       holes.wall(o, d, t, sol);
@@ -1307,6 +1335,7 @@ struct Player {
   float stallT = 0;
   bool swapped = false;  // where he last made headway on his way to a door
   static bool twoWheels(const Vehicle &c) { return c.s().cls != VC_CAR; }
+  static bool doors(const Vehicle &c) { return !twoWheels(c) && c.kind != VK_CART; }
   float homeSide(const Vehicle &c) const { return c.s().door.z < 0 ? -1.f : 1.f; }
   vec3 doorLocal(const Vehicle &c, float sd) const {
     const VehSpec &s = c.s();
@@ -1403,13 +1432,14 @@ struct Player {
     const float side_ = homeSide(c), go_ = in.along();
     const vec3 F = norm(flat(c.fwd()));
     atPump = gTime, Keys::claim(), gKeys.act = false;
-    if (was < 0) blend(.2f), snd.play(SX_DOOR, .5f), hero.weapon = WP_FISTS, c.lane = -1, stuckT = 0;
+    if (was < 0) blend(.2f), hero.weapon = WP_FISTS, c.lane = -1, stuckT = 0;
+    if (was < 0 && doors(c)) snd.play(SX_DOOR, .5f);
     push_ = at;
     if (go_ != 0) c.idle = 0;  // else it comes to rest like any other
     c.mode = VM_SIM, c.engine = false, c.pushed = c.his = true;
     c.in = VehCtl();
     c.in.thr = go_, c.in.steer = in.across(), c.in.hand = go_ == 0;
-    c.door = std::min(.8f, std::max(0.f, c.door) + dt * 3.6f);
+    if (doors(c)) c.door = std::min(.8f, std::max(0.f, c.door) + dt * 3.6f);
     const float v = c.speed();
     hv = flat(carVel(c, hero.p));
     hero.p += hv * dt + flat(to - hero.p) * std::min(1.f, 9 * dt);
@@ -1455,7 +1485,7 @@ struct Player {
       stage = S_IN;
       st0 = hero.p;
       sitD += .16f * len(flat(doorSpot(c, side) - hero.p));
-      snd.play(SX_DOOR, .6f);
+      if (doors(c)) snd.play(SX_DOOR, .6f);
     }  // boxed in on both sides: climb in from where he is
     oldMode = c.mode;
     if (c.driver > 0) {
@@ -1599,7 +1629,7 @@ struct Player {
         st0 = hero.p;
         hv = {0, 0, 0};
         sitD += .16f * len(flat(sp - hero.p));
-        snd.play(SX_DOOR, .6f);
+        if (doors(c)) snd.play(SX_DOOR, .6f);
         return;
       }
       const vec3 h = c.s().half;
@@ -1643,7 +1673,7 @@ struct Player {
         st0 = hero.p;
         hv = {0, 0, 0};
         stT = 0;
-        stage = two ? (occ ? S_PULL : S_IN) : c.locked && !occ ? S_SMASH : S_OPEN;
+        stage = !doors(c) ? (occ ? S_PULL : S_IN) : c.locked && !occ ? S_SMASH : S_OPEN;
         if (stage == S_OPEN) snd.play(SX_DOOR, .8f);
         blend(.14f);
       }
@@ -1735,7 +1765,7 @@ struct Player {
       hero.yaw = lerpAng(hero.yaw, c.yaw(), 1 - expf(-12 * dt));
       if (stT > D) {
         takeWheel();
-        if (!two) snd.play(SX_DOOR, .6f, 0, .9f);
+        if (doors(c)) snd.play(SX_DOOR, .6f, 0, .9f);
       }
     }
   }
@@ -1743,7 +1773,8 @@ struct Player {
   void emptyOut(const Vehicle &c, float sd) {
     static const float X[] = {3.6f, 2.7f, -1.6f, -2.6f};
     const bool bus = c.kind == VK_BUS;
-    for (int n = bus ? 4 : c.kind == VK_CAB && !(c.lights & VL_TAXI) ? 1 : 0; n-- > 0;) {
+    const bool pair = c.kind == VK_CART && cartOf(c.col) == 1 && (c.gen * 2654435761u) >> 14 & 1;  // as drawn, see crash.h
+    for (int n = bus ? 4 : pair || (c.kind == VK_CAB && !(c.lights & VL_TAXI)) ? 1 : 0; n-- > 0;) {
       vec3 q = c.at({bus ? X[n] : -.9f, 0, sd * (c.s().half.z + .55f + .3f * (n & 1))});
       q.y = floorAt(q, c.p.y + .7f);
       if (roomAt(q, c.id)) life.stepOut(q, c.yaw() + sd * PI / 2, randomLook(r), 1);
@@ -1818,7 +1849,7 @@ struct Player {
     hero.veh = -1;
     c.driver = DR_NONE;
     hero.yaw = c.yaw();
-    if (!twoWheels(c)) snd.play(SX_DOOR, .7f);
+    if (doors(c)) snd.play(SX_DOOR, .7f);
     gEvents.push(EV_EXIT, c.p, 0, i, 0);
   }
   void leaving() {
@@ -1826,7 +1857,7 @@ struct Player {
     const bool two = twoWheels(c);
     const float D = two ? .36f : .60f;
     vec3 sp = doorSpot(c, side);
-    if (!two) c.door = side * homeSide(c) * smooth(0, .16f, stT);
+    if (doors(c)) c.door = side * homeSide(c) * smooth(0, .16f, stT);
     hero.p = lerp(c.p, sp, smooth(.12f, D, stT));
     hero.p.y = lerp(c.p.y, sp.y, smooth(.1f, D, stT));
     vec3 o = c.right() * side;
@@ -1865,7 +1896,7 @@ struct Player {
       vec3 d = c.at({c.s().seat.x, c.s().cy + c.s().half.y + .45f, 0}) - sk.j[J_PELVIS];
       for (auto &q : sk.j) q += d;
     }
-    if (!two) {
+    if (doors(c)) {
       c.door = s * homeSide(c);
       snd.play(SX_DOOR, .8f);
       closing = i;
@@ -1883,6 +1914,10 @@ struct Player {
   void refuel(Vehicle &c, const Input &in, float dt) {
     const float size = tankOf(c.kind);
     if (size <= 0) return;
+    if (c.kind == VK_CART) {  // no pump helps it
+      if (c.id == hero.veh && c.fuel < .08f) gDash.hint(c.fuel > 0 ? "The battery is nearly flat." : "The battery is flat. Get out and push: hold E at the driver's side", .2f);
+      return;
+    }
     if (c.fuel < .15f && gTown.on) {
       float best = 1e9f;
       vec2 at{0, 0};
@@ -2380,7 +2415,7 @@ struct Player {
           hero.hurt(std::max(0.f, close - 5) * .03f);
           gEvents.push(EV_PED_HIT, at, close, -2, cars.culprit(c));
           snd.play(SX_CRASH, .4f, 0, 1.2f);
-          thrown(f * (own * 1.05f) + vec3{0, 1.4f + own * .15f, 0}, cross(f, vec3{0, 1, 0}) * -(1 + own * .2f));
+          thrown(f * (own * .95f) + vec3{0, 1.4f + own * .15f, 0}, cross(f, vec3{0, 1, 0}) * -(1 + own * .2f));
           return;
         }
         sk8.pos += f * std::min(d, .15f);
@@ -2606,6 +2641,12 @@ struct Player {
         o.look = norm(aimDir);
       }
     }
+    if (deckOut && leverW < .5f) {
+      const vec3 right = cross(F,U);
+      // Keep the deck outside the thigh, even with the other arm raised.
+      reachTo(o,1,shoulderAt(o,1)+right*.106f-U*.482f+F*.075f,right*.56f-F,1,-right*.112f);
+      o.palm[1]=1;
+    }
     if (hero.busted) {
       BodyIn e = poseBody(b, hero.yaw, keyAt(CL_HANDSUP, .5f), look);
       float w = smooth(0, .4f, hero.deadT);
@@ -2613,6 +2654,8 @@ struct Player {
       o.haR = lerp(o.haR, e.haR, w);
       o.elbL = e.elbL;
       o.elbR = e.elbR;
+      o.pmL = o.pmR = yawDir(hero.yaw) * .069f;
+      o.palm[0] = o.palm[1] = w;
     }
     return o;
   }
@@ -2734,8 +2777,8 @@ struct Player {
   void hold(BodyIn &b) const {
     float w = 1 - stow;
     vec3 F = yawDir(hero.yaw), rt = cross(F, vec3{0, 1, 0}), sh = shoulderAt(b, 0);
-    reachTo(b, 0, sh - vec3{0, .50f, 0} - rt * .055f + F * .03f, -F - rt * .3f, w, rt * .085f);
-  }  // the board rides under the left arm
+    reachTo(b, 0, sh - vec3{0, .50f, 0} - rt * .060f + F * .02f, -F * .5f - rt, w, rt * .112f);
+  }  // the board rides under the left arm. The elbow is out: the forearm has to clear the deck
   // Where the carried skateboard is: under the arm, or across the back when both hands are busy.
   mutable bool put = false;  // the board is with the car or strapped to the bike, and stays there when he is thrown off
   bool carried(vec3 &p, quat &q) const {
@@ -2747,25 +2790,25 @@ struct Player {
     if (!board || !gear.on(Gear::DECK) || put || hero.mode == PM_BOARD || hero.mode == PM_SPORT || (hero.mode == PM_ENTER && (stage == S_IN || (stage == S_OUT && stT < .35f)))) return false;
     const vec3 *j = sk.j;
     vec3 up = norm(j[J_CHEST] - j[J_PELVIS]), rt = norm(j[J_SHR] - j[J_SHL]), f = norm(cross(up, rt));
-    if (deckOut && act != A_CLIMB && act != A_FENCE) {  // by the tail, as drawItem() holds the bat
-      const vec3 h = j[J_HAR], fd = norm(h - j[J_ELR]);
-      vec3 pm = j[J_PMR] - h;
-      pm = len(pm) < .05f ? restPalm(fd, up, rt, 1) : norm(pm);
-      if (const vec3 x = projPlane(fd, pm); len(x) > .1f) {
-        const vec3 z = cross(-pm, norm(x));
-        p = h + norm(x) * .075f + pm * .028f + z * .30f - pm * DECK_Y, q = qbasis(z, pm);
-        return true;
-      }
+    // The rail is tangent to the four curled fingers. The tail also kicks up.
+    const bool tail = deckOut && act != A_CLIMB && act != A_FENCE;
+    const mat4 hand = BodyKit::palm(sk, tail);
+    const vec3 along = xdir(hand,{1,0,0}), palm = xdir(hand,{0,0,tail ? -1.f : 1.f});
+    const vec3 grip = xform(hand,{0,.103f-.083f*look.scale,0}) + palm*(.034f*look.scale-DECK_Y-.001f);
+    if (tail) {
+      p = grip + along*.303f - palm*.014f, q = qbasis(along,palm);
+      return true;
     }
-    vec3 a = norm(f + up * .12f), lie = cross(norm(j[J_ELL] - j[J_HAL]), a), n = norm(projPlane((dot(lie, rt) < 0 ? lie : -lie) - rt * .30f - up * .03f, a)),
-         p0 = j[J_HAL] + vec3{0, .105f, 0} + n * .058f + f * .02f - n * DECK_Y;  // flat against the outside of the forearm
-    quat q0 = qbasis(a, n);
-    a = norm(up + rt * .35f);
-    n = norm(projPlane(-f, a));
-    // Without a pack it leans on his back with all four wheels. They are a hand apart on each side of the spine, where the back is already rounder, and so
-    // low that the upper pair is below the neck, where it falls away.
+    const vec3 p0 = grip;
+    const quat q0 = qbasis(along,palm);
+    // The grip tape lies against the pack. The outer pocket is deeper at the foot.
+    const vec3 a = norm(up + rt*(pack ? .09f : .35f) + f*(pack ? .135f : 0));
+    const vec3 n = norm(projPlane(pack ? f : -f, a));
     const float back = (torso(.36f, look.fem).z * (look.topT == 5 ? 1.12f : 1.08f) * look.bulk * .82f + (look.topT == 5 ? .018f : .006f)) * look.scale;
-    vec3 p1 = j[J_CHEST] - f * (pack ? .30f : back) - up * (hero.mode == PM_SWIM ? .20f : pack ? .05f : .13f * look.scale);
+    const float layer = look.topT == 5 ? .036f : look.topT == 2 || look.topT == 3 ? .027f : look.topT ? .010f : 0;
+    const float depth = (.272f + layer + .045f*look.belly + .018f*(look.bulk-1))*look.scale;
+    vec3 p1 = j[J_CHEST] - f * (pack ? depth : back) - up * (hero.mode == PM_SWIM ? .20f : pack ? .097f : .13f * look.scale);
+    if (pack) p1 -= n * DECK_Y;
     float w = pack ? 1 : smooth(0, 1, stow);
     p = lerp(p0, p1, w) - (rt + f * .5f) * (.20f * sinf(PI * w));
     q = qlerp(q0, qbasis(a, n), w);
@@ -2773,6 +2816,24 @@ struct Player {
   }
 
   // ---- drawing, from the snapshot only ----
+  // Use only the recorded board and wrists, also for guests and old clips.
+  static void boardGrip(MB b, const Skel &s, vec3 p, quat q, bool pack) {
+    const vec3 x = qrot(q,{1,0,0}), n = qrot(q,{0,1,0}), deck = p+n*DECK_Y;
+    if (len(deck-s.j[J_HAL]) < .084f) gFace.hands[0] = {HP_RAIL,1};
+    else if (len(deck-x*.303f-s.j[J_HAR]) < .084f) gFace.hands[1] = {HP_RAIL,1};
+    else if (pack && dot(n,s.j[J_CHEST]-deck) > .17f) {
+      b.X = mTrans(p)*mQuat(q);
+      for (float a : {-.101f,.099f}) {
+        b.st = S(0x292b32,M_CLOTH,.85f);
+        b.box({a,.090f,0},{.015f,.003f,.112f});
+        for (float side : {1.f,-1.f}) b.box({a,.143f,side*.109f},{.015f,.056f,.003f});
+        b.st = S(0x53535a,M_PLAIN,.34f);
+        b.box({a,.086f,.061f},{.019f,.004f,.018f});
+        b.st = S(0x1c1e22,M_PLAIN,.50f);
+        b.box({a,.082f,.061f},{.014f,.001f,.009f});
+      }
+    }
+  }
   void makeGuns() {
     Mesh m;
     MB b(&m);
@@ -2823,24 +2884,45 @@ struct Player {
     b.box({-.02f, 0, .112f}, {.008f, .008f, .007f});
     gun[WP_SMG].upload(m);
   }
+  static void itemGrip(int item, float lift = 0, bool driving = false) {
+    if (driving) gFace.hands[0] = gFace.hands[1] = {HP_WHEEL,1};
+    const int w = item & 15;
+    if (w == WP_PISTOL || w == WP_SMG) gFace.hands[1] = {HP_TRIGGER,1};
+    else if (w == WP_BAT) gFace.hands[1] = {HP_HANDLE,1};
+    else if (lift > .02f) gFace.hands[1] = {HP_MOBILE,smooth(0,.32f,lift)};
+  }
+  static mat4 itemFrame(const Skel &k, int w, vec3 aim) {
+    const mat4 hand = BodyKit::palm(k,1);
+    vec3 x = xdir(hand,{0,-1,0}), z = xdir(hand,{1,0,0});
+    if (w >= WP_PISTOL && len(aim) > .1f) {
+      x = norm(lerp(x, norm(aim), sat(len(aim))));
+      z = norm(projPlane({0, 1, 0}, x));
+    }
+    const float scale = len(k.j[J_CHEST]-k.j[J_PELVIS])/.36f;
+    const vec3 o = xform(hand,vec3{0,-.081f,w == WP_BAT ? -.034f : -.037f}*scale);
+    return frame(x,cross(z,x),z,o + x*(w == WP_PISTOL ? .012f : 0));
+  }
+  // Attach the other palm to the item as drawn, also between recorded poses.
+  static Skel support(Skel k, int item, vec3 aim) {
+    const int w = item & 15;
+    const float amount = w == WP_SMG ? 1.f : w == WP_PISTOL ? smooth(.27f,.85f,len(aim)) : 0;
+    if (amount <= 0) return k;
+    const mat4 X = itemFrame(k,w,aim);
+    const bool two = w == WP_SMG;
+    const vec3 target = xform(X,two ? vec3{.158f,.004f,.041f} : vec3{.006f,.004f,-.018f});
+    const vec3 up = xdir(X,{0,0,1}), right = xdir(X,{0,-1,0});
+    const float scale = len(k.j[J_CHEST]-k.j[J_PELVIS])/.36f;
+    Skel held = k;
+    BodyKit::grasp(held,0,target,(two ? norm(up+right*.25f) : right)*.108f,-up-right*.83f,{0,-.080f,two ? .052f : .048f},scale);
+    gFace.hands[0] = {HP_CUP,amount};
+    return blendSkel(k,held,amount);
+  }
   void drawItem(const Skel &k, int item, vec3 aim = {0, 0, 0}) {  // whatever anyone holds in the right fist: Weapon in the low bits, 16 for the muzzle flash.
                                                                   // aim: where a gun points, else along the forearm. Police use it too
     int w = item & 15;
     if (w <= 0 || w >= WP_N) return;
     if (!gun[w].n) makeGuns();
-    vec3 h = k.j[J_HAR], fd = norm(h - k.j[J_ELR]), pm = k.j[J_PMR] - h;
-    if (len(pm) < .05f) pm = restPalm(fd, cross(norm(k.j[J_CHEST] - k.j[J_PELVIS]), norm(k.j[J_SHR] - k.j[J_SHL])), {0, 1, 0}, 1);
-    pm = norm(pm);
-    vec3 x = projPlane(fd, pm);
-    if (len(x) < .1f) return;
-    x = norm(x);
-    vec3 z = cross(-pm, x), o = h + x * .075f + pm * .028f;
-    if (w >= WP_PISTOL && len(aim) > .1f) {
-      x = norm(lerp(x, norm(aim), sat(len(aim))));
-      z = norm(projPlane({0, 1, 0}, x));
-      o = h + fd * .06f + pm * .028f;
-    }
-    mat4 X = frame(x, cross(z, x), z, o);
+    const mat4 X = itemFrame(k,w,aim);
     R.inst(&gun[w], X);
     if (item & 16) {
       vec3 m = xform(X, {w == WP_SMG ? .40f : .20f, 0, .075f});
@@ -2870,18 +2952,44 @@ struct Player {
     if (s.flags & SNF_HIDE) return;
     bool hide = false;
     if (!hide && sim.seat && s.mode == PM_CAR) {  // from behind the wheel: arms and lap, the head stays behind the camera
-      if (s.veh >= 0 && dot(v.at - v.eye, qrot(s.veh_[s.veh].q, {1, 0, 0})) < 0) return;
+      if (!sim.vr && s.veh >= 0 && dot(v.at - v.eye, qrot(s.veh_[s.veh].q, {1, 0, 0})) < 0) return;
       Skel k = s.sk;
       const vec3 back = qrot(s.veh >= 0 ? s.veh_[s.veh].q : quat(), {-.55f, -.55f, 0});  // and low, or his cap stands in the inside mirror
-      k.j[J_HEAD] += back;
+      if (sim.vr) gHeadless = true;
+      else k.j[J_HEAD] += back;
+      const FaceNow before = gFace;
+      itemGrip(s.item,s.phoneLift,s.mode == PM_CAR);
       drawPerson(b, k, look, 0);
+      gFace = before;
+      gHeadless = false;
+      HandsetWorld::draw(b, s.sk, s.phoneLift, s.phoneFold);
       return;
     }
     if (s.mode == PM_CAR && s.veh >= 0 && noCabin(s.veh_[s.veh].kind)) return;  // inside
     const vec3 over = v.eye - s.sk.j[J_HEAD];
+    if (sim.vr) {  // out of his own eyes: himself without a head, and what he holds
+      if (s.mode != PM_FOOT) return;
+      const FaceNow before = gFace;
+      itemGrip(s.item,s.phoneLift,false);
+      gHeadless = true;
+      drawPerson(b, support(s.sk,s.item,s.aim), look, 0);
+      gHeadless = false;
+      gFace = before;
+      drawItem(s.sk, s.item, s.aim);
+      return fx.feet(s.sk, len(s.pos - v.eye));
+    }
     if (hide || denAt(s.pos) || len(over) < .42f || (s.mode == PM_FOOT && over.y > 0 && over.y < .9f && len(flat(v.eye - s.pos)) < .25f)) return;  // the last: he crouches in a room and sees out of his own eyes
-    drawPerson(b, s.sk, look, 0);
+    const FaceNow before = gFace;
+    itemGrip(s.item,s.phoneLift,s.mode == PM_CAR);
+    if ((s.flags & SNF_BOARD) && s.mode != PM_BOARD && gBeamThin < 4 && len(s.boardP-v.eye) > .62f)
+      boardGrip(b,s.sk,s.boardP,s.boardQ,look.bag == 1);
+    if (s.flags & SNF_TRAY) MallTray::hands(s.sk, s.heading);
+    drawPerson(b, support(s.sk,s.item,s.aim), look, 0);
+    gFace = before;
     drawItem(s.sk, s.item, s.aim);
+    if (s.flags & SNF_EMBER) Fx::Tip(s.sk).draw(b);
+    if (s.flags & SNF_TRAY) MallTray::draw(b, s.sk, s.heading, s.flags);
+    HandsetWorld::draw(b, s.sk, s.phoneLift, s.phoneFold);
     lit(b, s);
     if (s.mode != PM_CAR && s.mode != PM_BIKE && s.mode != PM_SWIM && s.mode != PM_RIDE) fx.feet(s.sk, len(s.pos - v.eye));
   }
@@ -2891,7 +2999,8 @@ struct Player {
       const vec3 f = norm(v.at - v.eye), rt = norm(cross(f, vec3{0, 1, 0})), up = cross(rt, f), d = markAt - v.eye;
       const float z = dot(d, f), k = ui.H * .5f / tanf(v.fov * .5f), wait = cars.v[hero.veh].kind == VK_LAV ? 0 : cars.v[hero.veh].loadT / 2.6f;
       if (z < 1) return;
-      const float x = ui.W * .5f + dot(d, rt) / z * k, y = ui.H * .5f - dot(d, up) / z * k, g = 9 + 22 * wait;
+      float x = ui.W * .5f + dot(d, rt) / z * k, y = ui.H * .5f - dot(d, up) / z * k, g = 9 + 22 * wait;
+      if (gSheet.on && !gSheet.at(markAt, ui.W, ui.H, x, y)) return;
       for (int p = 0; p < 2; p++) {
         const vec4 q = p ? wait > 0 ? vec4{1, .55f, .2f, .9f} : vec4{1, 1, 1, .95f} : vec4{0, 0, 0, .5f};
         const float o = p ? 0 : 1.2f;
@@ -2907,6 +3016,7 @@ struct Player {
     float z = dot(d, f), k = ui.H * .5f / tanf(v.fov * .5f);
     if (z < .3f) return;
     float x = ui.W * .5f + dot(d, rt) / z * k, y = ui.H * .5f - dot(d, up) / z * k;
+    if (gSheet.on && !gSheet.at(aimAt, ui.W, ui.H, x, y)) return;
     a *= smooth(.3f, .9f, aimW);
     bool lock = lockNpc >= 0 || lockCar >= 0;
     vec4 c = lock ? vec4{1, .30f, .22f, .95f * a} : vec4{1, 1, 1, .9f * a}, sh{0, 0, 0, .45f * a};
@@ -3134,12 +3244,14 @@ vec3 Police::course(Actor &n, vec3 d, float L) {
   return -d;
 }
 void Police::go(Actor &n, vec3 to, float sp, float dt, bool face) {
+  if (n.mall) W.passGrille(n.p, true);
   vec3 e = flat(to - n.p), w{0, 0, 0};
   float l = len(e);
   if (l > .12f && sp > 0 && n.stun <= 0) {
     if ((n.probe -= dt) <= 0) {
       n.probe = .12f;
-      n.dir = course(n, e / l, std::min(l, 3.2f));
+      // A horizontal probe sees the ascending flight as a wall.
+      n.dir = n.mall && to.y > n.p.y + .3f && l < 13 ? e / l : course(n, e / l, std::min(l, 3.2f));
     }
     w = n.dir * std::min(sp, l * 4);
   }
@@ -3151,6 +3263,12 @@ void Police::go(Actor &n, vec3 to, float sp, float dt, bool face) {
       float m = len(s);
       if (m < .62f && m > .01f) q += s * ((.62f - m) * .12f / m);
     }
+  if (n.mall && hero.mode == PM_FOOT && fabsf(q.y - hero.p.y) < 1.2f && len(flat(hero.v)) < 4.3f) {
+    // Leave room for the arrest. Pushing him along would count as his trying to run.
+    vec3 away = flat(q - hero.p);
+    float gap = len(away);
+    if (gap < .77f && gap > .001f) q += away * (std::min(.77f - gap, 5.f * dt) / gap);
+  }
   W.collide(q, .3f, .45f, 1.6f, nn);
   q = outOfCars(q, .3f);
   holdEdge(q, n.p, EdgeAt::LAW);
@@ -3466,7 +3584,7 @@ void Police::act(int k, float dt) {
         if (law && wantd && (!odd || d < 14 || unseen < 1)) spotted();
       }
     }
-    if (d > 115 && ::unseen(n.p, 30)) {
+    if (d > (n.mall && wantd ? 235 : 115) && ::unseen(n.p, 30)) {
       drop(k);
       return;
     }
@@ -3483,6 +3601,21 @@ void Police::act(int k, float dt) {
       }
     }
     if (dodge) {
+    } else if (n.mall && !wantd) {
+      if (::unseen(n.p, 18)) {
+        drop(k);
+        return;
+      }
+      auto floor = W.mallAt(n.p);
+      go(n, floor ? floor->escape(n.p, !floor->mall->open(Mall::HALL)) : n.home, 1.5f, dt);
+    } else if (n.mall && !hero.dead && !hero.busted &&
+               ((!n.sees && n.lost > 1.2f) ||
+                // Sight across a balcony or a row of tables is no shortcut to an arrest.
+                (!mallRoute[k].empty() && fabsf(mallRoute[k].front().y - last.y) < .45f &&
+                 (fabsf(n.p.y - last.y) > .2f ||
+                  (d > 1.24f && hero.stars() < 3 && armed <= 0 && len(mallRoute[k].front() - last) < 1.1f)))) &&
+               W.mallAt(last)) {
+      mallSearch(k, dt);
     } else if (n.job == Actor::FLEE) {
       const vec3 bad = n.hostile ? h : n.post;
       go(n, n.p + norm(flat(n.p - bad) + vec3{.01f, 0, 0}) * 8.f, 5.9f, dt);
@@ -3533,6 +3666,8 @@ void Police::act(int k, float dt) {
       } else
         stroll(n, d, dt);
     } else {
+      // A direct pursuit leaves the old approach behind.
+      if (n.mall && n.sees && fabsf(n.p.y - h.y) < .45f) mallRoute[k].clear();
       const int st = law ? hero.stars() : 0;
       const bool deadly = n.gun() && (law ? st >= 3 || (armed > 0 && st >= 2) : true), moving = hero.riding() && hv > 5.5f;
       vec3 to = n.sees || !law || unseen < 1.5f ? h : last;
@@ -3587,9 +3722,11 @@ void Police::act(int k, float dt) {
         }
         if (d < 16 && n.sees && n.sayT < -5) say(n, car ? "Out of the car! Now!" : r.chance(.5f) ? "Freeze! Police!" : "Stop right there!");
         const float lim = car ? 1.1f : 1.25f;
-        if (l < lim && fabsf(h.y - n.p.y) < 1.3f && n.stun <= 0) {
+        if (l < lim && fabsf(h.y - n.p.y) < 1.3f && n.stun <= 0 &&
+            (!n.mall || car || (d < lim && W.clear(eye(n), h + vec3{0, 1.1f, 0})))) {
           const float h0 = n.hold;
           n.hold += dt * (hv < 1.5f ? 1.f : hv < 4.3f ? st < 2 ? .2f : hv > 3.2f ? .3f : .6f : -.8f);
+          if (n.mall) n.hold = std::max(0.f, n.hold);
           if (static int told = 0; h0 < .15f && n.hold >= .15f && told < 4) {
             told++;
             gDash.hint("Keep moving or you get cuffed", 1.6f);
@@ -3619,7 +3756,7 @@ void Police::bust() {
 
 // ---- what the law knows ----
 int Police::witness(vec3 p) {  // 0: nobody saw it, 1: passers-by, 2: the police
-  if (heli.on && !heli.down && len(heli.p - p) < 90) return 2;
+  if (heli.on && !heli.down && len(heli.p - p) < 90 && !W.mallAt(p)) return 2;
   for (auto &n : a)
     if (n.on && !n.out && n.role != AR_THUG && len(n.p - p) < 55 && W.clear(eye(n), p + vec3{0, 1.2f, 0})) return 2;
   for (auto &c : cars.v)
@@ -3650,6 +3787,7 @@ void Police::spotted() {
   known = hero.riding() && hero.veh >= 0 ? cars.v[hero.veh].gen + 1 : 0;
 }
 void Police::clear() {
+  responding = nullptr;
   hero.heat = shown = 0;
   evade = unseen = 0;
   calls.clear();
@@ -3802,7 +3940,11 @@ void Police::watch(float dt) {
   gDash.searchR = R;
   gDash.searchT = evade;
   if (gDash.search) {
-    evade += dt / (9 + 2.f * st) * (len(flat(hero.p - last)) > R ? 1.4f : .8f) * (odd ? 1.8f : 1.f);
+    // Allow time to reach a stationary suspect from the far end of a gallery.
+    float distance = len(flat(hero.p - last));
+    float search = 9 + 2.f * st;
+    if (responding && distance < 6 && W.mallAt(last)) search += std::min(18.f, mallWalkTime);
+    evade += dt / search * (distance > R ? 1.4f : .8f) * (odd ? 1.8f : 1.f);
     if (evade >= 1) {
       if (talkT <= 0) gDash.talk("DISPATCH", "We lost him. All units, resume patrol.");
       talkT = 6;
@@ -4555,6 +4697,7 @@ void Police::dispatch(float dt) {
   if ((beatT -= dt) <= 0) {
     beatT = 1.2f;
     if (gTown.on) duty();
+    if (st && !hero.dead && !hero.busted && !W.arcades.empty()) mallDispatch();
     int n = 0;
     for (auto &q : a) n += q.on && !q.out && q.role != AR_THUG && q.unit < 0 && len(q.p - hero.p) < 110;
     int want = st < 2 ? 2 : 0;
@@ -4827,11 +4970,13 @@ void Police::tyres(float dt) {
 }
 
 // ---- every tick ----
+#include "mall_police.inc"
 void Police::step(float dt) {
   streets.init();
   tick++;
   shooters = melee = 0;
   hear();
+  if (!W.arcades.empty()) mallWatch(dt);
   watch(dt);
   dispatch(dt);
   for (int i = 0; i < UNITS; i++)
@@ -5025,10 +5170,13 @@ void Police::draw(MB &b, const Snap &s, const View &v) {
     Skel q = npcSkel(n, k, s);
     if (L < 25) footing(q, n, k, L < 8.5f);
     if (L < 8.5f) eyesOf(n, q, s);
+    Player::itemGrip(n.item);
+    const vec3 aim = n.pose == PK_AIM ? yawDir(n.yaw) * cosf(n.a) + vec3{0, sinf(n.a), 0} : vec3{};
+    if (L < 25) q = Player::support(q,n.item,aim);
     drawPerson(b, q, k, lodFor(L * coarse));
     gFace = {};
     fx.feet(q, L);
-    if (L < 60) player.drawItem(q, n.item, n.pose == PK_AIM ? yawDir(n.yaw) * cosf(n.a) + vec3{0, sinf(n.a), 0} : vec3{0, 0, 0});
+    if (L < 60) player.drawItem(q,n.item,aim);
   }
   for (auto &t : s.law.strip)
     if (t.half > 0 && len(t.p - v.eye) < 90)

@@ -13,6 +13,12 @@ static const float CURB = .14f;
 enum TownClass : uint8_t { TC_ROAD, TC_WALK, TC_GRASS, TC_LOT, TC_WATER, TC_WOOD, TC_FARM, TC_SAND, TC_YARD, TC_PITCH, TC_DECK, TC_PATH, TC_PAVED, TC_APRON, TC_GRAVEL, TC_BANK, TC_SETT, TC_SOFFIT, TC_HARD, TC_N };  // soffit: underside of a deck, only to look at. hard: shoulder of a highway, not in the pack, see highway.h
 enum TownBuilding { TB_HOUSE, TB_SHED, TB_ROW, TB_OFFICE, TB_FLATS, TB_STORE, TB_PLANT, TB_CIVIC, TB_CHURCH, TB_CANOPY, TB_GLASS, TB_PARKADE, TB_STATION, TB_POLICE };
 
+// Past the border, metres from it: see edge.h.
+struct EdgeAt {
+  static constexpr float GO0 = 370, GO1 = 670, END = 1100, LAW = 14;  // LAW: nobody but the player and his guests goes further than this
+  static constexpr float RISE = .35f, SIDE = 3.2f;                   // roads lie on a low bank out there; width of its slope
+};
+
 struct TownRoad {
   int name, rank, fwd, back, flags;
   float hw, mid, spd;  // mid: metres between the two directions, a lane to turn from; below 0: a median with kerbs
@@ -184,6 +190,7 @@ struct TownTile {
   };
   std::vector<Tree> tree;
   struct Fence {
+    enum { STYLE = 15, WICKET = 16, DOUBLE = 32, OPEN = 64 };
     vec2 a, b;
     uint8_t kind;
   };
@@ -194,15 +201,37 @@ struct TownTile {
     vec2 p;
     float yaw;
     uint8_t kind;
+    int8_t arms = -1;  // older packs infer crossarms from the street
+    float poleScale() const { return arms >= 0 && (arms & 4) ? 1.22f : 1.f; }
+    bool byRail() const { return arms >= 0 && (arms & 8); }
   };
   struct Wall {
     int kind;
     std::vector<vec2> p;
   };
-  enum { FX_BOX = 32, FX_TRANSFORMER = 33 };  // after signs
-  bool known = false, hydro = false;
+  enum { FX_BOX = 32, FX_TRANSFORMER = 33, FX_RISER = 34, FX_GUY = 35, FX_ARMS = 36, FX_DROP = 37, FX_EAVE = 38, FX_TOWER, FX_FROM, FX_TO, FX_STATION };  // after signs
+  struct Service {
+    vec2 pole;
+    vec3 wall;
+  };
+  struct Pylon {
+    vec2 p;
+    uint8_t tag;  // form and crossarm direction, as in city_grid.py
+    int form() const { return tag >> 5; }
+    float yaw() const { return (tag & 31) * (PI / 32); }
+    bool single() const { return form() == 2 || form() == 4; }
+    bool terminal() const { return form() == 3 || form() == 4; }
+    float width() const { return terminal() ? 3.1f : form() == 1 ? 3.4f : 5.2f; }
+    float lower() const { return terminal() ? 16.f : single() ? 24.f : 25.f; }
+  };
+  std::vector<Pylon> pylon, station;
+  std::vector<std::pair<Pylon, Pylon>> transmission;
+  std::vector<Service> service;
+  bool known = false, hydro = false, wired = false;
   std::vector<Fixed> fixed;
   std::vector<vec4> wire;  // from pole (x, y) to pole (z, w)
+  mutable std::once_flag measuredBanks;
+  mutable std::vector<vec3> raisedPoles;
   std::vector<vec4> movedPole;  // old and new foot, so the span in the next tile follows it
   std::vector<Wall> wall;
   std::vector<uint32_t> bin[32 * 32];  // triangles by 8 m cell: layer << 24 | first index / 3
@@ -271,6 +300,7 @@ struct TownTile {
 };
 
 #include "highway.h"
+#include "plaza_shops.h"
 // Flight down a bank from the outer edge of a footway. The smooth slope
 // the player climbs and the treads on it use the same run and fall.
 struct TownFlight {
@@ -331,6 +361,7 @@ struct Town {
   vec3 spawn;
   float spawnYaw = 0;
   std::vector<std::string> str;
+  std::vector<Plaza> plazas;
   struct Node {
     vec3 p;
     bool signal;
@@ -595,6 +626,7 @@ struct Town {
     }
     weeks.clear();
     for (size_t a = 0; (a = look.find("\nweek=", a)) != std::string::npos; a++) weeks.emplace_back(look.substr(a + 6, look.find('\n', a + 1) - a - 6));
+    plazas = Plaza::survey(file, str, looks, thing, weeks);
     barred.clear();
     if (const size_t a = look.find("\nnoturn="); a != std::string::npos) {
       const char *q = look.c_str() + a + 8;
@@ -841,6 +873,7 @@ struct Town {
       for (size_t i = 0; i < gn; i++) (*g)[i] = (int16_t)(in.g<int16_t>() + (i % gx ? (*g)[i - 1] : 0));
       for (size_t i = gx; i < gn; i++) (*g)[i] = (int16_t)((*g)[i] + (*g)[i - gx]);
     }
+    terrace.on = false;
     level();
     oval.on = false;
     oval.read([&](const std::string &k) {
@@ -876,6 +909,7 @@ struct Town {
     }
   }
   void level();  // see water.h
+  static void slab(TownHouse &h);  // same place
   void paint();  // see town_lines.h
   // ---- past the last tile, see edge.h ----
   struct Way {  // a road that leads out of the city, drawn on from where the pack ends
@@ -909,7 +943,16 @@ struct Town {
     if (slope) *slope = vec2{dx, dz} * (.01f / G);
     return (h + dx * s + dz * t) * .01f;
   }
-  float land(float x, float z, vec2 *slope = nullptr) const { return past(x, z) ? beyond(x, z, slope) : oval.in(x, z) ? oval.grid(x, z, slope) : grid(hill, x, z, slope); }  // as if no street were dug into it
+  FineLand terrace;
+  const FineLand *detail(float x, float z) const {
+    if (oval.in(x, z)) return &oval;
+    return terrace.in(x, z) ? &terrace : nullptr;
+  }
+  float land(float x, float z, vec2 *slope = nullptr) const {  // as if no street were dug into it
+    if (past(x, z)) return beyond(x, z, slope);
+    if (const FineLand *f = detail(x, z)) return f->grid(x, z, slope);
+    return grid(hill, x, z, slope);
+  }
   Oval oval;  // the speedway, see speedway.h
   std::vector<Underpass> cuts;
   std::vector<uint8_t> dug;  // by square of the grid: which of them, from 1
@@ -963,6 +1006,21 @@ struct Town {
     if (slope) *slope = *slope - g;
     return y - d;
   }
+  // How far a raised road or its sidewalk lies above the ground here, 0: none does.
+  float roadOver(vec2 p) const {
+    if (roadsIn.empty() || p.x < x0 || p.y < z0 || p.x >= x1 || p.y >= z1) return 0;
+    for (int id : roadsIn[(size_t)iz(p.y) * nx + ix(p.x)]) {
+      const TownRoad &r = road[id];
+      if (r.tunnel() || !r.high()) continue;
+      for (size_t i = 0; i + 1 < r.p.size(); i++) {
+        const vec3 a = r.p[i], b = r.p[i + 1];
+        const vec2 q{a.x, a.z}, d{b.x - a.x, b.z - a.z};
+        const float t = clampf(dot(p - q, d) / std::max(.01f, dot(d, d)), 0, 1), y = lerp(a.y, b.y, t);
+        if (y > .15f && len(p - q - d * t) < r.hw + (r.town() ? 2.6f : 1.6f)) return up({p.x, y, p.y}, r.atop).y - lift(p.x, p.y);
+      }
+    }
+    return 0;
+  }
   vec3 onLand(vec3 p) const { return {p.x, p.y + land(p.x, p.z), p.z}; }
   float lift(vec3 p) const { return lift(p.x, p.z); }
   float waterAt(float x, float z) const { return grid(hill, x, z) - grid(deep, x, z); }
@@ -974,7 +1032,7 @@ struct Town {
   vec3 up(vec3 p, bool atop = false) const { return atop ? onLand(p) : vec3{p.x, p.y + (p.y > .3f ? plain(p.x, p.z) : lift(p)), p.z}; }  // a raised road does not follow a bank below it. atop: of a road that goes over a cut, its heights are above the land
   // Normal as light should see it: no creases.
   vec3 shine(float x, float z) const {
-    const float e = oval.in(x, z) ? 3 : 11;
+    const float e = terrace.in(x, z) ? 1 : oval.in(x, z) ? 3 : 11;
     return norm(vec3{land(x - e, z) - land(x + e, z), 2 * e, land(x, z - e) - land(x, z + e)});
   }
   static vec3 normal(vec2 slope) { return norm(vec3{-slope.x, 1, -slope.y}); }
@@ -1003,6 +1061,8 @@ struct Town {
   const char *text(int i) const { return str[i].c_str(); }
   // Shops of a wall get a bay each, as near where they are mapped as the others let them, those with a known front before the rest. Done once: walls, doors and the map go by the same x.
   void settle(TownHouse &h) const {
+    if (h.kind == TB_STORE || h.kind == TB_ROW)
+      for (auto &p : plazas) if (p.place(h)) return;
     const TownLook &look = looks[h.look];
     if (h.kind == TB_STATION || (h.kind == TB_CIVIC && !look.has("seatwall"))) return;
     const int c = (int)h.p.size();
@@ -1221,6 +1281,7 @@ struct Town {
     }
     sides.cut(*t);
     for (const auto &s : flights) s.cut(*t, [&](vec2 p) { return grid(deep, p.x, p.y); });
+    if (!plazas.empty()) Plaza::pave(*t);
     for (size_t k = 0; k < t->layer.size(); k++) {
       TownLayer &l = t->layer[k];
       for (uint32_t i = 0; i + 2 < l.i.size() && l.k != TC_SOFFIT; i += 3) {
@@ -1271,7 +1332,7 @@ struct Town {
       const int h = in.g<uint16_t>(), w = in.g<uint8_t>(), x = in.g<uint8_t>(), k = in.g<uint8_t>(), s = in.g<uint16_t>(), sells = in.g<uint8_t>();
       if (h < (int)t->house.size() && s > 0 && s < (int)str.size()) t->house[h].shop.push_back({s, w, x / 255.f, (char)k, (char)sells, -1, i});
     }
-    for (auto &h : t->house) settle(h);
+    for (auto &h : t->house) settle(h), slab(h);
     t->fence.resize(in.g<uint16_t>());
     for (auto &q : t->fence) q.a = xy(), q.b = xy(), q.kind = in.g<uint8_t>();
     t->tree.resize(in.g<uint16_t>());
@@ -1280,11 +1341,45 @@ struct Town {
       q.kind = in.g<uint8_t>();
       q.size = in.g<uint8_t>();
     }
+    if (!plazas.empty()) Plaza::fell(*t);
     const uint8_t surveys = in.g<uint8_t>();
     t->known = surveys & 1;
     t->hydro = surveys & 2;
-    t->fixed.resize(in.g<uint16_t>());
-    for (auto &q : t->fixed) q.kind = in.g<uint8_t>(), q.p = xy(), q.yaw = in.g<uint8_t>() * (TAU / 256);
+    t->wired = surveys & 4;
+    const int nf = in.g<uint16_t>();
+    t->fixed.reserve(nf);
+    vec2 drop;
+    TownTile::Pylon start{};
+    int lo = -1;
+    for (int i = 0; i < nf; i++) {
+      TownTile::Fixed q;
+      q.kind = in.g<uint8_t>(), q.p = xy();
+      const uint8_t tag = in.g<uint8_t>();
+      q.yaw = tag * (TAU / 256);
+      if (q.kind >= TownTile::FX_TOWER && q.kind <= TownTile::FX_STATION) {
+        const TownTile::Pylon tower{q.p, tag};
+        if (q.kind == TownTile::FX_TOWER) t->pylon.push_back(tower);
+        if (q.kind == TownTile::FX_STATION) t->station.push_back(tower);
+        if (q.kind == TownTile::FX_FROM) start = tower;
+        if (q.kind == TownTile::FX_TO) t->transmission.emplace_back(start, tower);
+        continue;
+      }
+      if (q.kind == TownTile::FX_DROP) {
+        drop = q.p, lo = tag;
+        continue;
+      }
+      if (q.kind == TownTile::FX_EAVE && lo >= 0) {
+        const float y = (int16_t)(lo | (tag << 8)) * .01f;
+        t->service.push_back({drop, {q.p.x, y + CURB, q.p.y}});
+        lo = -1;
+        continue;
+      }
+      if (t->wired && (q.kind == TownTile::FX_POLE || q.kind == TownTile::FX_POLELAMP)) q.arms = 0;
+      if (q.kind == TownTile::FX_ARMS)
+        for (auto &p : t->fixed)
+          if (p.arms == 0 && p.p.x == q.p.x && p.p.y == q.p.y) p.arms = tag;
+      if (q.kind != TownTile::FX_ARMS) t->fixed.push_back(q);
+    }
     t->wire.resize(in.g<uint16_t>());
     for (auto &q : t->wire) {
       const vec2 a = xy(), b = xy();
@@ -1335,9 +1430,15 @@ struct Town {
   // are known, move obstructions to the nearest clear patch beside the ramp.
   // During parse only this tile is available, even if a wire crosses its edge.
   void clearCrossings(TownTile &t) const {
+    std::vector<size_t> gone;
     for (auto &f : t.fixed) {
-      if (f.kind > TownTile::FX_YIELD && f.kind != TownTile::FX_LAMP2) continue;
-      if (f.p.x >= t.x0 + T || f.p.y >= t.z0 + T || !onCrossing(f.p, 2, true)) continue;
+      const bool sign = f.kind >= TownTile::FX_SIGN && f.kind <= TownTile::FX_SIGN_END;
+      if (f.kind > TownTile::FX_YIELD && f.kind != TownTile::FX_LAMP2 && f.kind != TownTile::FX_TRASH && !sign) continue;
+      if (f.p.x >= t.x0 + T || f.p.y >= t.z0 + T) continue;
+      // A widened corner can put a pole or a sign in the road. Lamps do stand on the deck of a bridge.
+      const TownClass ground = t.at(f.p.x, f.p.y);
+      const bool inRoad = ground == TC_ROAD || ground == TC_SETT || (ground == TC_DECK && f.kind == TownTile::FX_STOP);
+      if (!inRoad && !onCrossing(f.p, 2, true)) continue;
       const auto fits = [&](vec2 p) {
         if (p.x < t.x0 + .3f || p.y < t.z0 + .3f || p.x > t.x0 + T - .3f || p.y > t.z0 + T - .3f) return false;
         for (vec2 d : {vec2{0, 0}, vec2{.25f, 0}, vec2{-.25f, 0}, vec2{0, .25f}, vec2{0, -.25f}}) {
@@ -1345,22 +1446,36 @@ struct Town {
           if (low(k) || k == TC_WATER || k == TC_HARD) return false;
         }
         if (onCrossing(p, 2, false)) return false;
+        if (sign) {  // Keep the sign on its corner.
+          const vec2 d = p - f.p;
+          bool off = !inRoad;
+          for (float s = .5f; s < len(d); s += .5f) {
+            const vec2 q = f.p + norm(d) * s;
+            const TownClass k = t.at(q.x, q.y);
+            const bool road = k == TC_ROAD || k == TC_SETT || k == TC_DECK;
+            if (road && off) return false;
+            off |= !road;
+          }
+        }
         for (auto &q : t.fixed)
           if (&q != &f && len(p - q.p) < 1) return false;
         return t.clearOfHouses(p, .6f);
       };
       bool found = false;
-      for (float r = .5f; r <= 7 && !found; r += .5f)
+      for (float r = .5f; r <= (inRoad ? 16 : 7) && !found; r += .5f)
         for (int i = 0; i < 16; i++) {
-          const float a = i * TAU / 16;
+          const float a = i * TAU / 16 + (inRoad ? f.yaw - PI * .5f : 0);
           const vec2 p = f.p + vec2{cosf(a), sinf(a)} * r;
           if (!fits(p)) continue;
-          if (f.kind == TownTile::FX_POLE || f.kind == TownTile::FX_POLELAMP) t.movedPole.push_back({f.p.x, f.p.y, p.x, p.y});
+          if (f.kind == TownTile::FX_POLE || f.kind == TownTile::FX_POLELAMP || f.kind == TownTile::FX_LAMP) t.movedPole.push_back({f.p.x, f.p.y, p.x, p.y});
           f.p = p;
           found = true;
           break;
         }
+      const auto wired = [&](const auto &w) { return (w.x == f.p.x && w.y == f.p.y) || (w.z == f.p.x && w.w == f.p.y); };
+      if (!found && inRoad && f.kind != TownTile::FX_POLE && f.kind != TownTile::FX_POLELAMP && std::none_of(t.wire.begin(), t.wire.end(), wired)) gone.push_back(&f - t.fixed.data());
     }
+    for (; !gone.empty(); gone.pop_back()) t.fixed.erase(t.fixed.begin() + gone.back());
   }
   vec2 wireEnd(vec2 p) const {
     for (auto &q : get(ix(p.x), iz(p.y)).movedPole)

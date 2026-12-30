@@ -65,6 +65,7 @@ struct Karma {
   void add(float d, const char *w) {
     if (!on()) return;
     v = clampf(v + d, -100, 100);
+    if (d > 0 && v >= 25) stamps.earn(Stamps::NEIGHBOUR);
     lastD = showT < 1.5f && why == w ? lastD + d : d;
     why = w;
     showT = 0;
@@ -86,6 +87,7 @@ struct Karma {
       const Vehicle *c = e.who >= 0 && e.who < VEH_MAX ? &cars.v[e.who] : nullptr;
       const bool his = c && e.who == car && c->gen == gen;
       if (e.type == EV_ENTER && c) car = e.who, gen = c->gen;
+      if (c && c->kind == VK_STOCK && gTown.on && gTown.oval.shut && (e.type == EV_CRASH || e.type == EV_WRECKED)) continue;  // rubbing is racing
       if (e.type == EV_PED_HIT && e.who >= NPC_N && e.who < NPC_ALL) {
         if (police.a[e.who - NPC_N].role != AR_THUG && once(0, .6f)) add(-5, "Hurt an officer");
       } else if (e.type == EV_PED_HIT && e.who >= 0 && e.who < NPC_N) {
@@ -127,6 +129,7 @@ struct LowBridge {
       static const char *const L[] = {"Another one. The sign says 3.3 metres. I have not moved since 1931.", "Truck: 0. Me: still here.", "I am not getting shorter. You are too tall.", "There were pipes, stripes and a sign. And yet.",
                                       "Sorry about your roof, eh.", "Days since the last truck: 0."};
       gDash.talk("THE TALBOT STREET BRIDGE", caught % 3 == 2 ? fmt("That makes %d of you today.", caught + 1) : std::string(L[(caught * 5) % 6]));
+      if (cars.v[hero.veh].kind != VK_BUS) stamps.earn(Stamps::TALBOT);
       caught++;
       rest = 12;
     }

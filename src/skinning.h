@@ -47,10 +47,17 @@ vec3 neighbour(int i){
   return hem(vec4(p.xyz,1.)*blendBones(ivec4(readAt(i+1)),readAt(i+2)),p.w);
 }
 void main(){
-  vec3 p=aP;
+  vec3 p=aP,localN=aN;
   int start=int(aDetail.x),count=int(aDetail.y)&15,edges=int(aDetail.y)>>4;
-  // Up to nine sparse face and finger shapes followed by the triangles
-  // round a cloth point. A seam shares its neighbours.
+  // Only the selected finger pose needs fetching, regardless of how many are available.
+  if(aDetail.w>=3.){
+    vec2 h=aDetail.w==3.?pose[1].yz:vec2(pose[1].w,pose[2].x);
+    vec4 d=readAt(start+int(h.x));
+    p+=d.xyz*h.y;
+    ivec3 b=(ivec3(int(d.w))>>ivec3(0,8,16))&255;
+    localN=mix(aN,(vec3(b)-128.)/127.,h.y);
+  }
+  // Sparse face changes and the triangles round a cloth point. A seam shares its neighbours.
   for(int i=0;i<count;i++){
     vec4 d=readAt(start+i);
     int k=int(d.w);
@@ -58,7 +65,7 @@ void main(){
   }
   mat3x4 m=blendBones(ivec4(aJoint),aWeight);
   position=hem(vec4(p,1.)*m,aDetail.z);
-  vec3 n=vec4(aN,0.)*m;
+  vec3 n=vec4(localN,0.)*m;
   if(edges>0 && pose[3].w>0.){
     n=vec3(0.);
     for(int i=0;i<edges;i++){
@@ -201,9 +208,14 @@ struct Skinning {
     }), resident.end());
     size_t n = 0;
     for (size_t i = 0; i < used; i++) {
+      if (!job[i].model) {
+        job[i].mesh.posed = -1;
+        continue;
+      }
       job[i].mesh.posed = (int)n;
       n += job[i].model->vertices;
     }
+    if (!n) return;
     size_t size = n * sizeof(GVtx);
     glBindBuffer(GL_TRANSFORM_FEEDBACK_BUFFER, buffer);
     if (size > capacity) {
@@ -219,6 +231,7 @@ struct Skinning {
     glBeginTransformFeedback(GL_POINTS);
     for (size_t i = 0; i < used; i++) {
       Job &j = job[i];
+      if (!j.model) continue;
       glBindTexture(GL_TEXTURE_2D, j.model->texture);
       glBindVertexArray(j.model->input);
       glUniform4fv(pose, j.rows, &j.data[0].x);

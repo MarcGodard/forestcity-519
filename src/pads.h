@@ -12,7 +12,8 @@ struct Pads {
   enum { VIEW = 32, LB = 64, AIR = 128, BTN = 31 };  // with a rule: only while View or LB is held, only off the ground
   struct Where {
     int ctx = MENU;
-    bool air = false, loose = false, bumper = false, plane = false, person = false, gears = false;  // gears: LB and RB change them, else LB takes out the phone. person: the page CHARACTER. loose: off the ground or on one wheel or a rail, where the stick balances. bumper: one to hold on to.
+    bool phone = false, cabinet = false;
+    bool air = false, loose = false, bumper = false, plane = false, person = false, gears = false;  // gears: LB and RB change them, else LB takes out the phone. person: bumpers switch tabs. loose: off the ground or on one wheel or a rail, where the stick balances. bumper: one to hold on to.
   };
   struct Rule {
     int b;
@@ -38,7 +39,7 @@ struct Pads {
         with({{PB_A, K_OLLIE}, {PB_LB, K_MANUAL}, {PB_Y, K_ENTER}}, false, true),
         {{PB_Y, K_REPLAY}, {PB_X, K_CLIP}, {PB_A, K_OLLIE}, {PB_B, K_PAUSE}, {PB_MENU, K_PAUSE}, {PB_DOWN, K_MUSIC}, {VIEW | PB_A, K_HELP}},
         {{PB_A, K_OK}, {PB_B, K_PAUSE}, {PB_MENU, K_PAUSE}, {PB_VIEW, K_PAUSE}, {PB_UP, K_UP}, {PB_DOWN, K_DOWN}, {PB_LEFT, K_LEFT}, {PB_RIGHT, K_RIGHT}, {PB_LB, K_LEFT}, {PB_RB, K_RIGHT}},
-        {{PB_A, K_OK}, {PB_B, K_METHOD}, {PB_MENU, K_METHOD}, {PB_VIEW, K_METHOD}, {PB_X, K_HORN}, {PB_Y, K_RESET}, {PB_LB, K_T}, {PB_RT, K_ACT}, {PB_LT, K_Q}, {PB_UP, K_UP}, {PB_DOWN, K_DOWN}, {PB_LEFT, K_LEFT}, {PB_RIGHT, K_RIGHT}},
+        {{PB_A, K_OK}, {PB_B, K_METHOD}, {PB_MENU, K_METHOD}, {PB_VIEW, K_METHOD}, {PB_X, K_HORN}, {PB_Y, K_RESET}, {PB_LB, K_T}, {PB_RB, K_HARD}, {PB_RT, K_ACT}, {PB_LT, K_Q}, {PB_UP, K_UP}, {PB_DOWN, K_DOWN}, {PB_LEFT, K_LEFT}, {PB_RIGHT, K_RIGHT}},
         {{PB_A, K_ACT}, {PB_B, K_ENTER}, {PB_X, K_T}, {PB_Y, K_Q}, {PB_UP, K_UP}, {PB_DOWN, K_DOWN}, {PB_LEFT, K_LEFT}, {PB_RIGHT, K_RIGHT}, {PB_MENU, K_PAUSE}, {VIEW | PB_A, K_HELP}}};
     return S[ctx];
   }
@@ -53,21 +54,25 @@ struct Pads {
   PlatPad p;           // the one in use
 
   // One picture's worth. want: the game's keys the pad holds down. here: the window is in front. Returns true when the player has touched it.
-  bool step(Input &in, bool *want, float dt, const Where &w, bool here, bool *lost) {
+  bool step(Input &in, bool *want, float dt, const Where &w, bool here, bool *lost, const PlatPad *script = nullptr) {
     PlatPad all[4];
-    const int n = platPads(all, 4);
+    if (script) return all[0] = *script, readPads(in, want, dt, w, here, lost, all, 1);
+    return readPads(in, want, dt, w, here, lost, all, platPads(all, 4));
+  }
+  bool readPads(Input &in, bool *want, float dt, const Where &w, bool here, bool *lost, PlatPad *all, int n) {
     saidT = std::max(0.f, saidT - dt), mouseD = std::max(0.f, mouseD - 60 * dt);
     in.still();
     at = w;
+    const auto label = [](const PlatPad &q) { return std::string(*q.name ? q.name : "Controller"); };
     bool mine = false;
     for (int i = 0; i < n; i++) mine |= all[i].id == p.id;
     if (p.id && !mine) {
-      tell(std::string(p.name) + " is gone");
+      tell(label(p) + " is gone");
       *lost = on;
       p = PlatPad(), on = false, letGo();
     }
     for (int i = 0; i < n; i++)
-      if (all[i].id > newest) newest = all[i].id, tell(std::string(all[i].name) + " is ready");
+      if (all[i].id > newest) newest = all[i].id, tell(label(all[i]) + " is ready");
     bool touched = false;
     std::stable_sort(all, all + n, [&](const PlatPad &a, const PlatPad &b) { return a.id == p.id && b.id != p.id; });  // the one in use first: a tool may show the same pad twice
     for (int i = 0; i < n; i++) {
@@ -92,7 +97,7 @@ struct Pads {
     const bool play = c <= SWIM, tricks = c == BOARD || c == BMX || c == MOTO;
     in.pad = true;
     in.lx = l.x, in.ly = l.y;
-    if (c >= BMX && c <= FLY) {
+    if ((c >= BMX && c <= FLY) || w.person) {
       in.steer = sgn(l.x) * powf(fabsf(l.x), 1.4f);  // finer about the middle
       in.gas = sat((p.rt - .04f) / .94f), in.brake = sat((p.lt - .04f) / .94f);
     }
@@ -109,7 +114,12 @@ struct Pads {
         if ((c == FOOT || c == SWIM) && b == PB_L3) run = !run;
         if (c == BOARD && w.bumper && b == PB_X) q.key = K_ACT;
         if (c == CAR && b == PB_LB && !view && !w.gears) q.key = K_T;
-        if (w.person && (b == PB_LB || b == PB_RB)) q.key = K_Q;
+        if (w.person && (b == PB_LB || b == PB_RB)) q.key = b == PB_LB ? K_Q : K_T;
+        if (w.phone && !view) {
+          if (b == PB_UP || b == PB_DOWN || b == PB_LEFT || b == PB_RIGHT) q.key = b == PB_UP ? K_NAVU : b == PB_DOWN ? K_NAVD : b == PB_LEFT ? K_NAVL : K_NAVR;
+          if (b == PB_A || b == PB_X) q.key = K_ACT;
+          if (b == PB_B) q.key = K_BACK;
+        }
         const int layer = view && (c <= TAPE || c == CASINO) && b != PB_VIEW ? VIEW : mod && b != PB_LB ? LB : 0;
         for (int pass = layer == LB ? 0 : 1; pass < 2 && q.key < 0; pass++)  // a button without a second meaning keeps its first
           for (const Rule &u : rules(c))
@@ -141,7 +151,8 @@ struct Pads {
         if (leans[k]) want[K_UP + k] = true;
       }
     }
-    if (c == MENU || c == CASINO) {  // held: one step after the other
+    if (w.cabinet) heldT = 0;  // A held direction steers continuously.
+    else if (c == MENU || c == CASINO) {  // held: one step after the other
       if (fabsf(l.x) > fabsf(l.y)) want[K_UP] = want[K_UP] && p.down >> PB_UP & 1, want[K_DOWN] = want[K_DOWN] && p.down >> PB_DOWN & 1;
       else if (len(l) > 0) want[K_LEFT] = want[K_LEFT] && p.down >> PB_LEFT & 1, want[K_RIGHT] = want[K_RIGHT] && p.down >> PB_RIGHT & 1;
       const bool any = want[K_UP] || want[K_DOWN] || want[K_LEFT] || want[K_RIGHT];
@@ -180,6 +191,9 @@ struct Pads {
     const int c = as >= 0 ? as : at.ctx;
     const bool air = (as >= 0 ? asAir : at.air) || row == "N M", loose = as >= 0 ? asAir : at.loose, plane = as >= 0 ? asPlane : at.plane;
     std::string w;
+    if (row == "ARROWS") return {{PB_UP}, {PB_DOWN}, {PB_LEFT}, {PB_RIGHT}};
+    if (row == "ZOOM") return {{PB_LT}, {PB_RT}};
+    if (row == "ROUTES") return {{PB_LEFT}};
     if (row == "ROWS") return {{PB_UP}, {PB_DOWN}};  // the switches beside the map
     if (row == "WHEEL") return {{PB_RIGHT}};
     if (row == "B N" || row == "1 2 3 4") return o;  // stations and weapons one way only, which the rows for B and the wheel say already
@@ -198,6 +212,8 @@ struct Pads {
       }
       const int k = keyOf(s);
       if (k < 0) return;
+      if (as < 0 && at.phone && k == K_ACT) return o.push_back({PB_A});
+      if (as < 0 && at.phone && k == K_T) return o.push_back({PB_B});
       if (k == K_METHOD && c <= SWIM && !air) return o.push_back({PB_VIEW});
       if (k == K_T && c == CAR && !at.gears) return o.push_back({PB_LB});
       if (k == K_ACT && c == BOARD && (at.bumper || as >= 0)) return o.push_back({PB_X});
@@ -213,7 +229,7 @@ struct Pads {
           if (u.b & LB && std::none_of(o.begin(), o.end(), [](const Cap &q) { return q.b == PB_LB; })) o.push_back({PB_LB});  // held once for the whole row
           return o.push_back({u.b & BTN});
         }
-      if (k == K_Q && c == MENU && at.person) return o.push_back({PB_LB}), o.push_back({PB_RB});
+      if (c == MENU && at.person && (k == K_Q || k == K_T)) return o.push_back({k == K_Q ? PB_LB : PB_RB});
       if (k == K_HELP && c == MENU) return stick(STICK_L, 2);  // TAB: the next field
       if (k == K_OLLIE && c >= MENU) return o.push_back({PB_A});
     };

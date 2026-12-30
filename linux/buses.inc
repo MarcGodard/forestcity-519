@@ -36,7 +36,7 @@ struct BusTake {
           if (gMap.bayOf[g] >= 0) from.push_back(gMap.bayOf[g]);
           for (int a : from)
             for (auto *n : {&gMap.lane[a].next, &gMap.lane[a].bus})
-              for (int k : *n) ok |= Buses::halfOf(gMap.lane[k].next[0]) == h, clean |= Buses::halfOf(gMap.lane[k].next[0]) == h && !traffic.geo[k].shut;
+              for (int k : *n) if (!gMap.lane[gMap.lane[k].next[0]].counter) ok |= Buses::halfOf(gMap.lane[k].next[0]) == h, clean |= Buses::halfOf(gMap.lane[k].next[0]) == h && !traffic.geo[k].shut;
           if (!ok && told.insert({g, h}).second) broken++, fprintf(stderr, "buscheck: no lane from %s into %s at %.0f %.0f, %s\n", gMap.road[g >> 1].name, gMap.road[h >> 1].name, gMap.lane[from[0]].p.back().x, gMap.lane[from[0]].p.back().z, w.sign().c_str());
           if (gMap.road[g >> 1].kind == RK_BRIDGE && gTown.road[g >> 1].low) alien++;
         }
@@ -526,7 +526,7 @@ struct BusTake {
         }
       } else if (k == 2) {
         while (riding.on && riding.does == Riding::WALK) run(.1f);
-        tap(K_T), run(.2f), tap(K_T), tap(K_T), run(.2f), tap(K_ACT), run(4);
+        tap(K_T), run(.2f), tap(K_NAVD), tap(K_NAVD), run(.2f), tap(K_ACT), run(4);
       } else if (k == 3) hero.hurt(9), run(.5f);
       else if (k == 4) hero.busted = true, hero.deadT = 0, run(.5f);
       else if (k == 5) c->wrecked = true;
@@ -688,7 +688,7 @@ struct BusTake {
       }
       if (riding.come.empty()) continue;
       const Transit::Come c = riding.come[at];
-      for (size_t i = 0; i < at; i++) tap(K_T);
+      for (size_t i = 0; i < at; i++) tap(K_NAVD);
       const std::string t0 = Transit::clock(Transit::now());
       gDash.tip.clear();
       tap(K_ACT), run(3);
@@ -837,7 +837,7 @@ struct BusTake {
         if (!rode) rode = true, rideT = 0, begun = riding.bus() ? riding.bus()->next : 0;
         const Buses::Run *q = riding.bus();
         if (rideT > 12 && !listed && riding.door < 0) {
-          listed = true, shoot("on board"), tap(K_T), run(.4f), shoot("the list"), tap(K_ENTER), run(.2f);
+          listed = true, shoot("on board"), tap(K_T), run(.4f), shoot("the list"), tap(K_T), run(.2f);
           continue;
         }
         if (idle && q && rideT > 12 && riding.door < 0) {
@@ -1004,7 +1004,7 @@ struct BusTake {
     net.guest.clear(), net.phase = phase, friends.there = false;
     run(1), tap(K_ACT), run(.1f);
     fprintf(stderr, "busasks: alone again, E: list %d\n", riding.open);
-    riding.open = false;
+    if (riding.open) tap(K_T);
     Buses::Run *q = nullptr;
     for (int i = 0; i < 60 * 300 && !riding.on; i++) {
       game.advance(1 / 60.f, true), hero.hp = 1;
@@ -1013,12 +1013,13 @@ struct BusTake {
     }
     if (!q) return void(fprintf(stderr, "busasks: no bus\n"));
     run(14);
-    for (int i = 0; i < 60 * 60 && (riding.bus()->here || riding.does == Riding::WALK); i++) game.advance(1 / 60.f, true);
+    for (int i = 0; i < 60 * 60 && riding.bus() && (riding.bus()->here || riding.does == Riding::WALK); i++) game.advance(1 / 60.f, true);
+    if (!riding.on || !riding.bus()) return void(fprintf(stderr, "busasks: ride ended early\n"));
     missions.cur = Missions::GIG, gigs.as = Gigs::COURIER, gigs.job.resize(1);
     gigs.job[0].who = "Ann", gigs.job[0].to.p = gigs.job[0].from.p = hero.p + vec3{900, 0, 0};
     tap(K_T);
     const size_t n = riding.ahead(*riding.bus()).size();
-    for (size_t i = 0; i < n; i++) tap(K_T);
+    tap(K_NAVU);  // wraps from the first stop to Other apps
     fprintf(stderr, "busasks: on %d does %d door %d, list %d at %zu of %zu, job %d, phone rows %zu\n", riding.on, (int)riding.does, riding.door, riding.open, riding.at, n, missions.cur, gigs.row.size());
     tap(K_ACT);
     for (auto &r : gigs.row) fprintf(stderr, "busasks: phone on board with an order: %s\n", r.s.c_str());

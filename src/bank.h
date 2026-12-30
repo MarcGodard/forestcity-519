@@ -31,7 +31,13 @@ struct Bank {
   };
   static const std::vector<At> &all();
   void init() const {
-    for (auto &q : all()) chart.fixed.push_back({gTown.up({q.x, 1, q.z}) + vec3{0, 1, 0}, Shopping::GOLD, BI_BANK, false, q.name});
+    for (auto &q : all()) {
+      vec3 pos = gTown.up({q.x, 1, q.z});
+      if (auto m = Mall::nearby({q.x, q.z}))
+        for (auto &c : m->counters)
+          if (c.sells == 'm' && (c.hours == Mall::SHOP || c.hours == Mall::BRANCH) && !strcmp(c.name, q.name)) pos = c.p + c.out * 1.4f;
+      chart.fixed.push_back({pos + vec3{0, 1, 0}, Shopping::GOLD, BI_BANK, false, q.name});
+    }
   }
 
   int roll() {
@@ -81,7 +87,7 @@ struct Bank {
   int row = 0, acc = SAFE_, sum = 2;
   std::string note;
   bool good = true, seen = false;
-  enum { AMOUNT, IN, OUT, ALL_IN, ALL_OUT, ROWS, CARD = 10, LESS = 20, MORE };
+  enum { AMOUNT, IN, OUT, ALL_IN, ALL_OUT, ROWS, CARD = 10 };
   static constexpr int SUMS = 11;
   long amount() const {
     static const long s[SUMS] = {20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 50000, 100000};
@@ -89,7 +95,7 @@ struct Bank {
   }
   void open(const std::string &n) {
     name = n, row = 0, seen = true, good = true;
-    note = has[0] || has[1] ? "" : "Money in here is safe: police and hospital only take what is in your pocket.";
+    note = has[0] || has[1] ? "" : "Police and hospitals can only take cash from your pocket.";
     sum = 0;
     while (sum + 1 < SUMS && amount() * 4 < std::max(hero.cash, has[0] + has[1])) sum++;
   }
@@ -106,7 +112,7 @@ struct Bank {
     good = d > 0;
     if (!d) {
       snd.play(SX_CLICK, .6f, 0, .7f);
-      note = in ? hero.cash > 0 ? "This account is full: it holds $" + commas(MOST) + "." : std::string("There is nothing in your pocket.") : has[acc] ? std::string("Your pocket is full.") : "There is nothing in this account.";
+      note = in ? hero.cash > 0 ? "This account is full at $" + commas(MOST) + "." : std::string("There is nothing in your pocket.") : has[acc] ? std::string("Your pocket is full.") : "There is nothing in this account.";
       return;
     }
     hero.cash += in ? -d : d, has[acc] += in ? d : -d;
@@ -119,68 +125,53 @@ struct Bank {
     if (esc) return true;
     if (dy) row = (row + dy + ROWS) % ROWS, click(1.6f);
     if (over >= 0 && over < ROWS) row = over;
-    if (over == LESS || over == MORE) row = AMOUNT;
     if (hit >= 0 && hit < ROWS) row = hit, ok = hit != AMOUNT;
     if (hit == CARD || hit == CARD + 1) acc = hit - CARD, note.clear(), click(1.6f);
-    if (hit == LESS || hit == MORE) row = AMOUNT, dx = hit == MORE ? 1 : -1;
     if (dx && row == AMOUNT) sum = std::max(0, std::min(SUMS - 1, sum + dx)), click(dx > 0 ? 1.8f : 1.5f);
     else if (dx) acc ^= 1, note.clear(), click(1.6f);
     if (ok && row == AMOUNT) sum = (sum + 1) % SUMS, click(1.8f);
     else if (ok) move(row);
     return false;
   }
-  template <class F>
-  void draw(float x, float y, float w, float h, F &&spot) const {
-    const auto C = [](unsigned c, float a = 1) { return Ink::C(c, a); };
-    ink.fit(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), name, w * .5f);
-    ink.text(FN_CAPS, 18, x + w - 124, y + 32.5f, C(Ink::PAPER), "IN YOUR POCKET  $" + commas(hero.cash), 1);
-    ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
-    const float cw = (w - 56 - 16) / 2, ch = std::min(206.f, h - 270);
+  void draw(float x, float y, float w) const {
+    const std::string cash = "In your pocket   $" + commas(hero.cash);
+    const float space = std::min(w * .4f, ink.width(FN_BODY, 18, cash));
+    Menu::heading(x, y, w, name, space);
+    ink.fit(FN_BODY, 18, x + w - 124, y + 32, Ink::C(Menu::WHITE), cash, space, 1);
+    const float cw = (w - 48) * .5f, top = y + 74;
     for (int a : {SAFE_, FUND}) {
-      const float X = x + 28 + a * (cw + 16), Y = y + 74;
-      const bool on = a == acc;
-      ink.box(X, Y, cw, ch, 9, C(on ? Ink::CAB : 0x34313b));
-      ink.box(X + 2.5f, Y + 2.5f, cw - 5, ch - 5, 7, C(on ? 0x2a2730 : 0x1d1b22));
-      spot(X, Y, cw, ch, CARD + a);
-      ink.text(FN_CAPS, 17, X + 18, Y + 24, C(on ? Ink::CAB : Ink::DUST), a == FUND ? "INVESTMENT" : "SAVINGS");
-      ink.text(FN_CAPS, 15, X + cw - 18, Y + 24, C(Ink::PAPER, .85f), a == FUND ? "ABOUT 2% A DAY" : "1% A DAY", 1);
-      ink.fit(FN_CAPS, 34, X + 18, Y + 60, C(Ink::PAPER), "$" + commas(has[a]), cw - 36);
-      if (grown[a]) ink.fit(FN_BODY, 17, X + 18, Y + 91, C(grown[a] < 0 ? 0xf08a6a : 0x7af08a), sign(grown[a]) + " since your last visit", cw - 36);
-      else ink.text(FN_BODY, 17, X + 18, Y + 91, C(Ink::DUST), has[a] ? "Nothing new since your last visit" : "Empty");
-      float q = Y + 120;
-      const float room = a == FUND ? cw - 150 : cw - 36;
-      for (auto &l : ink.wrap(FN_BODY, 16, a == FUND ? "A good day brings up to 8%, a bad day costs up to 4%. It can shrink, but never to nothing." : "Grows every day and never shrinks.", room))
-        if (q < Y + ch - 8) ink.text(FN_BODY, 16, X + 18, q, C(0xc9c2ae), l), q += 21;
-      if (a != FUND) continue;
-      const float bx = X + cw - 114, mid = Y + ch - 44, k = 44.f / HIGH;  // the last days, today at the right
-      ink.box(bx, mid, WEEK * 14 - 2.f, 1.5f, 0, C(Ink::DUST, .7f));
-      for (int i = std::max(0, WEEK - days); i < WEEK; i++) {
-        const float t = std::max(2.f, fabsf(week[i] * k));
-        ink.box(bx + i * 14, week[i] < 0 ? mid + 1.5f : mid - t, 11, t, 2, C(week[i] < 0 ? 0xf08a6a : 0x7af08a));
+      const float l = x + 18 + a * (cw + 12), room = cw - 32;
+      const bool fund = a == FUND, on = a == acc;
+      ink.box(l, top, cw, 173, 8, Ink::C(on ? 0x10382e : Menu::DARK), {0, 0, 0, -1}, on ? 2 : 0, Ink::C(Menu::MINT));
+      Menu::item(l, top, cw, 173, CARD + a);
+      const auto white = Ink::C(Menu::WHITE), soft = Ink::C(Menu::SOFT);
+      ink.fit(FN_CAPS, 20, l + 16, top + 24, Ink::C(on ? Menu::MINT : Menu::WHITE), fund ? "INVESTMENT" : "SAVINGS", room * .48f);
+      ink.fit(FN_BODY, 18, l + cw - 16, top + 24, soft, fund ? "About 2% a day" : "1% a day", room * .48f, 1);
+      ink.fit(FN_CAPS, 30, l + 16, top + 59, white, "$" + commas(has[a]), room);
+      const std::string change = grown[a] ? sign(grown[a]) + " since your last visit" : has[a] ? "No change since your last visit" : "Empty";
+      ink.fit(FN_BODY, 18, l + 16, top + 88, grown[a] ? Ink::C(grown[a] < 0 ? Menu::CORAL : Menu::MINT) : soft, change, room);
+      if (!fund) {
+        ink.fit(FN_BODY, 18, l + 16, top + 120, white, "Grows every day.", room);
+        ink.fit(FN_BODY, 18, l + 16, top + 144, white, "Never loses money.", room);
+        continue;
       }
-      ink.text(FN_BODY, 13, bx + WEEK * 7, Y + ch - 13, C(Ink::DUST), days ? fmt("last day %+.1f%%", week[WEEK - 1] / 10.) : std::string("last days"), 0);
+      const float text = room - (days ? 112 : 0);
+      ink.fit(FN_BODY, 18, l + 16, top + 120, white, "-4% to +8% daily.", text);
+      ink.fit(FN_BODY, 18, l + 16, top + 144, white, "Never drops to zero.", text);
+      if (!days) continue;
+      const float bx = l + cw - 112, mid = top + 130;
+      ink.box(bx, mid, 96, 1, 0, soft);
+      for (int i = std::max(0, WEEK - days); i < WEEK; i++) {
+        const float t = std::max(2.f, fabsf(week[i] * .33f));
+        ink.box(bx + i * 14, week[i] < 0 ? mid + 1 : mid - t, 11, t, 2, Ink::C(week[i] < 0 ? Menu::CORAL : Menu::MINT));
+      }
+      ink.fit(FN_BODY, 16, bx + 48, top + 155, soft, fmt("Last day %+.1f%%", week[WEEK - 1] / 10.), 100, 0);
     }
-    float q = y + 74 + ch + 14;
-    const float rh = std::min(36.f, (y + h - 40 - q) / ROWS);
-    static const char *what[] = {"Amount", "PUT IN", "TAKE OUT", "PUT EVERYTHING IN", "TAKE EVERYTHING OUT"};
-    for (int i = 0; i < ROWS; i++, q += rh) {
-      const bool on = i == row;
-      const float m = q + rh * .5f;
-      ink.box(x + 28, q + 1.5f, w - 56, rh - 3, 6, C(on ? Ink::CAB : 0x24222a));
-      const vec4 c = C(on ? Ink::NIGHT : Ink::PAPER);
-      ink.text(FN_CAPS, 17, x + 42, m + .5f, c, i == AMOUNT ? "AMOUNT" : what[i]);
-      if (i == AMOUNT) {
-        const float bw = 190, bx = x + w - 28 - bw;
-        ink.text(FN_CAPS, 18, bx + bw * .5f, m + .5f, c, "$" + commas(amount()), 0);
-        for (int s : {0, 1}) {
-          ink.icon(IC_CHEV, bx + (s ? bw - 18 : 18), m, 13, c, Ink::Fx(), (s ? 1 : -1) * PI / 2);
-          spot(bx + s * bw * .5f, q, bw * .5f, rh, s ? MORE : LESS);
-        }
-      } else
-        ink.text(FN_CAPS, 18, x + w - 44, m + .5f, can(i) ? c : C(on ? 0x6a5a20 : 0x6a665c), "$" + commas(can(i)), 1);
-      spot(x + 28, q, w - 56, rh, i);
-    }
-    if (!note.empty()) ink.fit(FN_BODY, 17, x + 30, std::min(q + 17, y + h - 14), C(good ? 0xc9c2ae : 0xff8a6a), note, w - 60);
+    static const char *what[] = {"AMOUNT", "DEPOSIT", "WITHDRAW", "DEPOSIT ALL", "WITHDRAW ALL"};
+    for (int i = 0; i < ROWS; i++)
+      Menu::row(400 + i, x + 18, y + 261 + i * 45, w - 36, 40, row == i, what[i],
+                "$" + commas(i == AMOUNT ? amount() : can(i)), i == AMOUNT ? Menu::STEP : Menu::ACTION);
+    ink.fit(FN_BODY, 18, x + 24, y + 506, Ink::C(good ? Menu::SOFT : Menu::CORAL), note, w - 48);
   }
 };
 static Bank bank;
@@ -199,11 +190,11 @@ const std::vector<Bank::At> &Bank::all() {
       {690.9f, -2965.0f, "RIDOUT STREET BANK"}, {-928.2f, 2932.0f, "BLACKFRIARS BANK"}, {679.4f, -3076.9f, "RIDOUT STREET BANK"},
       {673.4f, -3152.1f, "BLACKFRIARS BANK"}, {1438.7f, 2964.7f, "THAMES TRUST"}, {-3336.6f, -67.2f, "BANK OF COVENT"},
       {-3381.5f, -50.9f, "THAMES TRUST"}, {-3407.7f, -91.1f, "BLACKFRIARS BANK"}, {-3463.4f, -98.1f, "BANK"},
-      {3119.3f, -2583.3f, "RIDOUT STREET BANK"}, {4183.7f, -47.3f, "BUFF BRICK SAVINGS BANK"}, {4556.9f, 635.3f, "WESTERN COUNTIES BANK"},
+      {4183.7f, -47.3f, "BUFF BRICK SAVINGS BANK"}, {4556.9f, 635.3f, "WESTERN COUNTIES BANK"},
       {-3327.8f, 3187.9f, "WESTERN COUNTIES BANK"}, {4021.9f, 2385.7f, "FOREST CITY SAVINGS"}, {4688.3f, 643.8f, "FOREST CITY SAVINGS"},
       {2947.0f, -3755.0f, "WESTERN COUNTIES BANK"}, {2796.6f, -3908.1f, "THAMES TRUST"}, {1894.9f, 4421.7f, "BUFF BRICK SAVINGS BANK"},
       {1730.4f, 4553.0f, "WESTERN COUNTIES BANK"}, {-4336.5f, -2206.3f, "FOREST CITY SAVINGS"}, {2752.1f, -4061.5f, "FOREST CITY SAVINGS"},
-      {1933.6f, 4518.1f, "FOREST CITY SAVINGS BANK"}, {-4472.4f, -2331.3f, "BANK OF COVENT"}, {-4491.7f, -2387.5f, "BLACKFRIARS BANK"},
+      {1933.6f, 4518.1f, "FOREST CITY SAVINGS BANK"},
       {-3246.6f, 3928.2f, "WORTLEY CREDIT CO."}, {-2497.7f, -4613.7f, "WESTERN COUNTIES BANK"}, {-1965.4f, -4864.7f, "WESTERN COUNTIES BANK"},
       {-2092.0f, -4866.5f, "BANK OF COVENT"}, {-2659.0f, -4608.6f, "FOREST CITY SAVINGS"}, {4982.8f, -1975.9f, "BLACKFRIARS BANK"},
       {-2125.6f, -4924.0f, "THAMES TRUST"}, {-2241.9f, -4919.5f, "RIDOUT STREET BANK"}, {-2253.9f, -4985.1f, "BLACKFRIARS BANK"},

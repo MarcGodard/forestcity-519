@@ -27,7 +27,9 @@
 static Display *D;
 static Window W;
 static GLXContext C;
-static Atom aDelete, aState, aFull, aClip, aText, aHere;
+static GLXFBConfig F;
+static VisualID V;
+static Atom aDelete, aState, aFull, aMaxV, aMaxH, aClip, aText, aHere;
 std::string platPasted;
 static XIC ic;
 static bool typing = false;
@@ -175,7 +177,7 @@ bool platOpen(const char *title) {
   XSetWindowAttributes a{};
   a.colormap = XCreateColormap(D, RootWindow(D, S), vi->visual, AllocNone);
   a.background_pixel = 0;
-  a.event_mask = KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | FocusChangeMask | StructureNotifyMask |
+  a.event_mask = KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | FocusChangeMask | PropertyChangeMask | StructureNotifyMask |
                  VisibilityChangeMask;
   W = XCreateWindow(D, RootWindow(D, S), 0, 0, w, h, 0, vi->depth, InputOutput, vi->visual, CWColormap | CWBackPixel | CWEventMask, &a);
   W_ = w;
@@ -192,6 +194,8 @@ bool platOpen(const char *title) {
   aDelete = XInternAtom(D, "WM_DELETE_WINDOW", False);
   aState = XInternAtom(D, "_NET_WM_STATE", False);
   aFull = XInternAtom(D, "_NET_WM_STATE_FULLSCREEN", False);
+  aMaxV = XInternAtom(D, "_NET_WM_STATE_MAXIMIZED_VERT", False);
+  aMaxH = XInternAtom(D, "_NET_WM_STATE_MAXIMIZED_HORZ", False);
   aClip = XInternAtom(D, "CLIPBOARD", False);
   aText = XInternAtom(D, "UTF8_STRING", False);
   aHere = XInternAtom(D, "FOREST_CITY_PASTE", False);
@@ -205,6 +209,7 @@ bool platOpen(const char *title) {
     return 0;
   });
   C = mk ? mk(D, cfg, nullptr, True, ca) : nullptr;
+  F = cfg, V = vi->visualid;
   XFree(vi);
   if (!C || !glXMakeCurrent(D, W, C)) {
     fprintf(stderr, "OpenGL 4.1 is not available on this computer.\n");
@@ -256,16 +261,79 @@ void platFull() {
   e.xclient.data.l[3] = 1;
   XSendEvent(D, DefaultRootWindow(D), False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
 }
-bool platWhole() {
+void platBeat(bool on) {
+  if (!D) return;
+  if (auto si = (PFNGLXSWAPINTERVALEXTPROC)glXGetProcAddressARB((const GLubyte *)"glXSwapIntervalEXT")) si(D, W, on);
+}
+void platCurrent() {
+  if (C && glXGetCurrentContext() != C) glXMakeCurrent(D, W, C);
+}
+void platGraphics(void *o[5]) { o[0] = D, o[1] = (void *)V, o[2] = F, o[3] = (void *)W, o[4] = C; }
+const char *platGraphicsExtension() { return nullptr; }
+// Asks the desktop to lay the full screen over every monitor. Those of a driver that joins them (Surround, Eyefinity) are one already.
+void platSpan(bool on) {
+  if (!D) return;
+  int n = 0, side[4] = {};  // top, bottom, left, right
+  XRRMonitorInfo *m = XRRGetMonitors(D, DefaultRootWindow(D), True, &n);
+  if (!m) return;
+  int here = 0;
+  Window ch;
+  int wx = 0, wy = 0;
+  XTranslateCoordinates(D, W, DefaultRootWindow(D), W_ / 2, H_ / 2, &wx, &wy, &ch);
+  for (int i = 0; i < n; i++) {
+    if (wx >= m[i].x && wx < m[i].x + m[i].width && wy >= m[i].y && wy < m[i].y + m[i].height) here = i;
+    if (m[i].y < m[side[0]].y) side[0] = i;
+    if (m[i].y + m[i].height > m[side[1]].y + m[side[1]].height) side[1] = i;
+    if (m[i].x < m[side[2]].x) side[2] = i;
+    if (m[i].x + m[i].width > m[side[3]].x + m[side[3]].width) side[3] = i;
+  }
+  XRRFreeMonitors(m);
+  if (n < 2) return;
+  XEvent e{};
+  e.xclient.type = ClientMessage;
+  e.xclient.window = W;
+  e.xclient.message_type = XInternAtom(D, "_NET_WM_FULLSCREEN_MONITORS", False);
+  e.xclient.format = 32;
+  for (int i = 0; i < 4; i++) e.xclient.data.l[i] = on ? side[i] : here;
+  e.xclient.data.l[4] = 1;
+  XSendEvent(D, DefaultRootWindow(D), False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
+}
+static bool whole(bool &large) {  // large: as big as the desktop lets a window be
   Atom type;
   int form;
   unsigned long n = 0, more = 0;
   unsigned char *p = nullptr;
-  bool on = false;
+  bool on = false, v = false, h = false;
   if (XGetWindowProperty(D, W, aState, 0, 32, False, XA_ATOM, &type, &form, &n, &more, &p) == Success && p && form == 32)
-    for (unsigned long i = 0; i < n; i++) on |= ((Atom *)p)[i] == aFull;
+    for (unsigned long i = 0; i < n; i++) on |= ((Atom *)p)[i] == aFull, v |= ((Atom *)p)[i] == aMaxV, h |= ((Atom *)p)[i] == aMaxH;
   if (p) XFree(p);
+  large = v && h;
   return on;
+}
+bool platWhole() {
+  bool large;
+  return whole(large);
+}
+// Whoever makes the window as large as it gets wants the full screen. First back to its own size, or leaving the full screen would lead here again. Not in the first
+// moments of the window and right after the full screen: then the desktop does it, not he.
+static bool grown() {
+  static bool was = false, full = false;
+  static double calm = -1;
+  bool large = false;
+  const bool on = whole(large), just = large && !was && !on;
+  if (on || full || calm < 0) calm = platNow() + 1.5;
+  was = large, full = on;
+  if (!just || platNow() < calm) return false;
+  XEvent e{};
+  e.xclient.type = ClientMessage;
+  e.xclient.window = W;
+  e.xclient.message_type = aState;
+  e.xclient.format = 32;
+  e.xclient.data.l[1] = (long)aMaxV;
+  e.xclient.data.l[2] = (long)aMaxH;
+  e.xclient.data.l[3] = 1;
+  XSendEvent(D, DefaultRootWindow(D), False, SubstructureRedirectMask | SubstructureNotifyMask, &e);
+  return true;
 }
 static void take(XEvent &e) {
   auto put = [](PlatEv t, int c = 0, bool d = false, float x = 0, float y = 0) { Q.push_back({t, c, d, x, y}); };
@@ -356,6 +424,9 @@ static void take(XEvent &e) {
       W_ = e.xconfigure.width;
       H_ = e.xconfigure.height;
       put(PE_PLACE);
+      break;
+    case PropertyNotify:
+      if (e.xproperty.atom == aState && grown()) put(PE_FULL);
       break;
     case MapNotify: mapped = true; break;
     case UnmapNotify: mapped = false; break;

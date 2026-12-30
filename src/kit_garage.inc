@@ -50,6 +50,39 @@
     }();
     return all;
   }
+  // The small garage in the south end of the bandshell, for the cart of who looks after the park: the owner remembers it. The City's aerial photograph of 2026 shows paving up to that wall and
+  // KartaView of 2017 no door in the one to the west; which part of the south wall it is in is a guess. As one of garages(), for the door: up from 7 to 19.
+  static constexpr float SHED_X = -.2f, SHED_W = 2.5f, SHED_H = 2.3f, SHED_DEEP = 4.6f, SHED_IN = 1.7f;  // middle along the wall, doorway, room behind it and half its width
+  inline static int shedHouse = 0;  // for gWrecks
+  static const Garage *shed() {
+    static const std::vector<Garage> one = [] {
+      std::vector<Garage> o;
+      if (gTown.file != "london-on") return o;
+      const TownTile &t = gTown.get(gTown.ix(14), gTown.iz(-589));
+      for (auto &h : t.house) {
+        if (h.look < 0 || !gTown.looks[h.look].is("type", "shell")) continue;
+        const TownFront T = townFront(h, gTown.looks[h.look]);
+        Garage g;
+        g.k = nullptr;
+        g.yaw = atan2f(T.X.m[2], T.X.m[0]) + PI * .5f;
+        g.p = xform(T.X, {SHED_X, 0, T.b});
+        g.p.y = h.base + CURB + .01f;
+        g.X = mAt(g.p, g.yaw);
+        g.bay.push_back({{0, 0, 0}, g.yaw, SHED_W, SHED_H, SHED_DEEP - .3f});
+        g.from = 7, g.to = 19, g.days = 127;
+        shedHouse = Wrecks::id(t, (int)(&h - t.house.data()));
+        o.push_back(g);
+      }
+      return o;
+    }();
+    return one.empty() ? nullptr : &one[0];
+  }
+  static bool shedFloor(vec2 p) {  // concrete there, whatever the map says
+    const Garage *s = p.x > 0 && p.x < 40 && p.y > -580 && p.y < -550 ? shed() : nullptr;
+    if (!s) return false;
+    const vec3 l = qrot(qaxis({0, 1, 0}, s->yaw), vec3{p.x, 0, p.y} - flat(s->p));
+    return l.x > -SHED_DEEP && l.x < 2.7f && fabsf(l.z) < SHED_IN + .1f;
+  }
   static bool honest(vec3 p) {  // so near a real garage nobody's crime begins
     for (auto &g : garages())
       if (const vec3 d = g.p - p; d.x * d.x + d.z * d.z < 150 * 150) return true;

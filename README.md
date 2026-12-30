@@ -22,7 +22,7 @@ clang++ -std=c++17 -O2 gridlock.cpp -o forest-city \
 ./forest-city
 ```
 
-The game uses macOS frameworks and needs no extra assets or libraries.
+The game uses macOS frameworks and needs no extra assets or libraries. Choose **Options, Full screen** or press **Command F** to switch to full screen.
 
 ## Run it on Linux
 
@@ -34,7 +34,7 @@ sudo apt install g++ make pkg-config zlib1g-dev libegl-dev libcairo2-dev libfree
 make run
 ```
 
-The first build takes a few minutes. The `linux/` folder stands in for the Apple frameworks, and `linux/fonts` holds openly licensed fonts (SIL OFL, and Apache 2.0 for Permanent Marker and Luckiest Guy; listed in `linux/fonts/LICENCES.txt`) in place of the macOS ones. **F11** switches to full screen.
+The first build takes a few minutes. The `linux/` folder stands in for the Apple frameworks, and `linux/fonts` holds openly licensed fonts (SIL OFL, and Apache 2.0 for Permanent Marker and Luckiest Guy; listed in `linux/fonts/LICENCES.txt`) in place of the macOS ones. Choose **Options, Full screen** or press **F11** to switch to full screen.
 
 ## Cities
 
@@ -54,11 +54,13 @@ uv run tools/city_bake.py kingston-on
 
 `tools/cities/<name>.json` is optional. It sets the title, where the game starts, district names, how known buildings look, the colours of brick and trim (`palette`), where the old streets are (`old`), what is said and written there instead of the New York words (`words`), streets paved with stone (`setts`), memorials and bridge trusses, and what is printed on police cars, taxis and shirts; see `london-on.json`. Layers a city publishes itself (fences, hedges) are fetched with `python3 -I tools/city_open.py <name>` from the addresses under `open`; London: City of London Open Data. A building is named by its OpenStreetMap way `id` or a point `at` in it; the keys that shape it are listed at the top of `src/kit_landmarks.inc`. The builder needs [uv](https://docs.astral.sh/uv/). Shops stand where they are mapped, under their own names; a chain gets an invented one, the same for all its branches, from `chains` (by kind) or `chain_words`, and `chain_names` lists chains the map does not mark as such. `uv run tools/city_bake.py <name> --chains` prints them. `shops` adds shops seen on a photograph but on no map: name, map tag, its value, x, z in metres east and south of the origin. `fronts` says how a known shop front looks, by the name on its board; its keys are listed at the top of `src/kit_fronts.inc`. `houses` holds the kinds of houses by age, size and quarter: `uv run tools/city_heights.py <name>` measures roofs once, `uv run tools/city_houses.py <name>` puts new kinds into the pack that is there (with `--text` of the builder for the colours). `opened` lists streets closed for works that shall be open: why, way ids, and the map's tags to set (null takes one away). `hours` sets the opening hours of a shop, for owners who tell us theirs, and goes before those of the map: real or shown name, x, z, and the hours as OpenStreetMap writes them, `["Corner Bakery", 120, -40, "Tu-Fr 07:00-17:00; Sa 08:00-14:00; Su,Mo off"]`; empty for not known. `python3 tools/city_hours.py "..."` tells whether they can be read. `kitchens` adds places that feed people (name, latitude, longitude) to those on the map. A transit agency's open schedule (GTFS, a zip in `citydata/<name>/gtfs`) becomes the city's buses, with their routes, stops and times, with `python3 tools/city_transit.py <name>`; that writes `cities/<name>.bus`, is all it takes for a new schedule, and has to be run after every bake (the builder does). London: London Transit open data.
 
-London uses the City's [streetlight feed routes](https://maps.london.ca/server/rest/services/Streetlights/MapServer/6), pole attributes and hydro features. Run `python3 -I tools/city_open.py london-on lamp lamp_pole feed hydro` before baking. Both full and partial bakes apply `tools/city_feeds.py` after the guessed wires. To apply the survey to an older pack alone, run `uv run tools/city_feeds.py london-on`. The survey covers lighting. Other distribution lines, house connections and telephone cables remain estimates.
+London uses the City's [streetlight feed routes](https://maps.london.ca/server/rest/services/Streetlights/MapServer/6), pole attributes and hydro features. Run `python3 -I tools/city_open.py london-on lamp lamp_pole feed hydro pole` before baking. The survey covers lighting. The bake estimates other distribution lines, house connections, transformers and underground transitions where maps are missing. Rural feeders, transmission corridors and stations in `tools/cities/london-on.power.json` use OpenStreetMap and the City's [base maps](https://maps.london.ca/server/rest/services/OpenData/OpenData_BaseMaps/MapServer).
+
+Full and partial bakes rebuild the network citywide once the streets are in place. To apply just this step to an existing pack run `uv run tools/city_wires.py london-on`. A final path selects another pack to update in place. To list the ends, possible gaps and siting problems in traffic order, run `uv run tools/city_wire_check.py london-on cities/london-on.city build/lines.csv`.
 
 Map data © OpenStreetMap contributors, available under the [Open Database License](https://www.openstreetmap.org/copyright).
 
-City of London, Ontario: these data sets are publicly available from the City under its [Terms of Use](https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data): Bike Routes - On Street, Billboards, Building Outlines, Buildings, Contours, Fences, Driveways (topo), Fire Hydrants, Forestry, Hedges, Heritage Properties (year and style only), Parking Lots (edges and marks), Planning Districts, Roads (topo), Sanitary Sewers (with their dates), Signalized Intersections, Speed Limits, Steps, Street Lighting, Traffic Signs, Traffic Volumes, Trails, Trees, Utility Poles, Vegetation, Walkways and Walls, all from [opendata.london.ca](https://opendata.london.ca). The city files hold them in modified form. Whoever distributes them or provides access to them, in original or modified form, includes a copy of these Terms of Use or their address (https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data), and ensures that the recipients agree to and are bound by them, without any further restrictions. The City does not sponsor, approve or endorse this game. The lanes, crossings and arrows were read by eye from the City's aerial photographs; the photographs are not part of the game.
+City of London, Ontario: these data sets are publicly available from the City under its [Terms of Use](https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data): Bike Routes - On Street, Billboards, Building Outlines, Buildings, Contours, Fences, Driveways (topo), Electrical Substation Complex, Fire Hydrants, Forestry, Hedges, Heritage Properties (year and style only), Parking Lots (edges and marks), Planning Districts, Roads (topo), Sanitary Sewers (with their dates), Signalized Intersections, Speed Limits, Steps, Street Lighting, Traffic Signs, Traffic Volumes, Trails, Transmission Lines, Trees, Utility Poles, Vegetation, Walkways and Walls, all from [opendata.london.ca](https://opendata.london.ca). The city files hold them in modified form. Whoever distributes them or provides access to them, in original or modified form, includes a copy of these Terms of Use or their address (https://london.maps.arcgis.com/sharing/rest/content/items/e31458fd0c7e41dd9f93144a9550781d/data), and ensures that the recipients agree to and are bound by them, without any further restrictions. The City does not sponsor, approve or endorse this game. The lanes, crossings and arrows were read by eye from the City's aerial photographs; the photographs are not part of the game.
 
 Other sources of the city files:
 
@@ -88,7 +90,7 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | Shift | Sprint, manual or wheelie |
 | On a bicycle (with Options, Driving, Realistic) | W pedals, Shift with it sprints and tires, S brakes safely, S with Shift brakes hard, X is the manual, G gets off to push and back on |
 | E | Talk, buy something or answer the phone |
-| T | Take out your phone: drive people or bring them their supper for money (on a pad: LB in a car, D-pad right on two wheels, D-pad left on foot). Online also your contacts |
+| T | Take out the phone or put it away. On a job offer, T declines and E accepts without opening it |
 | X or Ctrl | Crouch, sneak |
 | J or left mouse button, K | Punch or fire, kick |
 | Q or right mouse button | Aim |
@@ -106,9 +108,17 @@ Press **G** to grab your skateboard, **W** to push and **Space** to ollie. Land 
 | M | Open the city map. There, H makes the house under the cursor your home |
 | Z | Replay the last trick, stunt or crash |
 | 0 | Something is wrong here: a picture, your words and the facts, sent only if you say so |
-| Y | Save the last seconds (or the replay on screen) as a video. Hold it: your clips |
+| Y | Save the last seconds (or the replay on screen) as a video. Again while it says saved: send it to your phone. Hold it: your clips |
 | Tab | Show all controls |
 | Esc | Pause |
+
+With the phone open, choose with the **arrows** and press **E**, or point and click. **WASD** still moves or steers. At a bus stop **E** opens departures. On board, **T** opens the stops. Use the same arrows and **E** in either list and **T** to close it.
+
+Open **CANOE** in a car or **CHIPMUNK** to deliver. Compare pay, distance including pickup, time and special requests. **E** takes the highlighted trip. **T** puts the phone away and keeps you online. Between trips **T** brings back the offers with **Go offline** selected, so **T** then **E** still signs off. Choose **Home** for the other apps. Both apps pay for estimated travel time and stops. The quote stays fixed if you take a detour. Tips come on top. Both apps use the same rating. At 4.80 stars you get three choices and 10% extra pay. At 4.90 you can take long trips and earn 15% extra. Below four stars you get one offer at a time.
+
+**Contacts** also holds texts from London. **T** then **E** reads a new one. Choose a message with up and down. **E** can mark a shift on the map, answer a friend from a story or bring up a regular's offer. You still choose whether to take the trip. A regular tips extra for five stars. With other players online, use left and right to switch between **London** and **Players**. Story notes stay with your save. Shift invitations and repeat customers last for this play session.
+
+On a pad, bring the phone up with **left on the cross** on foot, **right** on a board or two wheels, or **LB** in a car. **View + LB** also works, including with manual gears. Use the cross to choose, **A** to select and **B** to go back or close. The left stick still moves or steers. With just an offer showing, use **X** to accept on foot or in a car, **left on the cross** on a board or two wheels. The phone button declines.
 
 The map legend's **Paths and trails** switch shows or hides paths on both the city map and the radar.
 
@@ -141,10 +151,10 @@ Xbox, PlayStation and Switch Pro pads work when they are plugged in or paired, a
 | Y | Get in | Get out | Get off, get in |
 | LB, RB | Sprint, kick | Gear down, up (Gearbox, Manual). RB in a tank: fire | LB with A, B, X, Y: four more tricks. RB: manual, wheelie. Bicycle: RB sprints and brakes hard, LB with RB is the manual |
 | Down on the cross | Skateboard | Next radio station | Step off the board; get off the bicycle and push it; radio on a motorcycle |
-| Left, right on the cross | Try again, next weapon | Turn signals | Left: talk, fill up, start a race or a contest |
+| Left, right on the cross | Phone or retry, next weapon | Turn signals | Left to talk, fill up or start a race. Right for phone |
 | Up on the cross | Camera | Camera | Camera |
 
-Menu pauses. View opens the map: there up and down on the cross go to the switches of the legend, A turns one on or off. On the page CHARACTER LB and RB change between person and clothes, and the right stick turns him. View held makes other buttons mean: A all controls, B back on the wheels, X save a clip, Y replay, LB try again. In a helicopter the triggers climb and sink; in a plane the left stick pulls up and pushes down.
+Menu pauses. View opens the map: there up and down on the cross go to the switches of the legend, A turns one on or off. In **Character**, LB and RB switch tabs and the right stick turns the character. View held makes other buttons mean: A all controls, B back on the wheels, X save a clip, Y replay, LB try again. In a helicopter the triggers climb and sink; in a plane the left stick pulls up and pushes down.
 
 Pads shake with kerbs, slides and crashes. Options, Vibration turns it off. On the Mac they do not shake yet.
 
@@ -154,10 +164,27 @@ Linux only so far. Plug it in, then Options, Steering wheel, **Set up step by st
 
 - how far the wheel turns and at how many degrees the car is at full lock, play around the middle, where pedals begin, a curve for each pedal;
 - **Gear lever**: reverse and up to seven gears, one after the other. With Gearbox on manual the lever or the paddles choose the gear, reverse too, and the brake only brakes. The clutch works by degrees; whether the lever needs it and whether the engine can stall are up to you, both off at first;
-- **Force** and **Try the force**. The wheel pulls only after it was tried once: the game pulls gently and sees which way it goes. It feels the front tyres, kerbs, holes, rough ground and crashes, goes light when they slide or on ice, and lets go when you pause, leave the window or quit;
+- **Force** and **Test force**. The wheel pulls only after it was tried once: the game pulls gently and sees which way it goes. It feels the front tyres, kerbs, holes, rough ground and crashes, goes light when they slide or on ice, and lets go when you pause, leave the window or quit;
 - a button for each thing on the wheel.
 
 On foot use the keyboard. Settings are kept in `controllers.txt` beside the saved games. If the game says it may not read the wheel, your user needs access to `/dev/input`.
+
+### With a VR headset
+
+Windows and Linux, new and still being tried: it was built with a simulated headset, not yet with a real one. The game speaks [OpenXR](https://www.khronos.org/openxr/) with OpenGL, which SteamVR, Meta Quest Link and Monado take. Start the program of your headset, then **Options, Headset and screens, VR headset**. There is nothing to choose on a Mac. Off, which it is until you turn it on, it does nothing at all.
+
+- **At the wheel** you sit in the car and look around with your head. Steering wheel, controller and keys work as ever. **C** makes the middle where you look now; seat height and distance can be set by the centimetre. The horizon stays level on hills unless you want to tilt with the car.
+- **On foot** you see through your own eyes and walk where you look. The mouse or the right stick turns you by 30 degrees, by 45 or smoothly, and the rim of the view darkens while you run. A large screen instead is one option away.
+- **On the skateboard and two wheels** the game plays on a large screen before you. Through your eyes is for people who are never sick.
+- Films, replays, crashes, sports and the title always play on the large screen: no camera but your head ever moves your view. Map, phone, menus and dials hang before you as a sheet of glass.
+
+If the game goes down while the headset starts, VR is off at the next start.
+
+### With three screens
+
+**Options, Headset and screens, Three screens** draws each of three monitors side by side with its own perspective, the writing on the middle one. Give it the width of a picture, the distance of your eyes, the angle of the side screens and their frames. Behind the wheel things then have their true size, or as wide a view as ever if you prefer. The window has to span all three: full screen (F11) does while the option is on, also with Surround and Eyefinity. One wide screen stays as it is.
+
+These settings are kept in `views.txt` beside the saved games.
 
 The bar under your health is your name in town. Crime pulls it down. Sitting in at a church (press **E** anywhere near one and you walk in), walking an old lady over the road, bringing a box from the grocer (**T** at the door) to the food bank and honest work pull it up. You dress the part, from punk to a suit and tie.
 
@@ -170,6 +197,10 @@ A red pumper waits before every fire station. In its cab **E** takes the next ca
 Online the weather is London's own at that moment, down to the snow on the ground. Alone a new game starts on a sunny afternoon in July and follows its own calendar from there: spells of rain, snow and fog as the month has them, never in the first half hour. **SEASON** on the title starts at another time of the year, **OPTIONS, Weather** overrides what falls. And somebody you help may give you a pair of rose-coloured glasses: with them on it is always July, for you alone.
 
 Banks are on the map too: **E** at the door opens your accounts. Savings grow by 1 percent a day. An investment brings about 2 percent a day, with days between 4 percent down and 8 percent up. Nobody takes money out of the bank: police and hospital only get what is in your pocket. A day counts when the date changes, in your own game or in real life (also while you are away, up to a week), and ten minutes of play have to pass for every day that was paid.
+
+**Squirrel** on the phone catches clean landings, long grinds, wheelies, close passes and more in London. When the black squirrel appears, open the phone with **T** and choose **Squirrel**, then **Stash this clip**. Keep up to 36 on this computer for each saved game or online account. Your best stunt each London day gets a private Golden Acorn, even offline. Choose **Watch replay** to watch in the city, **Z** for another angle and **P** or **T** to go back. On a pad use **Y** and **B**. With the mouse, click for another angle and right click to go back.
+
+Online, open **Stunt of the Day** to watch and like approved clips. The top score each London day wins a Golden Acorn. Likes break ties and the operator can pick a winner. To enter, stash a fresh online clip worth at least 500 points and choose **Enter daily contest** before the timer runs out. Sharing and showing your name both start off. Only **Send for review** submits your clip. A reviewer checks it before anyone else can watch. No injuries or police chases. Winners may appear on social media. **My posts** lets you take down an entry at any time. The contest keeps clips for 14 London days.
 
 Clips (Linux, needs `ffmpeg`) go to `Forest City` in your videos folder, upright for phones unless you choose wide, with the sounds of the street but never the real radio. Under **Pause, Clips** they can be cut, sent to a phone on the same wifi with a code on the screen, or deleted.
 
@@ -204,4 +235,5 @@ Not covered by the MIT licence:
 - **Radio**: the packages for players hold a small build of [ffmpeg](https://ffmpeg.org) (`scripts/build-radio.sh`) that receives the real stations, a program of its own under the LGPL. Its source lies beside every release as `radio-source.tar.xz`.
 - **Voices** (`cities/voices.sounds`): what people say in the street, made with ElevenLabs. Part of the game, to be passed on only with it, not on its own. The game runs without the file.
 
+- **VR**: the packages for Windows and Linux hold the [OpenXR loader](https://github.com/KhronosGroup/OpenXR-SDK) of the Khronos Group (`scripts/build-openxr.sh`, unchanged, Apache License 2.0), and `src/openxr_api.inc` is cut out of its headers (Apache 2.0 or MIT).
 - **Fonts** (`linux/fonts`) keep their own licences: SIL OFL, and Apache 2.0 for Permanent Marker and Luckiest Guy. All of them, with the texts: `linux/fonts/LICENCES.txt`.

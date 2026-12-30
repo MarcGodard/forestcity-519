@@ -84,6 +84,8 @@ struct Skater {
   vec3 pos = startAt(), vel, up{0, 1, 0}, n{0, 1, 0};
   float yaw = 0;
   int stance = 1;
+  bool back = false;  // rolls backwards: yaw is the way he goes, the camera and the steering keep to the way he looked
+  float backT = 0;
   SkState st = SK_GROUND;
   Rng r{99};
   float steer = 0, crouch = 0, pushT = -1, airT = 0, spin = 0, spinV = 0, visY = 0, landT = 9, landAmt = 0, tl = 1, bailT = 0, fade = 1, pitchV = 0, wet = 0,
@@ -219,6 +221,7 @@ struct Skater {
   void fakie() {
     yaw = wrapPi(yaw + PI);
     stance = -stance;
+    back = false;
   }
   void setY(float y) {
     visY += pos.y - y;
@@ -641,6 +644,7 @@ struct Skater {
     popBufT = 0;
     crouch = 0;
     charging = false;
+    back = false, backT = 0;
     steer = 0;
     vert = false;
     manual = manDead = false;
@@ -815,6 +819,7 @@ struct Skater {
     bare = 0;
     bal = r.r(-.06f, .06f);
     balV = 0;
+    stamps.earn(Stamps::GRIND);
     st = SK_GRIND;
     vert = false;
     grab = 0;
@@ -957,6 +962,7 @@ struct Skater {
         trick(airT > 1.25f ? "Big Ollie" : "Ollie", airT > 1.25f ? 120.f : 25.f);
     }
     if (cb.on) {
+      stamps.earn(Stamps::TRICK);
       cb.timer = std::max(.35f, COMBO_T - .18f * bare++);
       if (sketchy) /* hopping from trick to trick gets tighter; a grind or manual resets it */ {
         cb.base *= .8f;
@@ -1020,8 +1026,10 @@ struct Skater {
     }
   }
   void grabOn(int i) {
+    if (back) fakie();  // he looks where the car goes
     const Vehicle &c = cars.v[i];
     beginRec();
+    if (c.kind == VK_BUS) stamps.earn(Stamps::TOW);
     tow = i;
     towGen = c.gen;
     towT = towV = towA = towD = towBuf = 0;
@@ -1173,8 +1181,15 @@ struct Skater {
       s = len(vel);
     }
     bool brake = in.down[K_DOWN] && !manual;
+    backT = brake && !back && !held && !charging && s < .15f && n.y > .985f ? backT + DT : 0;
+    if (backT > .3f || (back && (!in.down[K_DOWN] || held) && s < .15f)) {  // stopped and still held: off backwards. Let go: he looks ahead again
+      const bool off = !back;
+      fakie();
+      back = off, backT = 0;
+    }
+    if (back) brake = !in.down[K_DOWN] || in.down[K_UP];
     float rate = lerp(3.0f, 1.65f, sat(s / 9)) * (manual ? .6f : brake ? 1.35f : 1.f);
-    if (!held) yaw += steer * rate * DT;
+    if (!held) yaw += (back ? -steer : steer) * rate * DT;
     F = fwd();
     const bool ice = g.surf == SF_ICE && !held;
     vec3 slip{0, 0, 0};
@@ -1184,7 +1199,8 @@ struct Skater {
       const float l = len(slip);
       slip *= l > .5f * DT ? 1 - .5f * DT / l : 0;
     }
-    bool wantPush = in.down[K_UP] && !charging && !manual && !held;
+    if (back && !brake) s = std::min(std::max(s, 2.2f), s + 2.6f * DT);
+    bool wantPush = in.down[K_UP] && !charging && !manual && !held && !back;
     if (wantPush && s < PUSH_MAX && n.y > .8f) {
       if (pushT < 0 || pushT > .78f) pushT = pushT < 0 ? .10f : 0;
       float w = pushT > .18f && pushT < .48f ? 1.f : 0;
@@ -1233,7 +1249,7 @@ struct Skater {
     }
     // manual
     if (!in.down[K_MANUAL]) manDead = false;
-    if (in.down[K_MANUAL] && !manDead && !held && s > 1.2f) {
+    if (in.down[K_MANUAL] && !manDead && !held && !back && s > 1.2f) {
       if (!manual) {
         manual = true;
         mBalV = 0;
@@ -1526,6 +1542,7 @@ struct Skater {
     tick++;
     const float want = in.across();
     steer = damp(steer, want, 13, DT);
+    if (st != SK_GROUND) back = false, backT = 0;
     landT += DT;
     bannerT += DT;
     lastBankT += DT;

@@ -21,6 +21,8 @@
       if (!lot(d.at(1.2f, 0)) || !lot(d.at(3, 0)) || !lot(d.at(1.6f, std::min(.9f, d.half - .3f))) || !lot(d.at(1.6f, -std::min(.9f, d.half - .3f)))) return false;
       while (d.to < 32 && lot(d.at(d.to + .5f, 0))) d.to += .5f;
       while (d.from > -6 && !gate && lot(d.at(d.from - .5f, 0))) d.from -= .5f;
+      // A neighbour's asphalt can continue behind the end of a parking space.
+      if (d.from < 0 && inWalls(d.at(d.from * .5f, 0), out, {.45f - d.from * .5f, .95f}, h.p)) d.from = 0;
       if (gate || d.from == 0) d.from = .7f;
       const TownClass e = gTown.at(d.at(d.to + .8f, 0).x, d.at(d.to + .8f, 0).y);
       d.to -= e == TC_ROAD || e == TC_SETT ? 1.2f : .35f;

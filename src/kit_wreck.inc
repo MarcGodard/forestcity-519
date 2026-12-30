@@ -30,7 +30,7 @@
         m.i.insert(m.i.end(), {in[t], in[t + 1], in[t + 2]});
         continue;
       }
-      if (const float A = len(cross(p[1].p - p[0].p, p[2].p - p[0].p)); col && A > big && p[0].m[0] != M_WINDOW) big = A, *col = vec3{p[0].c[0] / 255.f, p[0].c[1] / 255.f, p[0].c[2] / 255.f};
+      if (const float A = len(cross(p[1].p - p[0].p, p[2].p - p[0].p)); col && A > big && p[0].m[0] != M_WINDOW && p[0].m[0] != M_SHOPWIN) big = A, *col = vec3{p[0].c[0] / 255.f, p[0].c[1] / 255.f, p[0].c[2] / 255.f};
       for (size_t e = 0; e < rim.size() && p.size() > 2; e++) {
         const vec2 b = rim[e], d = rim[(e + 1) % rim.size()] - b;
         const auto side = [&](const Vtx &q) { return cross2(d, uv(q.p) - b); };  // above 0 inside
@@ -207,7 +207,23 @@
     const Wreck w = gWrecks.of(id);
     const Mark m = mark();
     const size_t beds = bed.size(), ways = homeWay.size();
-    townBuilding(h, fine);
+    bool mainSlab = false;
+    const Mall *mall = Mall::building(h, &mainSlab);
+    if (mall) {
+      if (!mainSlab) return;  // the anchor roofs are part of this building
+      size_t floors = malls.size();
+      for (auto level = mall; level; level = level->above) {
+        if (fine) malls.push_back({level, id, {}});
+        townMall(h, *level, fine);
+      }
+      if (fine && w.down) malls.resize(floors), props.resize(m.p);
+      // townTile adds the height of the lot. Keep racks on their own slab.
+      for (size_t j = m.p; j < props.size(); j++) props[j].p.y += mall->base - gTown.lift(props[j].p);
+    } else {
+      townBuilding(h, fine);
+      if (w.down)
+        while (props.size() > m.p && (props.back().kind == PR_ENTRY || props.back().kind == PR_SHEER || props.back().kind == PR_SHOPDOOR)) props.pop_back();
+    }
     if (w.down) {
       bed.resize(beds), homeWay.erase(homeWay.begin() + ways, homeWay.end());  // nothing is planted along rubble, and no path leads to it
       vec3 col{.55f, .45f, .40f};
@@ -215,7 +231,7 @@
       for (size_t k = m.i; k + 2 < mesh.i.size(); k += 3) {  // what its walls were made of
         const Vtx &a = mesh.v[mesh.i[k]], &b = mesh.v[mesh.i[k + 1]], &c = mesh.v[mesh.i[k + 2]];
         const vec3 x = cross(b.p - a.p, c.p - a.p);
-        if (const float A = len(x); A > big && fabsf(x.y) < .3f * A && a.m[0] != M_WINDOW) big = A, col = {a.c[0] / 255.f, a.c[1] / 255.f, a.c[2] / 255.f};
+        if (const float A = len(x); A > big && fabsf(x.y) < .3f * A && a.m[0] != M_WINDOW && a.m[0] != M_SHOPWIN) big = A, col = {a.c[0] / 255.f, a.c[1] / 255.f, a.c[2] / 255.f};
       }
       mesh.v.resize(m.v), mesh.i.resize(m.i), glass.v.resize(m.g), glass.i.resize(m.gi), sol.resize(m.s), rails.resize(m.r), lights.resize(m.l), emit.resize(m.e);
       if (h.kind == TB_CANOPY) {
@@ -230,7 +246,7 @@
     } else
       for (auto &o : w.hole)
         if (!airDome(h)) townHole(h, o, m, fine);
-    raise(m, h.base);
+    raise(m, mall && !w.down ? mall->base : h.base);
     if (w.down)
       dropped.clear();
     else if (!airDome(h))

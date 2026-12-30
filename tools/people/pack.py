@@ -9,7 +9,7 @@ def spread(ids,n):  # points as far from each other as can be
     for _ in range(n-1):k=int(d.argmax());o.append(k);d=np.minimum(d,np.linalg.norm(q-q[k],axis=1))
     return ids[np.array(o)]
 hd_=np.flatnonzero((HEADW>.6)&(P0[0][:13380,1]>1.45));bd_=np.flatnonzero(~((HEADW>.6)&(P0[0][:13380,1]>1.45))&(W[:,BI['handL']]+W[:,BI['handR']]<.5));CI=np.concatenate([spread(hd_,280),spread(bd_,560)])
-out=[struct.pack('<4sHHHHHH',b'FCP3',len(PARTS),len(TEX),len(NAMES),len(rig.B),len(CI),len(CS))]
+out=[struct.pack('<4sHHHHHH',b'FCP3',len(PARTS),len(TEX),len(NAMES),len(rig.B)+arms.EXTRA,len(CI),len(CS))]
 for f in(0,1):
     for k in range(3):out.append(pl16(dif((P0[f][CI][:,k]*8192).round())))
     for n in CS:
@@ -17,7 +17,7 @@ for f in(0,1):
         for k in range(3):out.append((v[:,k]/s_).round().astype(np.int8).tobytes())
 rep={}
 for p in PARTS:
-    n0=sum(map(len,out));P=p['P'];lo=P.min(0);sc=max((P.max(0)-lo).max()/65535,2e-4 if p['kind']>3 else 1e-4 if p['kind']!=2 else 2e-5);caged=p['kind']>=4 and p['name']!='lashes';D_=[] if caged else [(NI[k],v) for k,v in p['D'].items() if np.abs(v).max()>2e-4]
+    n0=sum(map(len,out));P=p['P'];lo=P.min(0);sc=max((P.max(0)-lo).max()/65535,2e-4 if p['kind']>3 else 1e-4 if p['kind']!=2 else 2e-5);caged=p['kind'] in (4,6) and p['name']!='lashes';D_=[] if caged else [(NI[k],v) for k,v in p['D'].items() if np.abs(v).max()>2e-4]
     out.append(struct.pack('<12sBBBBBHHfffff',p['name'].encode(),p['kind'],p['two'],p['tex'],len(D_),(2 if p['name'][:2]=='f_' else 1) if caged else 0,len(P),len(p['pi']),*lo,sc,p.get('metre',1.)))
     out.append(struct.pack('<4H4H4I',*p['nv'],*p['np'],*[len(i) for i in p['idx']]))
     q=((P-lo)/sc).round().astype(np.int64)
@@ -25,7 +25,15 @@ for p in PARTS:
     out.append(pl16(dif(p['pi'])))
     uv=((p['uv']*2048).round()*16).clip(0,65535).astype(np.int64)
     for k in range(2):out.append(pl16(dif(uv[:,k])))
-    w=p['w'];o=np.argsort(-w,1)[:,:4];v=np.take_along_axis(w,o,1);v=v/v.sum(1,keepdims=True);b=np.floor(v*255/(9 if p['kind']>3 else 3)).astype(int)*(9 if p['kind']>3 else 3);b[:,0]+=255-b.sum(1);o=np.where(b>0,o,0)
+    w=arms.bind(P,p['w'],p['name'].startswith('f_'))
+    # Collect the rounding error between neighbours, not in the strongest bone.
+    o=np.argsort(-w,1)[:,:4];v=np.take_along_axis(w,o,1)
+    v=v/v.sum(1,keepdims=True)
+    b=np.diff(np.rint(np.cumsum(v,axis=1)*255).astype(int),axis=1,prepend=0)
+    assert (b.sum(1)==255).all()
+    order=np.argsort(-b,axis=1,kind='stable')
+    o=np.take_along_axis(o,order,1);b=np.take_along_axis(b,order,1)
+    o=np.where(b>0,o,0)
     for k in range(4):out.append(u8(o[:,k]));out.append(u8(b[:,k]))
     out.append(u8(p['ao']*255));out.append(u8(p['zone']))
     for i in p['idx']:out.append(pl16(dif(i)))

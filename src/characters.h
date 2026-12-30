@@ -38,7 +38,22 @@ struct Skel {
 static const float THIGH = .43f, SHIN = .42f, ANKLE = .082f;
 static float UARM = .28f, FARM = .27f, SHOULDER = .085f, BROAD = 1;  // figures.h sets those of real arms
 
-enum Part { PART_STREET, PART_INDOORS, PART_RUNS, PART_DRESSED };  // how the season dresses him, see seasons.h. INDOORS: only the summer does; DRESSED: as he is
+enum Part { PART_STREET, PART_INDOORS, PART_RUNS, PART_DRESSED, PART_CAMPUS, PART_MARKET, PART_OFFICE, PART_PARK };  // how the season dresses him, see seasons.h. INDOORS: only the summer does; DRESSED: as he is
+// Each adjustment is relative to the chosen face. A missing value keeps the original shape.
+struct Sculpt {
+  enum { WIDTH, LENGTH, TEMPLES, BONES, CHEEKS, JAW, CHIN, CHINHEIGHT, CHINOUT, EARS, EAROUT,
+         EYES, SPACING, TILT, DEPTH, LIDS, RIDGE, ARCH, BROWS,
+         NOSE, BRIDGE, PROFILE, REACH, TIP, NOSTRILS, MOUTH, HEIGHT, UPPER, LOWER, SMILE, NECK, MUSCLE, N };
+  uint8_t v[N] = {}, brows = 0;
+  uint8_t earrings = 0, earSide = 0, nose = 0, metal = 0, watch = 0, bracelet = 0, wrist = 0;
+  uint8_t leftInk = 0, rightInk = 0, footwear = 0;
+  static int steps(int n) { return n <= 4 ? n : n - 9; }
+  static int code(int step) { return step < 0 ? step + 9 : step; }
+};
+// Older games and the low detail head use the nearest of the four original cuts.
+static int shortBeard(int style) {
+  return style < 4 ? style : style == 6 || style == 7 ? 2 : style == 9 ? 3 : 1;
+}
 struct Look {
   vec3 skin, top, pants, shoe, hair, hat;
   int hatT = 0, topT = 0, hairT = 0, bag = 0;
@@ -56,11 +71,15 @@ struct Look {
   vec3 glove, hood;  // with WR_GLOVES, WR_HOOD
   bool freckles = false;
   bool longS = false, fem = false, skirt = false, stripes = false, open = false, phones = false, capBack = false, hero = false;
-};  // pat, by top. Pullover: 4 stripes round 6 polo 7 print 8 knitted 9 a band 10 a small patch. Shirt: 1 buffalo check 2 fine check 3 stripes 5 tartan. Hoodie: 1 zip + 2 letters. Jacket: 1 denim 2 leather 3 parka 4 quilted. Coat: 1 two rows of buttons. Suit: 3 pinstripe
+  alignas(4) Sculpt sculpt;
+  bool bareWrists() const;
+  bool shades() const { return (glasses >= 4 && glasses <= 6) || glasses >= 10; }
+};  // pat, by top. Pullover: 4 stripes round 6 polo 7 print 8 knitted 9 a band 10 a small patch 11 double stripe 12 argyle. Shirt: 1 buffalo check 2 fine check 3 stripes 5 tartan. Hoodie: 1 zip + 2 letters. Jacket: 1 denim 2 leather 3 parka 4 quilted. Coat: 1 two rows of buttons. Suit: 3 pinstripe
     // legT 0 chinos 1 jeans 2 pressed 3 jogging 4 cargo
     // topT 0 tee 1 hoodie 2 jacket 3 long coat 4 suit 5 puffer 6 track top   hatT 1 beanie 2 cap 3 bucket 4 fedora 5 hood up 6 peaked service cap 7 hard hat 8
     // cook's hat 9 head scarf 10 turban   bag 1 backpack 2 shopping 3 briefcase 4 shoulder bag hairT 0 short 1 long 2 afro 3 shaved 4 ponytail 5 bob 6 spiky 7 cornrows 8 receding 9
-    // bun 10 mohawk 11 side parting 12 brushed up 13 short curls 14 wavy to the shoulders   shoeT 0 skate shoe 1 leather 2 boot   beard 1 goatee 2 full 3 stubble   hold 1 phone 2 coffee
+    // bun 10 mohawk 11 crop 12 brushed up 13 short curls 14 wavy to the shoulders   shoeT 0 skate shoe 1 leather 2 boot
+    // beard 1 goatee 2 full 3 stubble 4 moustache 5 moustache and stubble 6 chin strap 7 boxed 8 chin tuft 9 sideburns   hold 1 phone 2 coffee
     // glasses 1 thin 2 dark 3 brown 4 sunglasses 5 thin sunglasses   face 0..7 a shape, see faceOf   eyes 0 brown 1 hazel 2 blue 3 green   makeup 0..3
     // seed 0..99: small differences between two of the same, and when they blink
 enum Wear {
@@ -80,6 +99,8 @@ enum Wear {
   WR_BUNKER = 8192  // a fire fighter's coat and trousers: bands that shine back
 };  // Look::wear, extras worn on top: duty belt with holster, badge, reflective vest, apron, camera round the neck, scarf, short trousers, two rows of brass
     // buttons, waist pouch, shoulder patches, collar and tie, gloves, a hood hanging over a jacket or coat
+
+inline bool Look::bareWrists() const { return !topT && !longS && !shirt && !(wear & (WR_GLOVES | WR_TIE)); }
 
 static vec3 ik2(vec3 a, vec3 &c, float l1, float l2, vec3 pole) {  // middle joint of a two-bone limb; clamps the target to reach
   vec3 d = c - a;
@@ -152,8 +173,15 @@ enum Slot { C_SKIN, C_FACE, C_EAR, C_WHITE, C_HAIR, C_HAT, C_HAT2, C_SHOE, C_SOL
 static vec3 slot(int c, float shade = 1) { return {c / 255.f, shade * (180 / 255.f), 0}; }
 // swell: how far a full beard (template colour b) and a goatee (a) stand out from the face
 // What a face does just now, for the next drawPerson(): where the eyes go against the head (-1..1, right and up) and how much he talks. Fits the spare byte of its corners, 255: left to the shader.
+enum HandPose { HP_FIST, HP_CUP, HP_POINT, HP_SPREAD, HP_MOBILE, HP_HANDLE, HP_TRIGGER, HP_TRAY, HP_SHUTTER, HP_RAIL, HP_WHEEL, HP_N };
+struct HandNow {
+  int pose = HP_FIST;
+  float amount = 0;
+};
 struct FaceNow {
   float side = 0, up = 0, talk = -1;
+  HandNow hands[2];
+  float glare = 0, cold = 0, fear = 0, joy = 0;
   uint8_t code() const { return talk < 0 ? 255 : (uint8_t)((int)((clampf(side, -1, 1) + 1) * 7 + .5f) << 4 | (int)(sat(talk) * 3 + .5f) << 2 | (int)(clampf(up, -1, 1) + 1.5f)); }
 };
 static FaceNow gFace;
@@ -406,6 +434,7 @@ static vec3 headOff(vec3 p, float t) { return p + norm(p - vec3{-.008f, std::min
 static const int HAIRS = 15;
 static const Mesh &hairMesh(int type, bool hat, bool lo, int fringe = 0) {  // fringe, of women: 1 straight over the brow, 2 swept to one side, 3 combed back
   static Mesh M[HAIRS][2][2][4];
+  if (type >= HAIRS) type = type == 17 ? 4 : type == 20 ? 9 : type == 21 ? 2 : type == 22 ? 3 : type == 23 ? 11 : type >= 18 ? 0 : 5;  // nearest cut in the old mesh set
   Mesh &o = M[type][hat][lo][fringe];
   if (!o.v.empty()) return o;
   MB b(&o);
@@ -1260,9 +1289,9 @@ static Finish faceFinish(const Look &L) {  // everything FS_SCENE paints on a fa
   const vec3 c = L.hair * std::min(1.f, .60f / (std::max(L.hair.x, std::max(L.hair.y, L.hair.z)) + 1e-4f));
   const float v = std::max(c.x, std::max(c.y, c.z)) + 1e-4f, g = c.y / v, b = c.z / v;
   const int tint = b > .80f ? 0 : g < .60f ? 2 : g > .72f ? 3 : 1;  // grey or black, brown, ginger, blond
-  const int scalp = L.hatT == 9 ? 2 : L.hairT == 3 || L.hairT == 10 ? 1 : L.hairT == 8 ? 2 : 0;
+  const int scalp = L.hairT == 22 ? 3 : L.hatT == 9 ? 2 : L.hairT == 3 || L.hairT == 10 ? 1 : L.hairT == 8 ? 2 : 0;
   Finish f = S(L.skin, M_FLESH);
-  f.param = (1 | L.beard << 1 | L.fem << 4 | (int)(sat(L.age) * 3 + .5f) << 5 | (L.town > 0) << 7) / 255.f;
+  f.param = (1 | shortBeard(L.beard) << 1 | L.fem << 4 | (int)(sat(L.age) * 3 + .5f) << 5 | (L.town > 0) << 7) / 255.f;
   f.emis = ((int)(sat(v) * 15 + .5f) | tint << 4 | scalp << 6) / 255.f;
   f.rough = (L.eyes | L.freckles << 2 | L.makeup << 4 | (L.seed & 3) << 6) / 255.f;
   return f;
@@ -1301,7 +1330,7 @@ static vec3 torso(float v, bool fem) {
     }
   return {t[10][1], t[10][2], t[10][3]};
 }
-static vec3 legColour(const Look &L) { return !L.skirt ? L.pants : L.topT == 4 || L.stripes ? L.skin : L.trim; }  // under a skirt; there the trim is a tie or stripes
+static vec3 legColour(const Look &L) { return !L.skirt ? L.pants : L.topT == 4 || L.stripes || (L.wear & WR_TIE) ? L.skin : L.trim; }
 static int lodFor(float dist) { return dist < 12 ? 0 : dist < 34 ? 1 : 2; }  // which level of detail suits a person this far from the camera
 #include "figures.h"
 static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // lod 0 near, 1 middle, 2 far
@@ -1442,7 +1471,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
                .040f, 0},
               {L.hatT == 3 || L.hatT == 4 ? .15f : .07f, .006f, L.hatT == 3 || L.hatT == 4 ? .14f : .07f});
     }
-    if (!L.hatT || (L.fem && L.hatT != 9)) {
+    if (L.hairT != 22 && (!L.hatT || (L.fem && L.hatT != 9))) {
       m.st = S(L.hair, M_CLOTH, .9f);
       m.ball({-.026f, .030f, 0}, {.088f * th, .108f * th, .082f * th}, 6, 4);
       if (L.hairT == 1 || L.hairT == 5 || L.hairT == 14) m.ball({-.050f, -.09f, 0}, {.050f, .13f, .078f}, 5, 3);
@@ -2029,7 +2058,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   if (L.hatT > 8 && L.hatT != 11) pal[C_HAT] = S(L.hat, M_WEAR, .5f, (L.hatT == 10 ? 1 << 4 : 2 << 4) / 255.f, 60 / 255.f);  // pleats and folds: garment()
   pal[C_TIP] = S(lerp(L.hair, vec3{.62f, .48f, .30f}, .30f), M_HAIR);
   stamp(m, headMesh(Q, L.fem, L.town ? std::min(L.face, HEADS - 1) : L.face & 7), X, pal, {L.beard == 2 ? .010f : 0, L.beard == 1 ? .006f : 0}, L.town ? vec2{(float)(L.town & 15), (float)(L.town >> 4)} : vec2{0, 0});
-  if (L.hatT != 5 && (L.hatT < 9 || L.hatT == 11) && L.hairT != 3) stamp(m, hairMesh(L.hairT, L.hatT > 0, !Q, L.town && L.fem && !L.hatT && !(L.hairT == 2 || L.hairT == 7 || L.hairT == 10) ? (L.seed * 7 + L.town) & 3 : 0), X, pal);
+  if (L.hatT != 5 && (L.hatT < 9 || L.hatT == 11) && L.hairT != 3 && L.hairT != 22) stamp(m, hairMesh(L.hairT, L.hatT > 0, !Q, L.town && L.fem && !L.hatT && !(L.hairT == 2 || L.hairT == 7 || L.hairT == 10) ? (L.seed * 7 + L.town) & 3 : 0), X, pal);
   if (L.hatT == 2 && L.capBack)
     stamp(m, hatMesh(2, Q), X * frame({-1, 0, 0}, {0, 1, 0}, {0, 0, -1}, {.004f, .008f, 0}), pal);
   else if (L.hatT)
@@ -2050,8 +2079,8 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod) {       // 
   }
   if (Q) {
     m.X = X;
-    if (L.glasses) {
-      const bool rose = L.glasses == 6, dark = L.glasses > 3, wire = L.glasses == 1 || L.glasses > 4;  // 6: gear.h
+    if (L.glasses && !(L.shades() && indoorsAt(s.j[J_HEAD]))) {  // nobody wears dark ones in a room
+      const bool rose = L.glasses == 6, dark = L.shades(), wire = L.glasses == 1 || L.glasses > 4;  // 6: gear.h
       const vec3 rim = rose ? vec3{.62f, .44f, .16f} : wire ? vec3{.42f, .40f, .38f} : L.glasses == 3 ? vec3{.20f, .11f, .06f} : vec3{.07f, .07f, .08f};
       const float w = wire ? (dark ? .0013f : .0009f) : .0019f, veil = L.hatT == 9 ? .0085f : 0;
       m.st = S(rim, M_PLAIN, .3f);
@@ -2558,13 +2587,13 @@ static float standOn(float t, int seed) {
   return lerp(h(i - 1), h(i), f) + .05f * sinf(t * .7f + seed);
 }
 // A wrist when the phone is at the ear, from the middle of the head: the elbow hangs low in front of the ribs, the hand lies along the jaw.
-static vec3 callAt(vec3 out, vec3 F) { return out * .116f + F * .040f - vec3{0, .150f, 0}; }
+static vec3 callAt(vec3 out, vec3 F) { return out * .119f + F * .083f - vec3{0, .133f, 0}; }
 static vec3 callElbow(vec3 out, vec3 F) { return out * .50f + F * .30f - vec3{0, 1, 0}; }
 // Eyes jump, rest a moment and jump on; they are where the head goes before it gets there.
 static vec2 darting(float t, int seed) {
   const float i = floorf(t * 1.1f + .35f * sinf(t * .9f + seed) + seed * .37f);
   auto h = [&](float k) { const float a = sinf(i * k + seed * 7.13f) * 43.758f; return a - floorf(a); };
-  return h(3.1f) < .45f ? vec2{0, 0} : vec2{(h(12.9898f) - .5f) * 1.3f, h(4.7f) < .3f ? -1.f : 0.f};
+  return h(3.1f) < .45f ? vec2{0, 0} : vec2{(h(12.9898f) - .5f) * 1.3f, h(4.7f) < .18f ? -.63f : (h(7.13f)-.35f)*.37f};
 }
 #include "recorded.h"
 static BodyIn moveBody(vec3 p, float yaw, const Move &m, const Look &L, float tm) {
@@ -2655,10 +2684,10 @@ static float gaitRate(const Look &L) { return TAU / gaitOf(L); }
 // Where the wrists go when arms are folded: the right hand on the left upper arm, the left one under the right elbow. girth: how far his front stands out.
 static float girthOf(const Look &L) { return (torso(.22f, L.fem).y * 1.07f + L.belly * .06f) * L.bulk + (L.topT == 5 ? .022f : .010f); }
 static vec3 foldAt(int q, vec3 ch, vec3 rt, vec3 f, float girth) {
-  return q ? ch - rt * .050f + f * (girth + .085f) - vec3{0, .120f, 0} : ch + rt * .050f + f * (girth + .035f) - vec3{0, .185f, 0};
+  return q ? ch - rt * .050f + f * (girth + .085f) - vec3{0, .120f, 0} : ch + rt * .054f + f * (girth + .077f) - vec3{0, .206f, 0};
 }
 // Pose from a walk phase. react throws the hands up (0..1), cheer celebrates, sit folds the legs.
-static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, float cheer, bool sit, const Look &L, int seed, bool armed = false, float panic = 0) {  // armed: something in the right hand, so no pose for idle hands
+static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, float cheer, bool sit, const Look &L, int seed, bool armed = false, float panic = 0, bool studio = false) {  // armed: something in the right hand, so no pose for idle hands
   if (speed > 2.1f && !sit && !recordedWalk.on) {
     Move m;
     m.phase = phase;
@@ -2687,7 +2716,7 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
   b.spine = norm(U + F * (.040f + .012f * st - .03f * L.belly - react * .22f + cheer * .02f + .17f * bg.stoop + st * (bg.lean + .013f * cosf(2 * TAU * (cyc - .03f)))) - R_ * (.055f * wt * (1 - cheer) + .024f * st * roll * bg.sway));
   b.shR = norm(R_ - F * (.19f * st * sw * bg.swing + .06f * wt) - U * (.030f * st * roll + .055f * wt * (1 - react)));  // against the hips
   const float lk = .55f * glance(tm * .31f, seed) + .05f * sinf(tm * .9f);
-  b.look = norm(F + U * (-.06f - bg.down * st + react * .05f + .05f * bg.stoop + .10f * glance(tm * .23f, seed + 9) * (1 - react)) + R_ * (lk * (1 - st * .55f) * (1 - react)));
+  b.look = norm(F + U * (-.06f + (.041f - .64f*bg.down) * st + react * .05f + .05f * bg.stoop + .10f * glance(tm * .23f, seed + 9) * (1 - react)) + R_ * (lk * (1 - st * .55f) * (1 - react)));
   if (sit) {
     Ground g = W.ground(p.x + F.x * .5f, p.z + F.z * .5f, p.y - .05f);
     float gy = std::max(g.y, p.y - .52f) - p.y;
@@ -2745,7 +2774,11 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
   }
   vec3 ch = b.pelvis + b.spine * .36f + norm(b.spine + U * .5f) * .085f, hd = b.pelvis + b.spine * .36f + U * .305f + F * .03f;
   const bool idler = !L.hold && !armed;
-  bool pock = !L.bag && idler && (L.topT == 1 || L.topT == 5 || (L.topT == 2 && seed % 3 == 0)) && kind < 3;
+  // A relaxed hand can skim the hip. Give big coats and full hands their old clearance.
+  if (!sit && idler && L.topT!=3 && L.topT!=5)
+    b.girth=lerp(1.f,clampf(.85f+.36f*(L.bulk-1)+.05f*L.fem+.09f*L.belly,.83f,1.f),
+                 (1-sat(react))*(1-cheer)*(1-walk.run));
+  bool pock = !studio && !L.bag && idler && (L.topT == 1 || L.topT == 5 || (L.topT == 2 && seed % 3 == 0)) && kind < 3;
   const float still = smooth(.15f, 1, idle);  // how far he has come to rest: arms go into their pose with it
   const bool sunk = still > 0 && !sit && idler && (L.bag < 2 || L.bag == 4) && !L.skirt && L.topT != 3 && kind == 3 && seed % 3;  // both hands in the trousers
   const float girth = girthOf(L);
@@ -2755,9 +2788,10 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
     const bool load = q && (L.bag == 2 || L.bag == 3);
     vec3 sh = ch + b.shR * (o * b.shW), out = R_ * o, h, pm{}, el = -F - U * .35f + out * .35f;
     float fat = .02f + .06f * (L.bulk - 1) + (L.topT == 5 ? .05f : L.topT == 3 ? .025f : 0) + (L.fem ? .015f : 0);
+    if (L.bag == 4 && !q) fat += .036f;
     float fs = (q ? -1.f : 1.f) * cosf(TAU * (cyc - .035f)) * st * bg.swing * (1 + o * bg.odd);
     h = sh + F * (.060f + (fs > 0 ? .21f : .18f) * fs) - U * (.525f - .075f * std::max(0.f, fs) - .03f * fabsf(fs) - bg.bent - .003f * sinf(tm * 1.5f)) +
-        out * (.045f + fat - .03f * std::max(0.f, fs));
+        out * (.009f + fat - .043f * std::max(0.f, fs));
     if (sit) {
       const bool ahead = q == (seed >> 1 & 1);
       h = b.pelvis + F * (ahead ? .36f : .27f) + out * (ahead ? .12f : .10f) + U * .10f;
@@ -2778,6 +2812,14 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
     }
     const bool freeArm = (!pock || walk.run > 0) && (q ? !load && !armed : !L.hold);
     if (freeArm) RecordedWalk::arm(walk, b, F, q, bg, fat, h, el, pm);
+    if (idler && !sit && !pock && !load && L.topT!=3 && L.topT!=5 && !(L.bag==4 && !q)) {
+      // As the hand passes the hip the forearm turns in across the thigh.
+      const float ahead=dot(h-b.pelvis,F);
+      const float ease=(1-walk.run)*(1-sat(react))*(1-cheer);
+      const float across=.160f+fat+.018f*L.belly+.012f*L.fem-.062f*smooth(.082f,.244f,ahead);
+      h+=out*((across-dot(h-b.pelvis,out))*ease);
+      el+=out*((.17f-dot(el,out))*.53f*ease);
+    }
     const vec3 swung = h, bow = el, palm = pm;
     if (pock) {  // the pouch of a hoodie, the pockets of a jacket
       const float y = L.topT == 1 ? .070f : .030f;
@@ -2830,7 +2872,7 @@ static Skel walkSkel(vec3 p, float yaw, float phase, float speed, float react, f
       el = callElbow(out, F);
     }
     if (L.hold == 2 && !q) {
-      h = ch - R_ * .13f + F * (.20f + .01f * sw * st) - U * .16f;
+      h = ch - R_ * .13f + F * (.22f + .01f * sw * st) - U * .166f;
       pm = R_ * .07f;
       el = -U - R_ * .3f - F * .3f;
     }
@@ -2907,6 +2949,7 @@ static void someFace(Look &l) {
   if (l.hairT == 1 && !l.hatT && r.chance(.5f)) l.hairT = 14;
   if (l.glasses) l.glasses = 1 + r.i(5);
 }
+static vec3 worn(vec3 c, float pure);
 static Look roleLook(int role, Rng &r) {
   Look l = citizenLook(r);
   auto pk = [&](std::initializer_list<unsigned> c) { return rgb(c.begin()[r.i((int)c.size())]); };
@@ -2982,10 +3025,11 @@ static Look roleLook(int role, Rng &r) {
     case RL_NURSE:
       l.topT = 0;
       l.longS = r.chance(.4f);
-      l.top = pk({0x3a7f86, 0x4a78a8, 0x8a5a86, 0x4a8a6a});
+      l.top = pk({0x488088, 0x4c75a4, 0x536184, 0x426d69});
       l.top2 = rgb(0xb0aca2);
       l.pants = l.top;
       l.baggy = 1.22f;
+      l.shoeT = 0;
       l.shoe = rgb(0xc8c4ba);
       l.sole = rgb(0xc0bcb2);
       l.wear = WR_BADGE;
@@ -3013,7 +3057,7 @@ static Look roleLook(int role, Rng &r) {
       l.hatT = 2;
       l.hat = l.top;
       l.bag = 4;
-      l.bagC = pk({0xc07a1c, 0x24262c, 0x8a2a26});
+      l.bagC = pk({0x5a4538, 0x24262c, 0x5b302f});
       l.wear = l.topT ? 0 : WR_SHORTS;
       break;
     default:
@@ -3033,6 +3077,12 @@ static Look roleLook(int role, Rng &r) {
       l.hairT = hair;
       break;
   }
+  if (role==RL_WORKER || role==RL_NURSE || role==RL_COURIER || role==RL_TOURIST || role==RL_COOK) {
+    for (vec3 *d : {&l.top,&l.top2,&l.pants,&l.hat,&l.bagC,&l.shoe}) *d=worn(*d,role==RL_WORKER ? .54f : .46f);
+    if (role==RL_COOK) l.trim=worn(l.trim,.48f);
+  }
+  if (role==RL_DOORMAN) l.hat=l.top=worn(l.top,.63f);
+  if (role==RL_CLERK) l.trim=worn(l.trim,.54f);
   return l;
 }
 // Draws lots of its own out of what somebody already is, so that nobody else's numbers change.
@@ -3521,7 +3571,9 @@ static BodyIn poseBody(vec3 p, float yaw, const PoseKey &key, const Look &L, flo
   return b;
 }
 static Skel clipSkel(vec3 p, float yaw, const Clip &c, float t, const Look &L, float grip = 0) {
-  return sized(solveBody(poseBody(p, yaw, keyAt(c, t), L, grip)), p, L.scale);
+  BodyIn b = poseBody(p, yaw, keyAt(c, t), L, grip);
+  if (&c == &CL_HANDSUP) b.pmL = b.pmR = yawDir(yaw) * .069f;
+  return sized(solveBody(b), p, L.scale);
 }
 // Puts a hand somewhere definite. w 0..1 how much; pole: where the elbow points; palm: the way the palm faces (its length sets the grip, .11 is a fist).
 static void reachTo(BodyIn &b, int q, vec3 target, vec3 pole, float w, vec3 palm = {0, 0, 0}) {
@@ -3543,7 +3595,7 @@ static void aimPose(BodyIn &b, vec3 d, bool smg, float w, float kick) {
   vec3 f0 = norm(flat(d)), sr = cross(f0, vec3{0, 1, 0});
   b.shR = norm(lerp(b.shR, projPlane(sr + f0 * (smg ? -.30f : .10f), b.spine), w));
   b.hipR = norm(lerp(b.hipR, projPlane(sr - f0 * .12f, b.up), w * .6f));
-  vec3 g = ch + vec3{0, smg ? .06f : .15f, 0} + d * (smg ? .30f : .48f) + r * (smg ? .12f : .05f) - d * (.07f * kick) + up * (.05f * kick);
+  vec3 g = ch + vec3{0, smg ? .06f : .15f, 0} + d * (smg ? .30f : .48f) + r * (smg ? .149f : .05f) - d * (.07f * kick) + up * (.05f * kick);
   reachTo(b, 1, g, -up * .9f + r * .5f, w, -r * .112f);
   reachTo(b, 0, smg ? g + d * .13f - r * .03f + up * .012f : g - r * .055f - up * .035f - d * .01f, -up * .8f - r * .6f, w,
           smg ? up * .1f + r * .05f : r * .112f);

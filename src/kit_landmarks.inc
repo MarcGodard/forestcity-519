@@ -1034,7 +1034,7 @@
     m.bbox({-.12f, top, .362f}, {w + .12f, H, .415f});
     if (bays) {
       const float pitch = (w - 1.3f) / 8;
-      shopName(m, "Firestone", 10, w * .214f, H - .69f, .45f, w * .23f, .94f, 0xac161d);
+      shopName(m, "HANFORD'S", 2, w * .214f, H - .69f, .45f, w * .23f, .8f, 0xac161d);
       shopName(m, "Tire & Automotive Centre", 8, w * .575f, H - .69f, .45f, w * .45f, .8f, 0xac161d, .03f, false);
       m.st = black;
       flatWall(m, .52f, w - .23f, -.79f, top, .033f);
@@ -1059,12 +1059,12 @@
     if (corner) {
       m.st = white;
       flatWall(m, .11f * w, .9f * w, top + .06f, H - .06f, .43f);
-      shopName(m, "BRIDGESTONE", 2, w * .5f, H - .71f, .45f, w * .7f, .85f, 0x201f24);
+      shopName(m, "TIRES & BRAKES", 0, w * .5f, H - .71f, .45f, w * .7f, .75f, 0x201f24);
       m.st = white;
       m.bbox({.18f, 2.83f, .04f}, {left - .19f, 3.93f, .19f});
       shopName(m, "HANFORD'S", 2, left * .5f, 3.49f, .218f, left - .61f, .49f, 0x211e20);
       shopName(m, "TIRE & SERVICE", 0, left * .5f, 3.05f, .218f, left - .77f, .2f, 0x211e20, .04f, false);
-    } else shopName(m, "Firestone", 10, w * .5f, H - .7f, .45f, w * .72f, 1.07f, 0xa4101a);
+    } else shopName(m, "HANFORD'S TIRE", 2, w * .5f, H - .7f, .45f, w * .72f, .9f, 0xa4101a);
     const int n = corner ? 3 : 6;
     for (int i = 0; i < n; ++i) {
       const float x = lerp(left, w, (float)i / n), r = lerp(left, w, (i + 1.f) / n);
@@ -5548,7 +5548,7 @@
   }
   // church: aisles along the outline, a nave with a pitched roof through the middle.
   //   nave (half width) eave rise aisle (heights) tran tw (transept: how far forward of the middle, half width) apse roofcol tracery
-  //   tower front | right | left | twin | none, ts (half width) th (height) crown pin | spire | pyramid | battlement, sh (height of spire) crowncol clock rose fleche
+  //   tower front | right | left | twin | part (over the door) | none, ts (half width) th (height) crown pin | spire | pyramid | battlement, sh (height of spire) crowncol clock rose fleche
   //   paired: two lights per bay and a buttress between bays. slate: colour of the stripes across the roof
   // Holy Trinity on King Edward. Use the five mapped octagonal drums as
   // the centres of the curved copper roofs. Keep the pack's solids above.
@@ -6798,7 +6798,16 @@
           strip(q, {0, y1, .12f}, {width, y0, .12f}, {0, 0, 1}, .18f);
           lancet(q, width * .5f, 2.24f, .84f, 2.98f, trim, fine, bars);
         }
-      } else if (!k.has("talbot")) ridge(T.X, -a + 1 + C.apse, a - .4f, 0, std::min(T.b, b * 1.75f) - .3f, aisle, (eave - aisle) * 1.35f, roof, W_, .2f);  // what leans on the nave; its upper half is inside
+      } else if (!k.has("talbot")) {
+        float back = -a + 1 + C.apse;
+        if (C.apse > 0) {  // behind the crossing the walls are no wider than the nave: nothing for it to lie on
+          float wide = a;
+          for (vec2 q : h.p)
+            if (const vec2 l = C.local({q.x, 0, q.y}); fabsf(l.y) > b + .5f) wide = std::min(wide, l.x);
+          back = std::max(back, wide + .3f);
+        }
+        ridge(T.X, back, a - .4f, 0, std::min(T.b, b * 1.75f) - .3f, aisle, (eave - aisle) * 1.35f, roof, W_, .2f);  // what leans on the nave; its upper half is inside
+      }
     }
     const float nx0 = C.nx0, nx1 = C.nx1, base = whole ? 0 : aisle - .2f;
     auto portal = [&](MB &q, float x, float w, float y, bool shut) {
@@ -7092,9 +7101,9 @@
       } else if (k.has("rose")) {
         rose(m, c, eave * .86f, b * .52f, trim, fine);
         arch(m, c, eave + rise * .42f, 1.9f, rise * .3f, .07f, trim);
-      } else if (tw != "front")
+      } else if (tw != "front" && tw != "part")
         lancet(m, c, eave * .55f, b * .62f, eave * .45f + rise * .5f, trim, fine, bars ? bars : 0xd8d4c8);
-      if (tw == "none" || tw == "right" || tw == "left" || tw == "twin" || tw == "steeple") {
+      if (tw == "none" || tw == "part" || tw == "right" || tw == "left" || tw == "twin" || tw == "steeple") {
         if (!askin && !wesley && !mary && !grace && !calvary && !nelson && !pioneer && !trinity && !k.has("talbot") && !k.has("greyentry")) portal(m, c, C.door[0].w, std::min(4.4f, eave * .6f), !open);
         if (tw == "twin") {
           m.st = W_;  // porch with its own little gable
@@ -7687,30 +7696,12 @@
       mapleOnCloth(m, face, point);
     }
   }
-  // London station. The same yellow letters and red leaf over the entrance and on the tower.
+  // London station: the name of the city over the entrance and on the tower. No railway's mark.
   static void railSign(MB &m, float x, float y, float z, float w) {
-    const auto at = [&](float u, float v) { return vec3{x + u * w, y + v * w, z + .025f}; };
     m.st = S(0x25242b, M_PLAIN, .65f);
     m.box({x, y, z - .045f}, {w * .5f, w * .215f, .05f});
-    m.st = S(0xffbb16, M_PLAIN, .6f, .24f);
-    // Three parallel strokes with upright ends on the V and the A.
-    for (int j = 0; j < 3; j++) {
-      const float u = -.285f + j * .13f;
-      m.quad(at(u - .06f, -.029f), at(u + .047f, -.029f), at(u + .15f, .16f), at(u + .043f, .16f));
-    }
-    m.quad(at(-.345f, -.029f), at(-.286f, -.029f), at(-.286f, .16f), at(-.345f, .16f));
-    m.quad(at(.10f, -.029f), at(.185f, -.029f), at(.185f, .16f), at(.10f, .16f));
-    m.st = S(0xd62818, M_PLAIN, .75f, .15f);
-    for (float side : {-1.f, 1.f}) {
-      const vec3 c = at(.33f, .048f);
-      const vec2 leaf[] = {{0, .158f}, {.021f, .121f}, {.042f, .13f}, {.035f, .074f}, {.071f, .099f}, {.084f, .052f}, {.049f, .022f}, {.051f, .005f}, {.006f, .014f}, {.006f, -.036f}, {0, -.036f}};
-      for (int i = 0; i < 10; ++i) {
-        const vec3 a = at(.33f + side * leaf[i].x, leaf[i].y), b = at(.33f + side * leaf[i + 1].x, leaf[i + 1].y);
-        if (side > 0) m.quad(c, b, a, a);
-        else m.quad(c, a, b, b);
-      }
-    }
-    shopName(m, "VIA Rail Canada", 10, x, y - .114f * w, z + .034f, .75f * w, .082f * w, 0xf5f4ed, .13f, false);
+    shopName(m, "LONDON", 0, x, y + .045f * w, z + .034f, .84f * w, .2f * w, 0xf5f4ed);
+    shopName(m, "STATION", 0, x, y - .115f * w, z + .034f, .6f * w, .1f * w, 0xffbb16, .13f, false);
   }
   // station: one long low roof, a dark entrance, a square tower with a wide pyramid roof. th ts, tz (how far right of the middle the tower is)
   void townStation(const TownHouse &h, const TownLook &k, bool fine) {
@@ -7881,6 +7872,77 @@
     if (fine) townSolid(h, 0, CURB + H);
   }
   // shell: a stage under half a barrel that opens to the front, low wings of banded brick, round corners
+  // Walls, floor and what stands in it. zf: the south wall in the frame of the building.
+  void shedRoom(const mat4 &X, float zf, float base, bool fine) {
+    const float a = SHED_X - SHED_IN, b = SHED_X + SHED_IN, w = SHED_W * .5f, zb = zf - SHED_DEEP, top = 2.62f;
+    const Finish block = S(0xb9b5a8, M_STONE, .92f, 0, .43f), slab = S(0x8d8a82, M_SIDEWALK, .85f), steel = S(0x5a5e60, M_METAL, .5f, 0, .3f);
+    MB m = mb();
+    m.X = X;
+    m.st = block;
+    m.quad({a, 0, zf}, {a, 0, zb}, {a, top, zb}, {a, top, zf}), m.quad({b, 0, zb}, {b, 0, zf}, {b, top, zf}, {b, top, zb});
+    m.quad({a, 0, zb}, {b, 0, zb}, {b, top, zb}, {a, top, zb});
+    for (float s : {-1.f, 1.f}) {  // beside the doorway, from inside and in its reveal
+      const float in = SHED_X + s * w, out = SHED_X + s * SHED_IN, z = zf - .24f;
+      s < 0 ? m.quad({in, 0, z}, {out, 0, z}, {out, top, z}, {in, top, z}) : m.quad({out, 0, z}, {in, 0, z}, {in, top, z}, {out, top, z});
+      s < 0 ? m.quad({in, 0, zf}, {in, 0, z}, {in, SHED_H, z}, {in, SHED_H, zf}) : m.quad({in, 0, z}, {in, 0, zf}, {in, SHED_H, zf}, {in, SHED_H, z});
+    }
+    m.quad({SHED_X + w, SHED_H, zf - .24f}, {SHED_X - w, SHED_H, zf - .24f}, {SHED_X - w, top, zf - .24f}, {SHED_X + w, top, zf - .24f});
+    m.quad({SHED_X - w, SHED_H, zf - .24f}, {SHED_X + w, SHED_H, zf - .24f}, {SHED_X + w, SHED_H, zf}, {SHED_X - w, SHED_H, zf});
+    m.st = S(0xa8a59b, M_PLAIN, .9f);
+    m.quad({a, top, zb}, {b, top, zb}, {b, top, zf}, {a, top, zf});
+    const auto paved = [&](float x0, float x1, float z0, float z1) {  // concrete that lies on the land as it falls
+      MB g = mb();
+      g.st = slab;
+      const int nx = (int)ceilf(x1 - x0), nz = (int)ceilf(z1 - z0);
+      const auto P = [&](int i, int j) {
+        vec3 p = xform(X, {lerp(x0, x1, (float)i / nx), 0, lerp(z0, z1, (float)j / nz)});
+        p.y = CURB + gTown.lift(p.x, p.z) - base + .02f;
+        return p;
+      };
+      for (int i = 0; i < nx; i++)
+        for (int j = 0; j < nz; j++) g.quad(P(i, j + 1), P(i + 1, j + 1), P(i + 1, j), P(i, j));
+    };
+    paved(a, b, zb, zf), paved(SHED_X - w - .5f, SHED_X + w + .5f, zf, zf + 2.6f);
+    lump(X, {SHED_X - w - .09f, 0, zf - .02f}, {SHED_X - w, SHED_H + .09f, zf + .05f}, steel, 0), lump(X, {SHED_X + w, 0, zf - .02f}, {SHED_X + w + .09f, SHED_H + .09f, zf + .05f}, steel, 0);
+    lump(X, {SHED_X - w, SHED_H, zf - .02f}, {SHED_X + w, SHED_H + .09f, zf + .05f}, steel, 0);
+    if (!fine) return;
+    lumpSolid(X, {SHED_X - w, 0, zf - .08f}, {SHED_X + w, SHED_H, zf + .08f}, SF_METAL);  // the leaf, moved by garage.h
+    // a shelf at the back with cans, a peg rail with rakes, a shovel and a hose, two bins, bags of salt
+    const Finish wood = S(0x9a7a50, M_WOOD, .8f), green = S(0x2f6a40, M_PLAIN, .6f);
+    for (float y : {1.35f, 1.80f}) lump(X, {a + .1f, y, zb}, {b - .1f, y + .03f, zb + .32f}, wood, 0);
+    static const unsigned can[] = {0xb03028, 0xd8d4c8, 0x2a5a8a, 0x5a5e60, 0xd8a020, 0x3a6a44};
+    for (int i = 0; i < 9; i++) {
+      const float x = a + .32f + i * .34f, y = i % 3 == 2 ? 1.83f : 1.38f, r = .07f + .015f * (i % 3);
+      m.st = S(can[i * 5 % 6], M_PLAIN, .5f), m.cyl({x, y, zb + .16f}, {x, y + .16f + .04f * (i % 2), zb + .16f}, r, r, 10);
+    }
+    for (int i = 0; i < 2; i++) {
+      const vec3 q{b - .36f, 0, zb + .40f + i * .70f};
+      m.st = S(i ? 0x2a4a7a : 0x26282a, M_PLAIN, .6f), m.cyl(q + vec3{0, .02f, 0}, q + vec3{0, .82f, 0}, .23f, .29f, 14, true);
+      m.st = S(0x1a1b1c, M_PLAIN, .7f), m.cyl(q + vec3{0, .82f, 0}, q + vec3{0, .87f, 0}, .31f, .30f, 14, true);
+    }
+    lumpSolid(X, {b - .68f, 0, zb}, {b, .87f, zb + 1.4f}, SF_METAL);
+    const float r = a + .05f;  // along the wall to the left of who looks in: rake, shovel, broom, rake
+    lump(X, {a, 1.62f, zb + .9f}, {a + .03f, 1.70f, zf - .7f}, wood, 0);
+    for (int i = 0; i < 4; i++) {
+      const float z = zb + 1.15f + i * .48f;
+      m.st = S(0xb08a54, M_WOOD, .7f), m.cyl({r, .28f, z}, {r, 1.78f, z}, .014f, .014f, 6);
+      if (i == 1) m.st = steel, m.box({r + .01f, .19f, z}, {.012f, .15f, .10f});
+      else if (i == 2) m.st = S(0xc8a848, M_CLOTH, .9f), m.box({r, .20f, z}, {.03f, .09f, .17f});
+      else {
+        m.st = i ? S(0x8a2a22, M_PLAIN, .6f) : green;
+        for (int t = -4; t < 5; t++) m.cyl({r, .32f, z + t * .008f}, {r + .03f, .06f, z + t * .042f}, .005f, .004f, 4, false);
+      }
+    }
+    m.st = green;  // the hose on its hook
+    for (int c = 0; c < 4; c++)
+      for (int i = 0; i < 20; i++) {
+        const float u = TAU * i / 20, v = TAU * (i + 1) / 20, R_ = .24f - .012f * (c % 2);
+        m.cyl({b - .05f - c * .026f, 1.35f + R_ * sinf(u), zf - 1.5f + R_ * cosf(u)}, {b - .05f - c * .026f, 1.35f + R_ * sinf(v), zf - 1.5f + R_ * cosf(v)}, .014f, .014f, 5, false);
+      }
+    for (int i = 0; i < 3; i++) m.st = S(0xd8d4c4, M_CLOTH, .9f), m.roundBox({a + .55f + i * .02f, .09f + i * .15f, zb + .42f}, {.34f, .075f, .20f}, .05f);
+    lumpSolid(X, {a, 0, zb}, {a + .95f, .5f, zb + .65f}, SF_CONCRETE);
+    lump(X, {SHED_X - .5f, top - .06f, zb + 1.9f}, {SHED_X + .5f, top - .01f, zb + 2.05f}, S(0xf4f6ff, M_GLOW, .5f, .35f), 0);
+  }
   void townShell(const TownHouse &h, const TownLook &k, bool fine) {
     const TownFront T = townFront(h, k);
     const float R = k.num("r", 11), L = std::min(T.a * 1.7f, 14.f), y0 = 1.2f, H = h.H;
@@ -7890,15 +7952,30 @@
     const Finish sash = S(0xd9d6c7, M_PLAIN, .63f), pane = S(0x354b48, M_PLAIN, .18f);
     for (float s : {-1.f, 1.f}) {
       const float z0 = s > 0 ? R * .9f : -T.b, z1 = s > 0 ? T.b : -R * .9f;
-      sides(T.X, {-T.a + 1, 0, z0}, {x1 - 3.5f, H, z1}, [&](MB m, float w, int) {
+      const bool cart = s > 0 && shed();
+      const float dl = SHED_X + T.a - 1 - SHED_W * .5f, dr = dl + SHED_W;  // the doorway along its wall
+      sides(T.X, {-T.a + 1, 0, z0}, {x1 - 3.5f, H, z1}, [&](MB m, float w, int q) {
+        const bool open = cart && q == 2;
         m.st = W_;
-        flatWall(m, 0, w, 0, H);
+        if (open) flatWall(m, 0, dl, 0, H), flatWall(m, dl, dr, SHED_H, H), flatWall(m, dr, w, 0, H);
+        else flatWall(m, 0, w, 0, H);
         m.st = B_;
-        for (float y : {1.f, H * .55f, H - .6f}) m.bbox({0, y, 0}, {w, y + .3f, .05f}, 16);
+        for (float y : {1.f, H * .55f, H - .6f})
+          if (open && y < SHED_H) m.bbox({0, y, 0}, {dl - .09f, y + .3f, .05f}, 16), m.bbox({dr + .09f, y, 0}, {w, y + .3f, .05f}, 16);
+          else m.bbox({0, y, 0}, {w, y + .3f, .05f}, 16);
         glassWall(m, w * .15f, w * .85f, H * .62f, H * .85f, .08f, 2, 0, 3, 3);
       });
       lump(T.X, {-T.a + .6f, H, z0 - .4f}, {x1 - 3, H + .35f, z1 + .4f}, S(0x45372f, M_METAL, .6f));
-      if (fine) lumpSolid(T.X, {-T.a + 1, 0, z0}, {x1 - 3.5f, H, z1});
+      if (cart) shedRoom(T.X, z1, h.base, fine);
+      if (fine && !cart) lumpSolid(T.X, {-T.a + 1, 0, z0}, {x1 - 3.5f, H, z1});
+      if (fine && cart) {  // round the room
+        const float a = SHED_X - SHED_IN, b = SHED_X + SHED_IN, w = SHED_W * .5f, zb = z1 - SHED_DEEP;
+        lumpSolid(T.X, {-T.a + 1, 0, z0}, {x1 - 3.5f, H, zb});
+        lumpSolid(T.X, {-T.a + 1, 0, zb}, {a, H, z1}), lumpSolid(T.X, {b, 0, zb}, {x1 - 3.5f, H, z1});
+        lumpSolid(T.X, {a, 2.62f, zb}, {b, H, z1});
+        lumpSolid(T.X, {a, 0, z1 - .24f}, {SHED_X - w, 2.62f, z1}), lumpSolid(T.X, {SHED_X + w, 0, z1 - .24f}, {b, 2.62f, z1});
+        lumpSolid(T.X, {SHED_X - w, SHED_H, z1 - .24f}, {SHED_X + w, 2.62f, z1});
+      }
       MB m = mb();
       m.X = T.X;
       const vec3 c{x1 - 3.2f, 0, s * (R + 1.2f)};
@@ -9190,7 +9267,7 @@
   void townBoard(const mat4 &X, const TownLook &k, bool fine) {
     if (k.has("thairapy")) return thairapyEntry(X, k, fine);
     std::vector<std::string> row;
-    for (const char *p = k.get("rows"); *p;) {
+    for (const char *p = plazaRows(X, k); *p;) {
       const size_t n = strcspn(p, ",");
       row.push_back({p, p + n});
       p += n + (p[n] == ',');
@@ -9747,6 +9824,8 @@
       if (s == "pad") townPad(k, fine);
       if (s == "court") townCourt(X, k, fine);
       if (s == "helipad") townHelipad(X, k, fine);
+      // The new entrance has its own canopy and lettering.
+      if ((s == "board" || s == "entrance") && Mall::nearby({-2266, -4642}) && len(q.p - vec2{-2266, -4642}) < 5) continue;
       if (s == "board") townBoard(X, k, fine);
       if (s == "patio") townPatio(X, k, fine);
       if (s == "entrance") townEntrance(X, k, fine);

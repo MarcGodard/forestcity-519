@@ -4,12 +4,14 @@
   // plan        from left to right, "win:3,wall:.5,door,win:2": wall win door two (a double door) adoor (under a round arch) gate (roller door). :n is how wide, windows take up what is left.
   //             A look is mirrored for every other shop, a front is not. side: the plan of the wall round the corner ("all"), else the same without doors
   // pier        wall at both ends    foot footc  height and colour under the windows, 0: glass to the ground    open  top of the openings
+  // blocks      glass blocks below the window, set into the foot    awnsay  one line for every awning or one per awning separated by commas
   // top         flat arch seg point   ring       colour of stones round an arch    deep  how far the door stands back, its sides go in at a slant where there is room
   // tran mull   height of the bar across a window, 0 none; metres between upright bars    panes  small panes above the bar    leaf  door of wood in that colour, else glass
   // base gmat   colour and kind of the wall: brick painted stone plain metal wood siding    gframe  of windows and doors    gcor  ledge over the ground floor, "none" none
   // sign        any of: board letters (straight on the wall) box (lit) blade (hangs over the pavement) upright marquee none; "letters,blade"
   // sw sh sx sy how wide, how high, middle from 0 left to 1 right, height of its foot    bsay  words on the blade    bx  where the blade, upright hangs, 0..1    sz  how far letters stand off the wall
   // mlit blit   how much the face of a marquee and a blade glow at night, .1 and 0 if they do not say
+  // bhang       the blade hangs on two short metal links
   // blines      smaller lines beneath the name on a rectangular hanging sign, comma separated
   // discblade   a round hanging sign, bw its diameter, colour of the rim
   // mark markc markx  round emblem of plain shapes: disc ring diamond leaf, its colour, where on the board    awn  colour, "shop" its own colours, "none"; awnings=each: one over each opening, win: over each window; stripe: its second colour
@@ -239,6 +241,8 @@
     const float bw = k.num("bw", .85f), bh = round ? bw : k.num("bh", .6f), by = k.num("by", 2.75f), bx = x0 + clampf(k.num("bx", .12f) * w, .15f, w - .15f);
     m.st = S(0x1c1d1f, M_METAL, .5f, 0, .4f);
     m.bbox({bx - .02f, by + bh + .06f, 0}, {bx + .02f, by + bh + .1f, bw + .25f}, 16);
+    if (k.has("bhang"))
+      for (float z : {.18f + bw * .15f, .18f + bw * .85f}) m.bbox({bx - .012f, by + bh, z - .015f}, {bx + .012f, by + bh + .06f, z + .015f}, 12);
     if (k.has("marqueelights")) {
       m.bbox({bx - .045f, by - .07f, 0}, {bx + .045f, by, bw + .25f}, 0);
       for (float z : {.17f, bw + .18f}) m.box({bx, by + bh * .5f, z}, {.045f, bh * .5f + .08f, .038f});
@@ -1087,7 +1091,16 @@
         } else {
           m.st = boardMat(k.has("footc") ? rgb(k.ink("footc", 0)) : blank ? rgb(trim) * .6f : rgb(s.trim) * .8f);
           m.bbox({q.a, 0, z}, {q.b, f, -.03f}, 16 | 4 | 3);
-          if (f > .35f)
+          if (f > .35f && k.has("blocks")) {
+            const int rows = std::max(1, (int)roundf((f - .2f) / .24f)), cols = std::max(1, (int)roundf(W_ / .24f));
+            const float dx = W_ / cols, dy = (f - .2f) / rows;
+            for (int j = 0; j < rows; j++)
+              for (int i = 0; i < cols; i++) {
+                const float x = q.a + i * dx, y = .15f + j * dy;
+                m.st = S((i * 7 + j * 3) % 5 < 2 ? 0x536362 : 0x404948, M_PLAIN, .18f);
+                m.bbox({x + .012f, y + .012f, -.03f}, {x + dx - .012f, y + dy - .012f, .005f}, 16);
+              }
+          } else if (f > .35f)
             for (int i = 0, N = std::max(1, (int)roundf(W_ / 1.2f)); i < N; i++) {  // boards set into it
               const float p = lerp(q.a, q.b, (float)i / N) + .12f, e = lerp(q.a, q.b, (i + 1.f) / N) - .12f;
               if (e - p > .2f) m.bbox({p, .13f, -.03f}, {e, f - .1f, -.012f}, 16);
@@ -1338,7 +1351,12 @@
     const bool words = board || has("letters");
     vec2 inName{};  // where the emblem stands that is part of the name, and its size
     const std::string sub = blank ? "" : k.get("sub");
-    const float cy = sy + sh * (sub.empty() ? .5f : .62f), hi = sh * (board ? .7f : .95f) * (sub.empty() ? 1 : (board ? .8f : .62f) * (s.font > 3 ? .85f : 1));
+    const float beside = sub.empty() ? 0 : clampf(k.num("beside", 0), -.8f, .8f);
+    const bool below = !sub.empty() && !beside;
+    const float cy = sy + sh * (below ? .62f : .5f), hi = sh * (board ? .7f : .95f) * (below ? (board ? .8f : .62f) * (s.font > 3 ? .85f : 1) : 1);
+    const float small = tw * fabsf(beside);
+    tx -= tw * beside * .5f;
+    tw -= small;
     if (const char *at = strchr(s.name, '~'); at && !mark.empty()) {
       const Type &t = tType[s.font];
       const float q = std::min(hi * (1 + t.more), tw / typeW(t, s.name, 1)), gap = t.w['~' - 32] * q;
@@ -1501,7 +1519,10 @@
         for (int i = 0; i < 2; ++i)
           shopName(m, i ? "SHOES, RACQUETS, CLOTHING, STRINGING" : sub.c_str(), 0, x, y - i * sh * .132f,
                    z + .006f, .576f * sw, h, k.ink("subc", s.fg), em, false);
-      } else if (!sub.empty()) shopName(m, sub.c_str(), (int)k.num("subf", 2), sx + sw * (k.num("subx", .5f) - .5f), sy + sh * k.num("suby", .15f), z + .006f, sw - .4f, sh * k.num("subh", k.num("subf", 2) > 3 ? .19f : .25f), k.ink("subc", s.fg), em);
+      } else if (beside)
+        shopName(o, sub.c_str(), (int)k.num("subf", 2), sx + (beside > 0 ? tw : -tw) * .5f, sy + sh * .35f, z + .006f, std::max(.1f, small - .15f), sh * .38f, k.ink("subc", s.fg), em, false);
+      else if (!sub.empty())
+        shopName(m, sub.c_str(), (int)k.num("subf", 2), sx + sw * (k.num("subx", .5f) - .5f), sy + sh * k.num("suby", .15f), z + .006f, sw - .4f, sh * k.num("subh", k.num("subf", 2) > 3 ? .19f : .25f), k.ink("subc", s.fg), em);
     }
     if (board && !side && k.has("valance")) {
       // Narrow striped valance just above the lettering at Artisan Bakery.

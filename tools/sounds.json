@@ -1,5 +1,5 @@
 {
-  "//": "Which recordings the game uses, for tools/sound_bake.py. Every one is CC0 on freesound.org, by the licence list of the set FSD50K. Cuts: [clip, start, seconds]; one line of cuts is one voice (bus door: opens, closes), takes of the same dog or the same pair of shoes. steps: [clip, how many, seconds], found by themselves.",
+  "//": "Which recordings the game uses, for tools/sound_bake.py. Every one is CC0 on freesound.org, by the licence list of the set FSD50K. Cuts: [clip, start, seconds]; one line of cuts is one voice (bus door: opens, closes), takes of the same dog or the same pair of shoes. steps: [clip, how many, seconds], found by themselves; a fourth number: the most alike of so many.",
   "BARK": {"voices": [
     [[261286, 1.75, 0.24], [261286, 3.27, 0.32], [261286, 4.47, 0.31]],
     [[270586, 0.26, 0.26], [270586, 0.91, 0.24], [270586, 1.94, 0.28]],
@@ -16,13 +16,14 @@
   "GLASS": {"voices": [[[173608, 0, 3], [173611, 0.04, 3], [173585, 0, 3], [173610, 0, 3], [173606, 0, 3], [173580, 0, 3], [173605, 0, 3]]]},
   "HORN": {"voices": [[[118070, 0.38, 0.26], [118807, 0.21, 0.72], [118807, 2.13, 1.76], [331540, 1.79, 0.54], [331540, 9.31, 0.65], [331542, 0.14, 0.32], [331542, 1.42, 0.35], [331542, 4.34, 0.86], [322130, 1.15, 0.5], [349922, 1.45, 0.54], [125520, 0.18, 0.96], [164626, 0.82, 0.5]]]},
   "DOOR": {"voices": [[[157256, 0, 0.36], [157257, 0, 0.32], [173009, 0.32, 0.34], [208695, 0.12, 0.3], [345066, 0.22, 0.4], [369051, 0, 0.36], [50698, 0.12, 0.46]]]},
-  "STEP": {"steps": [431902, 6, 0.26]},
+  "STEP": {"steps": [219673, 8, 0.28, 14]},
   "STEP_SOFT": {"steps": [429802, 10, 0.4]},
   "STEP_WOOD": {"steps": [119914, 8, 0.36]},
   "STEP_METAL": {"steps": [39473, 10, 0.62]},
   "STEP_WET": {"steps": [173596, 10, 0.36]},
   "STEP_SNOW": {"steps": [231852, 9, 0.42]},
   "STEP_GRAVEL": {"steps": [398778, 10, 0.32]},
+  "STEP_STAIR": {"steps": [233065, 8, 0.32, 10], "low": 90},
   "STEP_LEAVES": {"steps": [421791, 9, 0.46]},
   "JACKHAMMER": {"voices": [[[42097, 0.5, 2.6], [42097, 3.6, 2.6]]]},
   "HAMMER": {"voices": [[[17012, 0, 1.5], [125531, 0.59, 1.75], [125531, 3.44, 1.75], [125531, 6.53, 1.72]]]},

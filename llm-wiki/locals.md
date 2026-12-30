@@ -1,7 +1,7 @@
 ---
 type: Reference
 title: Small Tasks at Local Businesses
-description: One small task for each local business, what is played, how it fails and pays, and how to switch it on or off.
+description: One small task for each local business, what is played, how it fails and pays, and the switch for a business that wants out.
 tags: [london, shops, tasks, gameplay]
 status: draft
 generated:
@@ -16,16 +16,20 @@ sources:
 # Small tasks at local businesses
 
 They stand in `src/tale_locals.h`, a line of a table each, in the
-[story kit](stories.md); the small games on a panel are in `src/plays.h`. The first word
-of each task is its switch, `ON` or `OFF`. All are on. Turning one off hides its
-people, marker and listing. Its shop front stays on the map.
+[story kit](stories.md); the small games on a panel are in `src/plays.h`. The first
+word of each entry is its switch. Tasks start `ON`. Set one to `OFF` when
+a business wants out. Its people, marker and story listing disappear.
+Its shop front stays on the map.
 
 Everybody who speaks is made up. No task says anything about a business that is
-not public, and none says anything bad. No task sells or praises tobacco or
-drink. Independent local businesses can have their own emblems. Chains use invented names without logos.
+not public, and none says anything bad. A grandfather may ask for one cigar
+he has paid for. Only adults take part. No cigarettes, cigar brands or cigar
+logos, praise of tobacco, health or strength benefit, or money from the shop.
+No task sells or praises drink. An independent shop can have its own emblem.
+Chains have invented names and signs.
 
-Every task pays a little, can be left at any moment, and can be done again on
-another day. Failing never costs money: he may try again at once.
+Most tasks pay a little. Each can be left at any moment and done again on
+another day. Failing never costs money and he may try again at once.
 
 ## With a place
 
@@ -40,7 +44,7 @@ another day. Failing never costs money: he may try again at once.
 | Balboni's Donut Shop, Hamilton Road | 8 to 11:30 | Two dozen, still warm, to Dundas and Wellington. Glaze sticks to the lid if he brakes hard | delivery, driving with care | the box is on the floor | $120 |
 | Jill's Table, King Street | Mon to Sat, 10 to 16:30 | Four customers say what they want to cook. He takes the right pot from the wall | choosing | two wrong pots | $75 |
 | Endo Jewellers, Richmond Street | Tue to Sat, 10 to 17 | Holds a stone over its setting while the hand shakes, until the four claws are down | steady hand | the stone falls three times | $130 |
-| Baracoa, Wharncliffe Road South | 10 to 18 | The humidity in the cabinet is off. A little water, a little air, and it has to stay between two lines for a while | keeping a balance | it runs away twice | $80 |
+| Baracoa, Wharncliffe Road South | Mon to Sat, 10 to 17 | Pick up Frank's parcel, mind the humidity gauge and get back to the ballpark for his story | keeping a balance, carrying | the gauge runs away twice, a soaking or hard knocks | karma 1 |
 | Willie's Clippers, Richmond Street | Mon to Sat, 10 to 17 | Sits as the model for somebody who learns to cut. He must not move, whatever is said or flies past | sitting still | he moves three times | a free haircut, $40 |
 | German Canadian Club, Cove Road | May to October, 8 to 19, dry | Drags the mat over a clay court before the first players come, line beside line, nothing left out | covering ground on foot | ten minutes are over | $100 |
 | Lazer Quest, 149 Carling Street, south sidewalk | Wed to Sat, 18 to 22 | He chooses: the follow spot at a sound check, or a round of laser tag for the blue team, all of them grown up | tracking, or cover and fire | too long in the dark, or hit three times | $110 |
@@ -87,7 +91,7 @@ the road, one about the clock.
 | Balboni's, with the box | "Brake like your grandmother is holding the coffee." |
 | Jill's Table, behind the counter | "He wants to make paella in a soup pot. Help me save him from that." |
 | Endo, at the bench | "Breathe out, then move. Never the other way round." |
-| Baracoa, at the cabinet | "Seventy percent. Not sixty-nine because you are bored." |
+| Baracoa, at the cabinet | "Frank's? Depends what inning it is." |
 | Willie's Clippers, the learner | "I have done this eleven times. Ten of them were a melon." |
 | German Canadian Club, at the net | "Line beside line. The court remembers where you were lazy." |
 | Lazer Quest, at the door | "She says she'll stand still. She has never stood still." |
@@ -158,7 +162,6 @@ Waits for others:
 - A full bake: six shops, the front of Endo, the observatory and three things on
   it are in `tools/cities/london-on.json`. A trial bake of them went through with
   every front on a wall, and pictures of all of them were looked at.
-- Each switch waits for the yes of that business.
 - **The second Balboni's stands in a guessed unit** of the plaza at Fanshawe Park
   Road and Wonderland Road, on the Fanshawe side. Which door it is has to be
   looked up.

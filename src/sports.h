@@ -110,6 +110,9 @@ struct Sports {
       return;
     }
     won(kind)++;
+    if (kind == Sport::HOOPS) stamps.earn(Stamps::HOOPS);
+    if (kind == Sport::TENNIS) stamps.earn(Stamps::TENNIS);
+    if (kind == Sport::DISC) stamps.earn(Stamps::DISC);
     if (d) places.pay(2 * d);
     snd.play(SX_CHEER, .5f);
     const bool rematch = again(kind) > 0 && again(kind) <= gEnv.day;

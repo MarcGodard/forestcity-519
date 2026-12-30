@@ -32,10 +32,7 @@ sources:
   with London, Ontario as the first (`cities/london-on.city`). Many feature
   commits since then: seasons and snow, fences and hedges from city open data,
   real shop names, public buildings, divided roads, the tank, radio.
-  The small lot at Baracoa on Erie Avenue follows the City of London 2026 aerial.
-  The brown fence is an estimate from KartaView 138018343, taken from the larger lot
-  in 2017. The change leaves the shop, its doors and the cabinet task in place.
-- **Now**: 0.4.2 is out; where work stands and what comes next is in [the handoff](handoff.md). This page keeps the background.
+- **Now**: 0.5 is out; where work stands and what comes next is in [the handoff](handoff.md). This page keeps the background.
 
 ## The London bus
 
@@ -257,6 +254,15 @@ Construction sites at random places (2026-12-23): later. Until then real road wo
 left out of the map, which shows the finished road. Aerial photos of real ones are kept
 for inspiration in `citydata/london-on/construction/` (not in git), with an `index.txt`.
 
+Real road works from the City's live list (2026-12-29): the owner wants it once realism is
+nailed down, not before they say so.
+`https://maps.london.ca/RenewLondonWebService/RoadClosureService.svc/GetRoadClosures`, XML,
+no key: street, polyline in lat and lon, kind of work, start and end. That day 272 entries,
+229 running, about 20 roads closed, 183 lane restrictions. Plan: the server fetches it once a
+day and hands it to the game, players' computers never ask the City; begin with the closed
+roads and the larger lane closures; drums, detour signs, a crew; traffic, buses, jobs and
+races find a way round; a switch in Options. Check the City's terms for the data first.
+
 ## Accounts in the game
 
 MULTIPLAYER creates an account and signs in without the browser (`src/account.h`), tried
@@ -395,6 +401,13 @@ Decided by the owner on 2026-12-25:
   (b) the server and voice with 10 to 20 made-up players at once, for hours, before the release. (c) updates from 0.3 to 0.4 on Windows and Mac tried by the owner.
 - After the long test, 0.5: racing with wheels, three screens and friends, stunt of the day and Squirrel, jobs that come without an update, bigger planes (moved up from 0.6). Then Steam, VR,
   film references. Set by the agent on 2026-12-25 after he asked what is in 0.5 now.
+- A reason to come back (owner, 2026-12-29, after an article on game loops): these four come BEFORE more work on realism, once stunt of the day and the bigger planes are done.
+  1. Ranks that open doors. Today `src/stamps.h` gives 5 percent more breath and an extra pocket. Instead: better jobs, the bus yard, the airfield, a race team.
+  2. A small business to buy: people to hire, a front that changes on the street. The big one, and what money is for: nine hours of play leave some $95,000 and little to want.
+  3. Today in London, a card on the phone: one job, one event, one place a day, the stunt of the day beside it.
+  4. A quiet next goal when a game is opened, such as what is missing for a house he looked at. The smallest.
+  Not wanted: XP bars, streaks for coming daily, grinding. Real shops are not for sale, the businesses to buy are invented.
+  Ask of each new thing: is it fun for five minutes without a reward; does it give something he wants to use tomorrow; is London more real by it, or less; does he know what to do next.
 - From a friend who played 0.3 (2026-12-25), for 0.4: signals on the far side by OTM Book 12, cars per street by the City's daily counts, small streets quieter, signs by OTM (all branch `traffic`). Speed
   limits and the bus timetable are the City's and the transit agency's open data already. Dundas Street between downtown and Lyle rougher: closed fronts, posters, murals and tags on blank walls, worn
   walks, buzzing neon, people out late, a cruiser passing more often. With respect: nobody homeless or sick as a joke, no shelter marked, no real shop shown as run down or shady. No machete and nobody made
@@ -441,7 +454,7 @@ Decided by the owner on 2026-12-25:
   He plays a test copy first. Old saves need not load and 0.2 need not work beside it: nobody plays yet.
 - Realism may cost some frame rate. How far was set by the agent and told to him, he did not object: 72 a second for 95 % of pictures on a GTX 1080 at 1080p.
 - For the version after 0.3, each on a branch of its own: `stories` with `tale-shift`, `tale-water`, `tale-oak`, `tale-oval`; `trades` (trailers, plough, tow, garbage, then repossession);
-  `sports`; `explore` (gear page, load of 4 or 10 with a backpack, weapons count, 40 cards, trains, fair); `locals` (shops; each task off until its business agreed; observatory);
+  `sports`; `explore` (gear page, load of 4 or 10 with a backpack, weapons count, 40 cards, trains, fair); `locals` (shops; each task with a switch to take it out; observatory);
   `custom` (paint, stripes, flames, wheels at a shop); `real-downtown`, `real-houses`, `real-street`, `motors`, `real-sound`, `real-sky` (stars, moon and planets as over London at that minute).
 - Tracks in snow and ice fade. Passing cars may play a real station loud enough to look for it on the dial; no broadcast music in clips.
 - Map online: contacts see each other with name at once, one switch hides from all, strangers have no dot. Texts 30 days, reported ones 90, read only for reports, suspected abuse and upkeep.

@@ -1,18 +1,18 @@
 {
-  "version": "0.4.2",
-  "pub_date": "2026-12-27T00:53:39.454Z",
+  "version": "0.5.2",
+  "pub_date": "2026-12-29T17:11:53.617Z",
   "platforms": {
     "windows": {
-      "url": "https://github.com/MarcGodard/forestcity-519/releases/download/v0.4.2/Forest-City-Windows.zip",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdGx2WXNlMzNDRFo3YnJESXZhMWlpM245VG1IZ1c4aHlsb1VrUDJNT2srM2NDRFc4TDgyckZRRzJOdmJKYzNERWdoSDFHUEpZa3BsR3dXV1ZCbVdYeEFNNTJCVWhDM3c0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzMyODE4CWZpbGU6Rm9yZXN0LUNpdHktV2luZG93cy56aXAJdmVyc2lvbjowLjQuMgp6RVluN1RYM0VTVU9HMXAzU1ZLQ25JYlVZd3N6WVVKZmkvZytPVHRjc2VUU1VZM0ZnSjRZeHAxM1JLVVhWV1NHZ2Uwb3BMbmtMVzlEa05peXlWZFVCdz09Cg=="
+      "url": "https://github.com/MarcGodard/forestcity-519/releases/download/v0.5.2/Forest-City-Windows.zip",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdGx2WXNlMzNDRGNGZ2FsSXo4WEJ3bE1sQmpQMVM0ZjV6WVZVcExJNlExNE1yaHVQb29wUWNlY0FrRFZJZmhVTlVScEFLdDBUNTFMQWp5Sm9xWjRKS05mSkVORXJmekFzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NTY0MzEyCWZpbGU6Rm9yZXN0LUNpdHktV2luZG93cy56aXAJdmVyc2lvbjowLjUuMgpvbU5scjlGN3RDWWVzY0tjQmI4L2hEazZtc2JnYTlmSUl2L0gzWFRFb1dDS2lyOXNxdDM0Q3J2QkwyanI3bU1LQUdNMDJ1YzZUQXdGRVdaMjl1Y1lCdz09Cg=="
     },
     "mac": {
-      "url": "https://github.com/MarcGodard/forestcity-519/releases/download/v0.4.2/Forest-City-Mac.zip",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdGx2WXNlMzNDRFZxS1V5M3lESTIvT1BKaCsrSmY2UitDWEFEckIyWHNBVlJQK2I1aDExYUs1V1F4K3F0aTcxNU0rcWE2cVpubXc4d3p0S2JQaFhpazYxYVRydUdSL0FNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzMyODE4CWZpbGU6Rm9yZXN0LUNpdHktTWFjLnppcAl2ZXJzaW9uOjAuNC4yCjY5bGZXTThLQVpnR1hHT3hkZFN0cll2VXRLQ1hhZE1WU3YwOWVUZU0yMGpvK1d0QjZVUlltM2lhb0w3NElQajhrM3dkdGJzLzJ3UDBUaFRTcmc3bEFBPT0K"
+      "url": "https://github.com/MarcGodard/forestcity-519/releases/download/v0.5.2/Forest-City-Mac.zip",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdGx2WXNlMzNDRGVMUTlwNVlCa1JMWW5wdDJna0QyaG1ldjBrK3EvOUdtSWFHam1qZmF3eDRPRzUvY0hJVEwzVElZR3FRSG8xUlc2dVVKeE0va1BiY3FjYVNYb3ZCOGdnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NTY0MzEyCWZpbGU6Rm9yZXN0LUNpdHktTWFjLnppcAl2ZXJzaW9uOjAuNS4yCllZY1QrRFEzYnBaZ1FGQlp3ODFjdGR5b1NnSGRSSVJlKyt6VDVaT25zK2I5aVdneUs3Sy8rTTE1TVdXUFRMUkJ0YWwrL3Y3UDcyMVJTRGhobjF4MEJBPT0K"
     },
     "linux": {
-      "url": "https://github.com/MarcGodard/forestcity-519/releases/download/v0.4.2/Forest-City-Linux.tar.gz",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdGx2WXNlMzNDRFQyKzhjdk9LbGw2V2VHZGR0OXpQczdoY254enliWmR2b3l3emlxMmZxeVlVQjIzWm04Q3lJR1JpM21CRGRyb1pWWkNYUnBaeHRkRjMrbG5OUVp2R0FJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MzMyODE5CWZpbGU6Rm9yZXN0LUNpdHktTGludXgudGFyLmd6CXZlcnNpb246MC40LjIKKzhtb1ZEa1VwSWw1bTlGOTlkTlJRL3YrczNiazFubWpWMFVEZzEvNVRZQzVrSGNjV3JqcER4dHhhT0hHaGMxUlNhQnZEemQ4bG80T2dPYmxhZ0ltQWc9PQo="
+      "url": "https://github.com/MarcGodard/forestcity-519/releases/download/v0.5.2/Forest-City-Linux.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRdGx2WXNlMzNDRGN1ZUV5ZUJTOGN2V20xc0w5YUg5Y1dXV3YyUW5sbG9BT21oaDN1OU16SGVxNzVqNzMzZ2g2TTNDV1N2ZitEaTVyYm9lOTRMSkdIODZDaGZKbEJuNnc4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NTY0MzEzCWZpbGU6Rm9yZXN0LUNpdHktTGludXgudGFyLmd6CXZlcnNpb246MC41LjIKWWtSRHZmN25XK25RYVU2VHZaRzRkOXRiZ1FKOGNKNlg4c0t5YjNnSEpWVURycWxKT2MxSWVxbHdUVWtRSDRnaStvZDVsYmIzUy9QV1RvQ0t6RWpsQ0E9PQo="
     }
   }
 }

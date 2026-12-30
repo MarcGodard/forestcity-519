@@ -82,7 +82,7 @@ struct Window {
     if (game.mode == Game::REPLAY) game.endReplay();
     away();
     front.sel = (int)front.items().size() - 1;
-    front.asked = true;
+    front.go(Front::QUITTING);
     return false;
   }
   bool active() const { return msg<signed char>(app, "isActive"); }
@@ -351,7 +351,7 @@ struct Window {
       }
     }
     pace.screen(hz);
-    speed.full = full();
+    front.whole = speed.full = full();
   }
   void show() {
     double t = now();
@@ -366,6 +366,7 @@ struct Window {
   }  // the graphics chip gets its work before the wait, so that the picture is finished when its turn comes
   void picture() {
     if (busy) return;
+    if (front.turn && !turning) return front.turn = false, msg<void>(win, "toggleFullScreen:", (id) nullptr);
     busy = true;
     id fp = msg<id>(cls("NSAutoreleasePool"), "new");
     const double t0 = now();
@@ -401,6 +402,7 @@ struct Window {
     saves.open(Saves::folder());
     net.open(Saves::folder());
     rims.open(Saves::folder());
+    views.open(Saves::folder());
     game.init([this](float k) { loading(k); });
     game.warm(0, pw, ph, scale, [this](float k) { loading(.95f + .05f * k); });
     game.in = Input();

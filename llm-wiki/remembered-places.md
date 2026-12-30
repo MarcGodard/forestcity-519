@@ -74,6 +74,6 @@ reported discussions of lighting in 2022. Its precise location is unconfirmed.
 
 The existing vehicle point in the London pack anchors the park work in
 `Kit::townRoller` and the level parking spot in `Traffic::townSpots`. The stone
-has its own damage record in `Wrecks`. A tank can crush it in either direction.
+has its own damage record in `Wrecks`. A tank crushes it from any side.
 A car still hits solid granite. The paving belongs to the park and the
 panels on the hull travel with the vehicle.

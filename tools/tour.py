@@ -8,6 +8,8 @@
   tools/tour.py wide [name ...]       as times, 5120 x 1440 on one wide screen; the game draws 4.2 million points of it at most
   tools/tour.py screen [name ...]     the same as the window does it at 120 Hz: sharpness and beat follow the card
   tools/tour.py fast [name ...]       as screen, with the option Picture on FAST, SOFTER
+  tools/tour.py vr [name ...]         both eyes of a make-believe headset, 1000, 1300, 1600 and 2000 points across an eye, and beside them the plain picture
+  tools/tour.py three [name ...]      three screens of 1920 x 1080
   tools/tour.py table FILE [FILE]     prints what times wrote; two files side by side: before and after
   tools/tour.py hitches FILE          every picture over 25 ms and what it was busy with
 
@@ -35,6 +37,9 @@ STOPS = {
     "downtown-rain-drive": (SUMMER, 13, 0, 0, 0, 0, RAIN + " " + DRIVE % 12, 35),
     "downtown-rain-night": (SUMMER, 22.5, 113, 0, 297, -110, RAIN, 17),
     "downtown-snow-drive": (SNOWY, 13, 0, 0, 0, 0, SNOW + " " + DRIVE % 12, 35),
+    "richmond-drive": (SUMMER, 13, -78, 0, -350, 0, DRIVE % 12, 35),
+    "richmond-walk": (SUMMER, 13, -118, 0, -800, -90, "0.5-99:w", 20),
+    "richmond-night-drive": (SUMMER, 22.5, -78, 0, -350, 0, DRIVE % 12, 35),
     "old-east-drive": (SUMMER, 13, 1500, 0, -420, 0, DRIVE % 12, 30),
     "old-east-walk": (SUMMER, 17, 1500, 0, -420, 0, "0.5-99:w", 20),
     "wortley-walk": (SUMMER, 13, -330, 0, 2060, 90, "0.5-99:w", 20),
@@ -65,10 +70,10 @@ OFF = {"shadows": 1, "people": 2, "cars": 4, "leaves": 8, "depth first": 16, "sc
        "HUD": 512, "glass": 1024, "far shadows": 2048, "stars": 4096}
 
 
-def takes(names, w=1920, h=1080, off=0, how="0,1"):
+def takes(names, w=1920, h=1080, off=0, how="0,1", more="", tail=""):
     for n in names:
         day, hour, x, up, z, yaw, script, secs = STOPS[n]
-        yield secs, "%s\nplay %s %d %d %g %g %g %g %g %g 60 0:free 0:heat=0 0:karma=0 0:without=%d %s 5-%g:bench=%s" % (day, n, w, h, hour, x, up, z, yaw, secs, off, script, secs, how)
+        yield secs, "%s\nplay %s %d %d %g %g %g %g %g %g 60 0:free 0:heat=0 0:karma=0 0:without=%d %s%s 5-%g:bench=%s" % (day, n + tail, w, h, hour, x, up, z, yaw, secs, off, more, script, secs, how)
 
 
 # Whoever plays comes first: not begun while he does, and stopped as soon as he starts.
@@ -174,7 +179,7 @@ def hitches(files):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("what", choices=["times", "pictures", "parts", "half", "wide", "screen", "fast", "table", "passes", "work", "hitches"])
+    p.add_argument("what", choices=["times", "pictures", "parts", "half", "wide", "screen", "fast", "vr", "three", "table", "passes", "work", "hitches"])
     p.add_argument("names", nargs="*")
     p.add_argument("--bin", default=str(ROOT / "build/vm/gridlock"))
     p.add_argument("--label", default="now")
@@ -204,6 +209,13 @@ def main():
         for n in names:
             STOPS[n] = (*STOPS[n][:7], min(STOPS[n][7], 17))
         lists = [t for n in names for k in [0, *OFF.values()] for t in takes([n], off=k)]
+    elif a.what == "vr":  # the headset stays on until the program ends, so the plain ones come first
+        a.minutes = 60
+        names = a.names or ["downtown-stand", "downtown-drive", "richmond-drive", "downtown-night-drive", "downtown-rain-drive", "downtown-walk"]
+        lists = [t for wide in (0, 1000, 1300, 1600, 2000) for t in takes(names, more="0:vr=0,0,0,0,0,0,%d " % wide if wide else "", tail="-%d" % wide if wide else "")]
+    elif a.what == "three":
+        a.minutes = 60
+        lists = takes(names, w=5760, h=1080, more="0:screens=10,1 ")
     else:
         lists = takes(names, **{"half": dict(w=960, h=540), "wide": dict(w=5120, h=1440), "screen": dict(w=5120, h=1440, how="120,0,1"), "fast": dict(w=5120, h=1440, how="120,0,3")}.get(a.what, {}))
     play(a, lists, sink)

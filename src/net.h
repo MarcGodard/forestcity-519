@@ -152,6 +152,7 @@ struct Net {
   double statSent = 0;
   std::string dir;
 
+  bool alone = false;  // he races, see rivals.h: of the others only those he races are there
   bool on() const { return phase == IN; }
   bool pretend = false;  // only the clock of others, for tests
   bool shared() const { return pretend || (on() || (again && clock - lostT < 60)); }  // a line that breaks for a moment does not throw the sun about
@@ -253,7 +254,7 @@ struct Net {
   void say(const std::string &s) { wire.send(true, s); }
   std::string wear() const { return fmt("{\"outfit\":%d,\"hair\":%d,\"karma\":%d", shopping.outfit, shopping.hair, (int)karma.v) + (shopping.me.made() ? ",\"person\":" + shopping.me.text() : "") + "}"; }
   void greet() {
-    const std::string head = fmt("\"v\":%d,\"friends\":1,\"look\":", VERSION) + wear();
+    const std::string head = fmt("\"v\":%d,\"friends\":1,\"race\":1,\"squirrel\":1,\"look\":", VERSION) + wear();
     if (!farewell.empty()) say(signout(farewell));
     else if (!pass.empty()) say("{\"t\":\"account\"," + head + ",\"token\":" + Js::quote(pass) + "}"), wipe(pass), phase = CHECKING, knows = false, greetT = clock;
     else if (token.empty()) say("{\"t\":\"signin\"," + head + "}");
@@ -320,7 +321,17 @@ struct Net {
     for (auto &q : guest) q.second.sayT += dt;
     if (phase == CALLING && wire.state == Wire::UP && !greeted) greeted = true, greet();
     Wire::Msg m;
-    for (int k = 0; k < 400 && wire.next(m); k++) m.text ? hear(Js::read(m.s)) : !m.s.empty() && m.s[0] == 2 ? near(m.s) : void();  // 3 was a dot for everybody on the map: only friends are on it, friends.h
+    for (int k = 0; k < 400 && wire.next(m); k++) {
+      if (m.text) {
+        int bad;
+        Js message = Js::read(m.s,&bad);
+        if (!bad && m.s.find('\0') == std::string::npos) hear(message);
+      } else if (!m.s.empty()) {
+        if (m.s[0] == 2) near(m.s);
+        if (m.s[0] == 4 || m.s[0] == 5) rival(m.s,m.at);
+        if (m.s[0] == 6) acorn(m.s);
+      }
+    }
     if (phase == CHECKING && !knows && clock - greetT > 5) {  // an older server passes over what it does not know, and waits 10 s for something it does
       note = "This server cannot sign you in from here yet, so do it once in the browser.";
       phase = CALLING;
@@ -397,12 +408,16 @@ struct Net {
     std::string s;
     if (mine(d, t, s)) return saves.tag = t, saves.tag.account = who, true;
     if (!s.empty() && !saves.keep(s, "online")) return false;
+    // Sent by a game from before the book: the one here is kept.
+    const double born = !who.empty() && who == t.account ? d.born : 0;
+    const auto local = d.book;
     t = Tag();
     t.account = who, t.ids = {tagged(sid)};
     saves.tag = t;
     d = SaveData();
     if (bring && (save.empty() || sid == "old")) return (save.empty() || saves.keep(save, "online")) && (d = along(alone), d.title.clear(), true);
     if (!save.empty() && Saves::parse(save, d)) {
+      if (!d.book.kept && born > 0 && born == d.born && local.kept) d.book = local;
       if (!d.person.made()) d.person = alone.person;  // uploaded by a game from before there were any
       return true;
     }
@@ -413,10 +428,16 @@ struct Net {
   // He begins again. Told to the server with the id he has seen, so that a message that comes twice or late does nothing.
   void restart() { say("{\"t\":\"reset\",\"id\":\"" + id() + "\",\"base\":\"" + sid + "\"}"); }
 
+  void acorn(const Js &m);  // squirrel_net.inc
+  void acorn(const std::string &data);
   bool phone(const Js &m);  // friends.h. True: it was for the contacts alone
+  bool track(const Js &m);  // rivals.h, the same for races
+  void rival(const std::string &b, double at);
   void hear(const Js &m) {
     const std::string &t = m["t"].s;
-    if (phone(m)) return;
+    if (t == "squirrel") return acorn(m);
+    if (t == "welcome") acorn(m);
+    if (phone(m) || track(m)) return;
     if (t == "signin") {
       phase = SIGNIN;
       url = m["url"].s, code = plain(m["code"].s, 8);
@@ -781,7 +802,7 @@ struct Net {
     for (auto &q : guest) {
       Guest &g = q.second;
       while (g.was.size() > 2 && g.was[1].t < clock - g.off - LATE - .5) g.was.pop_front();
-      g.here = clock - g.heard < 4 && at(g.was, clock - g.off - LATE, g.now) && len(g.now.p - hero.p) < 600;
+      g.here = !alone && clock - g.heard < 4 && at(g.was, clock - g.off - LATE, g.now) && len(g.now.p - hero.p) < 600;
       const Pose &o = g.now;
       const int line = g.here ? lineOf(o) : -1;
       bool car = g.here && o.car && len(o.carP - hero.p) < 450 && !(line >= 0 && seated(g.now, line));
@@ -1081,8 +1102,17 @@ struct Net {
       if (L > 260 || (L > 6 && dot(d, f) < -3 && !(gBehind && L < 90)) || o.flags & SNF_HIDE) continue;
       if (o.board) R.inst(&life.boardMesh, mTrans(o.boardP) * mQuat(o.boardQ));
       if (o.inside && noCabin(o.veh.kind)) continue;
-      drawPerson(b, o.sk, g.plain ? wintered(g.look, g.shorn) : g.look, lodFor(L));
+      const FaceNow before = gFace;
+      const int fold = !o.item && L < 25 ? HandsetWorld::held(o.sk,o.mode == PM_CAR) : -1;
+      Player::itemGrip(o.item,fold >= 0 ? 1.f : 0.f,o.mode == PM_CAR);
+      if (o.board && o.mode != PM_BOARD && L < 25) Player::boardGrip(b,o.sk,o.boardP,o.boardQ,g.look.bag == 1);
+      if (o.flags & SNF_TRAY) MallTray::hands(o.sk, o.yaw);
+      drawPerson(b, L < 25 ? Player::support(o.sk,o.item,o.aim) : o.sk, g.plain ? wintered(g.look, g.shorn) : g.look, lodFor(L));
+      gFace = before;
       if (!o.inside && L < 90) player.drawItem(o.sk, o.item, o.aim);
+      if (L < 25 && (o.flags & SNF_TRAY)) MallTray::draw(b, o.sk, o.yaw, o.flags);
+      else if (L < 25 && (o.flags & SNF_EMBER)) Fx::Tip(o.sk).draw(b);
+      else if (fold >= 0) HandsetWorld::draw(b,o.sk,1,(float)fold);
       if (o.inside && VEH[o.veh.kind].cls != VC_CAR && o.veh.kind != VK_BMX) drawHelmet(o.sk, o.veh.col, L > 14);
     }
   }
@@ -1096,7 +1126,8 @@ struct Net {
       const vec3 top = g.now.inside ? g.now.carP + vec3{0, VEH[g.now.veh.kind].half.y + VEH[g.now.veh.kind].cy + .5f, 0} : g.now.sk.j[J_HEAD] + vec3{0, .42f, 0}, d = top - v.eye;
       const float z = dot(d, f), a = smooth(140, 90, z);
       if (z < .8f || a <= 0) continue;
-      const float x = ink.W * .5f + dot(d, rt) / z * k, y = ink.H * .5f - dot(d, up) / z * k, size = clampf(260 / z, 13, 21);
+      float x = ink.W * .5f + dot(d, rt) / z * k, y = ink.H * .5f - dot(d, up) / z * k, size = clampf(260 / z, 13, 21);
+      if (gSheet.on && !gSheet.at(top, ink.W, ink.H, x, y)) continue;
       if (x < -200 || x > ink.W + 200 || y < 0 || y > ink.H) continue;
       ink.text(FN_BODY, size, x, y, Ink::C(0xbfeaff, a), g.name, 0, Hud::ol(2));
       if (g.sayT > 7 || z > 60) continue;
@@ -1107,7 +1138,7 @@ struct Net {
   void talk() const {  // the last lines, over the map in the corner
     if (!on()) return;
     float y = ink.H - 250 - hud.gps;
-    if (typing) {
+    if (typing && to.empty()) {
       const std::string s = "Say: " + typed + (fmod(clock, 1) < .5 ? "_" : "");
       const float w = std::max(320.f, ink.width(FN_BODY, 18, s) + 28);
       ink.plate(20, y - 16, w, 32, .8f, 6);
@@ -1153,3 +1184,12 @@ struct Net {
   void type(const std::string &ref = "") { typing = true, typed.clear(), to = ref; }
 };
 static Net net;
+
+static bool guestSeated(vec3 seat) {
+  if (!net.on()) return false;
+  for (auto &q : net.guest) {
+    const auto &g = q.second;
+    if (g.here && g.now.mode == PM_FOOT && len(g.now.sk.j[J_PELVIS] - seat) < .36f) return true;
+  }
+  return false;
+}

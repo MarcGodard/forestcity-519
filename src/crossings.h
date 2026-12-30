@@ -146,3 +146,56 @@ struct Crossings {
   }
 };
 static Crossings gCross;
+// The ties of open track, .6 m apart as kit_rail.inc draws them, for whoever drives along it or over it where no road crosses.
+struct Ties {
+  static constexpr float STEP = .6f;
+  struct Bit {
+    vec3 a, d;  // y: above the land, as in the pack
+    float len, from, rise;
+  };
+  std::vector<Bit> bit;
+  std::vector<std::vector<int>> in;  // by tile
+  void build() {
+    if (!gTown.on) return;
+    in.assign((size_t)gTown.nx * gTown.nz, {});
+    for (auto &t : gTown.rail) {
+      float from = 0;
+      for (size_t i = 1; i < t.p.size(); i++) {
+        const vec3 a = t.p[i - 1], e = t.p[i] - a;
+        const float l = len(flat(e));
+        if (l < .01f) continue;
+        const int at = (int)bit.size();
+        bit.push_back({a, flat(e) / l, l, from, e.y / l});
+        from += l;
+        std::set<int> to;
+        for (vec3 q : {a, t.p[i]})
+          for (float u : {-2.f, 2.f})
+            for (float w : {-2.f, 2.f})
+              if (q.x + u >= gTown.x0 && q.z + w >= gTown.z0 && q.x + u < gTown.x1 && q.z + w < gTown.z1) to.insert(gTown.iz(q.z + w) * gTown.nx + gTown.ix(q.x + u));
+        for (int k : to) in[k].push_back(at);
+      }
+    }
+  }
+  // Is there open track under p, no further than 1.5 m above it? along: metres on it, off: to its side.
+  bool at(vec3 p, float &along, float &off) const {
+    if (in.empty() || !(p.x >= gTown.x0 && p.z >= gTown.z0 && p.x < gTown.x1 && p.z < gTown.z1)) return false;
+    for (int i : in[(size_t)gTown.iz(p.z) * gTown.nx + gTown.ix(p.x)]) {
+      const Bit &b = bit[i];
+      const vec3 q = flat(p - b.a);
+      const float s = dot(q, b.d), w = q.z * b.d.x - q.x * b.d.z;
+      if (s < 0 || s > b.len || fabsf(w) > 1.5f) continue;
+      const vec3 on{p.x, b.a.y + b.rise * s, p.z};
+      if (fabsf(gTown.onLand(on).y - p.y) > 1.5f || (on.y < .3f && Town::low(gTown.at(p.x, p.z)))) continue;  // on a street it lies flush, see up() above
+      along = b.from + s, off = w;
+      return true;
+    }
+    return false;
+  }
+  float up(vec3 p) const {
+    float s, w;
+    if (!at(p, s, w)) return 0;
+    const auto bell = [](float q) { return fabsf(q) < 1 ? (1 - q * q) * (1 - q * q) : 0; };
+    return std::max(.035f * bell((fmodf(s, STEP) - STEP / 2) / .17f), .055f * bell((fabsf(w) - .72f) / .12f));
+  }
+};
+static Ties gTies;

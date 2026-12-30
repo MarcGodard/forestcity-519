@@ -998,24 +998,27 @@
       raise(s, gTown.lift(p.x, p.z));
     }
   }
-  void beaverFoot(const mat4 &X, float h) {  // the stone it stands on, h to each side: low enough to ride over once the iron is down
+  void beaverFoot(vec3 a, vec3 b) {  // the stone it stands on, along the ground from a to b: low enough to ride over once the iron is down
     MB m = mb();
-    m.X = X;
+    const vec3 c = (a + b) * .5f, d = b - a;
+    const float h = len(flat(d)) * .5f, yaw = atan2f(d.z, d.x), rise = d.y * .5f;
+    m.X = mAt(c, yaw);
+    m.X.m[1] = rise / h;
     m.st = S(0xc8c4bc, M_STONE, .85f, 0, 1);
     m.bbox({-h, -.4f, -.16f}, {h, .2f, .16f}, 4);
-    lumpSolid(X, {-h, 0, -.16f}, {h, .2f, .16f}, SF_CONCRETE);
+    solid(SOL_WEDGE, {c.x, 0, c.z}, {h, 0, .16f}, yaw + (rise < 0 ? PI : 0), c.y - fabsf(rise) - .4f, c.y - fabsf(rise) + .2f, c.y + fabsf(rise) + .201f, SF_CONCRETE);
   }
   void beaverPanel(float h) {  // h to each side along x
     MB m = mb();
     const float y = .82f;
     m.st = S(0x24262c, M_PLAIN, .45f);
     m.bbox({-h, 1.36f, -.035f}, {h, 1.41f, .035f});
-    m.bbox({-h - .03f, .18f, -.03f}, {-h + .03f, 1.36f, .03f}, 12);
     for (float s : {-1.f, 1.f}) {
+      m.bbox({s * h - .03f, .14f, -.03f}, {s * h + .03f, 1.37f, .03f}, 12);  // at both ends: the next panel has its own in the same place
       m.cyl({s * h, y, 0}, {s * .42f, y, 0}, .025f, .025f, 6, false);
       m.ball({s * .44f, y, 0}, {.06f, .045f, .045f}, 7, 5);
       m.cyl({s * .37f, y, 0}, {s * .23f, y, 0}, .035f, .035f, 5, false);
-      m.cyl({0, y + s * .23f, 0}, {0, y + s * .54f, 0}, .04f, .045f, 5, false);
+      m.cyl({0, y + s * .23f, 0}, {0, s > 0 ? 1.37f : .15f, 0}, .04f, .045f, 5, false);
     }
     hoop(m, {0, y, 0}, {0, 0, 1}, .36f, .035f, 20, 5);
     hoop(m, {0, y, 0}, {0, 0, 1}, .225f, .028f, 16, 5);
@@ -1043,12 +1046,13 @@
       const vec2 a{r.x, r.y}, d = vec2{r.z, r.w} - a;
       const int n = std::max(1, (int)lroundf(len(d) / 2.4f));
       for (int i = 0; i < n; i++) {
-        const vec2 p = a + d * ((i + .5f) / n);
+        const vec2 p = a + d * ((i + .5f) / n), u = a + d * ((float)i / n), v = a + d * ((i + 1.f) / n);
         if (!mine(p.x, p.y)) continue;
-        const Mark from = mark();
-        beaverFoot(mAt({p.x, CURB, p.y}, atan2f(d.y, d.x)), len(d) / n * .5f);
-        raise(from, gTown.lift(p.x, p.y));
-        prop(PR_BEAVER, {p.x, CURB, p.y}, atan2f(d.y, d.x));
+        const float yu = gTown.lift(u.x, u.y), yv = gTown.lift(v.x, v.y);
+        beaverFoot({u.x, CURB + yu, u.y}, {v.x, CURB + yv, v.y});
+        prop(PR_BEAVER, {p.x, CURB + (yu + yv) * .5f - gTown.lift(p.x, p.y), p.y}, atan2f(d.y, d.x));  // townTile() adds what lies under it
+        props.back().size.x = len(d) / n * .5f / PROPS[PR_BEAVER].r;
+        props.back().lean.x = (yv - yu) * .5f;
       }
     }
   }

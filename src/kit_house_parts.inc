@@ -15,6 +15,7 @@
   std::vector<HomeSkin> homeSkin;  // of the wall being built
   std::vector<vec4> homeHole;      // x from, to, y from, to
   bool homeCut = false;            // windows drawn now go into that wall
+  float homeSunk = 0;              // the garage door drawn now stands so much lower than the wall
   void homeSkins(MB m, float soot) {  // soot: under sills and eaves, see stained()
     std::vector<float> X, Y;
     for (auto &h : homeHole) X.push_back(h.x), X.push_back(h.y), Y.push_back(h.z), Y.push_back(h.w);
@@ -159,6 +160,49 @@
       m.bbox({a - c - .02f, y - (q.old ? .06f : c), 0}, {b + c + .02f, y, o + (q.old ? .04f : 0)}, 16);
     }
   }
+  // Every front door as it was built, for whoever moves behind it later (burgle.h). Tiles are built on other threads.
+  struct FrontDoor {
+    mat4 X;  // x along the wall, y up from the threshold, z out of the leaf; the middle of the door is 0
+    int leaf = 0;
+    vec3 lamp{0, 0, 0}, cloth;  // lamp: its bulb, y 0: there is none
+    vec4 pane() const { return leaf == 1 ? vec4{-.31f, .31f, 1.0f, 1.92f} : vec4{-.33f, .33f, .97f, 1.94f}; }
+    bool curtain() const { return leaf == 1 || leaf == 3; }
+    vec3 at() const { return xform(X, {0, 0, 0}); }
+  };
+  static constexpr float SPY = 1.55f;  // height of the spy hole
+  static std::mutex &doorLock() {
+    static std::mutex m;
+    return m;
+  }
+  static std::map<std::pair<int, int>, FrontDoor> &frontDoors() {  // by the place in quarter metres: a tile built again finds its own
+    static std::map<std::pair<int, int>, FrontDoor> m;
+    return m;
+  }
+  static std::pair<int, int> doorKey(vec3 p) { return {(int)floorf(p.x * 4), (int)floorf(p.z * 4)}; }
+  static bool frontDoor(vec3 p, FrontDoor &o) {  // the one within reach of p
+    std::lock_guard<std::mutex> l(doorLock());
+    const auto &m = frontDoors();
+    float best = 1.2f;
+    const auto k = doorKey(p);
+    for (int i = -5; i < 6; i++)
+      for (auto it = m.lower_bound({k.first + i, k.second - 5}); it != m.end() && it->first.first == k.first + i && it->first.second < k.second + 6; ++it)
+        if (const float d = len(flat(it->second.at() - p)); d < best) best = d, o = it->second;
+    return best < 1.2f;
+  }
+  // Two halves of cloth behind the glass of a door, in folds. left, right: how far each is drawn aside, 0..1. lit: light behind them.
+  static void doorCurtain(MB &m, vec4 r, float z, vec3 c, float left, float right, float lit) {
+    const float mid = (r.x + r.y) * .5f;
+    for (int s = 0; s < 2; s++) {
+      const float a = s ? r.y : r.x, w = (mid - a) * (1 - .8f * (s ? right : left));
+      for (int i = 0; i < 12; i++) {
+        const float u = a + w * i / 12, v = a + w * (i + 1) / 12;
+        static const float K[] = {.96f, .88f, .76f, .87f};
+        m.st = S(c * K[i & 3], M_PLAIN, .35f, lit * K[i & 3]);  // smooth, as seen through a pane
+        const float x0 = std::min(u, v), x1 = std::max(u, v);
+        m.quad({x0, r.z, z}, {x1, r.z, z}, {x1, r.w, z}, {x0, r.w, z});  // not flatWall(): it leaves out what is as narrow as a fold drawn aside
+      }
+    }
+  }
   void homeEntryDoor(MB m, const HomeStyle &q, float x, float b0, unsigned paint) {
     const bool high = q.old && q.win == "tall" && homeHead > 2.75f;  // a light over the door, below the eaves
     const float D = .1f, t = b0 + 2.1f, top = high ? t + .36f : t;
@@ -198,6 +242,20 @@
         m.bbox({x - .47f, b0 + .02f, z}, {x - .36f, b0 + 2.08f, z + .03f}, 28), m.bbox({x + .36f, b0 + .02f, z}, {x + .47f, b0 + 2.08f, z + .03f}, 28);
         for (float y : {.02f, .86f, 1.98f}) m.bbox({x - .36f, b0 + y, z}, {x + .36f, b0 + y + .1f, z + .03f}, 19);
     }
+    FrontDoor f;
+    static const unsigned cloth[] = {0xcfc6b2, 0xb9bcb8, 0xc2ad8c, 0x9fa9a6};
+    f.X = mTrans({0, homeNow->base, 0}) * m.X * mTrans({x, b0, z}), f.leaf = q.leaf, f.cloth = rgb(cloth[abs((int)(x * 7) + (int)(paint >> 3)) & 3]);
+    if (f.curtain()) {
+      MB o = m;
+      o.X = m.X * mTrans({x, b0, z}), doorCurtain(o, f.pane(), .008f, f.cloth, 0, 0, 0);
+    } else {
+      m.st = S(0xb0a488, M_METAL, .3f, 0, .8f), m.cyl({x, b0 + SPY, z}, {x, b0 + SPY, z + .008f}, .017f, .014f, 12);
+      m.st = S(0x08090a, M_PLAIN, .08f), m.cyl({x, b0 + SPY, z + .007f}, {x, b0 + SPY, z + .009f}, .0095f, .0095f, 10);
+    }
+    {
+      std::lock_guard<std::mutex> l(doorLock());
+      frontDoors()[doorKey(f.at())] = f;
+    }
     m.st = S(0xb0a488, M_METAL, .3f);
     m.bbox({x + .39f, b0 + .97f, z}, {x + .44f, b0 + 1.09f, z + .06f}, 16);
     m.st = S(0x8a877e, M_STONE, .9f, 0, 1);
@@ -205,7 +263,7 @@
   }
   void homeGateDoor(MB m, const HomeStyle &q, float x0, float w, bool panes) {
     const float D = .13f, y1 = 2.16f;
-    homeHole.push_back({x0, x0 + w, .02f, y1});
+    homeHole.push_back({x0, x0 + w, homeSunk + .02f, homeSunk + y1});
     m.lod = 1;
     m.st = S(q.trim, M_PLAIN, .6f);
     homeReveal(m, x0, x0 + w, .02f, y1, D);
@@ -614,6 +672,10 @@
     if (r.chance(.5f)) m.st.mat = M_PLAIN;  // off
     else lights.push_back({xform(m.X, {lx, ly - .1f, .5f}), vec3{1.f, .74f, .44f} * 1.5f, 5, {0, 0, 0}, 0});
     m.bbox({lx - .048f, ly - .08f, .072f}, {lx + .048f, ly + .1f, .168f}, 8);
+    {
+      std::lock_guard<std::mutex> l(doorLock());
+      if (const auto it = frontDoors().find(doorKey(xform(m.X, {x, b0, -.055f}))); it != frontDoors().end()) it->second.lamp = {lx - x, ly + .01f - b0, .12f + .055f};
+    }
     char no[8];
     snprintf(no, sizeof no, "%d", 10 + (h.seed * 7 % 880));
     if (near_ || deep) shopName(m, no, 0, x + side * .78f, b0 + 1.7f, .02f, .32f, .13f, q.brick || q.dark ? 0xe8e6de : 0x202224, 0);
@@ -769,7 +831,7 @@
   void homeDrive(const TownHouse &h, const Drive &d) {
     Rng r(h.seed * 61 + 3);
     const bool gate = h.plan.gate != 255, narrow = d.half < 1.7f;
-    const float u = r.f(), from = gate ? .02f : d.from - 1.f;
+    const float u = r.f(), from = gate ? .02f : std::min(0.f, d.from) + .08f;  // stay on the strip, clear of the lawn
     const int y = h.plan.year;
     enum { OLD, FRESH, SLABS, STONES, TRACKS, GRAVEL } kind = OLD;
     if (y < 1955 && narrow) kind = u < .20f ? TRACKS : u < .40f ? SLABS : u < .52f ? GRAVEL : u < .62f ? STONES : u < .74f ? FRESH : OLD;

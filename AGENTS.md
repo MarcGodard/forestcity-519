@@ -65,12 +65,14 @@ The large headers (`vehicles.h`, `audio.h`, `player.h`, `street_life.h`, `crash.
 - **Both platforms.** A change to platform calls must keep macOS and Linux building. `linux/` implements only the Apple calls the game makes; add to it when the game starts using a new one.
 - **Generated and local output.** `forest-city`, `build/`, `citydata/` and `shots/` are local and ignored. `cities/*.city` files are baked output from `tools/city_bake.py`, tracked because the game reads them; rebake them rather than editing them, and say when a change to the bake or to `city_pack.h` needs a rebake.
 - **Map data attribution.** City packs carry OpenStreetMap data under the ODbL; keep the README attribution. City open data comes from each city's own published licence; record its source in the city's JSON.
+- **Where a likeness comes from.** Every entry of `fronts` and `buildings` in `tools/cities/<name>.json` says in `"note"` which pictures it was drawn after and when (`from pictures: ...`), or that this is not known (`real place, ...`). The bake leaves notes out. Pictures themselves never go into the repository.
 - **Remotes.** `origin` and `upstream` belong to other people. Do not push, open pull requests, or comment on either unless the user asks for that specific action.
 - Never commit secrets, credentials, or local absolute paths.
 - Preserve unrelated work and existing history. Do not commit, push, publish, or change external state unless requested.
 
 ## Work and validation
 
+- Controls: every action has to work on a gamepad (`src/pads.h`), where hardly a button is free. Use an existing key such as `K_ACT`, arrows and OK before adding one, and give one key one meaning.
 - Make the smallest coherent change at the owning source, in the house style: plain C++17, comments that say what a thing is for in plain words, no new abstractions without need.
 - After C++ changes, build on the platform at hand. macOS: the `clang++` command in `README.md`. Linux: `make` (or `make dev` for a quick, slow-running build).
 - A build proves it compiles, not that it plays right. For visible or gameplay changes, run the game or a `GRIDLOCK_SHOTS` take and look; when that was not done, say so.

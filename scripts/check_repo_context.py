@@ -7,6 +7,7 @@ Errors exit nonzero; warnings do not.
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from datetime import datetime
@@ -432,6 +433,21 @@ def validate_layout() -> None:
             errors.append(f"{name}: required file is missing")
 
 
+def validate_sources() -> None:
+    """Every shop front and building drawn by hand says in "note" which pictures it was drawn after."""
+    for path in sorted((ROOT / "tools" / "cities").glob("*.json")):
+        city = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(city, dict):
+            continue
+        fronts, buildings = city.get("fronts"), city.get("buildings")
+        named = list(fronts.items()) if isinstance(fronts, dict) else []
+        if isinstance(buildings, list):
+            named += [(b.get("name") or f"building {b.get('id') or b.get('at')}", b) for b in buildings if isinstance(b, dict)]
+        for name, item in named:
+            if isinstance(item, dict) and not item.get("note"):
+                errors.append(f'{relative(path)}: {name[:80]}: no "note" that says which pictures it was drawn after, and when')
+
+
 def main() -> int:
     validate_agent_instructions()
     validate_vendor_files()
@@ -441,6 +457,7 @@ def main() -> int:
     validate_gitignore()
     validate_includes()
     validate_layout()
+    validate_sources()
 
     for warning in warnings:
         print(f"WARNING: {warning}")

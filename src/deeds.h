@@ -156,6 +156,7 @@ struct Deeds {
     places.dip([name] {
       if (!gEnv.live) gEnv.pass(60);
       hero.hp = std::min(1.f, hero.hp + .3f);
+      stamps.earn(Stamps::PEW);
       good(karma.v < 0 ? 10.f : 6.f, "An hour of peace", name, "A LADY IN THE NEXT PEW");  // more for those who need it
     });
   }
@@ -221,7 +222,7 @@ struct Deeds {
         player.toFoot(onLand(to + vec3{0, .4f, 0}), atan2f(f.z, f.x));
         mcam.yaw = cam.yaw = hero.yaw;
       });
-      if (sat) gift("A LADY IN THE NEXT PEW"), prayed = gEnv.day, karma.add(karma.v < 0 ? 10.f : 6.f, "An hour of peace");
+      if (sat) stamps.earn(Stamps::PEW), gift("A LADY IN THE NEXT PEW"), prayed = gEnv.day, karma.add(karma.v < 0 ? 10.f : 6.f, "An hour of peace");
       return;
     }
     player.lead(norm(d) * (way.size() < 2 ? .6f : 1.f));
@@ -245,6 +246,7 @@ struct Deeds {
     if (hero.heat > 0) return gDash.hint("Lose the police first. These people have enough trouble.", .2f);
     karma.box = false;
     gDash.clearJob();
+    stamps.earn(Stamps::FOOD);
     good(12, "Food for those in need", gTown.text(q->name), "SOMEBODY AT THE DOOR");
   }
   bool lost(vec3 p) const { return len2(flat(p - hero.p)) > 110 * 110; }
@@ -262,6 +264,7 @@ struct Deeds {
     a = l.p, b = l.p + l.d * l.len, nd = l.nd, ph = l.ph;
     lady.put(C_FARE, a, atan2f(l.d.z, l.d.x));
     lady.look = ladyLook(r);
+    lady.heeds = true;
     ladySt = 1;
     if (!gear.has(Gear::ROSE) && !hinted) hinted = true, gDash.hint("Somebody at the crosswalk could use a hand: walk up to the green light", 7);
   }
@@ -275,7 +278,7 @@ struct Deeds {
     ladyT = std::max(0.f, ladyT - dt);
     if (!ladySt) {
       const bool late = gEnv.hour < 8 || gEnv.hour > 20.5f || gEnv.rain > .5f;  // the first one is out whatever the hour: he is to meet her early on
-      if (ladyT > 0 || hero.riding() || hero.heat > 0 || (late && gear.has(Gear::ROSE))) return;
+      if (ladyT > 0 || hero.riding() || hero.heat > 0 || (late && gear.has(Gear::ROSE)) || W.mallAt(hero.p)) return;
       ladyT = 4;
       return seat();
     }
@@ -326,6 +329,7 @@ struct Deeds {
       if (len(flat(lady.p - b)) > .8f) return;
       static const char *ty[] = {"There we are. Take a butterscotch, dear.", "My hero. And they say the young have no manners.", "Thank you, dear. Button up, it gets cold."};
       gDash.talk("OLD LADY", ty[r.i(3)]);
+      stamps.earn(Stamps::LADY);
       good(8, "Helped an old lady", "She is over the road, and so is her shopping", "OLD LADY");
       hero.hp = std::min(1.f, hero.hp + .1f);
       const vec3 on = norm(flat(b - a));
@@ -346,7 +350,7 @@ struct Deeds {
       shopping.dress(0, shopping.me.made() ? shopping.hair : 0);  // his hair is his own once he has made himself
       gDash.say(Karma::title(s), up ? "People have noticed. So has your mirror" : "Word gets around, and you look the part", up ? GOOD : 0xff5a4a, 4);
     }
-    if (ladySt == 2 && len(flat(lady.p - a)) > 1.2f && len(flat(lady.p - b)) > .8f) traffic.onCross = lady.p;
+    if (ladySt == 2 && len(flat(lady.p - a)) > 1.2f && len(flat(lady.p - b)) > .8f) traffic.onCross = lady.p, traffic.crossTo = b;
     if (missions.cur >= 0 && !way.empty()) stop();
     if (missions.cur >= 0) {  // he has a job now: she gets over by herself
       if (ladySt == 2) ladySt = 3, lady.walk(b, 1.25f, true);

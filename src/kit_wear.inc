@@ -520,9 +520,10 @@
         for (float x : {-W * .5f, W * .5f}) m.cyl({x, H, 0}, {x, H + .32f, 0}, .11f, .09f, 8);
       }
   }
-  // ---- what is lit behind the glass, and when: the real hours where the pack has them, on a weekday ----
+  // ---- what is lit behind the glass, and when: the real hours where the pack has them, by trading day ----
   static Finish shopGlass(const Town::Shop *s, char trade, uint32_t seed) {
     float a = 9, b = 17.5f;
+    int days = 127;
     const float u = (seed * 2654435761u >> 24) / 255.f;
     if (s) {
       switch (trade | 32) {
@@ -534,11 +535,20 @@
         case 'l': a = 7, b = 23; break;
         default: a = 9.5f, b = 17.5f + 3.f * u;
       }
-      if (s->week >= 0 && s->week < (int)gTown.weeks.size())
-        if (const auto &d = gTown.weeks[s->week].day[4]; !d.empty()) a = d.front()[0] / 60.f, b = d.back()[1] / 60.f;
+      if (s->week >= 0 && s->week < (int)gTown.weeks.size()) {
+        // Use one typical span, but never light a shop on its day off.
+        days = 0;
+        for (int i = 0; i < 7; i++) {
+          const auto &d = gTown.weeks[s->week].day[i];
+          if (d.empty()) continue;
+          if (!days || i == 4) a = d.front()[0] / 60.f, b = d.back()[1] / 60.f;
+          days |= 1 << i;
+        }
+      }
     }
     Finish f = S(0xffffff, M_SHOPWIN, sat(b / 32));  // read by interior() in renderer.h: roughness when it closes, parameter when it opens (0: never dark), glow a number of its own
     if (s && b - a > 23.8f) f.rough = 24.9f / 32, a = 0;  // day and night
+    f.col.x = days / 255.f;
     f.param = std::max(.02f, a / 24), f.emis = u;
     if (!s && u < .4f) f.rough = 0, f.param = .05f, f.emis = .1f;  // to let: closes before it opens, dark at any hour
     return f;

@@ -94,3 +94,27 @@ HERE(L_STARE, "Hi there!", "Sorry, do I know you?", "Can I help you with somethi
 HERE(L_THANKS, "Thank you!", "Sorry!", "Excuse me, sorry.", "Oh, thanks, bud.", "No, no, after you.", "Cheers!", "Have a good one!")
 HERE(L_SPLASH, "He went in the river!", "Oh no, that's cold!", "Somebody get a rope!", "Can he swim?", "Get him a blanket!", "The Thames?! Oh, bud, no.")
 #undef HERE
+
+// What they feel of his karma: Life::speak takes GRUFF more often the worse it is, KIND the better, PLAIN and the list above it between them.
+// A line that is also in the list above is not said there any more. New ones are recorded after all others, see tools/voice_bake.py.
+#define MOOD(name, mood, ...)                                  \
+  static const char *const name##_##mood[] = {__VA_ARGS__};    \
+  static const bool name##_##mood##_set = (name.mood = name##_##mood, name.n##mood = (int)(sizeof name##_##mood / sizeof *name##_##mood), true);
+
+MOOD(L_NEAR, GRUFF, "Hey, watch it!", "Are you kidding me?", "Get off the sidewalk!", "Oh, it's you. Figures.", "Learn to ride that thing!", "What is wrong with you?", "Some people. Honestly.", "Back off, bud!")
+MOOD(L_NEAR, PLAIN, "Excuse me!", "Oh, excuse me.", "Careful, please.", "Just getting by.")
+MOOD(L_NEAR, KIND, "Oh! Sorry!", "Oh, I am sorry!", "Sorry, didn't see you!", "Sorry, was I in your way?", "You're all right, you're all right.", "You go ahead, dear.", "My fault, friend!", "Don't you worry about it!", "After you. Please.")
+MOOD(L_BUMP, GRUFF, "Hey! Hands off!", "Are you blind?", "You did that on purpose!", "Say sorry. Go on. Say it.", "A little sorry would be nice.", "Do that again and see what happens.", "Unbelievable.", "Keep walking, bud.")
+MOOD(L_BUMP, PLAIN, "Excuse me!", "Oop. Excuse me.", "Easy there.")
+MOOD(L_BUMP, KIND, "Oh, sorry! My fault.", "Oh, I am so sorry!", "No worries, no worries.", "You okay? I'm okay.", "That was me. Are you all right?", "Sorry, I was just standing here.", "It's only a coat. How are you?", "Bump into me any time!")
+MOOD(L_DODGE, GRUFF, "Are you trying to kill me?", "I've got your plate number!", "Who gave you a licence?", "You again!", "Get off the road!", "Maniac!", "That's the sidewalk, bud!", "Is he from Toronto?!")
+MOOD(L_DODGE, PLAIN, "Hey! Careful!", "Whoa! Excuse me!", "Mind where you're driving!")
+MOOD(L_DODGE, KIND, "WHOA! Sorry!", "Sorry! Sorry! Sorry!", "You all right in there?!", "Must be the brakes, poor thing!", "I'm fine! Are you fine?", "Oh, I shouldn't have stood there!", "No harm done!")
+MOOD(L_STARE, GRUFF, "What are you looking at?", "Take a picture, why don't you.", "Do you mind?", "I know who you are. Move along.", "Not today, bud.", "I've got nothing for you.")
+MOOD(L_STARE, KIND, "Hi there!", "Oh, it's you! How are you?", "Lovely to see you, friend.", "Need anything at all? Just ask.", "Nice shoes!", "My sister says you're a gem.")
+MOOD(L_THANKS, GRUFF, "Move it.", "Out of my way.", "Keep your distance.", "Oh, great. Him.", "Watch your pockets, folks.")
+MOOD(L_THANKS, PLAIN, "Excuse me.", "Pardon me.")
+MOOD(L_THANKS, KIND, "Thank you!", "Oh, thanks, bud.", "No, no, after you.", "Good to see you!", "You have a wonderful day!", "There he is! Hello!", "Bless your heart.", "Our best neighbour, that one.")
+MOOD(L_HORN, GRUFF, "Honk again. I dare you.", "Lean on it, why don't you!", "Yeah, I heard you!", "I'll walk slower, then.")
+MOOD(L_HORN, KIND, "Sorry! Sorry!", "I'll get out of your way!", "Go ahead, go ahead!", "Oh, hello there!", "Is that you? Hi!")
+#undef MOOD

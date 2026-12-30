@@ -254,7 +254,7 @@ enum PropKind {
   PR_LAMP2,    // light with two arms, on a median
   PR_LAMPG,    // and the usual one outside down town: pale grey
   PR_SHELTER_B,  // bus shelter down town: black, with a hipped roof
-  PR_POLE_NEW,   // hydro pole of pale new wood
+  PR_POLE_NEW,   // pale wood, one crossarm
   PR_POLELAMP_NEW,
   PR_POLE_MAIN,  // and of a main road: taller, two crossarms
   PR_POLELAMP_MAIN,
@@ -284,8 +284,17 @@ enum PropKind {
   PR_CAN,
   PR_BEAVER,  // iron panel of the fence round the cathedral lawn, on its stone foot, see kit_odd.inc
   PR_LEDGE,   // a stretch of a low wall, drawn with its tile and broken by what is heavy, see Kit::townLedges
+  PR_DISPLAY, PR_RACK, PR_DENIM, PR_STOCK, PR_SHOWCASE, PR_LOUNGE, PR_DINING, PR_KIOSK, PR_SHOES, PR_BOOKS, PR_CARE, PR_PHONES, PR_FOLDED, PR_KITCHEN, PR_CAFE, PR_GRILLE,
+  PR_ENTRY, PR_SHEER,
+  PR_VINYL, PR_IRON, PR_PICKET, PR_SLATS,
+  PR_WICKET, PR_WIDE = PR_WICKET + 9, PR_ENDPOST = PR_WIDE + 9, PR_LASTPOST = PR_ENDPOST + 8,
+  PR_SHOPDOOR,  // at the end: other games are told of props by these numbers
   PR_COUNT
 };
+static inline bool isFence(int k) {
+  return (k >= PR_FENCE && k <= PR_FENCE_END) || k == PR_FENCE3 || (k >= PR_VINYL && k <= PR_LASTPOST);
+}
+static inline bool stretches(int k) { return isFence(k) || k == PR_BEAVER; }  // along x to fit its place, and slopes with the ground
 static inline bool isPole(int k) { return k == PR_POLE || k == PR_POLELAMP || (k >= PR_POLE_NEW && k <= PR_POLELAMP_MAIN); }
 static inline bool isSignal(int k) { return k == PR_SIGNAL || k == PR_SIGNAL_B || k == PR_SIGPOLE; }
 static inline bool isPoleLamp(int k) { return k == PR_POLELAMP || k == PR_POLELAMP_NEW || k == PR_POLELAMP_MAIN; }
@@ -300,9 +309,12 @@ struct Prop {
   int sol0 = 0, nsol = 0, rail0 = 0, nrail = 0;
   uint32_t tag = 0;  // what is written on this one, see Kit::tagged(); it falls with it
   int ledge = -1;    // PR_LEDGE: its place in Kit::ledges
+  int hurt = 0;      // a noise wall: heavy blows so far, the second fells it
+  float hurtAt = -9;
   int own = -1;      // mesh of that, in World::own
-  vec2 size{1, 1};   // trees: stretched so much across and up, see Kit::stand()
-  vec2 lean{0, 0};   // and how far the top hangs over, a metre up: those on the bank of a creek reach for the light over the water
+  vec2 size{1, 1};   // fences stretch along x, trees across and up, see Kit::stand()
+  vec2 lean{0, 0};   // tree lean per metre up, or rise to the right end of a fence in x, paired leaf in y
+  bool tall() const { return kind == PR_LEDGE && size.y > 1.5f; }  // a panel of a noise wall
   bool down() const { return broken && gTime >= brokenAt; }  // in the picture: a replay shows it standing until it is hit
 };
 struct PropDef {
@@ -342,7 +354,17 @@ static constexpr PropDef PROPS[] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"SIGNA
                                         {"ROAD SIGN", 14, .05f, 2.7f, true}, {"PRICE SIGN", 420, 1, 6.3f, true}, {"PLAZA SIGN", 520, 1.5f, 5.5f, true}, {"PLAZA SIGN", 260, .85f, 3, true},
                                         {"BILLBOARD", 900, 2.6f, 5.9f, true}, {"BILLBOARD", 5200, .9f, 9.4f, true}, {"BILLBOARD", 6000, .9f, 9.4f, true}, {"POST", 2, .05f, .9f, true},
                                         {"GARBAGE", 14, .4f, .6f, true}, {"BLUE BOX", 7, .3f, .45f, true}, {"GREEN BIN", 9, .22f, .55f, true}, {"TRASH CAN", 12, .27f, .75f, true},
-                                        {"FENCE", 48, 1.2f, 1.42f, true}, {"WALL", 900, 1.2f, .5f, true}};
+                                        {"FENCE", 48, 1.2f, 1.42f, true}, {"WALL", 900, 1.2f, .5f, true},
+                                        {"SHOP WINDOW", 25, .72f, 3, true}, {"CLOTHES RACK", 30, .78f, 1.5f, true}, {"CLOTHES RACK", 34, .78f, 1.5f, true}, {"SHELF", 95, .94f, 1.8f, true},
+                                        {"DISPLAY CASE", 62, .84f, 1, true}, {"SOFA", 56, .95f, .85f, true}, {"TABLE", 32, .85f, .84f, true}, {"KIOSK", 125, 1.3f, 2.25f, true}, {"SHOE RACK", 42, .94f, 1.78f, true},
+                                        {"BOOKS", 140, .94f, 1.78f, true}, {"BOTTLES", 71, .94f, 1.78f, true}, {"PHONES", 50, .94f, 1.08f, true},
+                                        {"FOLDED CLOTHES", 42, .94f, 1.14f, true}, {"POTS", 42, .94f, 1.13f, true}, {"CAFE TABLE", 32, .85f, .84f, true}, {"GRILLE", 0, 1, 3, true},
+                                        {"DOOR", 0, .65f, 2.4f, true}, {"CURTAIN", 0, 1.74f, 2.1f, false},
+                                        {"FENCE", 28, 1.2f, 1.8f, true}, {"FENCE", 32, 1.2f, 1.4f, true}, {"FENCE", 15, 1.2f, 1, true}, {"FENCE", 40, 1.2f, 1.8f, true},
+                                        {"GATE", 21, .62f, 1.8f, true}, {"GATE", 21, .62f, 1.8f, true}, {"GATE", 15, .62f, 1.7f, true}, {"GATE", 17, .62f, 1.4f, true}, {"GATE", 26, .62f, 3, true}, {"GATE", 16, .62f, 1.8f, true}, {"GATE", 20, .62f, 1.4f, true}, {"GATE", 12, .62f, 1, true}, {"GATE", 22, .62f, 1.8f, true},
+                                        {"GATE", 38, 1.16f, 1.8f, true}, {"GATE", 38, 1.16f, 1.8f, true}, {"GATE", 24, 1.16f, 1.7f, true}, {"GATE", 26, 1.16f, 1.4f, true}, {"GATE", 40, 1.16f, 3, true}, {"GATE", 25, 1.16f, 1.8f, true}, {"GATE", 34, 1.16f, 1.4f, true}, {"GATE", 20, 1.16f, 1, true}, {"GATE", 41, 1.16f, 1.8f, true},
+                                        {"POST", 13, .055f, 1.88f, true}, {"POST", 13, .055f, 1.88f, true}, {"POST", 9, .055f, 1.76f, true}, {"POST", 10, .055f, 1.5f, true}, {"POST", 14, .055f, 3.06f, true}, {"POST", 10, .064f, 1.84f, true}, {"POST", 11, .055f, 1.47f, true}, {"POST", 7, .055f, 1.1f, true}, {"POST", 13, .055f, 1.88f, true},
+                                        {"DOOR", 0, .65f, 2.31f, true}};
 
 static constexpr bool propIs(int kind, const char *name) {
   const char *a = PROPS[kind].name;
@@ -354,14 +376,34 @@ static_assert(propIs(PR_TOLLARM, "TOLL ARM") && propIs(PR_TALL_END, "TREE") && p
                   propIs(PR_BB_FRAME, "BILLBOARD") && propIs(PR_BB_DIGITAL, "BILLBOARD") && propIs(PR_FLEX, "POST"),
               "PROPS goes in the order of PropKind");
 
+namespace RowHouse {
+static constexpr float x = -1008.61f, z = 1347.94f, floor = 3.75f;
+static vec3 chair(int i) { return {-4.51f, 0, i ? .25f : -1.96f}; }
+static float facing(int i) { return i ? -.46f : .46f; }
+
+static bool inside(vec3 p) {
+  return p.x > x - 8.08f && p.x < x + 1.43f && p.z > z - 4.04f && p.z < z + 3.52f &&
+         (p.x < x - .22f || (p.y < 1 && p.z < z + 3.24f)) && p.y < 4.35f && gTown.file == "london-on";
+}
+}
+
 struct Kit {
+  struct Arcade {
+    struct Gate { vec3 p, out; bool freight; Mall::Hours hours; };
+    const Mall *plan;
+    int house;
+    std::vector<Gate> gates;
+  };
+  std::vector<Arcade> malls;
   Mesh mesh, glass;
+  size_t yardPostStart = 0;  // from here on the post keeps its width when fitting a short bay
   struct Cable {  // one wire or transformer of townWires(), which falls with its pole: see wires.h
     vec2 a, b;        // feet of its poles
     vec3 from, to;
     float sag, r;
     bool house, can, hot, lead;  // to an eave and no second pole; a transformer; carries current at the top; the one that is heard
     uint32_t v0, nv;             // its corners in overhead
+    bool grounded = false;       // guy or riser, fixed at its foot
   };
   struct Ledge {  // a stretch of a low wall that falls by itself
     vec3 a, b;       // its ends, on the ground
@@ -466,7 +508,7 @@ struct Kit {
   void settle() {
     std::vector<Prop> keep;
     for (Prop &q : props) {
-      if (q.kind == PR_LEDGE || (q.kind >= PR_FENCE && q.kind <= PR_FENCE_END)) {  // thousands, and put where nothing stands
+      if (q.kind == PR_LEDGE || stretches(q.kind)) {  // thousands, and put where nothing stands
         keep.push_back(q);
         continue;
       }
@@ -551,7 +593,7 @@ struct Kit {
 
   // A fixture that can be hit: drawn as an instance of its prototype. y is the ground it stands on.
   void prop(int kind, vec3 p, float yaw = 0, uint32_t tag = 0) {
-    if (underDeck(p, PROPS[kind].h)) return;
+    if (!gTown.on && underDeck(p, PROPS[kind].h)) return;  // the Manhattan viaduct
     Prop q;
     q.kind = kind;
     q.p = p;
@@ -566,11 +608,13 @@ struct Kit {
 #include "kit_buildings.inc"
 #include "kit_party_block.inc"
 #include "kit_city.inc"
+#include "kit_fences.inc"
 #include "kit_party_surroundings.inc"
 #include "kit_west_side.inc"
 #include "kit_east_side.inc"
 #include "kit_river_bridge.inc"
 #include "kit_jersey.inc"
+#include "kit_grid.inc"
 #include "kit_town.inc"
 #include "kit_yards.inc"
 #include "kit_docks.inc"
@@ -582,6 +626,7 @@ struct Kit {
 #include "kit_under.inc"
 #include "kit_plant.inc"
 #include "kit_casino.inc"
+#include "kit_malls.inc"
 #include "kit_church.inc"
 #include "kit_fronts.inc"
 #include "kit_shops.inc"
