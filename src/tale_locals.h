@@ -314,7 +314,7 @@ static const Task ALL[] = {
      {talk({{A, "My granddaughter's writing up how I met her gran. She's bringing the old scorebook. I'd better be here when she gets back."},
             {A, "Could you pick up my cigar at Baracoa on Wharncliffe? I've paid. It's about as long as my pencil."},
             {YOU, "Can I see the pencil?"}, {A, "Len's got it."}}),
-      go(at(-1011.91f, 1346.22f), "Find Len at Baracoa, 173 Wharncliffe Road South", 1.62f).onFoot(),
+      go(at(-1005.7f, 1348.6f), "Find Len at Baracoa, 173 Wharncliffe Road South", 1.62f).onFoot(),
       wait(When().hours(10, 18).week(0x7e), "Wait for Baracoa to open"),
       talk({{YOU, "I'm after a cigar about the length of a pencil."}, {B, "Frank's? Depends what inning it is."},
             {B, "I've got the pencil taped to his order. Mind the cabinet while I find it? A little air or water. Aim for seventy."}}),

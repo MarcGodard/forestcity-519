@@ -4531,12 +4531,13 @@ struct Life {
       return !(s.thin && s.yb > p.y + 40) && s.local(p.x, p.z, u, v, .16f) && s.y0 < p.y + .3f && s.top(clampf(u, -s.hx, s.hx)) > p.y + .05f;
     });
   }
+  static bool openSky(vec3 p) { return W.ground(p.x, p.z, p.y + 6).y < p.y + .3f; }  // he comes from above, not under an awning
   vec3 roost(vec3 c) {
     for (int k = 0; k < 14; k++) {
       vec3 p = c + vec3{r.r(-2.8f, 2.8f), 0, r.r(-1.8f, 1.8f)};
       Ground g = W.ground(p.x, p.z, c.y + .6f);
       p.y = g.y;
-      if (fabsf(p.y - c.y) < .8f && g.n.y > .97f && openGround(p) && W.ground(p.x, p.z, p.y + 6).y < p.y + .3f) return p;  // not under an awning, he comes from above
+      if (fabsf(p.y - c.y) < .8f && g.n.y > .97f && openGround(p) && openSky(p)) return p;
     }
     return c;
   }
@@ -4561,7 +4562,7 @@ struct Life {
       Ground g = W.ground(p.x, p.z, p.y + 1);
       if (fabsf(g.y - p.y) > 1.2f || g.y < waterY(p.x, p.z) + .1f) continue;
       p.y = g.y;
-      if (!openGround(p) || carAt(p, 1.5f) >= 0) continue;
+      if (!openGround(p) || !openSky(p) || carAt(p, 1.5f) >= 0) continue;
       bool far = true;
       for (int i = 0; i < n; i++) far &= len(h[i] - p) > 9;
       if (far) h[n++] = p;
@@ -4695,6 +4696,7 @@ struct Life {
         b.p.y = std::max(b.p.y, b.low);
         if (down && len(b.p - b.tgt) < .12f) {
           b.st = 0;
+          if (fabsf(b.p.y - b.home.y) > .3f) b.home = b.p;
           b.home.y = b.p.y;
           b.v = {0, 0, 0};
           b.t = r.r(.4f, 1.4f);
