@@ -759,7 +759,7 @@ struct Trains {
     if (last.size() > 200) last.clear();
     if (const auto q = last.find(c.gen); q != last.end() && gTime - q->second < 1.5f) return;
     last[c.gen] = gTime;
-    cars.hurt(c.id, at, dir, clampf((bang - 2) * .075f, .05f, std::max(.05f, c.health - .05f)));  // the last bit stays: it smokes and stutters instead of blowing up at once
+    cars.hurt(c.id, at, dir, clampf((bang - 2) * .075f, .05f, std::max(.05f, c.health - .05f)) / (armoured(c.kind) ? 1.f : frail(c.kind)));  // the last bit stays: it smokes and stutters instead of blowing up at once
     if (c.id == hero.veh && hero.mode == PM_BIKE) hero.hurt(bang > 8 ? 9 : bang * .09f);  // as on foot, see rails()
     if (c.id == hero.veh && hero.mode == PM_CAR && !armoured(c.kind)) hero.hurt(clampf((bang - 5) * .055f, 0, .85f) * (c.s().mass > 4000 ? .5f : 1));  // who sits in it feels it: at 60 km/h he is lucky to get out
     if (c.wrecked || c.s().cls != VC_CAR || armoured(c.kind) || bang < 5) return;

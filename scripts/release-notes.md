@@ -8,6 +8,8 @@
 - **Car dealers** keep full lots, day and night, with the lamps on.
 - **Tanks:** climb in through the hatch. The tank memorial stands in Victoria Park.
 - **Shops** always sell you something to eat or drink, also when you are not hurt.
+- **Fire trucks, buses and other big vehicles** take a lot more before they give up.
+- **Hedges** are crushed where you drive through them, with broken branches and leaves.
 - **The laser tag hall** stands on the right side of Carling Street.
 - **Pigeons** land on roofs, signs and wires instead of flapping in place.
 - **Smaller things:** pink glasses keep their colour under awnings and in malls, a calmer camera beside walls and columns, no more fences across bridges, poles inside the buses where they belong.

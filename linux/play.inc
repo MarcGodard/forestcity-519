@@ -645,6 +645,20 @@ struct Take {
         cars.v[put].driver = DR_CIVIL;
         nudge(put, n[4]);
       }
+    } else if (c.what == "atprop") {  // kind of prop, metres before it, speed: his vehicle, or he on foot, sent at the nearest one from its side
+      int best = -1;
+      for (int i = 0; i < (int)::W.props.size(); i++)
+        if (const Prop &q = ::W.props[i]; q.kind == (int)n[0] && !q.broken && (best < 0 || len(q.p - hero.p) < len(::W.props[best].p - hero.p))) best = i;
+      if (best < 0) return (void)fprintf(stderr, "atprop: none near\n");
+      const Prop q = ::W.props[best];
+      const vec3 f = yawDir(q.yaw + PI * .5f * (n[3] < 0 ? -1 : 1)), p = onLand(q.p - f * n[1] + vec3{0, .5f, 0});
+      fprintf(stderr, "atprop: at %.1f %.1f yaw %.0f\n", q.p.x, q.p.z, q.yaw * 180 / PI);
+      hero.p = p, hero.yaw = atan2f(f.z, f.x), mcam.yaw = cam.yaw = hero.yaw;
+      if (hero.veh >= 0) {
+        Vehicle &v = cars.v[hero.veh];
+        v.p = p, v.q = qaxis({0, 1, 0}, -hero.yaw), v.w = {0, 0, 0};
+        nudge(hero.veh, n[2]);
+      }
     } else if (c.what == "left") {
       const vec3 f = yawDir(hero.yaw), p = hero.p + f * n[1] + vec3{-f.z, 0, f.x} * n[2];
       const int i = cars.spawn(std::min(VK_N - 1, (int)n[0]), onLand(p + vec3{0, .5f, 0}), hero.yaw, VM_SIM);
@@ -3922,6 +3936,8 @@ struct Take {
           watchman(want, i, 1 / 60.f);
         } else if (c.what == "oakplay") {
           oakPlay(c, want);
+        } else if (c.what == "hull") {
+          if (i % 12 == 0 && hero.veh >= 0) fprintf(stderr, "hull %s t %.1f kind %d health %.3f v %.1f\n", name.c_str(), t, cars.v[hero.veh].kind, cars.v[hero.veh].health, len(cars.v[hero.veh].v));
         } else if (c.what == "feel") {  // twice a second, for what gear changes
           static int k = 0;
           static float near_ = 999;  // the closest any car came since the last line

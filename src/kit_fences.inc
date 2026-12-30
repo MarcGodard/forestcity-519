@@ -106,6 +106,27 @@
     m.box({r - .09f, y - .07f, .11f}, {.012f, .082f, .012f});
     for (float at : {y, y - .14f}) m.box({r - .09f, at, .074f}, {.012f, .012f, .026f}, 16 | 32);
   }
+  // Broken stems at the row, boughs thrown over the grass to both sides.
+  void crushedHedge() {
+    MB m = mb();
+    Rng q(67);
+    const float r = PROPS[PR_CRUSHED].r;
+    const vec3 leaf = rgb(0x34492a), wood = rgb(0x5a4632);
+    for (int i = 0; i < 15; i++) {
+      const float side = i & 1 ? 1.f : -1.f, x = -r + 2 * r * (i + q.r(.2f, .8f)) / 15, up = q.r(.12f, .75f), L = q.r(.22f, .62f);
+      const vec3 g = norm(vec3{q.r(-.6f, .6f), up, side}), o{x, -.03f, q.r(-.12f, .12f)};
+      m.st = S(wood * q.r(.7f, 1.25f), M_WOOD, .9f);
+      m.cyl(o, o + g * L, q.r(.010f, .017f), .005f, 5);
+      if (i % 3 == 0) m.st = S(rgb(0xb79a6c), M_WOOD, .8f), m.cyl(o + g * L, o + g * (L + .012f), .008f, .001f, 5);  // fresh where it broke
+    }
+    for (int i = 0; i < 116; i++) {
+      const float side = i & 1 ? 1.f : -1.f, x = -r + 2 * r * (i + q.r(0, 1)) / 116, out = q.r(0, .38f), s = q.r(.22f, .44f);
+      const vec3 g = norm(vec3{q.r(-.9f, .9f), q.r(-.05f, .75f), side}), w = norm(cross(g, norm(vec3{q.r(-.35f, .35f), 1, q.r(-.35f, .35f)})));
+      const vec3 o{x, q.r(.02f, .16f) * (1 - out), side * out - side * .10f};
+      m.st = S(leaf * q.r(.55f, 1.1f), M_LEAF, .9f, 0, LEAF_BOUGH);
+      leafCard(m, o, g * s, w * (s * .62f), {0, s * .16f, 0}, [&](vec3) { return norm(vec3{0, 1, side * .3f}); }, [&](vec3 v) { return lerp(.5f, 1.f, sat(v.y * 4)); }, 1);
+    }
+  }
   void yardPanel(int k) {
     MB m = mb();
     const bool post = k >= PR_ENDPOST, leaf = !post && k >= PR_WICKET;

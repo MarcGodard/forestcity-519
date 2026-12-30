@@ -288,7 +288,8 @@ enum PropKind {
   PR_ENTRY, PR_SHEER,
   PR_VINYL, PR_IRON, PR_PICKET, PR_SLATS,
   PR_WICKET, PR_WIDE = PR_WICKET + 9, PR_ENDPOST = PR_WIDE + 9, PR_LASTPOST = PR_ENDPOST + 8,
-  PR_SHOPDOOR,  // at the end: other games are told of props by these numbers
+  PR_SHOPDOOR,
+  PR_CRUSHED,  // a hedge that was run flat. At the end: other games are told of props by these numbers
   PR_COUNT
 };
 static inline bool isFence(int k) {
@@ -364,7 +365,7 @@ static constexpr PropDef PROPS[] = {{"LAMP POST", 90, .12f, 7.2f, true}, {"SIGNA
                                         {"GATE", 21, .62f, 1.8f, true}, {"GATE", 21, .62f, 1.8f, true}, {"GATE", 15, .62f, 1.7f, true}, {"GATE", 17, .62f, 1.4f, true}, {"GATE", 26, .62f, 3, true}, {"GATE", 16, .62f, 1.8f, true}, {"GATE", 20, .62f, 1.4f, true}, {"GATE", 12, .62f, 1, true}, {"GATE", 22, .62f, 1.8f, true},
                                         {"GATE", 38, 1.16f, 1.8f, true}, {"GATE", 38, 1.16f, 1.8f, true}, {"GATE", 24, 1.16f, 1.7f, true}, {"GATE", 26, 1.16f, 1.4f, true}, {"GATE", 40, 1.16f, 3, true}, {"GATE", 25, 1.16f, 1.8f, true}, {"GATE", 34, 1.16f, 1.4f, true}, {"GATE", 20, 1.16f, 1, true}, {"GATE", 41, 1.16f, 1.8f, true},
                                         {"POST", 13, .055f, 1.88f, true}, {"POST", 13, .055f, 1.88f, true}, {"POST", 9, .055f, 1.76f, true}, {"POST", 10, .055f, 1.5f, true}, {"POST", 14, .055f, 3.06f, true}, {"POST", 10, .064f, 1.84f, true}, {"POST", 11, .055f, 1.47f, true}, {"POST", 7, .055f, 1.1f, true}, {"POST", 13, .055f, 1.88f, true},
-                                        {"DOOR", 0, .65f, 2.31f, true}};
+                                        {"DOOR", 0, .65f, 2.31f, true}, {"HEDGE", 0, 1.2f, .34f, false}};
 
 static constexpr bool propIs(int kind, const char *name) {
   const char *a = PROPS[kind].name;

@@ -106,6 +106,14 @@ struct Hull {
     R = len(h) + .15f;
   }
 };
+// Share of a blow that reaches the health. A bus or a fire engine shrugs off what stops a car.
+static bool hefty(int kind) { return kind == VK_BUS || kind == VK_TRUCK || kind == VK_PUMPER || longNose(kind) || kind == VK_TRAILER; }
+static float frail(int kind) {
+  if (armoured(kind)) return .05f;
+  if (hefty(kind)) return .25f;
+  if (kind == VK_STOCK) return .45f;  // a frame of tubes under plastic
+  return VEH[kind].cls == VC_CAR && kind != VK_HELI && kind != VK_PLANE && VEH[kind].mass > 2200 ? .7f : 1;
+}
 struct Hulls {
   Hull h[VK_N];
   Hulls() {
@@ -810,6 +818,8 @@ struct Debris {
     quat q;
     int16_t kit = 0;
     float m = 10, t = 0, rest = 0;
+    bool fresh = true;
+    float crushT = -1, tall = 1, foot = 0;  // a hedge run flat: seconds since, height before
   };
   Bit b[DEB_N];
   Rng r{606};  // c: middle, h: half size, off: from the mesh's origin to its middle
@@ -842,6 +852,14 @@ struct Debris {
     n.w = w;
     n.m = m;
     b[k] = n;
+  }
+  void hedge(int id) {  // stays rooted, squashed where it stood
+    const Prop q = W.props[id];
+    const PropDef &d = PROPS[q.kind];
+    for (Bit &o : b) o.fresh = false;
+    add(DebS::fixture(q.kind), q.p, qaxis({0, 1, 0}, -q.yaw), {0, d.h * .15f, 0}, {d.r * q.size.x, d.h * .15f, .4f}, d.mass, {0, 0, 0}, {0, 0, 0}, {q.size.x, q.size.y, 1}, -1);
+    for (Bit &o : b)
+      if (o.fresh) o.crushT = 0, o.tall = q.size.y, o.foot = q.p.y;
   }
   void prop(int id, vec3 v, vec3 hitAt) {  // a fixture leaves the ground at speed v, struck at hitAt
     const Prop q = W.props[id];
@@ -886,6 +904,14 @@ struct Debris {
         const Dent k = gDents.d[o.dent];
         o.dent = gDents.put(k.d);
         o.dentAt = gDents.puts;
+      }
+      if (o.crushT >= 0) {  // down under the wheels, then part of the way up again
+        o.crushT += dt;
+        if (o.crushT < .12f)
+          o.col.y = o.tall * lerp(1.f, .3f, o.crushT / .12f);
+        else
+          o.mesh = DebS::fixture(PR_CRUSHED), o.off.y = 0, o.c.y = o.foot, o.col.y = o.tall * lerp(.55f, 1.f, 1 - expf((.12f - o.crushT) * 1.5f));
+        continue;
       }
       if (o.still) continue;
       o.v.y -= CAR_G * dt;
@@ -955,7 +981,7 @@ struct Debris {
     float sp = len(s.c->v);
     if (sp < 1) return;
     for (Bit &o : b) {
-      if (!o.on || o.t < .25f || o.m > 90 || o.c.x < s.lo.x - .3f || o.c.x > s.hi.x + .3f || o.c.z < s.lo.z - .3f || o.c.z > s.hi.z + .3f ||
+      if (!o.on || o.crushT >= 0 || o.t < .25f || o.m > 90 || o.c.x < s.lo.x - .3f || o.c.x > s.hi.x + .3f || o.c.z < s.lo.z - .3f || o.c.z > s.hi.z + .3f ||
           o.c.y > s.hi.y + .3f || o.c.y < s.lo.y - .4f)
         continue;
       vec3 n;
@@ -1160,7 +1186,7 @@ static bool gives(int kind, float v, float m, float *lim = nullptr) {
                                2, 3, 1.4f, 2.4f,
                                2, 2, 2.2f, 1.7f, 2.5f, 1.7f, 2.4f, 1, 2,
                                2.4f, 2.4f, 2.8f, 2, 2.8f, 2, 3, 1.4f, 2.4f,
-                               2.4f, 2.4f, 2.8f, 2, 2.8f, 2, 3, 1.4f, 2.4f, 99};
+                               2.4f, 2.4f, 2.8f, 2, 2.8f, 2, 3, 1.4f, 2.4f, 99, 99};
   static_assert(sizeof need / sizeof *need == PR_COUNT, "one per kind of prop");
   float l = need[kind] * sqrtf(1700 / m);
   if (m > 20000) l = std::min(l, .02f);  // a tank leans on it until it goes
@@ -1215,6 +1241,16 @@ static void topple(int pi, vec3 at, vec3 n, float v, vec3 vc, int by) {
     holes.crumbled(q);
     gEvents.push(EV_PROP, at, v, pi, by);
     noiseAt(SX_CRASH, q.p, .55f + .35f * sat(v / 12), .72f);
+    return;
+  }
+  if (q.kind == PR_FENCE_END) {
+    debris.hedge(pi);
+    Rng &r = debris.r;
+    for (int i = 0; i < 4; i++)
+      fx.burst(at + yawDir(q.yaw) * r.r(-.8f, .8f) + vec3{0, r.r(-.1f, .5f), 0}, vc * .35f + vec3{0, 1.6f, 0}, 7 + (int)std::min(12.f, v), 2.2f + v * .12f, vec3{.036f, .067f, .023f} * r.r(.8f, 1.6f), 1, .06f, Fx::LEAF, 2.2f, 2.4f);
+    noiseAt(SX_STEP_LEAVES, at, std::min(1.f, .5f + v * .04f), .7f);
+    noiseAt(SX_STEP_LEAVES, at, std::min(1.f, .4f + v * .04f), .5f);
+    gEvents.push(EV_PROP, at, v, pi, by);
     return;
   }
   debris.prop(pi, vc * .85f + n * (-v * .35f) + vec3{0, clampf(v * .16f, .5f, 3.2f), 0}, at);
@@ -1290,9 +1326,10 @@ bool Contacts::knock(Shell &s, int id, int from) {
   vec3 vc = s.vel(h.p);
   s.push(h.p, h.n * (v * d.mass * m / (d.mass + m) * .9f + m * lim * .22f));
   float full = 0;
-  if (v > 4 && s.c->s().cls == VC_CAR && d.mass > 12) dent(*s.c, h.na, s.local(h.p), s.turnIn(h.n), clampf(v * d.mass / m * .30f, .02f, .22f), full);
-  s.work += v * v * .5f * d.mass / m;
-  if (d.mass > 12 && v > s.bang) {
+  const bool soft = q.kind == PR_FENCE_END;  // twigs: they brake, they do not dent
+  if (!soft && v > 4 && s.c->s().cls == VC_CAR && d.mass > 12) dent(*s.c, h.na, s.local(h.p), s.turnIn(h.n), clampf(v * d.mass / m * .30f, .02f, .22f), full);
+  if (!soft) s.work += v * v * .5f * d.mass / m;
+  if (!soft && d.mass > 12 && v > s.bang) {
     s.bang = std::min(v, 3 + v * d.mass / 200);
     s.at = h.p;
     s.away = h.n;
@@ -1760,7 +1797,7 @@ static void driveCar(Shell &b, float dt) {
       if (c.kind != VK_LAV) b.push({hub[w].x, g[w].y, hub[w].z}, (b.X * (-sgn(sp) * (.10f + .022f * v)) + b.Y * (.05f + .020f * v)) * (hit * m));
       noiseAt(a > 7 ? SX_THUD : SX_CURB, hub[w], clampf(.15f + a * .045f, 0, .9f), s.mass > 4000 ? .7f : .85f);
       if (a > 11 && !armoured(c.kind)) {
-        c.health = std::max(0.f, c.health - (v - 11) * .0011f * hit);
+        c.health = std::max(0.f, c.health - (v - 11) * .0011f * hit * frail(c.kind));
         if (a > 15 && w < 2) c.loose |= 1u << VP_BUMP_F;
       }
       if (c.driver == DR_PLAYER && w < 2) sim.kick += (w ? 1.f : -1.f) * std::min(.7f, .12f + a * .035f) * hit;  // the wheel that hits is held back and turns the others with it
@@ -1877,7 +1914,7 @@ static void driveCar(Shell &b, float dt) {
     float full = 0;
     const vec3 l = b.turnIn(slamP);
     dent(c, -1, l + vec3{0, .1f, 0}, {0, 1, 0}, clampf((slam - 6) * .022f, 0, .20f), full);
-    c.health = std::max(0.f, c.health - (slam - 6) * (slam - 6) * .0022f);
+    c.health = std::max(0.f, c.health - (slam - 6) * (slam - 6) * .0022f * frail(c.kind));
     fx.sparks(b.O + slamP, c.v * .5f, 10);
     fx.dust(b.O + slamP, c.v * .2f, .3f);
     noiseAt(SX_CRASH, b.G, clampf(slam * .035f, .2f, .55f), .8f);
@@ -2032,7 +2069,7 @@ static void shed(Vehicle &c, float bang, vec3 out) {
   if (bang > 15)
     for (int w = 0; w < 4; w++) {
       vec3 h = wheelHub(c.kind, w, SUSP_REST, nullptr);
-      if (len(latticeAt(c.s(), c.d, h)) > (c.kind == VK_STOCK ? .52f : .34f) + .16f * nodeNoise(c.gen, w, 7)) tearOff(c, VP_WHEEL_FL + w, out + c.right() * (w & 1 ? 2.f : -2.f));
+      if (len(latticeAt(c.s(), c.d, h)) > (c.kind == VK_STOCK || hefty(c.kind) ? .52f : .34f) + .16f * nodeNoise(c.gen, w, 7)) tearOff(c, VP_WHEEL_FL + w, out + c.right() * (w & 1 ? 2.f : -2.f));
     }
 }
 // What a hard hit leaves behind: flakes of paint and trim, crumbs on the road, a radiator that bursts and a horn that will not stop.
@@ -2052,13 +2089,13 @@ static void aftermath(Vehicle &c) {
   const vec3 at = c.at({c.s().half.x * .8f, c.s().cy, 0});
   float in = 0;
   for (int q = 0; q < LZ; q++) in = std::max(in, -c.d[((LX - 1) * LY + 1) * LZ + q].x);
-  if (in > .22f && c.boil == 0 && c.kind != VK_BUS && c.kind != VK_SPORT) c.boil = r.r(16, 30), noiseAt(SX_SPRAY, at, .5f, .7f);
+  if (in > (hefty(c.kind) ? .36f : .22f) && c.boil == 0 && c.kind != VK_BUS && c.kind != VK_SPORT) c.boil = r.r(16, 30), noiseAt(SX_SPRAY, at, .5f, .7f);
   if (in > .28f && bang > 11 && c.stuck == 0 && r.chance(c.driver == DR_PLAYER ? .22f : .4f)) c.stuck = r.r(4, 12);
 }
 // After the contacts of a tick: health, parts, sound, sparks and the news.
 static void suffer(Shell &s, int by) {
   Vehicle &c = *s.c;
-  float hard = armoured(c.kind) ? .05f : c.kind == VK_BUS || c.kind == VK_TRUCK || c.kind == VK_PUMPER || longNose(c.kind) || c.kind == VK_TRAILER ? .55f : c.kind == VK_STOCK ? .45f : 1;  // of the last: a frame of tubes under plastic
+  const float hard = frail(c.kind);
   if (s.work > .02f && !c.wrecked) {
     c.health = std::max(0.f, c.health - s.work / 760 * hard);
     c.blame = by;
@@ -2193,7 +2230,7 @@ inline void Garage::hurt(int i, vec3 p, vec3 dir, float amount, int by, bool sho
   if (i < 0 || !v[i].on || v[i].wrecked) return;
   Vehicle &c = v[i];
   float full = 0;
-  c.health = std::max(0.f, c.health - amount * (!armoured(c.kind) ? 1 : shot ? 0 : .03f));  // else a tank among police for six minutes blows up before the army is there
+  c.health = std::max(0.f, c.health - amount * (!armoured(c.kind) ? frail(c.kind) : shot ? 0 : .03f));  // else a tank among police for six minutes blows up before the army is there
   if (c.s().cls == VC_CAR && !armoured(c.kind)) {
     vec3 l = c.local(p), m = qrot(qconj(c.q), dir);
     dent(c, -1, l, m, clampf(amount * .5f, .01f, .2f), full);
