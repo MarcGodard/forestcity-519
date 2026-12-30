@@ -99,6 +99,8 @@ def kind_of(t):
             for k, r in FOOD:
                 if re.search(r, text): return k
         return "coffee" if a == "cafe" else "food"
+    if a in ("bar", "pub") and re.search(r"\bcaf[eé]|restaurant|sushi|japanese|spice|kitchen|eatery|diner\b", t.get("name", "").lower()):  # licensed, but people eat there
+        return next((k for k, r in FOOD if k in ("coffee", "asian") and re.search(r, t["name"].lower())), "coffee" if re.search(r"caf[eé]", t["name"].lower()) else "food")
     if a in AMENITY: return AMENITY[a]
     if s: return SHOP.get(s, "shop")
     if t.get("leisure") == "fitness_centre": return "gym"

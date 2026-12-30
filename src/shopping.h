@@ -220,12 +220,12 @@ struct Shopping {
     }
     const auto offer = [&](const std::string &what, long price, bool need = true, const char *not_ = "", const std::string &more = "") {
       if (price > 0) price = std::max(1L, price * (100 - storyOff(at->p)) / 100);
+      const std::string tip = need ? "E: " + what + ", $" + commas(price) + more + "  (" + label + ")" : label + ": " + not_;
       if (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")) {
-        std::string tip = need ? "E: " + what + ", $" + commas(price) + more + "  (" + label + ")" : label + ": " + not_;
         if (at->counter && at->counter->dish) gDash.own(tip);  // the till before a chair beside it
         else gDash.hint(tip, .2f);
       }
-      return need && gKeys.act && places.spend(price);
+      return need && gKeys.act && gDash.tip == tip && places.spend(price);  // while the screen offers something else, E is for that
     };
     const auto back = [&](bool changed) {  // his own again, for nothing
       if (!changed || !gKeys.retry) return false;
@@ -259,19 +259,19 @@ struct Shopping {
         break;
       case 'f': {
         static const char *dish[] = {"today's special", "a big plate", "lunch for one", "the house favourite"};
-        if (offer(dish[s % 4], 11 + s / 7 % 12, hurt, "you are not hungry")) heal(.6f), sold("THAT HIT THE SPOT", name);
+        if (offer(dish[s % 4], 11 + s / 7 % 12)) heal(.6f), sold("THAT HIT THE SPOT", name);
         break;
       }
       case 'c':
-        if (offer("coffee and something sweet", 5 + s / 7 % 4, hurt, "you are wide awake")) heal(.25f), sold("COFFEE", name);
+        if (offer("coffee and something sweet", 5 + s / 7 % 4)) heal(.25f), sold("COFFEE", name);
         break;
       case 'b':
-        if (offer("something cold", 8, hurt, "you are fine as you are")) heal(.2f), sold("CHEERS", name);
+        if (offer("something cold", 8)) heal(.2f), sold("CHEERS", name);
         break;
       case 'g':
         if (!karma.box && gKeys.retry && places.spend(Karma::BOX))
           gKeys.retry = false, karma.box = true, sold("A BOX FOR THE FOOD BANK", "Somebody will eat tonight", 0x7af08a);
-        else if (const std::string more = karma.box ? "" : fmt("   T: a box for the food bank, $%ld", Karma::BOX); offer("a bag of groceries", 24, hurt, ("you have eaten" + more).c_str(), more))
+        else if (const std::string more = karma.box ? "" : fmt("   T: a box for the food bank, $%ld", Karma::BOX); offer("a bag of groceries", 24, true, "", more))
           heal(.8f), sold("GROCERIES", name);
         break;
       case 'p':

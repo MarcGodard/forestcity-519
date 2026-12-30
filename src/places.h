@@ -746,10 +746,10 @@ struct Places {
       if (!up || !near2(onLand(q.p), hero.p, reach, 2.4f)) continue;
       if (q.price) {
         if (i == buy && (gDash.tipT <= 0 || gDash.tip.compare(0, 7, "That is")))
-          gDash.hint(full(q.kind) ? std::string(label(q.kind)) + (q.kind == PU_FOOD ? ": you are not hungry" : ": you are wearing one")
+          gDash.hint(full(q.kind) && q.kind != PU_FOOD ? std::string(label(q.kind)) + ": you are wearing one"
                                   : fmt("E: %s, $%ld", label(q.kind), q.price),
                      .2f);
-        if (i == buy && gKeys.act && !full(q.kind) && spend(q.price)) {
+        if (i == buy && gKeys.act && (q.kind == PU_FOOD || !full(q.kind)) && spend(q.price)) {
           gKeys.act = false;
           take(q.kind);
           back[i] = 4;
@@ -834,8 +834,8 @@ struct Places {
             if ((q.kind == PR_HOTDOG || q.kind == PR_CART) && !q.broken && near2(q.p, hero.p, 2.3f, 1.5f)) near_ = i;
           }
       if (near_ >= 0) {
-        gDash.hint(full(PU_FOOD) ? "Hot dog: you are not hungry" : "E: hot dog, $3. Breakfast, lunch, first aid.", .2f);
-        if (gKeys.act && !full(PU_FOOD) && spend(3)) {
+        gDash.hint("E: hot dog, $3. Breakfast, lunch, first aid.", .2f);
+        if (gKeys.act && spend(3)) {
           gKeys.act = false;
           take(PU_FOOD);
         }
