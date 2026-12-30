@@ -707,6 +707,62 @@ inline bool Traffic::driveways(vec3 c) {
     }
   return more;
 }
+// Reuse a marked stall when it already has a car. Extra spaces come last.
+inline void Traffic::dealers() {
+  enum Range { Used, Family, Prestige, Truck };
+  static const struct Row {
+    float x, z, degrees, step;
+    int n;
+    Range range;
+    bool front, marked;
+  } rows[] = {
+#include "dealer_rows.inc"
+  };
+  static constexpr int8_t types[][6] = {
+      {VK_HATCH, VK_SEDAN, VK_SALOON, VK_COMPACT, VK_CROSS, VK_SUV},
+      {VK_CROSS, VK_HATCH, VK_SALOON, VK_CROSS, VK_MINIVAN, VK_SALOON},
+      {VK_SALOON, VK_SPORT, VK_CROSS, VK_SALOON, VK_SUV, VK_SPORT},
+      {VK_PICKUP, VK_CROSS, VK_SUV, VK_PICKUP, VK_PICKUP, VK_SALOON}};
+  static constexpr unsigned paint[] = {0xececea, 0x181a1d, 0x55595d, 0xf6f6f2, 0x9da1a4, 0x192944, 0x282a2e, 0x962328, 0x305879, 0xc5c6c8};
+  const Town::Glance few;
+  for (auto &r : rows) {
+    const float yaw = r.degrees * PI / 180;
+    const vec3 step = vec3{-sinf(yaw), 0, cosf(yaw)} * r.step;
+    Rng q(4711 + (uint32_t)(&r - rows));
+    int model = 0, colour = 0;
+    for (int i = 0; i < r.n; i++) {
+      const vec3 p = vec3{r.x, 0, r.z} + step * (float)i;
+      int j = (int)spot.size();
+      if (r.marked)
+        for (int a = -1; a <= 1; a++)
+          for (int b = -1; b <= 1; b++)
+            for (int k : spotBin[(((int)floorf(p.x / 40) + a) & 63) * 64 + (((int)floorf(p.z / 40) + b) & 63)])
+              if (spot[k].lot && !spot[k].kerb && len(flat(spot[k].p) - p) < .7f) j = k;
+      const bool add = j == (int)spot.size();
+      if (add) spot.emplace_back();
+      Spot &o = spot[j];
+      if (i % 7 == 0 || r.range == Used) model = q.i(6);
+      if (i % 3 == 0 || r.range == Used) colour = q.i(10);
+      o.kind = types[r.range][model];
+      if (r.front && i % 5 == 0) {
+        o.kind = r.range == Truck ? VK_PICKUP : r.range == Family ? VK_CROSS : VK_SPORT;
+        colour = q.i(10);
+      }
+      o.col = rgb(paint[colour]);
+      o.p = {p.x, gTown.height(p.x, p.z), p.z};
+      o.yaw = yaw;
+      o.locked = true;
+      o.lot = 0;
+      o.display = 1;
+      o.id = PARKED + j;
+      if (add) bin(j);
+    }
+  }
+}
+static bool dealerCar(uint32_t gen) {
+  const size_t i = gen - Traffic::PARKED;
+  return i < traffic.spot.size() && traffic.spot[i].id == gen && traffic.spot[i].display == 1;
+}
 inline void Traffic::init() {
   survey();
   const int nb = (int)gMap.block.size();
@@ -861,6 +917,7 @@ inline void Traffic::init() {
   spotBin.assign(64 * 64, {});
   for (int i = 0; i < (int)spot.size(); i++)
     if (spot[i].id = PARKED + i; spot[i].kind >= 0) bin(i);
+  if (gTown.on && gTown.file == "london-on") dealers();
   ag.assign(AG, Agent());
   cell.assign(1024, -1);
   rec.assign(FAR_N, {});
@@ -934,7 +991,10 @@ static const TownRoad *townOf(const Lane &l) { return gTown.on && !l.link && l.r
 // The side of its road with a bicycle lane right beside it, 0 right of the road, 1 left; or -1.
 static int bikeSide(const Lane &l) {
   const TownRoad *r = townOf(l);
-  return !r ? -1 : l.right < 0 && r->bike[l.against].kind ? l.against : !r->back && l.left < 0 && r->bike[1].kind ? 1 : -1;
+  if (!r || l.bay) return -1;
+  const int d = l.against;
+  if (r->bike[d].kind && l.idx == (d ? r->back : r->fwd) - 1 - r->outside(d)) return d;
+  return !r->back && l.left < 0 && r->bike[1].kind ? 1 : -1;
 }
 static bool hauled(const TownRoad *r) { return r && (r->rank < 3 || (r->rank == 3 && !r->back && r->fwd == 1)) && !r->core() && !r->low; }  // where tractors with trailers go
 inline int Traffic::kindFor(int id) {
@@ -1665,16 +1725,6 @@ static bool meet(vec3 p, vec3 f, vec3 h, vec3 q, vec3 g, vec3 w) {
     if (fabsf(dot(d, a)) > h.x * fabsf(dot(f, a)) + h.z * fabsf(dot(r, a)) + w.x * fabsf(dot(g, a)) + w.z * fabsf(dot(s, a))) return false;
   return true;
 }
-// Something else stands in this space: what the player left there, or the place his own car has.
-inline bool Traffic::occupied(const Spot &k) const {
-  if (len(flat(k.p - ride)) < 5 && !flies(k.kind)) return true;
-  const vec3 f = yawDir(k.yaw), h = VEH[k.kind].half;
-  for (auto &v : cars.v) {
-    if (!v.on || v.id == k.car || slot[v.id] >= PARKED || v.mode == VM_RAIL || dot(v.v, v.v) > 1 || fabsf(v.p.y - k.p.y) > 3 || len(flat(v.p - k.p)) > h.x + v.s().half.x + 2) continue;
-    if (meet(k.p, f, h, v.p, norm(flat(v.fwd()) + vec3{1e-4f, 0, 0}), v.s().half)) return true;
-  }
-  return false;
-}
 // For a film: only the spaces its recording brought along, each as it was then.
 inline void Traffic::kerbs(vec3 c) {
   near_.clear();
@@ -1729,9 +1779,28 @@ inline void Traffic::harden(vec3 o, vec3 d, float far_) {
   if (space >= 0) set(spot[space]);
   else if (driver >= 0) wake(driver);
 }
+inline bool Traffic::occupied(const Spot &k, const Vehicle *const *still, int n) const {
+  if (len(flat(k.p - ride)) < 5 && !flies(k.kind)) return true;
+  const vec3 f = yawDir(k.yaw), h = VEH[k.kind].half;
+  for (int j = 0; j < n; j++) {
+    const auto &v = still ? *still[j] : cars.v[j];
+    if (!v.on || (!still && (v.mode == VM_RAIL || dot(v.v, v.v) > 1))) continue;
+    if (v.id == k.car || slot[v.id] >= PARKED || fabsf(v.p.y - k.p.y) > 3 || len(flat(v.p - k.p)) > h.x + v.s().half.x + 2) continue;
+    if (meet(k.p, f, h, v.p, norm(flat(v.fwd()) + vec3{1e-4f, 0, 0}), v.s().half)) return true;
+  }
+  return false;
+}
 inline void Traffic::parked(vec3 c) {
   const bool leap = fullAt < 0 || fabsf(wrapPi((gEnv.hour - fullAt) * PI / 12)) > .1f;  // slept, or started: everybody where he is at that hour
   fullAt = gEnv.hour;
+  // The same few vehicles can block or approach hundreds of spaces.
+  const Vehicle *still[VEH_MAX], *fast[VEH_MAX];
+  int ns = 0, nf = 0;
+  for (auto &v : cars.v)
+    if (v.on) {
+      if (v.mode != VM_RAIL && dot(v.v, v.v) <= 1) still[ns++] = &v;
+      if (v.mode == VM_SIM && v.id != hero.veh && dot(v.v, v.v) > 9) fast[nf++] = &v;
+    }
   if (driveways(c) || len(flat(c - spotMid)) > 9) {
     round++;
     spotMid = c;
@@ -1743,7 +1812,7 @@ inline void Traffic::parked(vec3 c) {
             Spot &k = spot[i];
             if (k.golf && k.clear < 0) k.clear = Golf::fits({k.p.x, k.p.z}, k.yaw);
             if (k.kerb && k.clear < 0) k.clear = !kerbHeld(k.p, k.yaw, VEH[k.kind].half);  // asked once
-            if (k.met + 1 != round) k.in = wanted(k) && !occupied(k);
+            if (k.met + 1 != round) k.in = wanted(k) && !occupied(k, still, ns);
             k.met = round;
             near_.push_back(i);
           }
@@ -1762,10 +1831,10 @@ inline void Traffic::parked(vec3 c) {
   o.clear();
   for (int i : near_) {
     Spot &k = spot[i];
-    if (k.in != wanted(k) && (leap || !seen(k.p, 262)) && (k.in || !occupied(k))) k.in = !k.in;
+    if (k.in != wanted(k) && (leap || !seen(k.p, 262)) && (k.in || !occupied(k, still, ns))) k.in = !k.in;
     if (k.gone > 0 && gTime - k.gone > 890 && gTime - k.gone < 1e5f && seen(k.p, 262)) k.gone = gTime - 890;  // nor does one come back before his eyes
-    if (k.in && len(flat(k.p - ride)) < 5 && occupied(k)) k.in = false;
-    if (k.in && k.car < 0 && gTime - k.gone >= 900 && occupied(k)) k.gone = gTime;  // else it would be drawn right through what stands there
+    if (k.in && len(flat(k.p - ride)) < 5 && occupied(k, still, ns)) k.in = false;
+    if (k.in && k.car < 0 && gTime - k.gone >= 900 && occupied(k, still, ns)) k.gone = gTime;  // else it would be drawn right through what stands there
     if (k.car >= 0) {
       Vehicle &v = cars.v[k.car];
       if (!v.on || v.gen != k.id) {
@@ -1791,8 +1860,8 @@ inline void Traffic::parked(vec3 c) {
     } else if (gTime - k.gone < 900 || !k.in)
       continue;
     float d = len(flat(k.p - q));
-    for (auto &v : cars.v)
-      if (v.on && v.mode == VM_SIM && v.id != hero.veh && dot(v.v, v.v) > 9) d = std::min(d, len(flat(k.p - v.p - v.v * .4f)) + 8);
+    for (int j = 0; j < nf; j++)
+      if (fast[j]->on) d = std::min(d, len(flat(k.p - fast[j]->p - fast[j]->v * .4f)) + 8);
     if (k.car >= 0) d *= .85f;
     if (flies(k.kind)) d *= .3f;  // seen across the whole apron
     if (d < 70 || k.car >= 0) o.push_back({d, i});
@@ -2385,6 +2454,25 @@ inline int Traffic::bump(const Agent &a) const {
   }
   return -1;
 }
+// Distance from the driving line out to the bicycle stripe, lane width and buffer.
+static vec3 bikeStripe(int id, float s, int side) {
+  const Lane &l = gMap.lane[id];
+  const TownRoad &r = *townOf(l);
+  const TownLine &q = *r.line;
+  const vec3 p = flat(gMap.at(id, s));
+  float best = 1e9f, t = 0;
+  size_t k = 1;
+  for (size_t i = 1; i < q.s.size(); i++) {
+    const vec3 a = p - flat(q.c[i - 1]), d = flat(q.c[i] - q.c[i - 1]);
+    const float f = sat(dot(a, d) / std::max(.0001f, dot(d, d)));
+    const vec3 v = a - d * f;
+    if (dot(v, v) < best) best = dot(v, v), t = f, k = i;
+  }
+  const auto at = [&](const auto &v) { return lerp(v[k - 1], v[k], t); };
+  const vec3 n = at(q.n);
+  const float x = dot(p - flat(at(q.c)), n) / std::max(.25f, dot(n, n));
+  return {(at(q.rim[side]) - x) * (side ? -1.f : 1.f), at(q.ride[side]), q.buffer[side].empty() ? 0 : at(q.buffer[side])};
+}
 // A bicycle keeps to the lane for those where there is one beside its own.
 inline float Traffic::homeOf(const Agent &a) const {
   const bool on = !gMap.lane[a.plan[0]].link;
@@ -2393,15 +2481,14 @@ inline float Traffic::homeOf(const Agent &a) const {
   const Lane &l = gMap.lane[id];
   const int side = bikeSide(l);
   if (side < 0) return 0;
-  const TownRoad &r = *townOf(l);
-  const float out = r.hw - r.bike[side].w * .5f, at = gMap.aside(id, on ? a.s : 0);
-  return side == (int)l.against ? std::max(0.f, out - at) : std::min(0.f, -out - at);
+  const vec3 stripe = bikeStripe(id, on ? a.s : 0, side);
+  return std::max(0.f, stripe.x + stripe.z + stripe.y * .5f) * (side == (int)l.against ? 1 : -1);
 }
 // How far he pulls over to stop there: as he wants, but not into a bicycle lane.
 inline float Traffic::kerbRoom(const Agent &a, int lane, float s, float want) const {
   const Lane &l = gMap.lane[lane];
   const TownRoad *r = townOf(l);
-  return r && r->bike[l.against].kind ? clampf(r->hw - r->taken(l.against) - gMap.aside(lane, s) - VEH[a.kind].half.z - .1f, 0, want) : want;
+  return r && r->bike[l.against].kind ? clampf(bikeStripe(lane, s, l.against).x - VEH[a.kind].half.z - .1f, 0, want) : want;
 }
 // Has he heard the siren, and got over the surprise? A learner takes longer.
 inline bool Traffic::yields(const Agent &a) const {
@@ -3558,7 +3645,7 @@ inline void Traffic::gather(const Snap &s, const View &v) {
     VehS o;
     o.p = k.p;
     o.q = qaxis({0, 1, 0}, -k.yaw);
-    if (vec2 e; k.home && (gTown.lift(k.p.x, k.p.z, &e), true)) o.q = qbasis(norm(projPlane(yawDir(k.yaw), Town::normal(e))), Town::normal(e));  // as Garage::spawn()
+    if (vec2 e; (k.home || k.display == 1) && (gTown.lift(k.p.x, k.p.z, &e), true)) o.q = qbasis(norm(projPlane(yawDir(k.yaw), Town::normal(e))), Town::normal(e));  // as Garage::spawn()
     o.col = k.col;
     o.kind = k.kind;
     o.gen = k.id;

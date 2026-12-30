@@ -210,7 +210,9 @@
 //   newest=k,on  a part of parts.h on or off, by its place there
 //   swim=1  into the nearest water    bridge=n,side,k  into the water before the n-th bridge of a street, facing it, side 1 from the other bank, k 1 with an officer on the bridge; -1 swims under every bridge both ways    swims  where he is, once a second (give a span)
 //   knees=1  sudden changes of speed at every phase of a walk
-//   streets=1  compare signs, landings, bars and lanes throughout the city    streets=2  driveways    streets=3  traffic at stops and in red lanes (give a span)
+//   streets=1  compare signs, landings, bars and lanes throughout the city    streets=2  driveways    streets=3  traffic at stops and in red lanes (give a span)    streets=4  lanes.txt for tools/city_lane_check.py
+//   streets=6  lines.txt for tools/city_line_check.py    flow=2  also measure standing queues
+//   streets=5  shops selling cars, stall rows and parked vehicles in lots.txt    stocktest=1, then 2, then 3  test stolen and wrecked dealer cars
 //   border=d,n,p  d m past the border on the n-th wide road that goes out, looking out; p=1: with a pin back in the city
 //   ace=1  plays the games of the fair well (give a span)
 //   arm=k  he finds a bat (3), pistol (4), submachine gun (5), see PickKind
@@ -844,6 +846,8 @@ struct Take {
       fprintf(stderr, "tour: %zu houses, %d rooms, %d ways that are no good\n", Homes::all().size(), rooms, bad);
     } else if (c.what == "knees") {
       knees();
+    } else if (c.what == "stocktest") {
+      dealerTest((int)n[0]);
     } else if (c.what == "streets") {
       streets((int)n[0]);
     } else if (c.what == "walknet") {
@@ -4833,17 +4837,24 @@ struct Take {
             if (i == (int)(c.a * 60)) by = in_ = rides = home = there = over_ = kept = 0;
             for (const auto &a : traffic.ag) {
               if (!a.on || a.st != Traffic::T_DRIVE || len(flat(a.p - hero.p)) > 250) continue;
+              if (c.n[0] == 2 && a.kind != VK_BMX && !gMap.lane[a.plan[0]].link) {
+                const int id = a.plan[0];
+                if (a.v < .5f && gMap.lane[id].n1 >= 0 && gMap.node[gMap.lane[id].n1].signal)
+                  fprintf(stderr, "waiting: %d %.2f\n", id, gMap.lane[id].len - traffic.geo[id].early - a.s + VEH[a.kind].half.x);
+                if (i % 60 == 0 && a.plan[1] >= 0)
+                  fprintf(stderr, "approach: %u %d %d %d %.1f %.1f %.1f\n", a.gen, a.kind, id, gMap.lane[a.plan[1]].turn, a.s, a.p.x, a.p.z);
+              }
               there += a.kind == VK_BMX;
               const Lane &l = gMap.lane[a.plan[0]];
               if (a.kind == VK_BMX && l.link && l.turn == 0 && a.back[0] >= 0 && bikeSide(gMap.lane[a.back[0]]) >= 0 && bikeSide(gMap.lane[l.next[0]]) >= 0) over_++, kept += fabsf(a.lat - a.home) < .5f;
-              const TownRoad *r = townOf(l);
               const int side = bikeSide(l);
               if (side < 0) continue;
-              const float x = r->hw - (gMap.aside(a.plan[0], a.s) + a.lat) * (side == (int)l.against ? 1 : -1);  // from him to the kerb
+              const vec3 stripe = bikeStripe(a.plan[0], a.s, side);
+              const float x = a.lat * (side == (int)l.against ? 1 : -1) - stripe.x;
               if (a.kind == VK_BMX)
-                rides++, home += x < r->bike[side].w;
+                rides++, home += x >= stripe.z && x <= stripe.z + stripe.y;
               else {
-                const bool on = x - VEH[a.kind].half.z < r->taken(side) - .15f;
+                const bool on = x + VEH[a.kind].half.z > .15f && x - VEH[a.kind].half.z < stripe.z + stripe.y - .15f;
                 by++, in_ += on;
                 if (on && VEH[a.kind].cls == VC_CAR && i % 60 == 0) fprintf(stderr, "flow: t %.1f %s in the bicycle lane at %.0f %.0f, lat %.1f to %.1f, halt %d, s %.0f of %.0f, foe %d\n", t, VEH[a.kind].name, a.p.x, a.p.z, a.lat, a.latT, a.halt, a.s, l.len, a.foe);
               }

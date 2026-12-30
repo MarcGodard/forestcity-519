@@ -48,16 +48,51 @@ struct Plaza {
   static bool oakridgeLot(float x, float z);
   static constexpr vec2 oxCorner{3153, -2595}, oakCorner{-5922, 690};
   static bool near(const TownTile &t, vec2 p) { return fabsf(t.x0 + 128 - p.x) < 310 && fabsf(t.z0 + 128 - p.y) < 310; }
-  enum Lot { NONE, OX_LOT, OAK_LOT, WHITE_LOT, ADELAIDE_LOT, MASON_LOT };
+  enum Lot { NONE, OX_LOT, OAK_LOT, WHITE_LOT, ADELAIDE_LOT, MASON_LOT, DEALER_LOT };
+  // City parking outlines where only the drives made it into the pack.
+  struct Pad {
+    vec2 centre, along;
+    float w, h;
+  };
+  static constexpr Pad pads[] = {
+      {{4465.32f, -1832.17f}, {-0.93969f, 0.34202f}, 13.5f, 55.5f},
+      {{4446.97f, -1889.88f}, {-0.93969f, 0.34202f}, 10.0f, 5.0f},
+      {{-488.27f, 4763.92f}, {0.08716f, 0.99619f}, 6.0f, 38.0f},
+      {{-547.54f, 4860.96f}, {0.08716f, 0.99619f}, 6.5f, 21.5f},
+      {{-1301.38f, 5459.26f}, {-0.66913f, 0.74314f}, 21.0f, 25.0f},
+      {{-1359.23f, 5537.70f}, {-0.66913f, 0.74314f}, 76.0f, 34.5f},
+      {{-1468.61f, 5662.52f}, {-0.66913f, 0.74314f}, 58.5f, 36.0f},
+      {{5828.39f, -687.39f}, {0.92718f, -0.37461f}, 5.5f, 18.0f},
+      {{5822.04f, -669.72f}, {0.92718f, -0.37461f}, 7.0f, 4.0f},
+      {{1490.74f, -229.94f}, {0.93358f, -0.35837f}, 34.0f, 18.0f},
+      {{7702.59f, 234.20f}, {-0.98481f, -0.17365f}, 7.0f, 12.0f},
+      {{111.08f, 5825.86f}, {0.99255f, -0.12187f}, 52.0f, 10.0f},
+      {{-3066.34f, 11384.54f}, {-0.30902f, -0.95106f}, 13.5f, 12.5f},
+      {{-3071.18f, 11334.06f}, {-0.30902f, -0.95106f}, 3.0f, 23.5f},
+      {{-2403.16f, 13401.07f}, {-0.30902f, -0.95106f}, 12.0f, 32.0f},
+      {{-2439.70f, 13382.45f}, {-0.30902f, -0.95106f}, 17.0f, 5.0f},
+      {{7967.64f, -2972.87f}, {0.93969f, -0.34202f}, 14.0f, 70.0f},
+      {{7934.22f, -3009.12f}, {0.93969f, -0.34202f}, 5.0f, 6.5f},
+      {{7969.93f, -3033.83f}, {0.93969f, -0.34202f}, 9.0f, 12.5f},
+  };
   static Lot lotAt(const TownTile &t) {
     if (near(t, {-2525, -4616})) return MASON_LOT;
     if (near(t, oxCorner)) return OX_LOT;
     if (near(t, oakCorner)) return OAK_LOT;
     if (near(t, {2008, 5634}) || near(t, {2176, 5850})) return WHITE_LOT;
     if (near(t, {2816, 4458})) return ADELAIDE_LOT;
+    for (auto &q : pads)
+      if (near(t, q.centre)) return DEALER_LOT;
     return NONE;
   }
   static bool inLot(vec2 p, Lot site) {
+    if (site == DEALER_LOT) {
+      for (auto &q : pads) {
+        const vec2 d = p - q.centre;
+        if (fabsf(dot(d, q.along)) < q.w && fabsf(dot(d, vec2{-q.along.y, q.along.x})) < q.h) return true;
+      }
+      return false;
+    }
     if (site == MASON_LOT) {
       // Both approaches to the garden are paved up to the walks.
       float z = p.y + 4611 - .42f * (p.x + 2509);
@@ -109,6 +144,17 @@ struct Plaza {
   static void pave(TownTile &t) {
     Lot site = lotAt(t);
     if (site == NONE) return;
+    if (site == DEALER_LOT) {
+      std::vector<TownSides::Quad> cuts;
+      for (auto &q : pads) {
+        vec2 a = q.along * q.w, b = vec2{-q.along.y, q.along.x} * q.h;
+        vec2 r{fabsf(a.x) + fabsf(b.x), fabsf(a.y) + fabsf(b.y)}, p = q.centre;
+        if (fabsf(p.x - t.x0 - 128) > 128 + r.x || fabsf(p.y - t.z0 - 128) > 128 + r.y) continue;
+        cuts.push_back({{p - a - b, p + a - b, p + a + b, p - a + b}, p - r, p + r, false});
+      }
+      if (!cuts.empty()) TownSides::cutQuads(t, cuts, TC_LOT);
+      return;
+    }
     TownLayer lot;
     lot.k = TC_LOT;
     for (auto &l : t.layer) {

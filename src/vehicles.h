@@ -1981,7 +1981,7 @@ struct CarBuild {
   }
 
   // A few hundred vertices: the shape beyond 140 m and what collisions sample.
-  void silhouette(Mesh &d) {
+  void silhouette(Mesh &d, bool distant = false) {
     if (kind == VK_TANK) {
       TankArt::whole(d);
       return;
@@ -2011,7 +2011,7 @@ struct CarBuild {
     const CarDef &c = sh.d;
     both(d, [&](Pen &k) {
       k.m.st = paint;
-      k.grid(lin(0, sh.L, 16), {0, 1, 2},
+      k.grid(lin(0, sh.L, distant ? 8 : 16), {0, 1, 2},
              [&](float u, float v) { return sh.tub(u, v < 1 ? lerp(c.y0 + .06f, sh.sh(u) - c.rs, v) : lerp(sh.sh(u) - c.rs, sh.wTop(u), v - 1)); });
       k.m.st = S(0x12171a, M_METAL, .08f, 0, .5f);
       if ((kind == VK_VAN && gTown.on) || longNose(kind)) {  // sheet metal behind the doors
@@ -2038,7 +2038,7 @@ struct CarBuild {
         }
       }
       k.m.st = dark;
-      if (gTown.on) {
+      if (gTown.on && !distant) {
         for (float x : {s.axF, s.axR}) {
           const float z = std::max(s.track + s.wheelW * .5f, s.half.z - .03f);
           k.turn({x, c.wy, z - s.wheelW}, {0, 0, 1}, {{s.wheelR, 0}, {s.wheelR, s.wheelW}, {.0001f, s.wheelW}}, 10);
@@ -4780,7 +4780,7 @@ struct CarArt {
   } husk[VK_N];  // burnt out: bare, rusting metal and ash
   Lod lod[VK_N][2];
   enum { PG_BLADE, PG_LIT, PG_BODY, PG_WATER, PG_WING, PG_LAMPS, PG_N };  // see ploughGear()
-  GpuMesh far[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, helmNow, gauge, tank[7], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], learner, stock[STOCKS], plough[PG_N], legs, deck[3], monitor[2], cart[3][2], haul[2][3], crack[VK_N][8], shard[VK_N][8],
+  GpuMesh far[VK_N], lot[VK_N], mids[VK_N], guts[VK_N], lit[VK_N][LT_N], wheel[VK_N][3][3], helm, helmNow, gauge, tank[7], lav[2][5], air[3], plate[CarSigns::PLATES], livery[VK_N][4], medic[3], learner, stock[STOCKS], plough[PG_N], legs, deck[3], monitor[2], cart[3][2], haul[2][3], crack[VK_N][8], shard[VK_N][8],
       sitter[2][CREW], rider[3][RIDERS], stander[3][STANDERS], crew;  // rider: people on a bus, near, middle and far; stander: those who hold on to a pole
   Lod bareLod[2];
   GpuMesh bareFar, bareMid;  // of a truck without its box
@@ -5016,7 +5016,7 @@ struct CarArt {
   void init(const CarArt *first = nullptr) {  // first: this is the same again in the paint of the other police, all else comes from there
     if (first) std::copy(first->info, first->info + VK_N, info);
     struct Out {
-      Mesh far;
+      Mesh far, lot;
       CarModel m[2];
       Mesh w[3][3];
     };
@@ -5035,6 +5035,10 @@ struct CarArt {
       CarModel f;
       CarBuild(k, 1, d, f).silhouette(q.far);
       if (gTown.on) CarModel::fit(q.far, gFit[k]);
+      if (!first && gTown.on && gTown.file == "london-on" && (modern(k) || k == VK_SEDAN || k == VK_COMPACT || k == VK_SUV || k == VK_SPORT)) {
+        CarBuild(k, 1, d, f).silhouette(q.lot, true);
+        CarModel::fit(q.lot, gFit[k]);
+      }
       if (k == VK_WORK)
         for (auto &v : q.far.v) v.p.x += WORK_FWD;
       std::vector<int> ws;
@@ -5117,6 +5121,7 @@ struct CarArt {
         if (!m.lit[i].i.empty()) lit[k][i].upload(m.lit[i]);
       if (!m.guts.i.empty()) guts[k].upload(m.guts);
       far[k].upload(q.far);
+      if (!q.lot.v.empty()) lot[k].upload(q.lot);
       shape[k] = q.far;
       std::vector<int> ws;
       wheelsFor(k, ws);

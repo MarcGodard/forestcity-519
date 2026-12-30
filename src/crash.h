@@ -5002,6 +5002,7 @@ struct Hang {
   }
 };
 
+static bool dealerCar(uint32_t gen);
 static const std::vector<VehS> &farTraffic(const Snap &s,
                                            const View &v);  // vehicles that are not in the pool: distant traffic and parked cars, from the traffic module
 // How much a box hides what the live camera follows, 0..1: the lens is about to go inside it, or it stands across the line of sight. top: its height at x
@@ -5113,6 +5114,13 @@ inline void Garage::draw(const Snap &s, const View &vw, bool portable) {
     const bool kitted = o.kit > 0 && KitArt::takes(o.kind);
     const Custom &kit = gKits.at(kitted ? o.kit : 0);
     const float D = near[e].first, Z = D * zoom;
+    const bool display = dealerCar(o.gen) && at != s.veh && o.driver < 0 && !o.engine && !o.lights && !o.broken && o.dent < 0 && !o.door && !kitted;
+    if (display && Z > 18) {
+      R.thin = 0;
+      const auto &a = carArt.lot[o.kind];
+      R.inst(Z > 68 && a.n ? &a : Z > 33 ? &carArt.far[o.kind] : &carArt.mids[o.kind], mTrans(o.p) * mQuat(o.q), {o.col.x, o.col.y, o.col.z, 1});
+      continue;
+    }
     const int k = o.kind;
     const VehSpec &sp = VEH[k];
     if (!portable && at == s.veh && gBeamThin > 3) continue;
@@ -5155,7 +5163,7 @@ inline void Garage::draw(const Snap &s, const View &vw, bool portable) {
     const vec3 fwd = qrot(o.q, {1, 0, 0}), up = qrot(o.q, {0, 1, 0}), rt = qrot(o.q, {0, 0, 1});
     const bool ahead = dot(o.p - vw.eye, look) > -sp.half.x - 1;
     // colour: sun-faded, dusty or freshly washed, and black once it has burned
-    float dirt = (id & 255) / 255.f;
+    float dirt = display ? 0 : (id & 255) / 255.f;
     dirt *= dirt * (k == VK_LIMO || k == VK_SPORT || k == VK_POLICE ? .06f : .20f);
     float char_ = sat(o.burn * 1.4f);
     vec3 c = lerp(lerp(o.col, vec3{.36f, .33f, .28f}, dirt), vec3{.030f, .026f, .024f}, char_ * .94f);
@@ -5315,7 +5323,7 @@ inline void Garage::draw(const Snap &s, const View &vw, bool portable) {
     // body: whole, or piece by piece
     const uint32_t PARTS = 0xff | 1u << VP_LAMP_L | 1u << VP_LAMP_R, PANES = 15u << VP_GLASS_F;
     const CarArt::Lod &g = hauler ? A.bareLod[l] : A.lod[k][l];
-    const int odd = l == 0 && !kitted && k <= VK_SUV && k != VK_CAB && (id >> 12 & 31) == 0 ? VP_DOOR_FL + (id >> 17 & 3) : -1;
+    const int odd = l == 0 && !display && !kitted && k <= VK_SUV && k != VK_CAB && (id >> 12 & 31) == 0 ? VP_DOOR_FL + (id >> 17 & 3) : -1;
     const bool apart = (gone | o.loose) & PARTS || odd >= 0 || fabsf(o.door) > .01f || (bl && (bl->door[0] > .01f || bl->door[1] > .01f)) || (k == VK_MINIVAN && o.ex[6] > 0);  // odd: one door from the scrapyard in another colour
     if (l && Z > 60 && !apart && !(gone >> VP_WHEEL_FL & 15) && !(dressed && kit.v[Custom::RIM])) {
       R.inst(hauler ? &A.bareMid : &A.mids[k], X, tint, row);

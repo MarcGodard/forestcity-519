@@ -36,7 +36,7 @@ struct TownRoad {
   struct Bike {
     float w = 0, gap = 0;  // of the lane, and of what lies between it and the cars
     int kind = 0;          // 0 none, 1 a white line, 2 a painted buffer, 3 posts
-    bool green = false;
+    bool green = false, inside = false;
   } bike[2];  // at the kerb: right and left of p
   std::vector<int16_t> walks[2];  // right and left, in decimetres. The last step lasts to the end.
   float walk(int side, float s) const {
@@ -44,7 +44,8 @@ struct TownRoad {
     if (w.empty()) return hw + (dips ? 1.4f : core() ? 2.5f : 2.55f);
     return .1f * w[std::min((int)w.size() - 1, std::max(0, (int)(s / 5)))];
   }
-  // Metres next to the kerb that are not for cars.
+  // The right turn lane lies outside the bicycle lane.
+  bool outside(int d) const { return bike[d].inside; }
   float taken(int side) const { return bike[side].kind ? bike[side].w + bike[side].gap : 0; }
   // Half the width that cars have, as cars() in tools/city_bikes.py. Between two directions the line stays where it is and the narrower side counts for both; on a road one way they have all the rest, and its middle moves.
   float cars() const { return hw - (back ? std::max(taken(0), taken(1)) : (taken(0) + taken(1)) * .5f); }
@@ -337,7 +338,7 @@ struct TownFlight {
           else l.dip[i] = bank[key];
         }
       }
-    TownSides::cutQuads(t, {q}, false);
+    TownSides::cutQuads(t, {q}, TC_N);
     const int16_t cm = (int16_t)lrintf(100 * fall);
     // At the last riser the original path sloped across the steps. Match
     // the cut edge to the whole width of the landing, including the rails.
@@ -888,9 +889,9 @@ struct Town {
           for (float u = -cuts[i].W - 2; u < cuts[i].W + 6; u += 4)
             if (!past(q.x + u, q.y + v)) dug[(size_t)((q.y + v - z0) / G) * gx + (size_t)((q.x + u - x0) / G)] = (uint8_t)(i + 1);
     cycle();
-    paint();
     tile = std::vector<std::atomic<TownTile *>>((size_t)nx * nz);
     for (auto &t : tile) t = nullptr;
+    paint();
     on = true;
     fringe();
     return true;
@@ -1421,6 +1422,15 @@ struct Town {
       for (auto &h : t->house)
         for (auto &s : h.shop)
           if (const auto q = of.find(s.nth); q != of.end() && q->second < (int)weeks.size()) s.week = q->second;
+    }
+    if (file == "london-on") {
+      static const vec2 lights[] = {
+#include "dealer_lamps.inc"
+      };
+      for (vec2 p : lights)
+        if (p.x >= t->x0 && p.x < t->x0 + T && p.y >= t->z0 && p.y < t->z0 + T &&
+            std::none_of(t->fixed.begin(), t->fixed.end(), [&](const auto &q) { return len(q.p - p) < 2.5f; }))
+          t->fixed.push_back({p, 0, TownTile::FX_LOTLIGHT});
     }
     sides.clear(*t);
     clearCrossings(*t);

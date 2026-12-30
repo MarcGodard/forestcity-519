@@ -443,8 +443,289 @@ static void driveEnds() {
   fprintf(stderr, "drive: %d planned, %d found, %d garages (%d steep, %d drive not found), %d against a wall, %d of those under 5 by 2.4 m\n", plans, drives, gates, steep, shortGate, wall, small);
 }
 
+// Centre lines and actual paint after clipping, for tools/city_lane_check.py.
+static void lanePaint() {
+  const char *dir = getenv("GRIDLOCK_SAVES");
+  if (!dir) return;
+  FILE *out = fopen((std::string(dir) + "/lanes.txt").c_str(), "w");
+  if (!out) return;
+  std::vector<bool> used(gTown.road.size());
+  for (int i = 0; i < (int)used.size(); i++) {
+    const auto &r = gTown.road[i];
+    if (!r.line) continue;
+    const auto &l = *r.line;
+    fprintf(out, "E %d %d %d %.3f %.3f %.3f %.3f %.3f %.3f %d %d\n", i, l.next[0], l.next[1], l.bare[0], l.bare[1], l.stop[0].back, l.stop[1].back, gMap.node[r.n0].rx, gMap.node[r.n1].rx, l.on[0], l.on[1]);
+    if (r.bike[0].kind || r.bike[1].kind || r.arrows[0].find('B') != std::string::npos || r.arrows[1].find('B') != std::string::npos)
+      fprintf(out, "D %d %.3f %d %d %.3f %.3f %d %d %s %s\n", i, r.hw, r.fwd, r.back, r.mid, r.laneW(std::max(r.fwd, r.back)), l.cycle[0], l.cycle[1], r.arrows[0].c_str(), r.arrows[1].c_str());
+    if (r.bike[0].kind || r.bike[1].kind) {
+      fprintf(out, "A %d", i);
+      for (size_t k = 0; k < l.s.size(); k++) {
+        float space = 100;
+        if (r.back) space = l.way[0][0][k] - l.way[1][0][k];
+        for (int d : {0, 1})
+          for (size_t j = 1; j < l.way[d].size(); j++)
+            space = std::min(space, (d ? -1 : 1) * (l.way[d][j][k] - l.way[d][j - 1][k]));
+        fprintf(out, " %.3f", space);
+      }
+      fputc('\n', out);
+    }
+    const auto lane = [&](int side, int kind, auto section) {
+      used[i] = true;
+      fprintf(out, "L %d %d %d", i, side, kind);
+      for (size_t k = 0; k < l.s.size(); k++) {
+        fprintf(out, " %.4f %.4f %.4f %.6f %.6f", l.s[k], l.c[k].x, l.c[k].z, l.n[k].x, l.n[k].z);
+        section(k);
+      }
+      fputc('\n', out);
+    };
+    for (int d : {0, 1}) {
+      const auto &b = r.bike[d];
+      if (b.kind && !l.rim[d].empty()) lane(d, b.kind + 8 * b.green, [&](size_t k) {
+        fprintf(out, " %.4f %.4f %.4f", l.rim[d][k] + (d ? -1 : 1) * (l.separation(d, k) + l.ride[d][k] * .5f), l.ride[d][k], l.separation(d, k));
+      });
+      if (b.kind && !l.rim[d].empty()) {
+        const auto &way = d && !r.back ? l.way[0].front() : l.way[d][l.way[d].size() - 1 - r.outside(d)];
+        if (r.outside(d)) {
+          fprintf(out, "O %d %d", i, d);
+          for (size_t k = 0; k < l.s.size(); k++) fprintf(out, " %.3f", (l.way[d].back()[k] - l.rim[d][k]) * (d ? -1 : 1) - l.ride[d][k] - l.separation(d, k));
+          fprintf(out, "\n");
+        }
+        fprintf(out, "F %d %d", i, d);
+        for (size_t k = 0; k < l.s.size(); k++) fprintf(out, " %.3f", (l.rim[d][k] - way[k]) * (d ? -1 : 1));
+        fputc('\n', out);
+      }
+      const auto &c = l.cut[d];
+      for (size_t j = 0; j + 1 < c.size(); j++)
+        if (busLane(r, d, j)) lane(d || (!r.back && !j), 0, [&](size_t k) {
+          fprintf(out, " %.4f %.4f 0", (c[j][k] + c[j + 1][k]) * .5f, clampf(fabsf(c[j][k] - c[j + 1][k]) - .18f, 0, 3.6f));
+        });
+    }
+  }
+  for (const auto &l : gMap.lane) {
+    if (l.link) continue;
+    for (int k : l.next)
+      if (!gMap.lane[k].next.empty() && gMap.lane[gMap.lane[k].next[0]].red) fprintf(out, "R %d entry\n", l.road);
+    if (!l.red) continue;
+    fprintf(out, "R %d reserved", l.road);
+    for (int k : l.next) fprintf(out, " %s", gMap.lane[k].turn == 1 ? "right" : "other");
+    fputc('\n', out);
+  }
+  for (int j = 0; j < gTown.nz; j++)
+    for (int i = 0; i < gTown.nx; i++) {
+      Town::Glance glance;
+      const auto &ids = gTown.roadsIn[(size_t)j * gTown.nx + i];
+      if (std::none_of(ids.begin(), ids.end(), [&](int id) { return used[id]; })) continue;
+      const auto &t = gTown.get(i, j);
+      for (const auto &q : gTown.rampsAt(t.x0 + 1, t.z0 + 1)) {
+        const vec2 p = (q.a + q.b) * .5f;
+        if (q.ride && p.x >= t.x0 && p.y >= t.z0 && p.x < t.x0 + Town::T && p.y < t.z0 + Town::T)
+          fprintf(out, "W %d %.3f %.3f %.3f %.3f\n", q.ride, q.a.x, q.a.y, q.b.x, q.b.y);
+      }
+      for (int id : ids) {
+        if (!used[id]) continue;
+        Kit kit;
+        kit.townRoad(t, gTown.road[id], true);
+        for (const auto &p : kit.props)
+          if (p.kind == PR_FLEX) fprintf(out, "P %d %.4f %.4f\n", id, p.p.x, p.p.z);
+        const auto &m = kit.mesh;
+        for (size_t n = 0; n < m.i.size(); n += 3) {
+          const auto &v = m.v[m.i[n]];
+          if (v.m[0] != M_PAINT) continue;
+          const char *ink = v.c[1] > v.c[0] ? "green" : v.c[0] > v.c[1] * 2 ? "red" : v.c[0] == v.c[1] ? "white" : "yellow";
+          const auto &b = m.v[m.i[n + 1]].p, &c = m.v[m.i[n + 2]].p;
+          fprintf(out, "T %d %s %.4f %.4f %.4f %.4f %.4f %.4f\n", id, ink, v.p.x, v.p.z, b.x, b.z, c.x, c.z);
+        }
+      }
+      Kit k;
+      k.townRoads(t, ids, true);
+      size_t bytes = 0;
+      if ((i + 7 * j) % 19 == 0 || (fabsf(t.x0 + 128) < 500 && fabsf(t.z0 + 128) < 500)) {
+        Kit sample;
+        sample.townTile(i, j, true);
+        for (auto m : {&sample.mesh, &sample.walls, &sample.overhead, &sample.glass}) bytes += m->v.size() * sizeof(Vtx) + m->i.size() * sizeof(uint32_t);
+      }
+      fprintf(out, "C %d %zu %zu %zu %zu\n", j * gTown.nx + i, k.mesh.v.size(), k.mesh.i.size(), k.props.size(), bytes);
+    }
+  fclose(out);
+}
+
+static void carLots() {
+  const char *dir = getenv("GRIDLOCK_SAVES");
+  if (!dir) return;
+  FILE *out = fopen((std::string(dir) + "/lots.txt").c_str(), "w");
+  if (!out) return;
+  int count = 0;
+  for (int j = 0; j < gTown.nz; j++)
+    for (int i = 0; i < gTown.nx; i++) {
+      Town::Glance glance;
+      const auto &t = gTown.get(i, j);
+      for (const auto &f : t.fixed)
+        if (f.kind == TownTile::FX_LOTLIGHT) fprintf(out, "PILLAR %.3f %.3f\n", f.p.x, f.p.y);
+      for (const auto &h : t.house)
+        for (const auto &s : h.shop) {
+          if (s.sells != 'x' || s.wall >= (int)h.p.size()) continue;
+          const vec2 a = h.p[s.wall], b = h.p[(s.wall + 1) % h.p.size()], x = a + (b - a) * s.x;
+          fprintf(out, "D %d %d %d %.2f %.2f", i, j, s.name, x.x, x.y);
+          for (auto v : h.p) fprintf(out, " %.2f %.2f", v.x, v.y);
+          fputc('\n', out);
+          count++;
+        }
+    }
+  for (const auto &r : gTown.stalls)
+    fprintf(out, "R %.3f %.3f %.6f %.6f %.6f %.6f %d %d\n", r.p.x, r.p.y, r.u.x, r.u.y, r.v.x, r.v.y, r.n, r.blue);
+  for (const auto &s : traffic.spot)
+    if (!s.home) fprintf(out, "P %u %.3f %.3f %.5f %d %d %d %d\n", s.id, s.p.x, s.p.z, s.yaw, s.kind, s.lot, s.kerb, s.locked);
+  for (const auto &s : traffic.spot)
+    if (s.display == 1) fprintf(out, "S %u %.3f %.3f %.3f %.5f %d %d %d %d %d %.3f %.3f %.3f %d %.3f %.3f\n", s.id, s.p.x, s.p.y, s.p.z, s.yaw, s.kind, s.locked, traffic.wanted(s), s.in, s.car, s.col.x, s.col.y, s.col.z, (int)gTown.at(s.p.x, s.p.z), s.kind < 0 ? 0 : VEH[s.kind].half.x, s.kind < 0 ? 0 : VEH[s.kind].half.z);
+  fprintf(stderr, "lots: %d dealers, %zu rows, %zu spots\n", count, gTown.stalls.size(), traffic.spot.size());
+  fclose(out);
+}
+
+static void dealerTest(int step) {
+  static int index[2], car[2], count;
+  if (step == 1) {
+    std::vector<std::pair<float, int>> near;
+    for (int i : traffic.near_) {
+      const auto &k = traffic.spot[i];
+      if (k.display && k.car >= 0) near.push_back({len(flat(hero.p - k.p)), i});
+    }
+    std::sort(near.begin(), near.end());
+    count = std::min(2, (int)near.size());
+    for (int j = 0; j < count; j++) index[j] = near[j].second;
+  }
+  int ok = 0;
+  for (int j = 0; j < count; j++) {
+    auto &k = traffic.spot[index[j]];
+    if (step == 1) {
+      car[j] = k.car;
+      auto &v = cars.v[k.car];
+      ok += v.locked && v.gen == k.id;
+      if (j == 0) v.stolen = true;
+      else v.wrecked = true, v.health = 0;
+    } else if (step == 2) {
+      ok += k.car < 0 && gTime - k.gone < 900;
+      if (cars.v[car[j]].gen == k.id) cars.remove(car[j]);
+      k.gone = gTime - 901;
+    } else
+      ok += k.car >= 0 && cars.v[k.car].locked && cars.v[k.car].gen == k.id && !cars.v[k.car].stolen && !cars.v[k.car].wrecked;
+  }
+  fprintf(stderr, "dealerTest: step %d, passed %d of 2\n", step, ok);
+}
+
+static void roadLines() {
+  const char *dir = getenv("GRIDLOCK_SAVES");
+  if (!dir) return;
+  FILE *out = fopen((std::string(dir) + "/lines.txt").c_str(), "w");
+  if (!out) return;
+  for (int i = 0; i < (int)gTown.road.size(); i++) {
+    const auto &r = gTown.road[i];
+    if (!r.line) continue;
+    const auto &l = *r.line;
+    for (int d : {0, 1}) {
+      const auto &stop = l.stop[!d];
+      fprintf(out, "D %d %d %d %d %d %d %s %d %d %.2f %.2f %d %d %.2f\n", i, d, d ? r.back : r.fwd, r.left[d], r.right[d], r.bay[d],
+              r.arrows[d].empty() ? "-" : r.arrows[d].c_str(), l.next[d], l.shift[d], stop.back, l.bare[!d], l.on[!d], stop.walk ? (int)stop.walk->flags : -1, r.mid);
+      if (l.way[d].empty()) continue;
+      for (size_t k = 0; k < l.s.size(); k++) {
+        fprintf(out, "K %d %d %.3f %.3f %.3f %.5f %.5f", i, d, l.s[k], l.c[k].x, l.c[k].z, l.n[k].x, l.n[k].z);
+        for (const auto &q : l.cut[d]) fprintf(out, " %.3f", q[k]);
+        for (const auto &q : l.way[d]) fprintf(out, " %.3f", q[k]);
+        fputc('\n', out);
+      }
+    }
+    if (r.back && r.fwd && r.rank <= 4 && !r.tunnel() && !r.high() && !r.atop) {
+      Town::Glance glance;
+      for (float s = 1; s < l.len(); s += 3) {
+        const float lo = l.at(l.way[1][0], s), hi = l.at(l.way[0][0], s);
+        const float a = l.at(l.cut[1][0], s), b = l.at(l.cut[0][0], s);
+        float w = 0, edge = 0;
+        int kind = 0;
+        for (float x = lo + .1f; x < hi; x += .2f) {
+          const vec3 p = l.point(s, x);
+          const int k = gTown.at(p.x, p.z);
+          if (k != TC_ROAD && k != TC_DECK && k != TC_SETT) {
+            if (!kind) edge = x - .1f, kind = k;
+            w += .2f;
+          }
+        }
+        if (kind || b - a > .5f || r.mid < 0) {
+          const vec3 p = l.point(s, (a + b) * .5f);
+          fprintf(out, "M %d %.1f %.2f %.2f %.2f %.2f %.2f %.2f %d\n", i, s, p.x, p.z, a, b, edge, w, kind);
+        }
+      }
+    }
+  }
+  {
+    Town::Glance glance;
+    for (int i = 0; i < (int)gMap.lane.size(); i++) {
+      const auto &l = gMap.lane[i];
+      if (l.link || (size_t)l.road >= gTown.road.size()) continue;
+      const auto &r = gTown.road[l.road];
+      const int slot = l.bay ? -1 : l.idx;
+      const auto follow = [&](int id) {
+        const auto &lane = gMap.lane[id];
+        const auto &to = gTown.road[lane.road];
+        if (r.high() || r.atop || r.tunnel() || to.high() || to.atop || to.tunnel()) return;
+        float off = 0;
+        for (float s = .25f; s < lane.len; s += .5f) {
+          vec3 f;
+          const vec3 p = gMap.at(id, s, &f);
+          const int k = gTown.at(p.x, p.z);
+          if (k == TC_ROAD || k == TC_SETT || k == TC_DECK) off = 0;
+          else if ((off += .5f) == 1.5f)
+            fprintf(out, "W %d %d %d %d %.2f %.2f %.1f %d\n", l.road, l.against, slot, lane.link ? id : -1, p.x, p.z, off, k);
+        }
+      };
+      follow(i);
+      std::string turns;
+      for (int k : l.next) {
+        if (traffic.geo[k].shut) continue;
+        const auto &q = gMap.lane[k];
+        if (q.turn != 2 && (size_t)q.road < gTown.road.size()) follow(k);
+        turns += q.turn == -1 ? 'L' : q.turn == 1 ? 'R' : q.turn == 2 ? 'U' : 'T';
+      }
+      fprintf(out, "U %d %d %d %d %.2f %d %.2f %s\n", l.road, l.against, slot, i, l.len, l.red, traffic.geo[i].early, turns.empty() ? "-" : turns.c_str());
+    }
+  }
+  for (int j = 0; j < gTown.nz; j++)
+    for (int i = 0; i < gTown.nx; i++) {
+      Town::Glance glance;
+      const auto &ids = gTown.roadsIn[(size_t)j * gTown.nx + i];
+      if (ids.empty()) continue;
+      const auto &t = gTown.get(i, j);
+      Kit k;
+      for (int id : ids) {
+        const auto &r = gTown.road[id];
+        if (r.rank > 4 && !gMap.node[r.n0].signal && !gMap.node[r.n1].signal) continue;
+        k.townRoad(t, r, true, [&](char ink, vec3 a, vec3 b, float value, int d, int lane, size_t from) {
+          const auto &m = k.mesh;
+          if (ink == 'B') {
+            if (from < m.i.size()) fprintf(out, "B %d %d %.2f %.2f %.2f\n", id, d, value, a.x, a.z);
+          } else if (ink == 'W' || ink == 'Y') {
+            float area = 0;
+            for (size_t u = from; u + 2 < m.i.size(); u += 3) {
+              const vec3 p = m.v[m.i[u]].p;
+              area += .5f * fabsf(cross(m.v[m.i[u + 1]].p - p, m.v[m.i[u + 2]].p - p).y);
+            }
+            const float miss = std::max(0.f, len(flat(a - b)) - area / std::max(value, .01f));
+            const vec3 mid = (a + b) * .5f;
+            fprintf(out, "S %d %c %.2f %.2f %.2f %.2f %.2f %d\n", id, ink, a.x, a.z, b.x, b.z, miss, miss > .05f ? (int)gTown.at(mid.x, mid.z) : -1);
+          } else fprintf(out, "A %d %d %d %c %.2f %.2f %.2f %d\n", id, d, lane, ink, value, a.x, a.z, from < m.i.size());
+        });
+      }
+      Kit sample;
+      sample.townRoads(t, ids, true);
+      fprintf(out, "C %d %zu %zu %zu %zu\n", j * gTown.nx + i, sample.mesh.v.size(), sample.mesh.i.size(), sample.props.size(),
+              sample.mesh.v.size() * sizeof(Vtx) + sample.mesh.i.size() * sizeof(uint32_t));
+    }
+  fclose(out);
+}
+
 static void streets(int what) {
   if (!gTown.on) return;
+  if (what == 6) return roadLines();
+  if (what == 5) return carLots();
+  if (what == 4) return lanePaint();
   if (what == 2) return driveEnds();
   if (what == 3) return postsOnRoad();
   BusTake::check();
