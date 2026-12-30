@@ -1,10 +1,10 @@
 ## New in 0.6
 
 - **People walk like people.** The walk and the run are new for everybody, you included. Clothes stay on the body, and feet no longer slide.
-- **Squirrel:** share a short clip of your best stunt. The best one of the day wins the Golden Acorn. Sharing is off until you turn it on, and a person looks at every clip before others see it.
+- **Squirrel** keeps clips of your best stunts on your phone in the game, with a Golden Acorn for the best ones. They stay on your computer.
 - **New menus:** one look for all of them, out to the edges of very wide screens.
 - **More people where London has them:** they walk the river paths and the parks, and the sidewalks are as busy as the real ones.
-- **Streets:** the lines on the major streets were checked against aerial pictures, with medians, turning lanes and arrows. Bus and bicycle lanes run through without gaps.
+- **Streets:** the lines on the major streets were checked against aerial pictures, with medians, turning lanes and arrows. Not all of them are right yet. Bus and bicycle lanes run through.
 - **Car dealers** keep full lots, day and night, with the lamps on.
 - **Tanks:** climb in through the hatch. The tank memorial stands in Victoria Park.
 - **Shops** always sell you something to eat or drink, also when you are not hurt.

@@ -486,7 +486,7 @@ struct SquirrelPage : SquirrelArt {
     ink.box(22,368,256,75,15,c(plum));
     acorn(54,406,43);
     ink.text(FN_CAPS,17,89,392,c(gold),online ? "ONLINE CONTEST" : "PRIVATE STASH");
-    ink.fit(FN_BODY,16,89,419,c(cream),online ? "500+ points. Send within 2 min." : "Play online to enter.",173);
+    ink.fit(FN_BODY,16,89,419,c(cream),online ? "500+ points. Send within 2 min." : "Kept on this computer.",173);
   }
   void buttons() const {
     for (int j = 0; j < (int)gigs.row.size(); j++) {
