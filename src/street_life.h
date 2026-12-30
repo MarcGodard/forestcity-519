@@ -4536,7 +4536,7 @@ struct Life {
       vec3 p = c + vec3{r.r(-2.8f, 2.8f), 0, r.r(-1.8f, 1.8f)};
       Ground g = W.ground(p.x, p.z, c.y + .6f);
       p.y = g.y;
-      if (fabsf(p.y - c.y) < .8f && g.n.y > .97f && openGround(p)) return p;
+      if (fabsf(p.y - c.y) < .8f && g.n.y > .97f && openGround(p) && W.ground(p.x, p.z, p.y + 6).y < p.y + .3f) return p;  // not under an awning, he comes from above
     }
     return c;
   }
@@ -4684,6 +4684,7 @@ struct Life {
           float top = W.ground(b.p.x + b.v.x * .2f, b.p.z + b.v.z * .2f, b.p.y + 6).y;
           b.top = b.p.y < top + .25f && len(flat(b.tgt - b.p)) > .3f ? 26.f : 0;
           b.low = W.ground(b.p.x, b.p.z, b.p.y + .2f).y;
+          if (down && b.t < -5 && b.low > b.p.y - 4) b.tgt = {b.p.x, b.low, b.p.z};  // something is in the way of his place: he sits down on it
         }
         b.v.y += b.top * dt;
         b.p += b.v * dt;

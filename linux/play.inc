@@ -1313,6 +1313,14 @@ struct Take {
     } else if (c.what == "rose") {
       if (n[0] > 0) gear.need(Gear::ROSE);
       gear.wear(Gear::ROSE, !gear.on(Gear::ROSE)), weather.jump = true, shopping.dress(shopping.outfit, shopping.hair);
+    } else if (c.what == "pigeons") {  // 1: all of them take fright. 0: how many fly and how long the last has been trying to come down
+      int up = 0;
+      float late = 0;
+      for (auto &q : life.bird) {
+        if (n[0] > 0 && q.st == 0) q.scare = .001f;
+        if (q.st > 0) up++, late = std::max(late, -q.t);
+      }
+      fprintf(stderr, "pigeons: %d in the air, longest landing %.1f s, at %.0f %.0f\n", up, late, hero.p.x, hero.p.z);
     } else if (c.what == "deck") {
       gear.take(Gear::DECK, n[0] > 0);
     } else if (c.what == "first" || c.what == "book" || c.what == "figures") {
@@ -5505,6 +5513,7 @@ struct Take {
       if (!draw || (i - firstFrame) % each || i < firstFrame - 60) continue;
       for (const Cue *c : marks) beacons.add(onLand({c->n[0], hero.p.y + 1, c->n[1]}), c->n[2], 0xffc030);
       film.expose(v, each / 60.f, w, h, points, i >= firstFrame);
+      game.seen = v, devWatch.picture(w * K, h * K);
       if (i < firstFrame) continue;
       if (!mp4) save(fmt("%s%04d.ppm", name.c_str(), shot++).c_str(), w, h);
       else if (o) {
