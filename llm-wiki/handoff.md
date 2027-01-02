@@ -18,6 +18,15 @@ sources:
 After 0.6 the owner takes a long break from the game, to see whether people pick it up. He posts, writes to the radio stations and asks friends to test.
 Whoever goes on: this page, then [project state](project-state.md) for his plans (bigger planes, then four reasons to come back, then more realism).
 
+## Needs attention from player reports, 1 January 2027
+
+Manual review of Sitetra reports through 1 January. Still to reproduce. The server inbox has the pictures by report number.
+
+* **Road collision, report 2.** Version 0.6, build `5e748a4f59`, Wortley Road in Wortley Village at (-564, 733), height -1. The player was on foot when reporting broken road geometry that crashes vehicles. Drive across the spot in both directions and check the road surface and collision geometry. Linux, Radeon 8060S.
+* **Flashing, report 1.** Version 0.5.1, build `6bb19df5bd`, Richmond Street in Richmond Row at (-83, -528), height 4. Skateboard, winter afternoon, Apple M4. Compare with the window glow fix below on a current build before calling it resolved.
+* **Linux startup.** Version 0.3, build `23c63cd708`, Ubuntu 25.04 x86_64. OpenGL 4.1 unavailable at window creation. The repeat summary counted two failures on one computer. Check current startup and the driver guidance.
+* **Frame times.** Seven daily summaries, 26 December to 1 January, 50 sessions. Worst daily slowest 5% value by GPU in milliseconds was 16.6 on GTX 1080, 20.9 on M4 Pro, 26.9 on M4 and 25.4 on Quadro T2000. Check M4 and Quadro frame pacing with more samples. Only two M4 sessions and one Quadro session.
+
 ## Out
 
 - **0.6**: out since 30 December, 12:15; the update is offered in the game too. Notes in `scripts/release-notes.md`. Network version still 11 (`src/net.h`, server `src/protocol.js`), so 0.5 and later play together; races need 0.5.2 on both sides. Old saves load.
